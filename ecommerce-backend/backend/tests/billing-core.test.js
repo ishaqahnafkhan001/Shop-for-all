@@ -2,6 +2,9 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
+const Shop = require('../models/Shop');
+const Subscription = require('../models/Subscription');
+const VendorPlan = require('../models/VendorPlan');
 
 const {
     DEFAULT_PLAN_DEFINITIONS,
@@ -11,7 +14,8 @@ const {
     normalizePlanSlug
 } = require('../services/billing/billingPlanService');
 const { getBillingDisplayForSubscription } = require('../services/billing/billingDisplayService');
-const { isBillingSuspension, TRIAL_DAYS, GRACE_DAYS } = require('../services/billing/subscriptionService');
+const { createTrialForShop, isBillingSuspension, TRIAL_DAYS, GRACE_DAYS } = require('../services/billing/subscriptionService');
+const { getPublicPlans } = require('../controllers/publicPlanController');
 const { getEffectivePlanRef } = require('../services/shops/featureAccessService');
 
 const root = path.resolve(__dirname, '..');
@@ -134,8 +138,43 @@ test('new vendor registration creates a trial subscription in the existing trans
     assert.match(subscriptionService, /activePlanSlug:\s*effectiveTrialPlan\.slug/);
     assert.match(subscriptionService, /'plan\.name':\s*'Trial'/);
     assert.match(subscriptionService, /'plan\.status':\s*'Trialing'/);
-    assert.equal(TRIAL_DAYS, 14);
+    assert.equal(TRIAL_DAYS, 45);
     assert.equal(GRACE_DAYS, 3);
+});
+
+test('new trials expire after 45 days, and public pricing advertises the same term', async (t) => {
+    const session = {};
+    const now = new Date(2026, 0, 1, 12);
+    const newTrialEnd = new Date(2026, 1, 15, 12);
+    const savedTrialEnd = new Date(2026, 0, 15, 12);
+    const planQuery = Promise.resolve(null);
+    planQuery.session = () => planQuery;
+
+    t.mock.method(VendorPlan, 'findOne', () => ({ lean: () => planQuery }));
+    t.mock.method(Subscription, 'findOne', () => ({ sort: () => planQuery }));
+    t.mock.method(Subscription, 'create', async documents => documents);
+    const updateShop = t.mock.method(Shop, 'updateOne', () => ({ session: async () => ({}) }));
+
+    const trial = await createTrialForShop({ _id: 'new-shop', plan: {} }, { now, session });
+    assert.equal(trial.activePlanSlug, 'beginner');
+    assert.deepEqual(trial.trialStartedAt, now);
+    assert.deepEqual(trial.trialEndsAt, newTrialEnd);
+    assert.deepEqual(updateShop.mock.calls[0].arguments[1].$set['plan.trialEndsAt'], newTrialEnd);
+
+    const saved = await createTrialForShop({ _id: 'legacy-shop', plan: { trialEndsAt: savedTrialEnd } }, { now, session });
+    assert.deepEqual(saved.trialEndsAt, savedTrialEnd);
+
+    let publicPricing;
+    await getPublicPlans({}, {
+        status(code) {
+            assert.equal(code, 200);
+            return this;
+        },
+        json(body) {
+            publicPricing = body;
+        }
+    });
+    assert.equal(publicPricing.trialDays, 45);
 });
 
 test('manual payment verification and rejection use durable audited transitions', () => {

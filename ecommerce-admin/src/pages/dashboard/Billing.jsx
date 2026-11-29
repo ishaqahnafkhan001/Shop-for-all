@@ -271,7 +271,7 @@ const BillingBanner = ({ subscription, latestInvoice }) => {
 
     if (pendingApproval) {
         return (
-            <div className="relative overflow-hidden rounded-[22px] border border-indigo-200/80 bg-gradient-to-r from-indigo-50 via-violet-50/70 to-white p-5">
+            <div className="relative overflow-hidden rounded-[22px] border border-indigo-200/80 bg-gradient-to-r from-indigo-50 via-indigo-50/70 to-white p-5">
                 <div className="absolute -right-10 -top-12 h-32 w-32 rounded-full bg-indigo-200/20 blur-2xl" />
                 <div className="relative flex gap-4">
                     <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-indigo-600 text-white shadow-lg shadow-indigo-600/20">
@@ -379,7 +379,7 @@ const PlanCard = ({
             className={[
                 'relative flex h-full flex-col overflow-hidden rounded-[22px] border p-5 transition duration-200',
                 plan.recommended
-                    ? 'border-indigo-300 bg-gradient-to-b from-indigo-50/80 via-white to-white shadow-[0_16px_40px_rgba(79,70,229,0.10)]'
+                    ? 'border-indigo-300 bg-gradient-to-b from-indigo-50/80 via-white to-white shadow-[0_16px_40px_rgba(34,90,66,0.10)]'
                     : 'border-slate-200/90 bg-white hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-lg'
             ].join(' ')}
         >
@@ -706,6 +706,7 @@ const Billing = () => {
 
     const latestInvoice = current?.latestInvoice;
     const subscription = current?.subscription;
+    const trialDays = current?.trialDays;
     const billingDisplay = current?.billingDisplay || {};
     const planAccess = current?.planAccess || {};
     const limits = planAccess.limits || {};
@@ -986,12 +987,9 @@ const Billing = () => {
         'Trial';
 
     return (
-        <div className="min-h-full bg-[radial-gradient(circle_at_top_right,rgba(99,102,241,0.05),transparent_28%),linear-gradient(to_bottom,#ffffff,#f8fafc_45%,#f8fafc)]">
+        <div className="min-h-full bg-slate-50">
             <div className="mx-auto max-w-[1440px] space-y-7 px-4 py-7 pb-14 sm:px-6 lg:px-8 lg:py-9">
-                <header className="relative overflow-hidden rounded-[26px] border border-slate-200/80 bg-slate-950 px-5 py-6 text-white shadow-xl shadow-slate-950/10 sm:px-7 sm:py-7">
-                    <div className="absolute -right-20 -top-24 h-64 w-64 rounded-full bg-indigo-500/20 blur-3xl" />
-                    <div className="absolute bottom-0 right-1/3 h-32 w-32 rounded-full bg-violet-500/10 blur-3xl" />
-
+                <header className="admin-hero px-5 py-6 sm:px-7 sm:py-7">
                     <div className="relative flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
                         <div>
                             <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-[0.16em] text-indigo-200">
@@ -1003,7 +1001,7 @@ const Billing = () => {
                                 Plans, usage and payments
                             </h1>
 
-                            <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-300 sm:text-[15px]">
+                            <p className="mt-3 max-w-2xl text-sm leading-6 text-indigo-100 sm:text-[15px]">
                                 Manage your ScaleUp subscription, compare plans, track limits,
                                 review invoices, and submit manual payments from one place.
                             </p>
@@ -1011,13 +1009,13 @@ const Billing = () => {
 
                         <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap lg:justify-end">
                             <div className="rounded-xl border border-white/10 bg-white/5 px-4 py-3 backdrop-blur">
-                                <p className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-slate-400">
+                                <p className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-indigo-200">
                                     Current plan
                                 </p>
                                 <p className="mt-1 font-black text-white">{currentPlanName}</p>
                             </div>
                             <div className="rounded-xl border border-white/10 bg-white/5 px-4 py-3 backdrop-blur">
-                                <p className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-slate-400">
+                                <p className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-indigo-200">
                                     Status
                                 </p>
                                 <div className="mt-1">
@@ -1613,7 +1611,9 @@ const Billing = () => {
                                 {[
                                     [
                                         'How does the free trial work?',
-                                        'Every new vendor gets 14 days without payment.'
+                                        trialDays
+                                            ? `Every new vendor gets ${trialDays} days without payment.`
+                                            : 'Every new vendor starts with a free trial.'
                                     ],
                                     [
                                         'How are payments verified?',

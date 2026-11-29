@@ -33,9 +33,9 @@ const newSale = () => ({
     }
 });
 
-const inputClass = 'block min-h-11 w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 hover:border-slate-300 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:opacity-60';
-const secondaryButton = 'inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-500/20 disabled:cursor-not-allowed disabled:opacity-50';
-const primaryButton = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm shadow-blue-600/20 transition hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-500/25 disabled:cursor-not-allowed disabled:opacity-50';
+const inputClass = 'block min-h-11 w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 hover:border-slate-300 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:opacity-60';
+const secondaryButton = 'inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/20 disabled:cursor-not-allowed disabled:opacity-50';
+const primaryButton = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm shadow-indigo-600/20 transition hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/25 disabled:cursor-not-allowed disabled:opacity-50';
 
 const money = value => `৳${(Number(value) || 0).toLocaleString('en-BD', { maximumFractionDigits: 2 })}`;
 const validDate = value => value && Number.isFinite(new Date(value).getTime());
@@ -100,7 +100,7 @@ function couponValue(promotion) {
 
 const tones = {
     Active: 'border-emerald-100 bg-emerald-50 text-emerald-700',
-    Scheduled: 'border-blue-100 bg-blue-50 text-blue-700',
+    Scheduled: 'border-indigo-100 bg-indigo-50 text-indigo-700',
     Paused: 'border-slate-200 bg-slate-100 text-slate-600',
     Expired: 'border-rose-100 bg-rose-50 text-rose-700',
     'Limit reached': 'border-amber-100 bg-amber-50 text-amber-700'
@@ -123,14 +123,14 @@ function Field({ label, hint, required = false, children }) {
 function SectionHeading({ icon: Icon, title, description, accessory }) {
     return <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 items-start gap-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600"><Icon size={18} /></div>
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600"><Icon size={18} /></div>
             <div><h3 className="font-bold tracking-tight text-slate-900">{title}</h3>{description && <p className="mt-0.5 text-xs leading-5 text-slate-500">{description}</p>}</div>
         </div>{accessory}
     </div>;
 }
 
 function Metric({ icon: Icon, title, value, note, tone = 'blue' }) {
-    const colors = tone === 'green' ? 'bg-emerald-50 text-emerald-600' : tone === 'amber' ? 'bg-amber-50 text-amber-600' : 'bg-blue-50 text-blue-600';
+    const colors = tone === 'green' ? 'bg-emerald-50 text-emerald-600' : tone === 'amber' ? 'bg-amber-50 text-amber-600' : 'bg-indigo-50 text-indigo-600';
     return <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-5">
         <div className="flex items-center justify-between gap-2"><span className="text-xs font-semibold text-slate-500">{title}</span><span className={`flex h-9 w-9 items-center justify-center rounded-xl ${colors}`}><Icon size={18} /></span></div>
         <div className="mt-2 text-2xl font-extrabold tracking-tight text-slate-950 tabular-nums">{value}</div>
@@ -461,7 +461,7 @@ const Promotions = () => {
             {/* Page introduction */}
             <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
                 <div className="min-w-0">
-                    <div className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-[0.16em] text-blue-600"><Sparkles size={14} /> Commerce / Marketing</div>
+                    <div className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-[0.16em] text-indigo-600"><Sparkles size={14} /> Commerce / Marketing</div>
                     <h1 className="text-2xl font-extrabold tracking-tight text-slate-950 sm:text-3xl">Discounts & promotions</h1>
                     <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">Build thoughtful offers, monitor coupon activity, and plan time-limited sales without leaving your dashboard.</p>
                 </div>
@@ -546,11 +546,11 @@ const Promotions = () => {
                                     <input type="checkbox" checked={form.isActive} onChange={e => setForm(prev => ({ ...prev, isActive: e.target.checked }))} className="h-5 w-5 shrink-0 accent-blue-600" />
                                 </label>
                             </div>
-                            <div className="rounded-2xl border border-dashed border-blue-200 bg-blue-50/60 p-4">
-                                <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-blue-600">Offer preview</p>
+                            <div className="rounded-2xl border border-dashed border-indigo-200 bg-indigo-50/60 p-4">
+                                <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-indigo-600">Offer preview</p>
                                 <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
                                     <div><p className="font-mono text-lg font-extrabold tracking-wider text-slate-950">{form.code.trim() || 'YOURCODE'}</p><p className="mt-0.5 text-sm text-slate-600">{couponValue(form)}{Number(form.minSubtotal) > 0 ? ` · Min. ${money(form.minSubtotal)}` : ''}</p></div>
-                                    <BadgePercent className="text-blue-500" size={26} />
+                                    <BadgePercent className="text-indigo-500" size={26} />
                                 </div>
                             </div>
                             <button type="submit" disabled={couponCreating} className={`${primaryButton} w-full`}>{couponCreating ? <Loader2 size={17} className="animate-spin" /> : <Plus size={17} />}{couponCreating ? 'Creating coupon…' : 'Create coupon'}</button>
@@ -569,7 +569,7 @@ const Promotions = () => {
                         {loading && promotions.length === 0 && !loadError ? <div className="p-5"><AdminLoadingState title="Loading coupons" description="Checking your promotion campaigns." /></div>
                             : loadError && promotions.length === 0 ? <p role="status" className="p-6 text-sm text-slate-500">Campaigns are unavailable until a refresh succeeds.</p>
                                 : promotions.length === 0 ? <div className="p-5"><AdminEmptyState icon={TicketPercent} title="No coupon codes yet" description="Create an offer using the form to start your first campaign." /></div>
-                                    : visibleCoupons.length === 0 ? <div className="px-5 py-14 text-center"><Search size={26} className="mx-auto text-slate-300" /><p className="mt-3 font-bold text-slate-800">No matching coupons</p><p className="mt-1 text-sm text-slate-500">Try another search or status.</p><button type="button" onClick={() => { setCouponSearch(''); setStatusFilter('All'); }} className="mt-4 text-sm font-bold text-blue-600 hover:underline">Clear filters</button></div>
+                                    : visibleCoupons.length === 0 ? <div className="px-5 py-14 text-center"><Search size={26} className="mx-auto text-slate-300" /><p className="mt-3 font-bold text-slate-800">No matching coupons</p><p className="mt-1 text-sm text-slate-500">Try another search or status.</p><button type="button" onClick={() => { setCouponSearch(''); setStatusFilter('All'); }} className="mt-4 text-sm font-bold text-indigo-600 hover:underline">Clear filters</button></div>
                                         : <div className="divide-y divide-slate-100" aria-live="polite">{visibleCoupons.map(promotion => {
                                             const status = couponStatus(promotion, now);
                                             const usage = Number(promotion.usageCount || 0);
@@ -587,7 +587,7 @@ const Promotions = () => {
                                                     <button type="button" onClick={() => copyCode(promotion.code)} title="Copy coupon code" aria-label={`Copy code ${promotion.code}`} className={`${secondaryButton} !min-h-9 !px-3`}><Copy size={14} />Copy</button>
                                                 </div>
                                                 <div className="mt-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
-                                                    <div className="min-w-0 flex-1"><p className="mb-1.5 text-xs font-semibold text-slate-500">{limit > 0 ? `${usage.toLocaleString()} / ${limit.toLocaleString()} uses` : `${usage.toLocaleString()} uses · Unlimited`}</p>{limit > 0 && <div role="progressbar" aria-valuenow={Math.min(usage, limit)} aria-valuemin={0} aria-valuemax={limit} aria-label={`${promotion.code} usage`} className="h-1.5 max-w-xs overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-blue-500" style={{ width: `${percent}%` }} /></div>}</div>
+                                                    <div className="min-w-0 flex-1"><p className="mb-1.5 text-xs font-semibold text-slate-500">{limit > 0 ? `${usage.toLocaleString()} / ${limit.toLocaleString()} uses` : `${usage.toLocaleString()} uses · Unlimited`}</p>{limit > 0 && <div role="progressbar" aria-valuenow={Math.min(usage, limit)} aria-valuemin={0} aria-valuemax={limit} aria-label={`${promotion.code} usage`} className="h-1.5 max-w-xs overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-indigo-500" style={{ width: `${percent}%` }} /></div>}</div>
                                                     <div className="flex items-center gap-2 self-end">
                                                         <button type="button" onClick={() => toggleCoupon(promotion)} disabled={pending} className={secondaryButton} aria-label={`${promotion.isActive ? 'Pause' : 'Activate'} ${promotion.code}`}>{pending ? <Loader2 size={15} className="animate-spin" /> : promotion.isActive ? <Pause size={15} /> : <Play size={15} />}{promotion.isActive ? 'Pause' : 'Activate'}</button>
                                                         <button type="button" onClick={() => setConfirmTarget({ kind: 'coupon', id: promotion._id, name: promotion.code })} disabled={pending} title={`Delete ${promotion.code}`} aria-label={`Delete ${promotion.code}`} className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-rose-100 text-rose-600 transition hover:bg-rose-50 focus-visible:ring-4 focus-visible:ring-rose-500/20 disabled:opacity-50"><Trash2 size={17} /></button>
@@ -601,7 +601,7 @@ const Promotions = () => {
 
             {activeTab === 'sales' && !hasScheduledSalesPlan && (
                 <section className="rounded-3xl border border-slate-200 bg-white px-6 py-12 text-center shadow-sm">
-                    <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-50 text-blue-600"><LockKeyhole size={25} /></div>
+                    <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600"><LockKeyhole size={25} /></div>
                     <h2 className="mt-4 text-xl font-extrabold text-slate-900">Scheduled sales are a plan feature</h2>
                     <p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-slate-500">Available on eligible Growth and Pro plans. You can still create and manage standard coupon codes.</p>
                     <Link to="/dashboard/billing" className={`${primaryButton} mt-5`}>Compare plans <ArrowRight size={16} /></Link>
@@ -639,38 +639,38 @@ const Promotions = () => {
                             </div>
 
                             {saleForm.scope === 'selected_products' && <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 sm:p-4">
-                                <div className="flex items-center justify-between gap-2"><p className="flex items-center gap-2 text-sm font-bold text-slate-900"><Package size={16} className="text-blue-600" /> Choose products</p><span className="rounded-full bg-blue-100 px-2.5 py-1 text-xs font-bold text-blue-700">{saleForm.productIds.length} selected</span></div>
+                                <div className="flex items-center justify-between gap-2"><p className="flex items-center gap-2 text-sm font-bold text-slate-900"><Package size={16} className="text-indigo-600" /> Choose products</p><span className="rounded-full bg-indigo-100 px-2.5 py-1 text-xs font-bold text-indigo-700">{saleForm.productIds.length} selected</span></div>
                                 <p className="text-xs text-slate-500">Every variant of a selected product is included.</p>
                                 <label className="relative block"><span className="sr-only">Search products for sale</span><Search size={16} className="pointer-events-none absolute left-3.5 top-3.5 text-slate-400" /><input className={`${inputClass} pl-10`} placeholder="Find products…" value={saleProductSearch} onChange={e => { setSaleProductSearch(e.target.value); setSaleProductPage(1); }} /></label>
                                 <div className="max-h-72 space-y-2 overflow-y-auto overscroll-contain pr-1" aria-live="polite">
                                     {saleProductLoading ? <p className="p-3 text-sm text-slate-500">Loading products…</p> : saleProductOptions.length === 0 ? <p className="rounded-xl bg-white p-3 text-sm text-slate-500">No products found.</p> : saleProductOptions.map(product => {
                                         const selected = saleForm.productIds.includes(product._id);
-                                        return <button type="button" key={product._id} aria-pressed={selected} onClick={() => toggleSaleProduct(product)} className={`flex w-full min-w-0 items-center gap-3 rounded-xl border p-2.5 text-left transition focus-visible:ring-4 focus-visible:ring-blue-500/20 ${selected ? 'border-blue-300 bg-blue-50' : 'border-slate-200 bg-white hover:border-slate-300'}`}>
-                                            <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${selected ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-400'}`}>{selected ? <Check size={18} /> : <ShoppingBag size={17} />}</span>
+                                        return <button type="button" key={product._id} aria-pressed={selected} onClick={() => toggleSaleProduct(product)} className={`flex w-full min-w-0 items-center gap-3 rounded-xl border p-2.5 text-left transition focus-visible:ring-4 focus-visible:ring-indigo-500/20 ${selected ? 'border-indigo-300 bg-indigo-50' : 'border-slate-200 bg-white hover:border-slate-300'}`}>
+                                            <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${selected ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-400'}`}>{selected ? <Check size={18} /> : <ShoppingBag size={17} />}</span>
                                             <span className="min-w-0 flex-1"><span className="block truncate text-sm font-bold text-slate-900">{product.title}</span><span className="block text-xs text-slate-500">{product.status || 'Draft'} · {money(product.pricing?.sellingPrice)}{product.variantCount > 1 ? ` · ${product.variantCount} variants` : ''}</span></span>
-                                            <span className={`text-xs font-bold ${selected ? 'text-blue-700' : 'text-slate-400'}`}>{selected ? 'Added' : 'Add'}</span>
+                                            <span className={`text-xs font-bold ${selected ? 'text-indigo-700' : 'text-slate-400'}`}>{selected ? 'Added' : 'Add'}</span>
                                         </button>;
                                     })}
                                 </div>
                                 {saleProductPagination.pages > 1 && <div className="flex items-center justify-between gap-2 border-t border-slate-200 pt-3 text-xs font-semibold text-slate-500"><button type="button" disabled={saleProductPage <= 1 || saleProductLoading} onClick={() => setSaleProductPage(p => Math.max(1, p - 1))} className={secondaryButton}><ChevronLeft size={15} /> Prev</button><span>Page {saleProductPagination.page} of {saleProductPagination.pages}</span><button type="button" disabled={saleProductPage >= saleProductPagination.pages || saleProductLoading} onClick={() => setSaleProductPage(p => p + 1)} className={secondaryButton}>Next <ChevronRight size={15} /></button></div>}
-                                {saleForm.productIds.length > 0 && <div className="border-t border-slate-200 pt-3"><div className="mb-2 flex items-center justify-between gap-2"><p className="text-xs font-bold text-slate-600">Selected products</p><button type="button" onClick={() => setSaleForm(prev => ({ ...prev, productIds: [] }))} className="text-xs font-bold text-blue-600 hover:underline">Clear all</button></div><div className="flex flex-wrap gap-2">{saleForm.productIds.map((id, index) => <button type="button" key={id} onClick={() => setSaleForm(prev => ({ ...prev, productIds: prev.productIds.filter(item => item !== id) }))} aria-label={`Remove ${productLabels[id] || `selected product ${index + 1}`}`} className="inline-flex max-w-full items-center gap-1 rounded-lg bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-blue-50"><span className="max-w-40 truncate">{productLabels[id] || `Product ${index + 1}`}</span><X size={13} /></button>)}</div></div>}
+                                {saleForm.productIds.length > 0 && <div className="border-t border-slate-200 pt-3"><div className="mb-2 flex items-center justify-between gap-2"><p className="text-xs font-bold text-slate-600">Selected products</p><button type="button" onClick={() => setSaleForm(prev => ({ ...prev, productIds: [] }))} className="text-xs font-bold text-indigo-600 hover:underline">Clear all</button></div><div className="flex flex-wrap gap-2">{saleForm.productIds.map((id, index) => <button type="button" key={id} onClick={() => setSaleForm(prev => ({ ...prev, productIds: prev.productIds.filter(item => item !== id) }))} aria-label={`Remove ${productLabels[id] || `selected product ${index + 1}`}`} className="inline-flex max-w-full items-center gap-1 rounded-lg bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-indigo-50"><span className="max-w-40 truncate">{productLabels[id] || `Product ${index + 1}`}</span><X size={13} /></button>)}</div></div>}
                             </div>}
 
                             {saleForm.scope === 'selected_collections' && <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 sm:p-4">
-                                <div className="flex items-center justify-between gap-2"><p className="flex items-center gap-2 text-sm font-bold text-slate-900"><Layers size={16} className="text-blue-600" /> Choose collections</p><span className="rounded-full bg-blue-100 px-2.5 py-1 text-xs font-bold text-blue-700">{saleForm.collectionIds.length} selected</span></div>
+                                <div className="flex items-center justify-between gap-2"><p className="flex items-center gap-2 text-sm font-bold text-slate-900"><Layers size={16} className="text-indigo-600" /> Choose collections</p><span className="rounded-full bg-indigo-100 px-2.5 py-1 text-xs font-bold text-indigo-700">{saleForm.collectionIds.length} selected</span></div>
                                 <p className="text-xs text-slate-500">The sale applies to all public products in each collection.</p>
                                 <label className="relative block"><span className="sr-only">Search collections for sale</span><Search size={16} className="pointer-events-none absolute left-3.5 top-3.5 text-slate-400" /><input className={`${inputClass} pl-10`} placeholder="Find collections…" value={saleCollectionSearch} onChange={e => setSaleCollectionSearch(e.target.value)} /></label>
                                 <div className="max-h-72 space-y-2 overflow-y-auto overscroll-contain pr-1" aria-live="polite">
                                     {saleCollectionLoading ? <p className="p-3 text-sm text-slate-500">Loading collections…</p> : saleCollectionOptions.length === 0 ? <p className="rounded-xl bg-white p-3 text-sm text-slate-500">No active collections found.</p> : saleCollectionOptions.map(collection => {
                                         const selected = saleForm.collectionIds.includes(collection._id);
-                                        return <button type="button" key={collection._id} aria-pressed={selected} onClick={() => toggleSaleCollection(collection)} className={`flex w-full min-w-0 items-center gap-3 rounded-xl border p-2.5 text-left transition focus-visible:ring-4 focus-visible:ring-blue-500/20 ${selected ? 'border-blue-300 bg-blue-50' : 'border-slate-200 bg-white hover:border-slate-300'}`}>
-                                            <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${selected ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-400'}`}>{selected ? <Check size={18} /> : <Layers size={17} />}</span>
+                                        return <button type="button" key={collection._id} aria-pressed={selected} onClick={() => toggleSaleCollection(collection)} className={`flex w-full min-w-0 items-center gap-3 rounded-xl border p-2.5 text-left transition focus-visible:ring-4 focus-visible:ring-indigo-500/20 ${selected ? 'border-indigo-300 bg-indigo-50' : 'border-slate-200 bg-white hover:border-slate-300'}`}>
+                                            <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${selected ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-400'}`}>{selected ? <Check size={18} /> : <Layers size={17} />}</span>
                                             <span className="min-w-0 flex-1"><span className="block truncate text-sm font-bold text-slate-900">{collection.title}</span><span className="block text-xs text-slate-500">{collection.productIds?.length || collection.productCount || 0} products</span></span>
-                                            <span className={`text-xs font-bold ${selected ? 'text-blue-700' : 'text-slate-400'}`}>{selected ? 'Added' : 'Add'}</span>
+                                            <span className={`text-xs font-bold ${selected ? 'text-indigo-700' : 'text-slate-400'}`}>{selected ? 'Added' : 'Add'}</span>
                                         </button>;
                                     })}
                                 </div>
-                                {saleForm.collectionIds.length > 0 && <div className="border-t border-slate-200 pt-3"><div className="mb-2 flex items-center justify-between gap-2"><p className="text-xs font-bold text-slate-600">Selected collections</p><button type="button" onClick={() => setSaleForm(prev => ({ ...prev, collectionIds: [] }))} className="text-xs font-bold text-blue-600 hover:underline">Clear all</button></div><div className="flex flex-wrap gap-2">{saleForm.collectionIds.map((id, index) => <button type="button" key={id} onClick={() => setSaleForm(prev => ({ ...prev, collectionIds: prev.collectionIds.filter(item => item !== id) }))} aria-label={`Remove ${collectionLabels[id] || `selected collection ${index + 1}`}`} className="inline-flex max-w-full items-center gap-1 rounded-lg bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-blue-50"><span className="max-w-40 truncate">{collectionLabels[id] || `Collection ${index + 1}`}</span><X size={13} /></button>)}</div></div>}
+                                {saleForm.collectionIds.length > 0 && <div className="border-t border-slate-200 pt-3"><div className="mb-2 flex items-center justify-between gap-2"><p className="text-xs font-bold text-slate-600">Selected collections</p><button type="button" onClick={() => setSaleForm(prev => ({ ...prev, collectionIds: [] }))} className="text-xs font-bold text-indigo-600 hover:underline">Clear all</button></div><div className="flex flex-wrap gap-2">{saleForm.collectionIds.map((id, index) => <button type="button" key={id} onClick={() => setSaleForm(prev => ({ ...prev, collectionIds: prev.collectionIds.filter(item => item !== id) }))} aria-label={`Remove ${collectionLabels[id] || `selected collection ${index + 1}`}`} className="inline-flex max-w-full items-center gap-1 rounded-lg bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-indigo-50"><span className="max-w-40 truncate">{collectionLabels[id] || `Collection ${index + 1}`}</span><X size={13} /></button>)}</div></div>}
                             </div>}
 
                             <div className="border-t border-slate-100 pt-5"><p className="mb-3 text-xs font-bold uppercase tracking-wider text-slate-400">Sale timing</p><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">
@@ -696,10 +696,10 @@ const Promotions = () => {
                                         <Field label="Desktop image URL (optional)" hint="Use an HTTPS image URL or a relative media path."><input type="text" inputMode="url" className={inputClass} placeholder="https://cdn.example.com/sale.jpg" value={saleForm.popup.desktopImage} onChange={e => updatePopup('desktopImage', e.target.value)} /></Field>
                                         <Field label="Mobile image URL (optional)" hint="Use an HTTPS image URL or a relative media path."><input type="text" className={inputClass} placeholder="/images/sale-mobile.jpg" value={saleForm.popup.mobileImage} onChange={e => updatePopup('mobileImage', e.target.value)} /></Field>
                                     </div>}
-                                    <div className="rounded-xl border border-dashed border-blue-200 bg-blue-50/70 p-3" aria-label="Popup content preview"><p className="text-[10px] font-bold uppercase tracking-[0.12em] text-blue-600">Popup text preview</p><p className="mt-2 font-bold text-slate-900">{saleForm.popup.title || 'Your sale announcement'}</p><p className="mt-1 whitespace-pre-line break-words text-xs leading-5 text-slate-600">{saleForm.popup.message || 'Your message will appear here.'}</p></div>
+                                    <div className="rounded-xl border border-dashed border-indigo-200 bg-indigo-50/70 p-3" aria-label="Popup content preview"><p className="text-[10px] font-bold uppercase tracking-[0.12em] text-indigo-600">Popup text preview</p><p className="mt-2 font-bold text-slate-900">{saleForm.popup.title || 'Your sale announcement'}</p><p className="mt-1 whitespace-pre-line break-words text-xs leading-5 text-slate-600">{saleForm.popup.message || 'Your message will appear here.'}</p></div>
                                 </div>}
                             </div>
-                            <div className="rounded-2xl border border-blue-100 bg-blue-50/60 p-4"><div className="flex items-start gap-2"><ShieldCheck size={18} className="mt-0.5 shrink-0 text-blue-600" /><div><p className="text-xs font-bold text-slate-800">Review before scheduling</p><p className="mt-1 text-xs leading-5 text-slate-600">This campaign changes public prices in its selected scope while it is active. Check the dates, product selection and priority carefully.</p></div></div></div>
+                            <div className="rounded-2xl border border-indigo-100 bg-indigo-50/60 p-4"><div className="flex items-start gap-2"><ShieldCheck size={18} className="mt-0.5 shrink-0 text-indigo-600" /><div><p className="text-xs font-bold text-slate-800">Review before scheduling</p><p className="mt-1 text-xs leading-5 text-slate-600">This campaign changes public prices in its selected scope while it is active. Check the dates, product selection and priority carefully.</p></div></div></div>
                             <button disabled={saleCreating} type="submit" className={`${primaryButton} w-full`}>{saleCreating ? <Loader2 size={17} className="animate-spin" /> : <CalendarClock size={17} />}{saleCreating ? 'Scheduling…' : 'Schedule sale'}</button>
                         </form>}
                     </section>
@@ -715,12 +715,12 @@ const Promotions = () => {
                                     const ended = saleStatus.toLowerCase() === 'ended' || saleStatus.toLowerCase() === 'cancelled';
                                     const scopeLabel = sale.scope === 'selected_products' ? `${sale.productIds?.length || 0} products` : sale.scope === 'selected_collections' ? `${sale.collectionIds?.length || 0} collections` : 'Entire store';
                                     return <article key={sale._id} className="px-5 py-5 transition hover:bg-slate-50/70 sm:px-6">
-                                        <div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0 flex-1"><p className="break-words text-base font-bold text-slate-900">{sale.name}</p><div className="mt-2 flex flex-wrap items-center gap-2"><span className="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-bold text-blue-700">{sale.discountType === 'percentage' ? `${sale.discountValue}% off` : `${money(sale.discountValue)} off`}</span><span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">{scopeLabel}</span><StatusPill label={saleStatus.charAt(0).toUpperCase() + saleStatus.slice(1)} /></div></div>
+                                        <div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0 flex-1"><p className="break-words text-base font-bold text-slate-900">{sale.name}</p><div className="mt-2 flex flex-wrap items-center gap-2"><span className="rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-700">{sale.discountType === 'percentage' ? `${sale.discountValue}% off` : `${money(sale.discountValue)} off`}</span><span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">{scopeLabel}</span><StatusPill label={saleStatus.charAt(0).toUpperCase() + saleStatus.slice(1)} /></div></div>
                                             {!ended && <button type="button" onClick={() => setConfirmTarget({ kind: 'sale', id: sale._id, name: sale.name })} disabled={busyId === `remove-${sale._id}`} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-rose-100 px-3 py-2 text-xs font-bold text-rose-600 transition hover:bg-rose-50 disabled:opacity-50">Cancel sale</button>}
                                         </div>
                                         <div className="mt-4 grid gap-3 rounded-2xl bg-slate-50 p-3 text-xs text-slate-600 sm:grid-cols-2"><div><span className="block font-bold text-slate-500">Starts</span><span className="mt-1 block font-medium text-slate-900">{dateLabel(sale.startsAt)}</span></div><div><span className="block font-bold text-slate-500">Ends</span><span className="mt-1 block font-medium text-slate-900">{dateLabel(sale.endsAt)}</span></div></div>
                                         {sale.scope === 'selected_collections' && sale.selectedCollections?.length > 0 && <p className="mt-3 break-words text-xs text-slate-500">Collections: {sale.selectedCollections.map(item => item.title).join(', ')}</p>}
-                                        {sale.popup?.enabled && <p className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700"><Sparkles size={14} /> Storefront popup enabled</p>}
+                                        {sale.popup?.enabled && <p className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-700"><Sparkles size={14} /> Storefront popup enabled</p>}
                                     </article>;
                                 })}</div>}
                     </section>

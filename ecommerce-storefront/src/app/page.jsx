@@ -1,6 +1,7 @@
 import LandingPageClient from "./LandingPageClient";
 import {
-    faqItems,
+    DEFAULT_TRIAL_DAYS,
+    getFaqItems,
     LANDING_DESCRIPTION,
     LANDING_SITE_NAME,
     LANDING_SITE_URL,
@@ -101,10 +102,10 @@ const buildSoftwareApplicationJsonLd = (plans) => ({
     },
 });
 
-const faqJsonLd = {
+const buildFaqJsonLd = (trialDays) => ({
     "@context": "https://schema.org",
     "@type": "FAQPage",
-    mainEntity: faqItems.map((item) => ({
+    mainEntity: getFaqItems(trialDays).map((item) => ({
         "@type": "Question",
         name: item.question,
         acceptedAnswer: {
@@ -112,30 +113,36 @@ const faqJsonLd = {
             text: item.answer,
         },
     })),
-};
+});
 
-const getPublicPricingPlans = async () => {
+const fallbackPricing = { plans: pricingPlans, trialDays: DEFAULT_TRIAL_DAYS };
+
+const getPublicPricing = async () => {
     const baseUrl = (process.env.API_URL || process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api')
         .replace(/\/$/, '');
     try {
         const response = await fetch(`${baseUrl}/public/plans`, {
             next: { revalidate: 300 }
         });
-        if (!response.ok) return pricingPlans;
+        if (!response.ok) return fallbackPricing;
         const payload = await response.json();
-        return Array.isArray(payload?.data) && payload.data.length > 0 ? payload.data : pricingPlans;
+        const trialDays = payload?.trialDays;
+        return {
+            plans: Array.isArray(payload?.data) && payload.data.length > 0 ? payload.data : pricingPlans,
+            trialDays: Number.isInteger(trialDays) && trialDays > 0 ? trialDays : DEFAULT_TRIAL_DAYS
+        };
     } catch {
-        return pricingPlans;
+        return fallbackPricing;
     }
 };
 
 export default async function PlatformLandingPage() {
-    const activePricingPlans = await getPublicPricingPlans();
+    const { plans, trialDays } = await getPublicPricing();
     const jsonLd = [
         organizationJsonLd,
         websiteJsonLd,
-        buildSoftwareApplicationJsonLd(activePricingPlans),
-        faqJsonLd,
+        buildSoftwareApplicationJsonLd(plans),
+        buildFaqJsonLd(trialDays),
     ];
 
     return (
@@ -144,7 +151,7 @@ export default async function PlatformLandingPage() {
                 type="application/ld+json"
                 dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
             />
-            <LandingPageClient plans={activePricingPlans} />
+            <LandingPageClient plans={plans} trialDays={trialDays} />
         </>
     );
 }

@@ -1541,7 +1541,7 @@ const StoreBuilderPage = () => {
                         <div>
                             <h3 className="font-black text-slate-950">Available with Growth</h3>
                             <p className="mt-1 text-sm leading-6 text-slate-600">{selectedPlanRestriction}</p>
-                            <a href="/dashboard/billing" className="mt-3 inline-flex rounded-lg bg-blue-600 px-4 py-2 text-sm font-black text-white hover:bg-blue-700">
+                            <a href="/dashboard/billing" className="mt-3 inline-flex rounded-lg bg-slate-950 px-4 py-2 text-sm font-black text-white hover:bg-indigo-700">
                                 View plans
                             </a>
                         </div>

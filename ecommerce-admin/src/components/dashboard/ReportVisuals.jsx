@@ -1,11 +1,11 @@
 import { Layers3 } from 'lucide-react';
 import './report-workspace.css';
 
-const colors = ['#4f46e5', '#0891b2', '#059669', '#d97706', '#e11d48', '#64748b'];
+const colors = ['var(--admin-primary-hover)', '#527f87', '#059669', '#d97706', '#e11d48', '#64748b'];
 const number = value => Number(value).toLocaleString(undefined, { maximumFractionDigits: 2 });
 
 export function ReportHeader({ eyebrow, title, description, children }) {
-    return <header className="report-hero">
+    return <header className="admin-hero report-hero">
         <div className="report-hero-content">
             <p className="report-eyebrow"><Layers3 size={14} aria-hidden="true" />{eyebrow}</p>
             <h1>{title}</h1>

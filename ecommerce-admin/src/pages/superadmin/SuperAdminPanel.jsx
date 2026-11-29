@@ -132,11 +132,11 @@ const SuperAdminPanel = () => {
 
     return (
         <div className="mx-auto max-w-7xl space-y-6 p-4 sm:p-6 lg:p-8">
-            <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <header className="admin-hero flex flex-col gap-4 p-6 sm:p-8 sm:flex-row sm:items-end sm:justify-between">
                 <div>
-                    <h1 className="text-2xl font-black text-slate-950">Platform Overview</h1>
-                    <p className="mt-1 text-sm text-slate-500">
-                        Platform health and urgent decisions only. Configuration now lives in dedicated workspaces.
+                    <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Platform Overview</h1>
+                    <p className="mt-2 text-sm leading-6 text-indigo-100">
+                        Monitor shop activity, platform health and decisions that need your attention.
                     </p>
                 </div>
                 <button

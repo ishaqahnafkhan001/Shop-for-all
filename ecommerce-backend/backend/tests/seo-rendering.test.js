@@ -563,7 +563,7 @@ test('storefront theme keeps Google site name compatible for old and new themes'
     assert.equal(normalizeTheme({ seo: { siteName: 'Adi Jewellery' } }).seo.siteName, 'Adi Jewellery');
 });
 
-test('root Scaleup landing page has production SEO and conversion sections', () => {
+test('root Scaleup landing page has production SEO and conversion sections', async () => {
     const page = readRepo('ecommerce-storefront/src/app/page.jsx');
     const layout = readRepo('ecommerce-storefront/src/app/layout.jsx');
     const client = readRepo('ecommerce-storefront/src/app/LandingPageClient.jsx');
@@ -582,7 +582,13 @@ test('root Scaleup landing page has production SEO and conversion sections', () 
     assert.match(page, /application\/ld\+json/);
     assert.match(layout, /Scaleup \| Launch Your Online Store Without Coding/);
     assert.doesNotMatch(layout, /ShopForAll/);
-    assert.match(client, /Start 14-Day Free Trial/);
+    assert.match(client, /Start \{trialDays\}-Day Free Trial/);
+    assert.match(page, /<LandingPageClient plans=\{plans\} trialDays=\{trialDays\} \/>/);
+    const { DEFAULT_TRIAL_DAYS, getFaqItems } = await import(pathToFileURL(
+        path.join(repoRoot, 'ecommerce-storefront/src/app/landingContent.js')
+    ).href);
+    assert.equal(DEFAULT_TRIAL_DAYS, require('../config/subscriptionPlans').TRIAL_DAYS);
+    assert.match(getFaqItems(DEFAULT_TRIAL_DAYS).find(item => item.question === 'Is there a free trial?').answer, /45-day Beginner trial/);
     assert.match(client, /Built for Bangladesh online sellers/);
     assert.match(client, /id="pricing"/);
     assert.match(client, /href="\/login"/);

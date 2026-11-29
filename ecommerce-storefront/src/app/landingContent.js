@@ -1,6 +1,7 @@
 export const LANDING_SITE_URL = "https://www.scaleup.codes";
 export const LANDING_SITE_NAME = "Scaleup";
 export const LANDING_TITLE = "Scaleup | Launch Your Online Store Without Coding";
+export const DEFAULT_TRIAL_DAYS = 45;
 export const LANDING_DESCRIPTION =
     "Create a professional online store with Scaleup. Build your storefront, manage products, orders, customers, themes, SEO, and growth tools from one simple dashboard.";
 
@@ -20,99 +21,29 @@ export const landingKeywords = [
 export const navLinks = [
     { label: "Features", href: "#features" },
     { label: "Pricing", href: "#pricing" },
-    { label: "How it works", href: "#how-it-works" },
     { label: "FAQ", href: "#faq" },
-];
-
-export const trustChips = [
-    "14-day Beginner trial",
-    "No coding required",
-    "Mobile-ready storefront",
-    "Product, order & customer tools",
-    "SEO-friendly store pages",
-];
-
-export const businessOutcomes = [
-    "Launch without code",
-    "Manage daily store operations",
-    "Start on a Scaleup subdomain",
-    "Built for Bangladesh commerce",
 ];
 
 export const platformModules = [
     {
         key: "brand",
         title: "Store Builder",
-        text: "Customize colors, logo, homepage sections, banners, checkout branding, policies, and SEO settings without touching code.",
-        metrics: ["Live preview", "Mobile ready", "No code"],
+        text: "Customize your theme, homepage, and branding without writing code.",
     },
     {
         key: "catalog",
         title: "Catalog tools",
-        text: "Create products with images, variants, categories, stock, SKU data, and seller-friendly product management.",
-        metrics: ["Products", "Variants", "Stock"],
+        text: "Organize products, variants, and stock from one catalog.",
     },
     {
         key: "orders",
         title: "Order operations",
-        text: "Manage orders from pending to delivered with tracking, cancellation support, returns, refunds, and customer updates.",
-        metrics: ["Tracking", "COD flow", "Returns"],
+        text: "Track orders and deliveries, manage returns, and handle cash on delivery.",
     },
     {
         key: "growth",
         title: "Growth Center",
-        text: "Understand views, add-to-carts, checkouts, product performance, and practical next steps for marketing.",
-        metrics: ["Insights", "SEO", "Ad helper"],
-    },
-];
-
-export const localSellerCards = [
-    {
-        key: "social",
-        title: "Facebook & Instagram sellers",
-        text: "Move from inbox orders to a professional storefront with products, cart, checkout, and order tracking.",
-    },
-    {
-        key: "cod",
-        title: "COD-friendly operations",
-        text: "Manage orders clearly from pending to delivered, with customer tracking, cancellation support, and return workflows.",
-    },
-    {
-        key: "payments",
-        title: "Local payment workflow",
-        text: "Suitable for bKash, Nagad, bank transfer, and COD-style manual payment workflows when configured by the seller.",
-    },
-    {
-        key: "mobile",
-        title: "Mobile-first shopping",
-        text: "Give customers a clean mobile storefront that works smoothly on phones from product discovery to checkout.",
-    },
-];
-
-export const proofCards = [
-    {
-        title: "Storefront homepage",
-        text: "Hero banners, product sections, search, filters, trust cards, policies, and a responsive footer.",
-    },
-    {
-        title: "Product page",
-        text: "Gallery, variants, stock status, pricing, product details, reviews, and mobile purchase actions.",
-    },
-    {
-        title: "Vendor dashboard",
-        text: "Overview, onboarding checklist, products, customers, orders, returns, notifications, and settings.",
-    },
-    {
-        title: "Orders page",
-        text: "Order status, customer details, tracking, fulfillment workflow, cancellation, return, and refund handling.",
-    },
-    {
-        title: "Growth Center",
-        text: "Product performance, search analytics, seller actions, ad copy planning, and traffic insights.",
-    },
-    {
-        title: "Store Builder",
-        text: "Theme controls, section editor, preview modes, product-card styling, footer, policies, and checkout branding.",
+        text: "See what shoppers browse, add to cart, and buy so you can plan your next promotion.",
     },
 ];
 
@@ -206,37 +137,14 @@ export const pricingPlans = [
     },
 ];
 
-export const howItWorksSteps = [
-    {
-        number: "01",
-        title: "Create your store",
-        text: "Enter store details and verify your email with OTP.",
-    },
-    {
-        number: "02",
-        title: "Customize your storefront",
-        text: "Add branding, hero content, products, policies, and SEO details.",
-    },
-    {
-        number: "03",
-        title: "Manage orders",
-        text: "Track orders, customers, cancellations, returns, and seller operations from the dashboard.",
-    },
-    {
-        number: "04",
-        title: "Grow your business",
-        text: "Use analytics, SEO-friendly pages, and Growth Center insights to improve your store.",
-    },
-];
-
-export const faqItems = [
+export const getFaqItems = (trialDays) => [
     {
         question: "Do I need coding knowledge?",
         answer: "No. Scaleup is built for sellers who want a professional online store without hiring a developer for daily storefront, product, and order work.",
     },
     {
         question: "Is there a free trial?",
-        answer: "Yes. Every new vendor starts with a 14-day Beginner trial. You can choose a paid plan later when you need more capacity or tools.",
+        answer: `Yes. Every new vendor starts with a ${trialDays}-day Beginner trial. You can choose a paid plan later when you need more capacity or tools.`,
     },
     {
         question: "Can I use my own domain?",
@@ -252,7 +160,7 @@ export const faqItems = [
     },
     {
         question: "What happens after I create my store?",
-        answer: "You verify your email, the platform creates your store, and you can continue setup from the vendor dashboard.",
+        answer: "After you verify by email or SMS, Scaleup creates your store and opens your vendor dashboard.",
     },
 ];
 
@@ -262,16 +170,14 @@ export const footerColumns = [
         links: [
             { label: "Features", href: "#features" },
             { label: "Pricing", href: "#pricing" },
-            { label: "Store Builder", href: "#features" },
-            { label: "Growth Center", href: "#features" },
+            { label: "FAQ", href: "#faq" },
         ],
     },
     {
-        title: "Company",
+        title: "Support",
         links: [
-            { label: "About", href: "#store-preview" },
             { label: "Contact", href: "mailto:support@scaleup.codes" },
-            { label: "Support", href: "mailto:support@scaleup.codes" },
+            { label: "Log in", href: "/login" },
         ],
     },
     {
@@ -281,13 +187,6 @@ export const footerColumns = [
             { label: "Terms & Conditions", href: "/legal/terms" },
             { label: "Refund Policy", href: "/legal/refund" },
             { label: "Shipping Policy", href: "/legal/shipping" },
-        ],
-    },
-    {
-        title: "Get started",
-        links: [
-            { label: "Login", href: "/login" },
-            { label: "Create Store", href: "#registration" },
         ],
     },
 ];

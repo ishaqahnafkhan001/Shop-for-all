@@ -1,5 +1,6 @@
 const UNLIMITED = null;
 const PLAN_CONFIG_VERSION = 2;
+const TRIAL_DAYS = 45;
 
 const STORE_BUILDER_CAPABILITIES = {
     none: {
@@ -268,6 +269,7 @@ const getCanonicalPlan = (value = 'starter') => PLAN_DEFINITIONS[normalizePlanKe
 module.exports = {
     UNLIMITED,
     PLAN_CONFIG_VERSION,
+    TRIAL_DAYS,
     PLAN_ORDER,
     SUBSCRIPTION_STATUS_REGISTRY,
     PLAN_DEFINITIONS,

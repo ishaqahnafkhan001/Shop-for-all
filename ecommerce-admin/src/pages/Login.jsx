@@ -4,7 +4,7 @@ import LoginForm from '../auth/LoginForm.jsx';
 const Login = () => {
     return (
         <AuthLayout
-            title="ScaleUp Admin"
+            title="Admin workspace"
             subtitle="Sign in to manage your storefront"
         >
             <LoginForm />

@@ -46,7 +46,7 @@ const { notifyCustomerRegistered } = require('../services/shopEventNotificationS
 const { getDefaultDeadline, isVerificationSuspension } = require('../services/vendorVerificationService');
 const { getShopPlanAccess } = require('../services/billing/planAccessService');
 const { getSubscriptionUsage, toLegacyUsageShape } = require('../services/billing/subscriptionUsageService');
-const { createTrialForShop, isBillingSuspension } = require('../services/billing/subscriptionService');
+const { createTrialForShop, isBillingSuspension, TRIAL_DAYS } = require('../services/billing/subscriptionService');
 const { SUBSCRIPTION_EVENTS, emitSubscriptionEvent } = require('../services/billing/subscriptionEvents');
 const { buildDefaultPolicies } = require('../services/policies/defaultPolicyTemplates');
 const { enqueueRegistrationNotifications } = require('../services/registrationNotificationService');
@@ -510,7 +510,7 @@ exports.registerVendor = async (req, res) => {
             verificationDeadline: newShop.verification?.deadline || getDefaultDeadline(newShop)
         }], { session });
 
-        await createTrialForShop(newShop, {
+        const trial = await createTrialForShop(newShop, {
             session,
             selectedPlanSlug: selectedPlanSlug || 'beginner',
             intendedPlanId: selectedPlanId || null
@@ -530,15 +530,18 @@ exports.registerVendor = async (req, res) => {
         await emitSubscriptionEvent(SUBSCRIPTION_EVENTS.TRIAL_STARTED, {
             req,
             shopId: newShop._id,
+            subscriptionId: trial._id,
             planKey: 'beginner',
             newValue: {
                 status: 'trialing',
                 planKey: 'beginner',
                 planName: 'Beginner',
                 intendedPlanSlug: selectedPlanSlug || 'beginner',
-                trialEndsAt: newShop.plan?.trialEndsAt || null
+                trialStartedAt: trial.trialStartedAt,
+                trialEndsAt: trial.trialEndsAt
             },
-            affectedResources: ['subscription', 'trial']
+            affectedResources: ['subscription', 'trial'],
+            metadata: { trialDays: TRIAL_DAYS }
         }).catch(error => console.warn('Registration billing event failed after commit:', { code: error?.code || error?.name || 'EVENT_ERROR' }));
 
         const token = signSessionToken({ account, membership, user: newAdmin });

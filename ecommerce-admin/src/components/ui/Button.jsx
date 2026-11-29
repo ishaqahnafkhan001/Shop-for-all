@@ -1,5 +1,5 @@
 const variantClasses = {
-    primary: 'border-transparent bg-indigo-600 text-white hover:bg-indigo-700 focus:ring-indigo-500',
+    primary: 'border-transparent bg-[var(--admin-primary)] text-white hover:bg-[var(--admin-primary-hover)] focus:ring-indigo-500',
     secondary: 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 focus:ring-slate-400',
     danger: 'border-transparent bg-rose-600 text-white hover:bg-rose-700 focus:ring-rose-500',
     ghost: 'border-transparent bg-transparent text-slate-700 hover:bg-slate-100 focus:ring-slate-400',
@@ -28,7 +28,7 @@ const Button = ({
             type={type}
             onClick={onClick}
             disabled={isDisabled}
-            className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border font-semibold shadow-sm transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60 ${variantClasses[variant] || variantClasses.primary} ${sizeClasses[size] || sizeClasses.md} ${className}`}
+            className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border font-semibold shadow-sm transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60 ${variantClasses[variant] || variantClasses.primary} ${sizeClasses[size] || sizeClasses.md} ${className}`}
         >
             {isLoading ? (
                 <span className="flex items-center">

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import {
     Activity,
@@ -123,7 +123,7 @@ const navigationLinkClass = (isActive) => [
     'transition-colors duration-150 motion-reduce:transition-none',
     'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2',
     isActive
-        ? 'bg-indigo-50 text-indigo-800 shadow-sm ring-1 ring-inset ring-indigo-100 before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-r-full before:bg-indigo-600'
+        ? 'bg-slate-950 text-white'
         : 'text-slate-600 hover:bg-slate-100/80 hover:text-slate-950'
 ].join(' ');
 
@@ -202,13 +202,13 @@ const VendorNavigationLink = ({ item, user, onNavigate }) => {
                 <>
                     <span className={`flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg transition-colors ${
                         isActive
-                            ? 'bg-white text-indigo-600 shadow-sm ring-1 ring-indigo-100'
+                            ? 'text-[var(--admin-lime)]'
                             : 'text-slate-400 group-hover:text-slate-600'
                     }`}>
                         <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
                     </span>
                     <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                    {isActive && <span className="h-1.5 w-1.5 flex-shrink-0 rounded-full bg-indigo-600" aria-hidden="true" />}
+                    {isActive && <span className="h-1.5 w-1.5 flex-shrink-0 rounded-full bg-[var(--admin-lime)]" aria-hidden="true" />}
                 </>
             )}
         </NavLink>
@@ -259,13 +259,13 @@ const PlatformNavigation = ({ groups, onNavigate, user, searchQuery }) => {
                                             <>
                                                 <span className={`flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg transition-colors ${
                                                     isActive
-                                                        ? 'bg-white text-indigo-600 shadow-sm ring-1 ring-indigo-100'
+                                                        ? 'text-[var(--admin-lime)]'
                                                         : 'text-slate-400 group-hover:text-slate-600'
                                                 }`}>
                                                     <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
                                                 </span>
                                                 <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                                                {isActive && <span className="h-1.5 w-1.5 flex-shrink-0 rounded-full bg-indigo-600" aria-hidden="true" />}
+                                                {isActive && <span className="h-1.5 w-1.5 flex-shrink-0 rounded-full bg-[var(--admin-lime)]" aria-hidden="true" />}
                                             </>
                                         )}
                                     </NavLink>
@@ -339,10 +339,23 @@ const Sidebar = ({ isOpen, setIsOpen }) => {
         });
     };
 
+    const closeButton = useRef(null);
+    useEffect(() => {
+        if (!isOpen) return undefined;
+        closeButton.current?.focus();
+        const desktop = window.matchMedia('(min-width: 768px)');
+        const onResize = () => { if (desktop.matches) setIsOpen(false); };
+        const onEscape = (event) => { if (event.key === 'Escape') setIsOpen(false); };
+        desktop.addEventListener('change', onResize);
+        window.addEventListener('keydown', onEscape);
+        return () => {
+            desktop.removeEventListener('change', onResize);
+            window.removeEventListener('keydown', onEscape);
+        };
+    }, [isOpen, setIsOpen]);
+
     const closeMobileNavigation = () => setIsOpen(false);
-    const BrandIcon = isSupportUser ? LifeBuoy : isPlatformUser ? ShieldCheck : PanelsTopLeft;
-    const brandTitle = isSupportUser ? 'Support Desk' : isPlatformUser ? 'Platform Console' : 'ScaleUp';
-    const brandSubtitle = isSupportUser ? 'CUSTOMER CARE' : isPlatformUser ? 'OPERATIONS' : 'SELLER WORKSPACE';
+    const brandSubtitle = isSupportUser ? 'Support desk' : isPlatformUser ? 'Platform console' : 'Seller workspace';
 
     return (
         <>
@@ -356,24 +369,24 @@ const Sidebar = ({ isOpen, setIsOpen }) => {
             )}
 
             <aside
-                className={`fixed inset-y-0 left-0 z-50 flex h-screen w-64 flex-col border-r border-slate-200/80 bg-white shadow-[8px_0_30px_-24px_rgba(15,23,42,0.25)] transition-transform duration-300 ease-out motion-reduce:transition-none md:static md:translate-x-0 md:shadow-none ${
-                    isOpen ? 'translate-x-0' : '-translate-x-full'
+                className={`fixed inset-y-0 left-0 z-50 flex h-dvh w-64 shrink-0 flex-col border-r border-slate-200/80 bg-white shadow-[8px_0_30px_-24px_rgba(15,23,42,0.25)] transition-transform duration-300 ease-out motion-reduce:transition-none md:static md:translate-x-0 md:shadow-none ${
+                    isOpen ? 'translate-x-0' : 'invisible -translate-x-full md:visible'
                 }`}
+                id="dashboard-navigation"
                 aria-label="Dashboard navigation"
             >
-                <header className="flex h-[76px] flex-shrink-0 items-center justify-between border-b border-slate-100 px-5">
+                <header className="flex h-16 flex-shrink-0 items-center justify-between border-b border-slate-100 px-5">
                     <div className="flex min-w-0 items-center gap-3">
-                        <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-600 via-indigo-600 to-violet-600 text-white shadow-lg shadow-indigo-600/20 ring-1 ring-white/20">
-                            <BrandIcon className="h-[19px] w-[19px]" strokeWidth={2.2} aria-hidden="true" />
-                        </div>
+                        <img src="/favicon.svg" alt="" width="36" height="36" />
                         <div className="min-w-0">
-                            <p className="truncate text-[15px] font-extrabold tracking-tight text-slate-950">{brandTitle}</p>
-                            <p className="mt-0.5 text-[9px] font-bold tracking-[0.16em] text-slate-400">{brandSubtitle}</p>
+                            <p className="text-xl font-bold leading-tight tracking-tight text-slate-950">Scaleup</p>
+                            <p className="text-xs text-slate-500">{brandSubtitle}</p>
                         </div>
                     </div>
 
                     <button
                         type="button"
+                        ref={closeButton}
                         onClick={closeMobileNavigation}
                         className="-mr-2 flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 md:hidden"
                         aria-label="Close navigation"
@@ -428,7 +441,7 @@ const Sidebar = ({ isOpen, setIsOpen }) => {
                                             onClick={() => toggleGroup(group.id)}
                                             aria-expanded={expanded}
                                             aria-controls={itemsId}
-                                            className={`group flex min-h-10 w-full items-center justify-between rounded-xl px-3 py-2 text-left text-[10px] font-bold uppercase tracking-[0.15em] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 ${
+                                            className={`group flex min-h-10 w-full items-center justify-between rounded-xl px-3 py-2 text-left text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 ${
                                                 containsActiveRoute
                                                     ? 'text-indigo-700 hover:bg-indigo-50/70'
                                                     : 'text-slate-400 hover:bg-slate-50 hover:text-slate-700'

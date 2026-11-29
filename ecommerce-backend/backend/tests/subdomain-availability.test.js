@@ -75,13 +75,13 @@ test('auth routes and register controller enforce subdomain availability contrac
     assert.match(shop, /\[a-z0-9-\]/);
 });
 
-test('landing registration UI checks store URL before sending OTP', () => {
-    const landing = readProject('ecommerce-storefront/src/app/LandingPageClient.jsx');
+test('landing registration checks and suggests store URLs before advancing to account details', () => {
+    const landing = readProject('ecommerce-storefront/src/app/VendorSignup.jsx');
 
     assert.match(landing, /\/auth\/check-subdomain/);
     assert.match(landing, /state:\s*"checking"/);
-    assert.match(landing, /lastCheckedSubdomain/);
-    assert.match(landing, /canSendOtp/);
-    assert.match(landing, /Please choose an available store URL before continuing/);
+    assert.match(landing, /availability\.slug === slug/);
+    assert.match(landing, /result\.state !== "available"\) return;/);
+    assert.match(landing, /suggestStoreUrl\(value\)/);
     assert.match(landing, /suggestions\.map/);
 });

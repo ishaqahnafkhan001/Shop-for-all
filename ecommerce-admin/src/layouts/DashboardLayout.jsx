@@ -3,7 +3,7 @@ import { Outlet, useLocation } from 'react-router-dom';
 import Sidebar from '../components/dashboard/Sidebar';
 import Topbar from '../components/dashboard/Topbar';
 import VerificationBanner from '../components/dashboard/VerificationBanner';
-import { CircleHelp, ShieldCheck, X } from 'lucide-react';
+import { ChevronDown, CircleHelp, ShieldCheck, X } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import API from '../api/api';
 import ProductActivity from '../components/products/ProductActivity.jsx';
@@ -214,7 +214,12 @@ const DashboardLayout = () => {
     const [isSidebarOpen, setIsSidebarOpen] = useState(false);
     const [stepUpOpen, setStepUpOpen] = useState(false);
     const location = useLocation();
+    const menuButton = useRef(null);
     const helpText = getHelpText(location.pathname);
+
+    useEffect(() => {
+        if (isSidebarOpen) return () => menuButton.current?.focus();
+    }, [isSidebarOpen]);
 
     // UX Improvement: Auto-close the mobile sidebar whenever the route changes.
     // This prevents the user from having to manually close the menu after clicking a link.
@@ -230,14 +235,14 @@ const DashboardLayout = () => {
 
     return (
 
-    <div className="flex h-screen overflow-hidden bg-slate-50 font-sans text-slate-900 selection:bg-indigo-100 selection:text-indigo-900">
+    <div className="flex h-dvh overflow-hidden bg-slate-50 font-sans text-slate-900 selection:bg-indigo-100 selection:text-indigo-900">
 
         <Sidebar isOpen={isSidebarOpen} setIsOpen={setIsSidebarOpen} />
 
         {/* Main Content Wrapper */}
-        <div className="flex-1 flex flex-col min-w-0 overflow-hidden relative">
+        <div inert={isSidebarOpen ? true : undefined} className="flex-1 flex flex-col min-w-0 overflow-hidden relative">
 
-            <Topbar onOpenMenu={() => setIsSidebarOpen(true)} />
+            <Topbar menuButton={menuButton} menuOpen={isSidebarOpen} onOpenMenu={() => setIsSidebarOpen(true)} />
             <ProductActivity />
 
             {/*
@@ -254,15 +259,14 @@ const DashboardLayout = () => {
                     */}
                 <div className="w-full h-full animate-in fade-in duration-500">
                     <div className="mx-auto max-w-7xl px-4 pt-4 sm:px-6 lg:px-8">
-                        <div className="flex items-start gap-3 rounded-xl border border-indigo-100 bg-white px-4 py-3 text-sm text-slate-700 shadow-sm">
-                            <div className="mt-0.5 rounded-lg bg-indigo-50 p-1.5 text-indigo-600">
-                                <CircleHelp size={16} />
-                            </div>
-                            <div>
-                                <strong className="font-semibold text-slate-950">{helpText.title} guide</strong>
-                                <p className="mt-0.5 leading-5">{helpText.body}</p>
-                            </div>
-                        </div>
+                        <details key={location.pathname} className="group text-sm text-slate-600">
+                            <summary className="inline-flex min-h-10 cursor-pointer list-none items-center gap-2 rounded-lg px-2 font-medium hover:bg-indigo-100">
+                                <CircleHelp size={16} aria-hidden="true" />
+                                {helpText.title} guide
+                                <ChevronDown size={14} className="transition-transform group-open:rotate-180" aria-hidden="true" />
+                            </summary>
+                            <p className="max-w-3xl px-2 pb-2 leading-6">{helpText.body}</p>
+                        </details>
                         <VerificationBanner />
                     </div>
                     <Outlet />

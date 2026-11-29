@@ -849,13 +849,13 @@ const EditProduct = () => {
             {/* Page heading and context */}
             <div className="rounded-[1.6rem] border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
                 <button type="button" onClick={handleCancel} disabled={isBusy}
-                        className="mb-4 inline-flex items-center gap-2 text-xs font-semibold text-slate-500 transition-colors hover:text-blue-700 disabled:opacity-50">
+                        className="mb-4 inline-flex items-center gap-2 text-xs font-semibold text-slate-500 transition-colors hover:text-indigo-700 disabled:opacity-50">
                     <ArrowLeft size={15} /> Back to products
                 </button>
                 <div className="flex flex-wrap items-start justify-between gap-4">
                     <div className="min-w-0 flex-1">
                         <div className="mb-2 flex flex-wrap items-center gap-2">
-                            <span className="rounded-full bg-blue-50 px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.12em] text-blue-700">Catalog editor</span>
+                            <span className="rounded-full bg-indigo-50 px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.12em] text-indigo-700">Catalog editor</span>
                             <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${formData.publicationStatus === 'scheduled' ? 'bg-violet-50 text-violet-700' : formData.status === 'Published' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>
                                 {formData.publicationStatus === 'scheduled' ? 'Scheduled' : formData.status}
                             </span>
@@ -866,7 +866,7 @@ const EditProduct = () => {
                     </div>
                     <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
                         <button type="button" onClick={handleCancel} disabled={isBusy} className="min-h-10 flex-1 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50 sm:flex-none">Cancel</button>
-                        <button type="submit" form="edit-product-form" disabled={isBusy || !isDirty} className="inline-flex min-h-10 flex-1 items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none">
+                        <button type="submit" form="edit-product-form" disabled={isBusy || !isDirty} className="inline-flex min-h-10 flex-1 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none">
                             {isSubmitting ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
                             {isSubmitting ? 'Saving…' : 'Save changes'}
                         </button>
@@ -877,7 +877,7 @@ const EditProduct = () => {
             <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-500" aria-label="Jump to product section">
                 <span className="mr-1 text-slate-400">Jump to</span>
                 {[['Basics', 'edit-basics'], ['SEO', 'edit-seo'], ['Media', 'edit-media'], ['Pricing', 'edit-pricing'], ['Variants', 'edit-variants'], ['More details', 'edit-details']].map(([label, anchor]) => (
-                    <a key={anchor} href={`#${anchor}`} className="rounded-full border border-slate-200 bg-white px-3 py-1.5 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700">{label}</a>
+                    <a key={anchor} href={`#${anchor}`} className="rounded-full border border-slate-200 bg-white px-3 py-1.5 transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700">{label}</a>
                 ))}
             </div>
 
@@ -1025,7 +1025,7 @@ const EditProduct = () => {
                         </div>
 
                         {removedImages.length > 0 && (
-                            <button type="button" onClick={restoreRemovedImages} className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700 hover:underline">
+                            <button type="button" onClick={restoreRemovedImages} className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-700 hover:underline">
                                 <RotateCcw size={14} /> Restore {removedImages.length} removed image(s) before saving
                             </button>
                         )}
@@ -1126,9 +1126,9 @@ const EditProduct = () => {
                         </span>
                         </div>
 
-                        <div className="rounded-xl border border-blue-100 bg-blue-50/70 px-3 py-2.5 text-xs leading-5 text-blue-800">
+                        <div className="rounded-xl border border-indigo-100 bg-indigo-50/70 px-3 py-2.5 text-xs leading-5 text-indigo-800">
                             <strong>Inventory is tracked separately.</strong> Use Adjust to add or subtract stock on saved variants. Variant metadata is saved with Save changes.
-                            <span className="mt-1 block text-blue-600 lg:hidden">Swipe the table sideways to see all variant fields.</span>
+                            <span className="mt-1 block text-indigo-600 lg:hidden">Swipe the table sideways to see all variant fields.</span>
                         </div>
                         {/* Fast mobile editor; all advanced fields remain available below. */}
                         <div className="space-y-3 lg:hidden">
@@ -1148,26 +1148,26 @@ const EditProduct = () => {
                                         </div>
                                         <div className="grid grid-cols-2 gap-3">
                                             <label className="block min-w-0 text-xs font-semibold text-slate-600">SKU
-                                                <input value={variant.sku || ''} onChange={event => handleVariantFieldChange(vid, 'sku', event.target.value.toUpperCase())} placeholder="SKU" className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm focus:border-blue-500 focus:outline-none" />
+                                                <input value={variant.sku || ''} onChange={event => handleVariantFieldChange(vid, 'sku', event.target.value.toUpperCase())} placeholder="SKU" className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm focus:border-indigo-500 focus:outline-none" />
                                             </label>
                                             <label className="block min-w-0 text-xs font-semibold text-slate-600">Price override
-                                                <input type="number" step="any" min="0" value={variant.pricing?.price ?? variant.priceOverride ?? ''} onChange={event => handleVariantFieldChange(vid, 'price', event.target.value)} placeholder={String(formData.pricing.sellingPrice || 0)} className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm focus:border-blue-500 focus:outline-none" />
+                                                <input type="number" step="any" min="0" value={variant.pricing?.price ?? variant.priceOverride ?? ''} onChange={event => handleVariantFieldChange(vid, 'price', event.target.value)} placeholder={String(formData.pricing.sellingPrice || 0)} className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm focus:border-indigo-500 focus:outline-none" />
                                             </label>
                                             <label className="block min-w-0 text-xs font-semibold text-slate-600">Status
-                                                <select value={variant.status || (variant.isActive === false ? 'draft' : 'active')} onChange={event => handleVariantFieldChange(vid, 'status', event.target.value)} className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm focus:border-blue-500 focus:outline-none">
+                                                <select value={variant.status || (variant.isActive === false ? 'draft' : 'active')} onChange={event => handleVariantFieldChange(vid, 'status', event.target.value)} className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm focus:border-indigo-500 focus:outline-none">
                                                     <option value="active">Active</option><option value="draft">Draft</option><option value="archived">Archived</option>
                                                 </select>
                                             </label>
                                             <div className="min-w-0 text-xs font-semibold text-slate-600">Stock
-                                                {newVariant ? <input aria-label="Initial variant stock" type="number" step="any" min="0" value={getDisplayStock(variant)} onChange={event => handleStockChange(vid, event.target.value)} className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm focus:border-blue-500 focus:outline-none" />
-                                                    : <div className="mt-1.5 flex min-h-10 items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 text-sm"><strong className="text-slate-800">{getDisplayStock(variant)}</strong><button type="button" disabled={isBusy} onClick={event => openStockAdjustment(variant, event)} className="font-semibold text-blue-700 disabled:opacity-50">Adjust</button></div>}
+                                                {newVariant ? <input aria-label="Initial variant stock" type="number" step="any" min="0" value={getDisplayStock(variant)} onChange={event => handleStockChange(vid, event.target.value)} className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm focus:border-indigo-500 focus:outline-none" />
+                                                    : <div className="mt-1.5 flex min-h-10 items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 text-sm"><strong className="text-slate-800">{getDisplayStock(variant)}</strong><button type="button" disabled={isBusy} onClick={event => openStockAdjustment(variant, event)} className="font-semibold text-indigo-700 disabled:opacity-50">Adjust</button></div>}
                                             </div>
                                         </div>
                                     </div>
                                 );
                             })}
                             <button type="button" aria-expanded={showVariantTable} onClick={() => setShowVariantTable(previous => !previous)}
-                                    className="flex w-full min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 text-sm font-semibold text-slate-700 hover:border-blue-200 hover:bg-blue-50">
+                                    className="flex w-full min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 text-sm font-semibold text-slate-700 hover:border-indigo-200 hover:bg-indigo-50">
                                 {showVariantTable ? <ChevronUp size={16}/> : <ChevronDown size={16}/>} {showVariantTable ? 'Hide' : 'Show'} advanced variant fields
                             </button>
                         </div>
@@ -1199,7 +1199,7 @@ const EditProduct = () => {
                                     const isNew      = !!v._tempId;
 
                                     return (
-                                        <tr key={vid} className={`transition-colors hover:bg-blue-50/30 ${isNew ? 'bg-emerald-50/40' : ''}`}>
+                                        <tr key={vid} className={`transition-colors hover:bg-indigo-50/30 ${isNew ? 'bg-emerald-50/40' : ''}`}>
                                             <td className="sticky left-0 z-[1] border-r border-slate-100 bg-white px-4 py-2.5 shadow-[4px_0_8px_-8px_rgba(15,23,42,0.2)]">
                                                 <div className="flex flex-wrap gap-2 items-center">
                                                     {v.attributes?.map(a => (
@@ -1610,7 +1610,7 @@ const EditProduct = () => {
                 <div className="flex items-center gap-2">
                     <button type="button" onClick={handleCancel} disabled={isBusy} className="min-h-10 rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">Cancel</button>
                     <button type="submit" form="edit-product-form" disabled={!isDirty || isBusy}
-                            className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50">
+                            className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50">
                         {isSubmitting ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
                         {isSubmitting ? 'Saving…' : 'Save changes'}
                     </button>
@@ -1635,23 +1635,23 @@ const EditProduct = () => {
                                 </div>
                                 <div className="grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-4 text-sm">
                                     <div><span className="text-slate-500">Current stock</span><p className="mt-1 text-2xl font-bold text-slate-900">{stock}</p></div>
-                                    <div><span className="text-slate-500">After adjustment</span><p className={`mt-1 text-2xl font-bold ${nextStock < 0 ? 'text-red-600' : 'text-blue-700'}`}>{nextStock}</p></div>
+                                    <div><span className="text-slate-500">After adjustment</span><p className={`mt-1 text-2xl font-bold ${nextStock < 0 ? 'text-red-600' : 'text-indigo-700'}`}>{nextStock}</p></div>
                                 </div>
                                 <label className="block text-sm font-semibold text-slate-700">
                                     Adjustment amount
                                     <input ref={stockInputRef} type="number" step="1" required value={adjustQuantity} onChange={event => setAdjustQuantity(event.target.value)} placeholder="e.g. +10 or -2"
-                                           className="mt-2 block min-h-11 w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100" />
+                                           className="mt-2 block min-h-11 w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100" />
                                     <span className="mt-1 block text-xs font-normal text-slate-500">Use a positive number to restock, or a negative number to reduce stock.</span>
                                 </label>
                                 <label className="block text-sm font-semibold text-slate-700">
                                     Note <span className="font-normal text-slate-400">· optional</span>
                                     <input value={adjustNote} maxLength={160} onChange={event => setAdjustNote(event.target.value)} placeholder="Reason for the adjustment"
-                                           className="mt-2 block min-h-11 w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100" />
+                                           className="mt-2 block min-h-11 w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100" />
                                 </label>
                                 <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
                                     <button type="button" disabled={Boolean(stockSubmittingId)} onClick={() => setAdjustingVariantId(null)} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Cancel</button>
                                     <button type="submit" disabled={Boolean(stockSubmittingId) || !adjustQuantity || !Number.isSafeInteger(quantity) || !quantity || nextStock < 0}
-                                            className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50">
+                                            className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50">
                                         {stockSubmittingId ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />} Confirm stock movement
                                     </button>
                                 </div>

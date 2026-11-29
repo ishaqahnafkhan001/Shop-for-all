@@ -68,7 +68,9 @@ const notificationContent = (event) => {
     }
     if (event.type === SUBSCRIPTION_EVENTS.TRIAL_STARTED) {
         const planName = event.newValue?.planName || event.metadata?.planName || 'selected';
-        return { title: 'Free trial started', message: `Your 14-day ${planName} trial is active.`, severity: 'success' };
+        const trialDays = event.metadata?.trialDays;
+        const duration = trialDays ? `${trialDays}-day ` : '';
+        return { title: 'Free trial started', message: `Your ${duration}${planName} trial is active.`, severity: 'success' };
     }
     if (event.type === SUBSCRIPTION_EVENTS.TRIAL_CONVERTED) {
         return { title: 'Subscription activated', message: 'Your trial has been converted to an active subscription.', severity: 'success' };
