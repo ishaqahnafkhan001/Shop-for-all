@@ -1,3 +1,4 @@
+const { TRIAL_DAYS } = require('../config/subscriptionPlans');
 const {
     getPlanBySlugOrNameOrDefault,
     getPlanSlug
@@ -83,7 +84,7 @@ exports.getPublicPlans = async (req, res) => {
         return res.status(200).json({
             success: true,
             data: plans.map(serializePublicPlan),
-            trialDays: 14
+            trialDays: TRIAL_DAYS
         });
     } catch (error) {
         console.error('Public plan lookup failed:', error.message);

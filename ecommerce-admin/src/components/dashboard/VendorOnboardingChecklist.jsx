@@ -169,9 +169,9 @@ const VendorOnboardingChecklist = () => {
                         Finish these steps to make your store easier to trust, shop, and promote.
                     </p>
                 </div>
-                <div className="rounded-2xl border border-indigo-100 bg-indigo-50 px-4 py-3 text-indigo-900">
+                <div className="flex flex-wrap items-baseline gap-x-2 rounded-xl border border-indigo-100 bg-indigo-50 px-3 py-2 text-indigo-900 lg:block lg:px-4 lg:py-3">
                     <p className="text-xs font-bold uppercase tracking-wide text-indigo-500">Progress</p>
-                    <p className="mt-1 text-2xl font-black">{progress}%</p>
+                    <p className="text-lg font-bold lg:mt-1 lg:text-2xl">{progress}%</p>
                     <p className="text-xs font-semibold">{completedCount} of {items.length} complete</p>
                 </div>
             </div>
@@ -181,43 +181,46 @@ const VendorOnboardingChecklist = () => {
             </div>
 
             {nextItem && (
-                <div className="mt-5 flex flex-col gap-3 rounded-xl border border-amber-100 bg-amber-50 p-4 text-amber-950 sm:flex-row sm:items-center sm:justify-between">
+                <div className="mt-5 flex flex-col gap-3 rounded-xl border border-indigo-200 bg-indigo-50 p-4 text-indigo-950 sm:flex-row sm:items-center sm:justify-between">
                     <div>
                         <p className="text-sm font-black">Do next: {nextItem.title}</p>
-                        <p className="mt-1 text-sm leading-5 text-amber-800">{nextItem.description}</p>
+                        <p className="mt-1 text-sm leading-5 text-indigo-800">{nextItem.description}</p>
                     </div>
-                    <Link to={nextItem.path} className="inline-flex shrink-0 items-center justify-center rounded-lg bg-white px-4 py-2 text-sm font-black text-amber-900 shadow-sm ring-1 ring-amber-200 transition hover:bg-amber-100">
+                    <Link to={nextItem.path} className="inline-flex shrink-0 items-center justify-center min-h-11 rounded-lg bg-slate-950 px-4 py-2 text-sm font-semibold text-white transition hover:bg-indigo-700">
                         {nextItem.cta}
                     </Link>
                 </div>
             )}
 
-            <div className="mt-5 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-                {items.map(item => {
-                    const Icon = item.icon;
-                    return (
-                        <div key={item.key} className={`rounded-xl border p-4 transition ${item.completed ? 'border-emerald-100 bg-emerald-50/60' : 'border-slate-200 bg-white'}`}>
-                            <div className="flex items-start gap-3">
-                                <div className={`rounded-xl p-2 ${item.completed ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>
-                                    {item.completed ? <CheckCircle2 size={18} /> : <Icon size={18} />}
-                                </div>
-                                <div className="min-w-0 flex-1">
-                                    <p className="font-black text-slate-950">{item.title}</p>
-                                    <p className="mt-1 text-sm leading-5 text-slate-500">{item.description}</p>
-                                    {item.key === 'nidSubmitted' && verificationNote && (
-                                        <p className="mt-1 text-xs font-bold text-slate-500">{verificationNote}</p>
-                                    )}
-                                    {!item.completed && (
-                                        <Link to={item.path} className="mt-3 inline-flex text-sm font-black text-indigo-700 hover:text-indigo-900">
-                                            {item.cta}
-                                        </Link>
-                                    )}
+            <details className="mt-3">
+                <summary className="w-fit cursor-pointer rounded-lg py-3 text-sm font-semibold text-indigo-700">All setup steps ({items.length})</summary>
+                <div className="mt-2 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                    {items.map(item => {
+                        const Icon = item.icon;
+                        return (
+                            <div key={item.key} className={`rounded-xl border p-4 transition ${item.completed ? 'border-emerald-100 bg-emerald-50/60' : 'border-slate-200 bg-white'}`}>
+                                <div className="flex items-start gap-3">
+                                    <div className={`rounded-xl p-2 ${item.completed ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>
+                                        {item.completed ? <CheckCircle2 size={18} /> : <Icon size={18} />}
+                                    </div>
+                                    <div className="min-w-0 flex-1">
+                                        <p className="font-black text-slate-950">{item.title}</p>
+                                        <p className="mt-1 text-sm leading-5 text-slate-500">{item.description}</p>
+                                        {item.key === 'nidSubmitted' && verificationNote && (
+                                            <p className="mt-1 text-xs font-bold text-slate-500">{verificationNote}</p>
+                                        )}
+                                        {!item.completed && (
+                                            <Link to={item.path} className="mt-3 inline-flex text-sm font-black text-indigo-700 hover:text-indigo-900">
+                                                {item.cta}
+                                            </Link>
+                                        )}
+                                    </div>
                                 </div>
                             </div>
-                        </div>
-                    );
-                })}
-            </div>
+                        );
+                    })}
+                </div>
+            </details>
         </section>
     );
 };

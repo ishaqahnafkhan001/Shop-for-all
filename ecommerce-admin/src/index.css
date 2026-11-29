@@ -2,47 +2,107 @@
 @import "@scaleup/storefront-renderer/styles.css";
 @source "../../packages/storefront-renderer";
 
-:root {
-    --admin-bg: #f8fafc;
-    --admin-surface: #ffffff;
-    --admin-surface-subtle: #f1f5f9;
-    --admin-border: #e2e8f0;
-    --admin-border-strong: #cbd5e1;
-    --admin-text: #0f172a;
-    --admin-muted: #64748b;
-    --admin-muted-strong: #475569;
-    --admin-primary: #4f46e5;
-    --admin-primary-hover: #4338ca;
-    --admin-primary-soft: #eef2ff;
-    --admin-success: #059669;
-    --admin-warning: #d97706;
-    --admin-danger: #dc2626;
+@font-face {
+    font-family: Geist;
+    font-style: normal;
+    font-weight: 100 900;
+    font-display: swap;
+    src: url('/fonts/geist-latin.woff2') format('woff2');
+}
+
+/* The builder copies styles into its preview iframe. Keep workspace colors on the admin document. */
+.scaleup-admin {
+    --admin-bg: #f7f8f2;
+    --admin-surface: #fff;
+    --admin-surface-subtle: #e7eee1;
+    --admin-border: #dce3d7;
+    --admin-border-strong: #b3c2af;
+    --admin-text: #172a20;
+    --admin-muted: #526156;
+    --admin-muted-strong: #394d40;
+    --admin-primary: #122c23;
+    --admin-primary-hover: #225a42;
+    --admin-primary-soft: #e7eee1;
+    --admin-lime: #d9f578;
+    --admin-success: #057050;
+    --admin-warning: #a85707;
+    --admin-danger: #be293b;
     --admin-info: #2563eb;
     --admin-radius-sm: 8px;
     --admin-radius-md: 10px;
-    --admin-radius-lg: 12px;
-    --admin-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
-    --admin-shadow-md: 0 12px 32px rgba(15, 23, 42, 0.08);
+    --admin-radius-lg: 16px;
+    --admin-shadow-sm: 0 1px 3px rgb(18 44 35 / 6%);
+    --admin-shadow-md: 0 12px 32px rgb(18 44 35 / 8%);
+    /* Existing Tailwind utilities also drive dialogs rendered into document.body. */
+    --color-slate-50: var(--admin-bg);
+    --color-slate-100: #edf1e9;
+    --color-slate-200: var(--admin-border);
+    --color-slate-300: #bbc7b8;
+    --color-slate-400: #627568;
+    --color-slate-500: var(--admin-muted);
+    --color-slate-600: #45594b;
+    --color-slate-700: var(--admin-muted-strong);
+    --color-slate-800: #2b4032;
+    --color-slate-900: var(--admin-text);
+    --color-slate-950: var(--admin-primary);
+    --color-gray-50: var(--color-slate-50);
+    --color-gray-100: var(--color-slate-100);
+    --color-gray-200: var(--color-slate-200);
+    --color-gray-300: var(--color-slate-300);
+    --color-gray-400: var(--color-slate-400);
+    --color-gray-500: var(--color-slate-500);
+    --color-gray-600: var(--color-slate-600);
+    --color-gray-700: var(--color-slate-700);
+    --color-gray-800: var(--color-slate-800);
+    --color-gray-900: var(--color-slate-900);
+    --color-gray-950: var(--color-slate-950);
+    --color-indigo-50: #f0f5ec;
+    --color-indigo-100: var(--admin-surface-subtle);
+    --color-indigo-200: #cfdfc9;
+    --color-indigo-300: #b1cba8;
+    --color-indigo-400: #799c77;
+    --color-indigo-500: #47754e;
+    --color-indigo-600: var(--admin-primary-hover);
+    --color-indigo-700: #1d4b37;
+    --color-indigo-800: #193c2f;
+    --color-indigo-900: var(--admin-primary);
+    --color-indigo-950: #0d2119;
+    --font-sans: Geist, Arial, Helvetica, sans-serif;
+    background: var(--admin-bg);
     color-scheme: light;
 }
 
-html {
-    background: var(--admin-bg);
-}
-
-body {
+.scaleup-admin body {
     min-width: 320px;
     background: var(--admin-bg);
     color: var(--admin-text);
-    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    font-family: var(--font-sans);
     text-rendering: optimizeLegibility;
 }
 
-button,
-input,
-select,
-textarea {
-    font: inherit;
+/* A quiet grid echoes the landing hero without competing with workspace data. */
+.admin-hero {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    border-radius: 24px;
+    background: radial-gradient(ellipse at 95% 15%, #355640, transparent 64%), var(--admin-primary);
+    color: #f7f8f2;
+}
+.admin-hero::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    pointer-events: none;
+    background-image: linear-gradient(#e9f8e015 1px, transparent 1px),
+                      linear-gradient(90deg, #e9f8e015 1px, transparent 1px);
+    background-size: 36px 36px;
+    mask-image: linear-gradient(105deg, transparent 15%, black);
+}
+.admin-hero :is(a, button):focus-visible {
+    outline: 3px solid var(--admin-lime);
+    outline-offset: 3px;
 }
 
 button:focus-visible,
@@ -85,7 +145,7 @@ textarea:focus-visible {
     align-items: flex-start;
     justify-content: space-between;
     gap: 16px;
-    border-bottom: 1px solid #f1f5f9;
+    border-bottom: 1px solid var(--admin-border);
     padding: 20px;
 }
 
@@ -118,18 +178,18 @@ textarea:focus-visible {
 }
 
 .admin-input:hover {
-    border-color: #94a3b8;
+    border-color: #849882;
 }
 
 .admin-input:focus {
     border-color: var(--admin-primary);
-    box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.14);
+    box-shadow: 0 0 0 3px rgb(71 117 78 / 18%);
     outline: none;
 }
 
 .admin-label {
     display: block;
-    color: #334155;
+    color: var(--admin-muted-strong);
     font-size: 0.875rem;
     line-height: 1.25rem;
     font-weight: 650;

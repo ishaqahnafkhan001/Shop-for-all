@@ -3,7 +3,7 @@ import useReportPeriod from '../../hooks/useReportPeriod.js';
 import ReportPeriod from '../../components/dashboard/ReportPeriod.jsx';
 import ReportComparison from '../../components/dashboard/ReportComparison.jsx';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   DollarSign, Package, ShoppingCart, TrendingUp, AlertTriangle,
   BarChart2, ArrowUpDown, SlidersHorizontal, ChevronRight, Megaphone
@@ -18,6 +18,7 @@ import BillingAlert from '../../components/dashboard/BillingAlert.jsx';
 import TrustedBadgeStatusCard from '../../components/dashboard/TrustedBadgeStatusCard.jsx';
 import SubscriptionUsageBanner from '../../components/dashboard/SubscriptionUsageBanner.jsx';
 import BeginnerGrowthCard from '../../components/dashboard/BeginnerGrowthCard.jsx';
+import { hasStaffPermission } from '../../utils/staffPermissions.js';
 import { hasFeature } from '../../utils/featureAccess.js';
 
 const DashboardRevenueChart = lazy(() => import('./components/DashboardRevenueChart.jsx'));
@@ -139,18 +140,23 @@ const Overview = () => {
   };
 
   const statCards = [
-    { title: 'Net product sales', value: `৳ ${overview.totalRevenue?.toLocaleString() || 0}`, icon: DollarSign, color: 'text-blue-600', bg: 'bg-blue-50' },
+    { title: 'Net product sales', value: `৳ ${overview.totalRevenue?.toLocaleString() || 0}`, icon: DollarSign, color: 'text-indigo-700', bg: 'bg-indigo-100' },
     capabilities.revenueTrends
       ? { title: 'Product gross profit', value: overview.netProfit === null ? "Unavailable" : `৳ ${overview.netProfit?.toLocaleString() || 0}`, icon: TrendingUp, color: 'text-emerald-600', bg: 'bg-emerald-50' }
       : { title: 'Products', value: stats?.totalProducts || 0, icon: Package, color: 'text-emerald-600', bg: 'bg-emerald-50' },
-    { title: 'Items Sold',    value: overview.totalItemsSold || 0,                         icon: Package,    color: 'text-purple-600', bg: 'bg-purple-50' },
+    { title: 'Items Sold',    value: overview.totalItemsSold || 0,                         icon: Package,    color: 'text-slate-700', bg: 'bg-slate-100' },
     { title: 'Active orders · Current', value: stats?.activeOrders || 0,                             icon: ShoppingCart, color: 'text-amber-600', bg: 'bg-amber-50' }
   ];
 
   return (
-      <div className="report-workspace max-w-7xl mx-auto space-y-6 px-4 sm:px-6 lg:px-8 py-8 pb-12 bg-gray-50/30 min-h-screen">
+      <div className="report-workspace max-w-7xl mx-auto space-y-6 px-4 sm:px-6 lg:px-8 pt-3 pb-12 min-h-screen">
 
-        <ReportHeader eyebrow="Store pulse" title="Dashboard Overview" description="Your business at a glance. Review sales, inventory and the products moving your store forward.">
+        <ReportHeader eyebrow="Seller workspace" title="Dashboard overview" description="Track sales, check stock and follow up on orders.">
+          {hasStaffPermission(user, 'orders') && (
+            <Link to="/dashboard/orders" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[var(--admin-lime)] px-4 text-sm font-bold text-slate-950 hover:bg-[#edfca7]">
+              View orders <ChevronRight size={16} aria-hidden="true" />
+            </Link>
+          )}
           <PageRefreshButton onClick={fetchData} loading={loading && hasDashboardData} label="Refresh overview" className="sm:w-auto" />
         </ReportHeader>
 

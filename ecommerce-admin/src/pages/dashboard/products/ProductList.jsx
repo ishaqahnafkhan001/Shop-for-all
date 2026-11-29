@@ -52,9 +52,9 @@ const FILTER_NAMES = {
 };
 
 const fieldClass =
-    'min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-700 outline-none transition-colors hover:border-slate-300 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10';
+    'min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-700 outline-none transition-colors hover:border-slate-300 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10';
 const iconButtonClass =
-    'inline-flex size-10 shrink-0 items-center justify-center rounded-xl border border-transparent text-slate-500 transition-colors hover:border-slate-200 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-500/20';
+    'inline-flex size-10 shrink-0 items-center justify-center rounded-xl border border-transparent text-slate-500 transition-colors hover:border-slate-200 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/20';
 
 const formatCount = (value) => new Intl.NumberFormat('en-BD').format(Number(value) || 0);
 const formatMoney = (value) => {
@@ -195,7 +195,7 @@ function ActionButtons({ product, onPreview, onEdit, onDelete, canDelete, disabl
                     <Eye className="size-[18px]" strokeWidth={1.8} />
                 </button>
             )}
-            <button type="button" onClick={() => onEdit(product)} className={`${iconButtonClass} hover:!border-blue-100 hover:!bg-blue-50 hover:!text-blue-700`}
+            <button type="button" onClick={() => onEdit(product)} className={`${iconButtonClass} hover:!border-indigo-100 hover:!bg-indigo-50 hover:!text-indigo-700`}
                     title="Edit product" aria-label={`Edit ${product.title}`}>
                 <Edit3 className="size-[17px]" strokeWidth={1.8} />
             </button>
@@ -213,7 +213,7 @@ function ProductCard({ product, showLowStock, onPreview, onEdit, onDelete, canDe
     return (
         <article className="group flex min-w-0 flex-col rounded-[22px] border border-slate-200/80 bg-white p-3 shadow-[0_3px_16px_-10px_rgba(15,23,42,.20)] transition-shadow hover:shadow-[0_12px_30px_-18px_rgba(15,23,42,.35)] sm:p-4">
             <button type="button" onClick={() => onPreview(product)}
-                    className="w-full rounded-2xl text-left focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-500/20"
+                    className="w-full rounded-2xl text-left focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/20"
                     aria-label={`View details for ${product.title}`}>
                 <ProductImage product={product} size="large" />
             </button>
@@ -225,7 +225,7 @@ function ProductCard({ product, showLowStock, onPreview, onEdit, onDelete, canDe
                     <StatusPill product={product} />
                 </div>
                 <button type="button" onClick={() => onPreview(product)}
-                        className="mb-2 line-clamp-2 text-left text-base font-bold leading-snug text-slate-900 transition-colors hover:text-blue-700 focus-visible:rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+                        className="mb-2 line-clamp-2 text-left text-base font-bold leading-snug text-slate-900 transition-colors hover:text-indigo-700 focus-visible:rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
                     {product.title || 'Untitled product'}
                 </button>
                 <ProductPrice product={product} />
@@ -238,7 +238,7 @@ function ProductCard({ product, showLowStock, onPreview, onEdit, onDelete, canDe
             </div>
             <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-100 pt-2">
                 <button type="button" onClick={() => onPreview(product)}
-                        className="inline-flex min-h-10 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-blue-700 transition-colors hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+                        className="inline-flex min-h-10 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-indigo-700 transition-colors hover:bg-indigo-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
                     Details <ChevronRight className="size-3.5" />
                 </button>
                 <ActionButtons product={product} onPreview={onPreview} onEdit={onEdit}
@@ -295,7 +295,7 @@ function DeleteConfirmation({ product, busy, error, onCancel, onConfirm }) {
                 {error && <p role="alert" className="mt-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
                 <div className="mt-7 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                     <button ref={cancelRef} type="button" onClick={onCancel} disabled={busy}
-                            className="min-h-11 rounded-xl border border-slate-200 px-5 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-500/20 disabled:opacity-50">
+                            className="min-h-11 rounded-xl border border-slate-200 px-5 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/20 disabled:opacity-50">
                         Cancel
                     </button>
                     <button type="button" onClick={onConfirm} disabled={busy}
@@ -487,13 +487,13 @@ const ProductList = () => {
             render: (product) => (
                 <div className="flex min-w-0 items-center gap-3.5 py-1">
                     <button type="button" onClick={() => handleOpenDetails(product)}
-                            className="group shrink-0 rounded-xl focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-500/20"
+                            className="group shrink-0 rounded-xl focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/20"
                             aria-label={`View ${product.title}`}>
                         <ProductImage product={product} />
                     </button>
                     <div className="min-w-0">
                         <button type="button" onClick={() => handleOpenDetails(product)}
-                                className="block max-w-[260px] truncate text-left text-sm font-bold text-slate-900 transition-colors hover:text-blue-700 focus-visible:rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                                className="block max-w-[260px] truncate text-left text-sm font-bold text-slate-900 transition-colors hover:text-indigo-700 focus-visible:rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                                 title={product.title || 'Untitled product'}>
                             {product.title || 'Untitled product'}
                         </button>
@@ -535,18 +535,17 @@ const ProductList = () => {
     );
 
     return (
-        <main className="mx-auto max-w-[1480px] space-y-6 pb-12 text-slate-900">
+        <main className="mx-auto max-w-7xl space-y-6 px-4 pt-3 pb-12 sm:px-6 lg:px-8 text-slate-900">
             {/* Catalog header */}
-            <header className="relative overflow-hidden rounded-[28px] border border-slate-200 bg-white p-5 shadow-[0_7px_30px_-24px_rgba(15,23,42,.25)] sm:p-7 lg:p-8">
-                <div className="pointer-events-none absolute -right-24 -top-24 size-72 rounded-full bg-blue-50 blur-3xl" aria-hidden="true" />
+            <header className="admin-hero p-6 sm:p-8">
                 <div className="relative flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
                     <div className="max-w-2xl">
-                        <div className="mb-3 flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.16em] text-blue-600">
-                            <span className="flex size-7 items-center justify-center rounded-lg bg-blue-50"><Boxes className="size-4" /></span>
+                        <div className="mb-3 flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.16em] text-[var(--admin-lime)]">
+                            <span className="flex size-7 items-center justify-center rounded-lg bg-white/10"><Boxes className="size-4" /></span>
                             Store management <ChevronRight className="size-3.5 text-slate-300" /> Catalog
                         </div>
-                        <h1 className="text-[27px] font-extrabold tracking-[-0.045em] text-slate-950 sm:text-[34px]">Your products, organized.</h1>
-                        <p className="mt-2 max-w-xl text-sm leading-6 text-slate-500 sm:text-[15px]">
+                        <h1 className="text-[27px] font-extrabold tracking-[-0.045em] text-white sm:text-[34px]">Your products, organized.</h1>
+                        <p className="mt-2 max-w-xl text-sm leading-6 text-indigo-100 sm:text-[15px]">
                             Manage your listings, keep inventory accurate, and find what needs your attention.
                         </p>
                     </div>
@@ -555,13 +554,13 @@ const ProductList = () => {
                         {isAtProductLimit ? (
                             <button type="button" disabled={upgradePending}
                                     onClick={() => openProductUpgrade('/dashboard/products/add')}
-                                    className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-slate-950 px-5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-500/20 disabled:opacity-60 sm:flex-none">
+                                    className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--admin-lime)] px-5 text-sm font-semibold text-slate-950 transition-colors hover:bg-[#edfca7] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/20 disabled:opacity-60 sm:flex-none">
                                 {upgradePending ? <Loader2 className="size-4 animate-spin" /> : <ArrowUpRight className="size-4" />}
                                 View plans
                             </button>
                         ) : (
                             <Link to="/dashboard/products/add"
-                                  className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 text-sm font-bold text-white shadow-[0_8px_16px_-9px_rgba(37,99,235,.65)] transition-colors hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-500/20 sm:flex-none">
+                                  className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--admin-lime)] px-5 text-sm font-bold text-slate-950 transition-colors hover:bg-[#edfca7] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/20 sm:flex-none">
                                 <Plus className="size-4.5" strokeWidth={2.5} /> Add product
                             </Link>
                         )}
@@ -589,7 +588,7 @@ const ProductList = () => {
             {/* These metrics explicitly describe the fetched page, not store-wide inventory. */}
             <section aria-label="Product overview" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 {[
-                    { name: 'Matching products', value: formatCount(pagination.total ?? products.length), hint: 'Across current filters', icon: Package, tone: 'bg-blue-50 text-blue-700' },
+                    { name: 'Matching products', value: formatCount(pagination.total ?? products.length), hint: 'Across current filters', icon: Package, tone: 'bg-indigo-50 text-indigo-700' },
                     { name: 'Published on this page', value: formatCount(pageMetrics.published), hint: `Of ${formatCount(products.length)} shown`, icon: Check, tone: 'bg-emerald-50 text-emerald-700' },
                     { name: 'Out of stock on this page', value: formatCount(pageMetrics.outOfStock), hint: 'Products needing attention', icon: AlertCircle, tone: 'bg-rose-50 text-rose-700' }
                 ].map(({ name, value, hint, icon: Icon, tone }) => (
@@ -608,7 +607,7 @@ const ProductList = () => {
                 <section aria-label="Product plan usage" className={`rounded-2xl border px-5 py-4 ${nearLimit ? 'border-amber-200 bg-amber-50/60' : 'border-slate-200 bg-white'}`}>
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                         <div className="flex items-start gap-3">
-                            <div className={`mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl ${nearLimit ? 'bg-amber-100 text-amber-700' : 'bg-blue-50 text-blue-600'}`}>
+                            <div className={`mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl ${nearLimit ? 'bg-amber-100 text-amber-700' : 'bg-indigo-50 text-indigo-600'}`}>
                                 <Layers3 className="size-4.5" />
                             </div>
                             <div>
@@ -627,7 +626,7 @@ const ProductList = () => {
                         </div>
                         {nearLimit && (
                             <button type="button" disabled={upgradePending} onClick={() => openProductUpgrade()}
-                                    className="inline-flex min-h-10 items-center gap-1 self-start rounded-lg px-2 text-xs font-bold text-blue-700 transition-colors hover:bg-white/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50">
+                                    className="inline-flex min-h-10 items-center gap-1 self-start rounded-lg px-2 text-xs font-bold text-indigo-700 transition-colors hover:bg-white/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50">
                                 Compare plans <ArrowUpRight className="size-3.5" />
                             </button>
                         )}
@@ -635,7 +634,7 @@ const ProductList = () => {
                     <div className="mt-4 h-2 overflow-hidden rounded-full bg-slate-200" role="progressbar"
                          aria-label="Product limit usage" aria-valuemin={0} aria-valuemax={productLimit}
                          aria-valuenow={Math.min(productsUsed, productLimit)}>
-                        <div className={`h-full rounded-full transition-[width] duration-300 motion-reduce:transition-none ${nearLimit ? 'bg-amber-500' : 'bg-blue-600'}`}
+                        <div className={`h-full rounded-full transition-[width] duration-300 motion-reduce:transition-none ${nearLimit ? 'bg-amber-500' : 'bg-indigo-600'}`}
                              style={{ width: `${usagePercentage}%` }} />
                     </div>
                 </section>
@@ -661,7 +660,7 @@ const ProductList = () => {
                                    className={`${fieldClass} pl-10 pr-10 placeholder:font-normal placeholder:text-slate-400`} />
                             {searchInput && (
                                 <button type="button" onClick={() => { setSearchInput(''); writeFilter('search', '', true); }}
-                                        aria-label="Clear search" className="absolute right-2 top-1/2 flex size-8 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+                                        aria-label="Clear search" className="absolute right-2 top-1/2 flex size-8 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
                                     <X className="size-4" />
                                 </button>
                             )}
@@ -703,13 +702,13 @@ const ProductList = () => {
                                 if (key === 'search') setSearchInput('');
                                 writeFilter(key, '');
                             }}
-                                    className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-blue-100 bg-blue-50 px-2.5 py-1.5 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                                    className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-indigo-100 bg-indigo-50 px-2.5 py-1.5 text-xs font-medium text-indigo-700 transition-colors hover:bg-indigo-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                                     aria-label={`Remove ${FILTER_NAMES[key]} filter`}>
                                 <span className="max-w-[160px] truncate">{FILTER_NAMES[key]}: {key === 'sort' ? SORT_OPTIONS.find(([value]) => value === urlFilters.sort)?.[1] : urlFilters[key]}</span><X className="size-3.5 shrink-0" />
                             </button>
                         ))}
                         <button type="button" onClick={resetFilters}
-                                className="inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+                                className="inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
                             <FilterX className="size-3.5" /> Clear all
                         </button>
                     </div>
@@ -727,11 +726,11 @@ const ProductList = () => {
                     </div>
                     <div className="hidden items-center rounded-xl border border-slate-200 bg-slate-50 p-1 lg:flex" role="group" aria-label="Product layout">
                         <button type="button" onClick={() => setViewMode('table')} aria-pressed={viewMode === 'table'}
-                                className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${viewMode === 'table' ? 'bg-white text-blue-700 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}>
+                                className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${viewMode === 'table' ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}>
                             <LayoutList className="size-4" /> List
                         </button>
                         <button type="button" onClick={() => setViewMode('grid')} aria-pressed={viewMode === 'grid'}
-                                className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${viewMode === 'grid' ? 'bg-white text-blue-700 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}>
+                                className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${viewMode === 'grid' ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}>
                             <Grid2X2 className="size-4" /> Grid
                         </button>
                     </div>
@@ -741,7 +740,7 @@ const ProductList = () => {
                     <div className="p-5"><AdminLoadingState title="Loading your products" description="Gathering your listings and inventory details." /></div>
                 ) : products.length === 0 ? (
                     <div className="flex flex-col items-center px-6 py-16 text-center sm:py-20">
-                        <div className="mb-5 flex size-16 items-center justify-center rounded-[22px] bg-blue-50 text-blue-600">
+                        <div className="mb-5 flex size-16 items-center justify-center rounded-[22px] bg-indigo-50 text-indigo-600">
                             {hasNarrowingFilters ? <Search className="size-7" strokeWidth={1.7} /> : <Package className="size-7" strokeWidth={1.7} />}
                         </div>
                         <h3 className="text-lg font-extrabold text-slate-900">{hasNarrowingFilters ? 'No products match your filters' : 'Your catalog starts here'}</h3>
@@ -752,7 +751,7 @@ const ProductList = () => {
                         </p>
                         {hasNarrowingFilters ? (
                             <button type="button" onClick={resetFilters}
-                                    className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-xl bg-slate-900 px-5 text-sm font-semibold text-white hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-500/20">
+                                    className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-xl bg-slate-900 px-5 text-sm font-semibold text-white hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/20">
                                 <FilterX className="size-4" /> Clear filters
                             </button>
                         ) : isAtProductLimit ? (
@@ -761,7 +760,7 @@ const ProductList = () => {
                                 <ArrowUpRight className="size-4" /> View plans
                             </button>
                         ) : (
-                            <Link to="/dashboard/products/add" className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-xl bg-blue-600 px-5 text-sm font-semibold text-white hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-500/20">
+                            <Link to="/dashboard/products/add" className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-xl bg-indigo-600 px-5 text-sm font-semibold text-white hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/20">
                                 <Plus className="size-4" /> Add first product
                             </Link>
                         )}

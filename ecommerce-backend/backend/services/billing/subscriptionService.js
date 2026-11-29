@@ -3,7 +3,7 @@ const Subscription = require('../../models/Subscription');
 const VendorPlan = require('../../models/VendorPlan');
 const { isVerificationSuspension } = require('../vendorVerificationService');
 const { logPlatformAudit } = require('../platformAuditLogService');
-const { PLAN_ORDER } = require('../../config/subscriptionPlans');
+const { PLAN_ORDER, TRIAL_DAYS } = require('../../config/subscriptionPlans');
 const { SUBSCRIPTION_EVENTS, emitSubscriptionEvent } = require('./subscriptionEvents');
 const { resolveSubscriptionAccess } = require('./subscriptionAccessResolver');
 const {
@@ -14,7 +14,6 @@ const {
     normalizePlanSlug
 } = require('./billingPlanService');
 
-const TRIAL_DAYS = 14;
 const GRACE_DAYS = 3;
 const BILLING_SUSPENSION_REASON = 'Billing trial or subscription expired. Payment verification is required.';
 
@@ -126,7 +125,8 @@ const createTrialForShop = async (shopOrId, options = {}) => {
     const trialPlanDetails = await getPlanByIdOrNameOrDefault(
         effectiveTrialPlan.id || effectiveTrialPlan.slug || effectiveTrialPlan.name
     );
-    const trialEndsAt = shop.plan?.trialEndsAt || addDays(now, TRIAL_DAYS);
+    const savedTrialEnd = shop.plan?.trialEndsAt;
+    const trialEndsAt = savedTrialEnd || addDays(now, TRIAL_DAYS);
 
     const [subscription] = await Subscription.create([{
         shopId: shop._id,
@@ -177,7 +177,8 @@ const createTrialForShop = async (shopOrId, options = {}) => {
                 trialStartedAt: now,
                 trialEndsAt
             },
-            affectedResources: ['subscription', 'trial']
+            affectedResources: ['subscription', 'trial'],
+            metadata: { trialDays: savedTrialEnd ? null : TRIAL_DAYS }
         });
     }
 

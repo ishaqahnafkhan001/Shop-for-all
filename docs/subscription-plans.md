@@ -47,7 +47,7 @@ Operational access is evaluated in this order:
 6. The shop feature override is not explicitly `false`.
 7. The plan quota has capacity.
 
-An explicit shop override of `false` always denies access. An override of `true` cannot enable a feature disabled by the plan. Trials use Starter entitlements for 14 days. Billing, settings, verification, support, profile, and logout remain available when operational modules are blocked.
+An explicit shop override of `false` always denies access. An override of `true` cannot enable a feature disabled by the plan. New vendors receive a 45-day free trial with Beginner entitlements. Existing trials follow their saved expiration dates. Billing, settings, verification, support, profile, and logout remain available when operational modules are blocked.
 
 ## Weekly AI Quota
 

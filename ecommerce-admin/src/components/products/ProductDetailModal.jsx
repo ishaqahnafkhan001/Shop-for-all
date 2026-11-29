@@ -146,7 +146,7 @@ function SectionHeading({ icon: Icon, title, count, subtitle }) {
     return (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-3">
-                <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
                     <Icon className="size-[18px]" strokeWidth={1.9} aria-hidden="true" />
                 </span>
                 <div>
@@ -195,7 +195,7 @@ function ProductGallery({ images, title, selectedImage, onSelect }) {
 
     return (
         <section aria-label="Product images" className="min-w-0">
-            <div className="group relative flex aspect-[5/4] items-center justify-center overflow-hidden rounded-[22px] border border-slate-200 bg-gradient-to-br from-slate-50 via-slate-100/70 to-blue-50/60 sm:aspect-[4/3]">
+            <div className="group relative flex aspect-[5/4] items-center justify-center overflow-hidden rounded-[22px] border border-slate-200 bg-gradient-to-br from-slate-50 via-slate-100/70 to-indigo-50/60 sm:aspect-[4/3]">
                 {selectedUrl && !imageFailed ? (
                     <img
                         src={selectedUrl}
@@ -219,12 +219,12 @@ function ProductGallery({ images, title, selectedImage, onSelect }) {
                     <>
                         <button type="button" onClick={() => onSelect((selectedImage - 1 + images.length) % images.length)}
                                 aria-label="Previous product image"
-                                className="absolute left-3 top-1/2 flex size-10 -translate-y-1/2 items-center justify-center rounded-full border border-slate-200 bg-white/95 text-slate-700 shadow-sm transition hover:bg-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-500/20">
+                                className="absolute left-3 top-1/2 flex size-10 -translate-y-1/2 items-center justify-center rounded-full border border-slate-200 bg-white/95 text-slate-700 shadow-sm transition hover:bg-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/20">
                             <ChevronLeft className="size-5" />
                         </button>
                         <button type="button" onClick={() => onSelect((selectedImage + 1) % images.length)}
                                 aria-label="Next product image"
-                                className="absolute right-3 top-1/2 flex size-10 -translate-y-1/2 items-center justify-center rounded-full border border-slate-200 bg-white/95 text-slate-700 shadow-sm transition hover:bg-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-500/20">
+                                className="absolute right-3 top-1/2 flex size-10 -translate-y-1/2 items-center justify-center rounded-full border border-slate-200 bg-white/95 text-slate-700 shadow-sm transition hover:bg-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/20">
                             <ChevronRight className="size-5" />
                         </button>
                         <span className="absolute bottom-3 right-3 rounded-full bg-slate-950/75 px-3 py-1 text-[11px] font-semibold tabular-nums text-white">
@@ -240,8 +240,8 @@ function ProductGallery({ images, title, selectedImage, onSelect }) {
                         <button key={url} type="button" onClick={() => onSelect(index)}
                                 aria-label={`Show product image ${index + 1}`}
                                 aria-pressed={index === selectedImage}
-                                className={`size-[62px] shrink-0 overflow-hidden rounded-xl border-2 bg-slate-50 p-1 transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-500/20 ${
-                                    index === selectedImage ? 'border-blue-600' : 'border-slate-200 hover:border-slate-300'
+                                className={`size-[62px] shrink-0 overflow-hidden rounded-xl border-2 bg-slate-50 p-1 transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/20 ${
+                                    index === selectedImage ? 'border-indigo-600' : 'border-slate-200 hover:border-slate-300'
                                 }`}>
                             <img src={url} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" className="h-full w-full rounded-lg object-cover" />
                         </button>
@@ -256,7 +256,7 @@ function Metric({ label, value, note, emphasis }) {
     return (
         <div className="min-w-0 rounded-2xl border border-slate-200/80 bg-white px-4 py-3.5 sm:p-4">
             <p className="text-[11px] font-semibold uppercase tracking-[0.07em] text-slate-400">{label}</p>
-            <p className={`mt-1.5 break-words text-[19px] font-extrabold tracking-tight tabular-nums ${emphasis ? 'text-blue-700' : 'text-slate-900'}`}>
+            <p className={`mt-1.5 break-words text-[19px] font-extrabold tracking-tight tabular-nums ${emphasis ? 'text-indigo-700' : 'text-slate-900'}`}>
                 {value}
             </p>
             {note && <p className="mt-1 text-[11px] text-slate-500">{note}</p>}
@@ -375,7 +375,7 @@ const ProductDetailModal = ({ product, isOpen, onClose }) => {
                 {/* Header stays visible when the detail content scrolls. */}
                 <header className="relative z-10 flex shrink-0 items-start justify-between gap-4 border-b border-slate-100 bg-white px-5 py-4 sm:px-7 sm:py-5">
                     <div className="min-w-0">
-                        <div className="mb-1.5 flex flex-wrap items-center gap-2 text-[10px] font-bold uppercase tracking-[0.14em] text-blue-600">
+                        <div className="mb-1.5 flex flex-wrap items-center gap-2 text-[10px] font-bold uppercase tracking-[0.14em] text-indigo-600">
                             <Package className="size-3.5" aria-hidden="true" /> Catalog <ChevronRight className="size-3 text-slate-300" /> Product details
                         </div>
                         <h2 id={titleId} className="line-clamp-2 break-words text-xl font-extrabold tracking-[-0.035em] text-slate-950 sm:text-[24px]">
@@ -389,7 +389,7 @@ const ProductDetailModal = ({ product, isOpen, onClose }) => {
                         </div>
                     </div>
                     <button ref={closeButtonRef} type="button" onClick={onClose} aria-label="Close product details"
-                            className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 text-slate-500 transition hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-500/20">
+                            className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 text-slate-500 transition hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/20">
                         <X className="size-[19px]" />
                     </button>
                 </header>
@@ -401,8 +401,8 @@ const ProductDetailModal = ({ product, isOpen, onClose }) => {
                         <ProductGallery images={images} title={name} selectedImage={currentImage} onSelect={setSelectedImage} />
 
                         <section aria-label="Product summary" className="min-w-0">
-                            <div className="relative overflow-hidden rounded-[22px] border border-blue-100 bg-white p-5 shadow-[0_5px_18px_-14px_rgba(15,23,42,.22)] sm:p-6">
-                                <div className="pointer-events-none absolute -right-12 -top-12 size-44 rounded-full bg-blue-50 blur-2xl" aria-hidden="true" />
+                            <div className="relative overflow-hidden rounded-[22px] border border-indigo-100 bg-white p-5 shadow-[0_5px_18px_-14px_rgba(15,23,42,.22)] sm:p-6">
+                                <div className="pointer-events-none absolute -right-12 -top-12 size-44 rounded-full bg-indigo-50 blur-2xl" aria-hidden="true" />
                                 <div className="relative">
                                     <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">Selling price</p>
                                     <div className="mt-2 flex flex-wrap items-end gap-x-3 gap-y-2">
@@ -508,7 +508,7 @@ const ProductDetailModal = ({ product, isOpen, onClose }) => {
                                                                 <span className="max-w-[190px] select-text break-all font-mono text-xs font-semibold text-slate-700">{sku}</span>
                                                                 <button type="button" onClick={() => copySku(sku)} title="Copy SKU"
                                                                         aria-label={`Copy SKU ${sku}`}
-                                                                        className="flex size-8 shrink-0 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-blue-50 hover:text-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+                                                                        className="flex size-8 shrink-0 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-indigo-50 hover:text-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
                                                                     {copyFeedback === `Copied SKU: ${sku}` ? <Check className="size-4" /> : <Clipboard className="size-4" />}
                                                                 </button>
                                                             </div>
@@ -558,12 +558,12 @@ const ProductDetailModal = ({ product, isOpen, onClose }) => {
                     </p>
                     <div className="flex w-full gap-2 sm:w-auto">
                         <button type="button" onClick={onClose}
-                                className="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl border border-slate-200 bg-white px-5 text-sm font-bold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-500/20 sm:flex-none">
+                                className="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl border border-slate-200 bg-white px-5 text-sm font-bold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/20 sm:flex-none">
                             Close
                         </button>
                         {canEdit && (
                             <Link to={`/dashboard/products/edit/${encodeURIComponent(String(product._id))}`}
-                                  className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 text-sm font-bold text-white shadow-[0_8px_16px_-10px_rgba(37,99,235,.7)] transition-colors hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-500/20 sm:flex-none">
+                                  className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 text-sm font-bold text-white shadow-[0_8px_16px_-10px_rgba(34,90,66,.7)] transition-colors hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/20 sm:flex-none">
                                 <Pencil className="size-4" aria-hidden="true" /> Edit product <ArrowRight className="size-4" aria-hidden="true" />
                             </Link>
                         )}

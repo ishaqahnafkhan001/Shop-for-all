@@ -39,13 +39,14 @@ const LoginForm = () => {
     return (
         <form onSubmit={handleSubmit} className="space-y-6">
             {error && (
-                <div className="p-3 text-sm text-red-600 bg-red-50 rounded-md border border-red-200">
+                <div role="alert" className="p-3 text-sm text-red-600 bg-red-50 rounded-md border border-red-200">
                     {error}
                 </div>
             )}
 
             <Input
                 id="email"
+                autoComplete="username"
                 label="Email Address"
                 type="email"
                 placeholder="vendor@scaleup.com"
@@ -56,6 +57,7 @@ const LoginForm = () => {
 
             <Input
                 id="password"
+                autoComplete="current-password"
                 label="Password"
                 type="password"
                 placeholder="••••••••"
@@ -72,7 +74,7 @@ const LoginForm = () => {
                 Forgot password?
             </button>
 
-            <Button type="submit" isLoading={isLoading}>
+            <Button type="submit" isLoading={isLoading} className="w-full">
                 Sign In
             </Button>
         </form>
