@@ -798,8 +798,9 @@ exports.getPublicShopDetails = async (req, res) => {
                         pricing: PUBLIC_PRODUCT_CARD_PROJECT.pricing,
                         averageRating: 1,
                         numReviews: 1,
-                        totalStock: { $sum: '$variants.stock' },
-                        variantCount: { $size: { $ifNull: ['$variants', []] } }
+                        totalStock: PUBLIC_PRODUCT_CARD_PROJECT.totalStock,
+                        variantCount: PUBLIC_PRODUCT_CARD_PROJECT.variantCount,
+                        uniformVariantStock: PUBLIC_PRODUCT_CARD_PROJECT.uniformVariantStock
                     }
                 }
             ]),

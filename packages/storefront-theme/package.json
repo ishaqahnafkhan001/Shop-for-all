@@ -10,6 +10,7 @@
       "require": "./index.cjs",
       "import": "./index.mjs"
     },
+    "./variant-dimensions": "./variantDimensions.cjs",
     "./prebuilt": {
       "require": "./prebuilt.cjs",
       "import": "./prebuilt.mjs"

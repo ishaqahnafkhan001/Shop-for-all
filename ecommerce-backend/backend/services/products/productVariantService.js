@@ -1,15 +1,21 @@
+const { establishedDimensions, matchesDimensions } = require('@scaleup/storefront-theme/variant-dimensions');
 const {
     expandMatrix,
     makeVariantKey,
     generateNewOptionCombos,
+    buildVariantRecord,
     normalizeProductOptions
 } = require('../../helpers/variantMatrix');
 const MAX_VARIANTS = 500;
 const canonicalKey = makeVariantKey;
 const plain = value => value?.toObject ? value.toObject() : (value || {});
 
-const assertVariantSet = variants => {
+const assertVariantSet = (variants, { requireSameDimensions = false } = {}) => {
     if (!variants.length || variants.length > MAX_VARIANTS) throw new Error(`A product must have 1 to ${MAX_VARIANTS} variants.`);
+    if (requireSameDimensions) {
+        const names = establishedDimensions(variants);
+        if (variants.some(v => !matchesDimensions(v.attributes, names))) throw new Error('Each variant must include all product options.');
+    }
     const seen = new Set();
     const ids = new Set();
     for (const variant of variants) {
@@ -118,6 +124,7 @@ const snapshotVariantStock = (product) => {
 
 const applyVariantOperations = ({ product, value, canRemoveStock = false }) => {
     const oldVariants = product.variants.map(variant => plain(variant));
+    const dimensions = establishedDimensions(oldVariants);
     const assertRemoval = remaining => {
         const keptIds = new Set(remaining.map(v => String(v._id)));
         for (const old of oldVariants) if (!keptIds.has(String(old._id))) {
@@ -126,7 +133,7 @@ const applyVariantOperations = ({ product, value, canRemoveStock = false }) => {
         }
     };
     const finish = () => { assertVariantSet(product.variants); reconcileProductOptions(product); };
-    if (['variantMatrix', 'variants', 'removeVariants', 'addAttributeOption'].filter(key => value[key] !== undefined).length > 1) throw new Error('Conflicting variant operations.');
+    if (['variantMatrix', 'variants', 'removeVariants', 'addAttributeOption', 'addVariantAttribute'].filter(key => value[key] !== undefined).length > 1) throw new Error('Conflicting variant operations.');
     if (value.variantMatrix) {
         const matrix = value.variantMatrix;
         if (matrix.attributes.reduce((n, attr) => n * attr.options.length, 1) > MAX_VARIANTS) throw new Error(`Maximum allowed is ${MAX_VARIANTS} variants.`);
@@ -141,10 +148,41 @@ const applyVariantOperations = ({ product, value, canRemoveStock = false }) => {
         return;
     }
 
+    if (value.addVariantAttribute) {
+        const { name, options, defaultStock, expectedRows } = value.addVariantAttribute;
+        if (dimensions.length >= 5) throw new Error('Use up to 5 option groups per product.');
+        if (dimensions.includes(name)) {
+            throw new Error(`The option group "${name}" already exists. Add a value to that group instead.`);
+        }
+        const rows = product.variants.filter(v => matchesDimensions(v.attributes, dimensions));
+        if (rows.length !== expectedRows) throw new Error('The combinations changed. Reload the product and review the new total.');
+        if (product.variants.length + rows.length * (options.length - 1) > MAX_VARIANTS) {
+            throw new Error(`Use up to ${MAX_VARIANTS} variants.`);
+        }
+        for (const row of rows) {
+            const attributes = row.attributes.map(a => ({ name: a.name, value: a.value }));
+            for (const option of options.slice(1)) {
+                product.variants.push(buildVariantRecord([...attributes, { name, value: option }], {
+                    status: row.status, isActive: row.isActive,
+                    pricing: plain(row.pricing), priceOverride: row.priceOverride,
+                    tax: plain(row.tax), weight: row.weight, dimensions: plain(row.dimensions), image: row.image,
+                    inventory: {
+                        trackQuantity: row.inventory?.trackQuantity ?? true,
+                        allowOversell: row.inventory?.allowOversell ?? false,
+                        lowStockThreshold: row.inventory?.lowStockThreshold ?? 5
+                    }
+                }, null, { defaultStock }));
+            }
+            row.attributes.push({ name, value: options[0] });
+        }
+        finish();
+        return;
+    }
+
     if (value.addAttributeOption) {
         const { name, option, defaultStock, defaultPrice } = value.addAttributeOption;
         const { newVariants, error: opError } = generateNewOptionCombos(
-            product.variants,
+            product.variants.filter(v => matchesDimensions(v.attributes, dimensions)),
             name,
             option,
             defaultStock,
@@ -179,12 +217,19 @@ const applyVariantOperations = ({ product, value, canRemoveStock = false }) => {
 
     if (!value.variants) return;
 
+    const requiredNames = dimensions.length ? dimensions : establishedDimensions(value.variants);
+    const validateAttributes = attributes => {
+        if (!matchesDimensions(attributes, requiredNames)) {
+            throw new Error(`Each combination must include one value for every product option: ${requiredNames.join(', ')}.`);
+        }
+    };
     for (const incoming of value.variants) {
         if (incoming._id) {
             const existing = product.variants.id(incoming._id);
             if (!existing) {
                 throw new Error(`Variant not found: ${incoming._id}. Omit _id to create a new variant.`);
             }
+            if (incoming.attributes && canonicalKey(existing.attributes) !== canonicalKey(incoming.attributes)) validateAttributes(incoming.attributes);
             if (incoming.stock !== undefined || incoming.inventory?.stock !== undefined || incoming.inventory?.reservedStock !== undefined) throw new Error('Use the inventory adjustment endpoint for existing stock.');
             for (const field of ['attributes', 'image', 'barcode', 'weight', 'sku', 'status', 'isActive']) if (incoming[field] !== undefined) existing[field] = incoming[field];
             for (const field of ['pricing', 'inventory', 'dimensions', 'tax']) if (incoming[field] !== undefined) existing[field] = { ...plain(existing[field]), ...incoming[field] };
@@ -195,8 +240,12 @@ const applyVariantOperations = ({ product, value, canRemoveStock = false }) => {
             }
             if (incoming.status !== undefined) existing.isActive = incoming.status === 'active';
         } else {
+            validateAttributes(incoming.attributes);
             product.variants.push(normalizeIncomingVariant(incoming));
         }
+    }
+    if (!dimensions.length && requiredNames.length && product.variants.some(v => !matchesDimensions(v.attributes, requiredNames))) {
+        throw new Error('Assign options to the original variant before adding combinations.');
     }
     finish();
 };

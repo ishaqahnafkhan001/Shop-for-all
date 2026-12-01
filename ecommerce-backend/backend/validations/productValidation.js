@@ -283,16 +283,20 @@ const updateProductSchema = Joi.object({
 
     variantMatrix: variantMatrixSchema.optional(),
 
+    addVariantAttribute: attributeDefSchema.keys({
+        defaultStock: Joi.number().integer().min(0).default(0),
+        expectedRows: Joi.number().integer().min(1).max(500).required()
+    }).optional(),
     addAttributeOption: Joi.object({
         name:         Joi.string().trim().lowercase().min(1).max(50).required(),
-        option:       Joi.string().trim().lowercase().min(1).max(50).required(),
+        option:       Joi.string().trim().min(1).max(80).required(),
         defaultStock: Joi.number().integer().min(0).default(0),
         defaultPrice: Joi.number().min(0).optional()
     }).optional(),
 
     removeVariants: Joi.array().items(Joi.string().hex().length(24)).min(1).optional(),
     ...contentFields
-}).oxor('variants', 'variantMatrix', 'addAttributeOption', 'removeVariants').min(1).messages({ 'object.min': 'At least one field must be provided to update', 'object.oxor': 'Provide only one variant operation per request' });
+}).oxor('variants', 'variantMatrix', 'addAttributeOption', 'addVariantAttribute', 'removeVariants').min(1).messages({ 'object.min': 'At least one field must be provided to update', 'object.oxor': 'Provide only one variant operation per request' });
 
 
 // ═══════════════════════════════════════════════════════════════════════════════

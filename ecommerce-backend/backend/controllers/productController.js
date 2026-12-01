@@ -1,5 +1,7 @@
 const { sendAiOperationError } = require('../services/ai/aiHttpErrors');
 const Product = require('../models/Product');
+const Order = require('../models/Order');
+const PurchaseOrder = require('../models/PurchaseOrder');
 const CatalogImport = require('../models/CatalogImport');
 const CatalogOperation = require('../models/CatalogOperation');
 const { completeProductSubmission } = require('../services/products/productSubmissionService');
@@ -644,7 +646,7 @@ exports.createProduct = async (req, res) => {
                 lowStockThreshold: value.lowStockThreshold
             })];
         }
-        assertVariantSet(value.variants);
+        assertVariantSet(value.variants, { requireSameDimensions: true });
         await assertProductMediaReferences({ product: value, uploaded: [...imageUrls, ...videoUrls], shopId: req.tenantId, session });
         await assertProductImageLimit(req, {
             images: value.images || imageUrls,
@@ -977,6 +979,16 @@ exports.updateProduct = async (req, res) => {
         }
 
         applyVariantOperations({ product, value, oldVariantByKey, canRemoveStock: await vendorStaffHasPermission(req, 'inventoryManage') });
+        if (value.removeVariants || value.variantMatrix) {
+            const retained = new Set(product.variants.map(variant => String(variant._id)));
+            const removed = [...oldStockById.keys()].filter(variantId => !retained.has(variantId));
+            if (removed.length) {
+                const references = { shop_id: shopId, items: { $elemMatch: { productId: product._id, variantId: { $in: removed } } } };
+                if (await Order.exists(references).session(session) || await PurchaseOrder.exists(references).session(session)) {
+                    throw Object.assign(new Error('An order uses this variant. Set its status to Archived and save the product to stop selling it.'), { statusCode: 409 });
+                }
+            }
+        }
         await assertProductMediaReferences({ product: product.toObject(), previous: previousMedia, uploaded: [...uploadedImageUrls, ...uploadedVideoUrls], shopId, session });
         await assertProductImageLimit(req, product.toObject(), previousMedia);
         if (value.collections !== undefined) {

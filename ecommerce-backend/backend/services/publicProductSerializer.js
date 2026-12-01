@@ -1,3 +1,15 @@
+const activeVariants = { $filter: {
+    input: { $ifNull: ['$variants', []] },
+    as: 'variant',
+    cond: { $and: [
+        { $ne: [{ $ifNull: ['$$variant.isActive', true] }, false] },
+        { $ne: [{ $ifNull: ['$$variant.status', 'active'] }, 'archived'] }
+    ] }
+} };
+const stockByVariant = { $map: {
+    input: activeVariants, as: 'variant', in: { $ifNull: ['$$variant.stock', 0] }
+} };
+
 const PUBLIC_PRODUCT_CARD_PROJECT = {
     title: 1,
     slug: 1,
@@ -21,8 +33,12 @@ const PUBLIC_PRODUCT_CARD_PROJECT = {
     scheduledSale: 1,
     averageRating: 1,
     numReviews: 1,
-    totalStock: { $sum: '$variants.stock' },
-    variantCount: { $size: { $ifNull: ['$variants', []] } }
+    totalStock: { $sum: stockByVariant },
+    variantCount: { $size: activeVariants },
+    uniformVariantStock: { $let: {
+        vars: { quantities: { $setUnion: [stockByVariant, []] } },
+        in: { $cond: [{ $eq: [{ $size: '$$quantities' }, 1] }, { $arrayElemAt: ['$$quantities', 0] }, null] }
+    } }
 };
 
 const toPlainObject = (value) => {

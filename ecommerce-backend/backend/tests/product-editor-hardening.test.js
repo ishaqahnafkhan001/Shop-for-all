@@ -165,3 +165,63 @@ test('stocked removals require inventory permission, reserved removals fail, and
     assert.equal(logs[0].variantId, id);
     assert.equal(logs[0].change, -12);
 });
+
+test('mixed legacy variants select the exact option and unmatched choices have no sellable stock', async () => {
+    const { getInitialAttributes, getProductPresentation } = await import('../../../packages/storefront-renderer/normalizeProduct.js');
+    const product = { stock: 15, variants: [{ attributes: [], stock: 11 }, row('Red', { stock: 4 })] };
+    assert.deepEqual(getInitialAttributes(product), { color: 'Red' });
+    assert.equal(getProductPresentation(product, { color: 'Red' }).displayStock, 4);
+    assert.equal(getProductPresentation(product, { color: 'Blue' }).displayStock, 0);
+});
+
+test('ambiguous legacy stock keys are rejected and structured overrides remain distinct', () => {
+    const attributes = [{ name: 'color', options: ['A|B', 'A'] }, { name: 'size', options: ['C', 'B|C'] }];
+    assert.throws(() => service.expandMatrix({ attributes, overrides: { 'A|B|C': { stock: 5 } } }), /Ambiguous/);
+    const variants = service.expandMatrix({ attributes, overrides: { '["A|B","C"]': { stock: 5 }, '["A","B|C"]': { stock: 2 } } });
+    assert.deepEqual(variants.map(variant => variant.stock), [5, 0, 0, 2]);
+});
+
+test('adding a color only copies size and fit combinations already offered', () => {
+    const { generateNewOptionCombos } = require('../helpers/variantMatrix');
+    const variants = [['S', 'Slim'], ['L', 'Regular']].map(([size, fit]) => ({
+        attributes: [{ name: 'color', value: 'Red' }, { name: 'size', value: size }, { name: 'fit', value: fit }]
+    }));
+    const { newVariants } = generateNewOptionCombos(variants, 'color', 'Green', 3);
+    assert.deepEqual(newVariants.map(v => v.attributes.map(a => a.value)), [['Green', 'S', 'Slim'], ['Green', 'L', 'Regular']]);
+});
+
+test('established combinations reject extra and missing options and support an in-place legacy repair', async () => {
+    const phone = (color, storage) => [{ name: 'color', value: color }, { name: 'storage', value: storage }];
+    const orphan = { attributes: [{ name: 'huge', value: 'no' }], stock: 1 };
+    const product = make([orphan, { attributes: phone('red', '256') }, { attributes: phone('green', '512') }]);
+    for (const attributes of [orphan.attributes, phone('red', '256').slice(0, 1), [...phone('red', '512'), ...orphan.attributes]]) {
+        assert.throws(() => apply(product, { variants: [{ attributes }] }), /every product option/);
+    }
+    const { getInitialAttributes, getProductPresentation } = await import('../../../packages/storefront-renderer/normalizeProduct.js');
+    const selected = getInitialAttributes(product);
+    assert.deepEqual(selected, { color: 'red', storage: '256' });
+    assert.deepEqual(Object.keys(getProductPresentation(product, selected).availableAttributes), ['color', 'storage']);
+    const id = String(product.variants[0]._id);
+    apply(product, { variants: [{ _id: id, attributes: phone('green', '256') }] });
+    assert.equal(product.variants.id(id).stock, 1);
+    assert.deepEqual(product.options.map(o => o.name), ['color', 'storage']);
+});
+
+test('option group expansion validates capacity, stale previews and conflicting operations before changing stock', () => {
+    const product = make([row('Red', { sku: 'RED', inventory: { stock: 12, reservedStock: 3 } }), row('Blue')]);
+    const addVariantAttribute = { name: 'finish', options: ['Matte', 'Glossy'], defaultStock: 2, expectedRows: 2 };
+    assert.ok(updateProductSchema.validate({ addVariantAttribute, removeVariants: [String(product.variants[0]._id)] }).error);
+    assert.ok(updateProductSchema.validate({ addVariantAttribute: { ...addVariantAttribute, options: ['Matte', 'matte'] } }).error);
+    assert.throws(() => apply(product, { addVariantAttribute: { ...addVariantAttribute, expectedRows: 1 } }), /Reload/);
+    const id = String(product.variants[0]._id);
+    apply(product, { addVariantAttribute });
+    assert.equal(product.variants.id(id).inventory.reservedStock, 3);
+    assert.equal(product.variants.id(id).sku, 'RED');
+    assert.equal(product.variants.id(id).stock, 12);
+    assert.equal(product.variants[2].inventory.reservedStock, 0);
+    assert.equal(product.variants[2].stock, 2);
+    assert.throws(() => apply(product, { addVariantAttribute }), /already exists/);
+    const large = make(Array.from({ length: 251 }, (_, i) => row(String(i))));
+    assert.throws(() => apply(large, { addVariantAttribute: { ...addVariantAttribute, expectedRows: 251 } }), /500/);
+    assert.equal(large.variants[0].attributes.length, 1);
+});

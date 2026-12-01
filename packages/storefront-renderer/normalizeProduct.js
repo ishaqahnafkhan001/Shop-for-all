@@ -1,3 +1,5 @@
+import dimensions from '../storefront-theme/variantDimensions.cjs';
+
 // Display snapshots are advisory; order prices are always recomputed by the server.
 // Accept numeric API strings, but never coerce null/blank/boolean data to a free price.
 export const getValidPrice = (...values) => {
@@ -81,18 +83,39 @@ export const normalizeProduct = (raw) => {
     };
 };
 
+export function getCardInventory(product) {
+    const variants = product.variants || [];
+    const active = variants.filter(v => v.isActive !== false && v.status !== 'archived');
+    const quantities = active.map(v => Number(v.inventory?.stock ?? v.stock ?? 0));
+    const complete = variants.length > 0 && (!product.variantCount || active.length >= product.variantCount);
+    const stock = complete ? quantities.reduce((total, qty) => total + qty, 0) : product.totalStock ?? product.stock ?? 0;
+    if (stock <= 0) return { stock, stockText: 'Out of stock' };
+    if ((product.variantCount ?? active.length) <= 1) return { stock, stockText: `${stock} in stock` };
+    const uniform = complete
+        ? (quantities.every(qty => qty === quantities[0]) ? quantities[0] : null)
+        : product.uniformVariantStock;
+    return { stock, stockText: uniform == null ? 'In stock · choose options' : `${uniform} in stock per combination` };
+}
+
 export const getInitialAttributes = (product) => {
     if (!product?.variants?.length) return {};
-    const first = product.variants.find(v => v.isActive !== false && v.status !== 'archived');
+    const active = product.variants.filter(v => v.isActive !== false && v.status !== 'archived');
+    const names = dimensions.establishedDimensions(active);
+    const first = active.find(v => dimensions.matchesDimensions(v.attributes, names));
     return Object.fromEntries((first?.attributes || []).map(a => [a.name, a.value]));
 };
 export function getProductPresentation(product, selectedAttributes = {}) {
     /* ---------- derived: attribute options ---------- */
     const availableAttributes = (() => {
+        // A legacy row may have its own unrelated option set. Only show
+        // dimensions that belong to the combination the shopper is choosing.
+        const selectedNames = Object.keys(selectedAttributes);
+        const hasSelectedShape = selectedNames.length && product?.variants?.some(v => dimensions.matchesDimensions(v.attributes, selectedNames));
+        const relevantName = name => !hasSelectedShape || selectedNames.includes(name);
         if (product?.options?.length > 0) {
             return Object.fromEntries(
                 product.options
-                    .slice()
+                    .filter(option => relevantName(option.name))
                     .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0))
                     .map(option => [
                         option.name,
@@ -108,6 +131,7 @@ export function getProductPresentation(product, selectedAttributes = {}) {
         product.variants.forEach(variant => {
             if (variant.isActive === false || variant.status === 'archived') return;
             (variant.attributes || []).forEach(({ name, value }) => {
+                if (!relevantName(name)) return;
                 if (!attrs[name]) attrs[name] = new Set();
                 attrs[name].add(value);
             });
@@ -121,6 +145,7 @@ export function getProductPresentation(product, selectedAttributes = {}) {
         return product.variants.find(variant =>
             variant.isActive !== false &&
             variant.status !== 'archived' &&
+            (variant.attributes || []).length === Object.keys(selectedAttributes).length &&
             (variant.attributes || []).every(attr => selectedAttributes[attr.name] === attr.value)
         ) ?? null;
     })();
@@ -128,7 +153,7 @@ export function getProductPresentation(product, selectedAttributes = {}) {
     /* ---------- derived: display pricing / stock ---------- */
     const displayStock      = currentVariant
         ? (currentVariant.inventory?.stock ?? currentVariant.stock ?? 0)
-        : (product?.stock ?? 0);
+        : (product?.variants?.length ? 0 : product?.stock ?? 0);
     const baseOriginalPrice = getValidPrice(currentVariant?.pricing?.price, currentVariant?.priceOverride, product?.sellingPrice) ?? 0;
     const productDiscount = product?.discount ?? 0;
     const productDiscountPrice = Math.round(baseOriginalPrice - (baseOriginalPrice * productDiscount) / 100);

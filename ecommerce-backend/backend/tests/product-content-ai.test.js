@@ -323,3 +323,18 @@ test('selling point point-reason format remains compatible with legacy rows', as
     assert.match(adminRows, /normalizeSellingPointRows/);
     assert.match(adminRows, /MAX_SELLING_POINTS\s*=\s*6/);
 });
+
+test('product copy sees merchant options beyond its sample without exposing inactive options or private fields', () => {
+    const rows = ['Red', 'Black', 'Green'].flatMap(color => ['256', '512', '1TB'].flatMap(storage =>
+        ['US', 'JP', 'CH', 'IND'].map(region => ({
+            attributes: [{ name: 'color', value: color }, { name: 'storage', value: storage }, { name: 'variant', value: region }],
+            stock: 2, pricing: { costPrice: 912345 }
+        }))));
+    rows.push({ status: 'draft', attributes: [{ name: 'color', value: 'Prototype' }] });
+    const context = __test.buildContext({ title: 'Phone', variants: JSON.stringify(rows) });
+    assert.equal(context.variants.length, 8);
+    assert.deepEqual(context.catalogOptions.find(g => g.name === 'color').values, ['Red', 'Black', 'Green']);
+    assert.deepEqual(context.catalogOptions.find(g => g.name === 'storage').values, ['256', '512', '1TB']);
+    assert.doesNotMatch(__test.buildPrompt(context), /Prototype|912345/);
+    assert.equal(__test.buildContext({ variants: [{ attributes: [{ name: 'default', value: 'default' }] }] }).catalogOptions.length, 0);
+});
