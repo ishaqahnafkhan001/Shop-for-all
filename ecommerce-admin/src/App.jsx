@@ -20,6 +20,7 @@ import { ProductSubmissionProvider } from './context/ProductSubmissionContext.js
 
 // Pages
 const Login = lazy(() => import('./pages/Login'));
+const SuperAdminRegister = lazy(() => import('./pages/SuperAdminRegister'));
 const Overview = lazy(() => import('./pages/dashboard/Overview'));
 const ProductList = lazy(() => import('./pages/dashboard/products/ProductList'));
 const AddProduct = lazy(() => import('./pages/dashboard/products/AddProduct'));
@@ -104,6 +105,7 @@ function App() {
             <Toaster position="top-right" />
             <Routes>
                 {/* Public / Auth Routes */}
+                <Route path="/super-admin/register" element={withSuspense(<SuperAdminRegister />)} />
                 <Route
                     path="/login"
                     element={!user ? withSuspense(<Login />) : <Navigate to={getRedirectPath(user)} />}
@@ -193,7 +195,7 @@ function App() {
                 {/* Fallback */}
                 <Route
                     path="*"
-                    element={!user ? <Navigate to="/login" /> : <Navigate to={getRedirectPath(user?.role)} />}
+                    element={!user ? <Navigate to="/login" /> : <Navigate to={getRedirectPath(user)} />}
                 />
             </Routes>
             </ProductSubmissionProvider>

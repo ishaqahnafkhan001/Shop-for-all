@@ -13,6 +13,12 @@
 - Confirm MongoDB backups are enabled.
 - Confirm Cloudinary account access and billing are healthy.
 
+## First Super Admin on a fresh database
+
+Open an interactive terminal in the deployed backend service and run `npm run bootstrap:super-admin` from the backend package directory. The command displays the connected database host and name. Check that target before entering the administrator's email, full name, and a new password of at least 12 characters. Password entry is hidden. The command uses the backend's MongoDB connection and requires transaction support.
+
+Sign in on the production admin site's `/login` page. To add another administrator, use **Roles & Permissions → Invite a Super Admin**. The bootstrap command stops if a Super Admin already exists, including a suspended or legacy Super Admin.
+
 ## Health Checks
 
 - API: `GET /api/health`
