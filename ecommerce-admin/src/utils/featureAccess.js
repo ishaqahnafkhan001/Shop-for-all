@@ -37,7 +37,7 @@ export const FEATURE_MESSAGES = {
     coupons: 'Discounts and promotions are not enabled for your store.',
     customDomain: 'Custom domains are not enabled for your store.',
     staffAccounts: 'Staff accounts are not enabled for your store.',
-    bulkProductTools: 'Bulk catalog tools are not enabled for your store.',
+    bulkProductTools: 'Catalog Tools is included with Growth and Pro.',
     growthCenter: 'Growth Center is not enabled for your store.',
     aiAdGenerator: 'The ad generator is not enabled for your store.',
     customerSection: 'Customer management is available on Growth and Pro plans.',

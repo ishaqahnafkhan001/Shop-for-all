@@ -6,6 +6,7 @@ const updatesSchema = Joi.object({
     isActive: Joi.boolean().strict(),
     tags: Joi.array().items(Joi.string().trim().lowercase().min(1).max(60)).max(30),
     tagsMode: Joi.string().valid('add', 'remove', 'replace', 'clear'),
+    thresholdScope: Joi.string().valid('all', 'product'),
     lowStockThreshold: Joi.number().integer().min(0),
     seo: Joi.object({
         title: Joi.string().trim().max(70).allow(''),
@@ -18,7 +19,7 @@ const updatesSchema = Joi.object({
     }).min(1),
     sellingPricePercent: Joi.number().min(-90).max(500),
     buyingPricePercent: Joi.number().min(-90).max(500)
-}).min(1).unknown(false);
+}).with('thresholdScope', 'lowStockThreshold').min(1).unknown(false);
 
 const validateBulkUpdates = (updates) => {
     const { error, value } = updatesSchema.validate(updates, { abortEarly: true });
@@ -54,7 +55,7 @@ const applyBulkProductUpdates = (product, updates) => {
 
     if (updates.lowStockThreshold !== undefined) {
         product.lowStockThreshold = updates.lowStockThreshold;
-        for (const variant of product.variants || []) {
+        for (const variant of updates.thresholdScope === 'product' ? [] : product.variants || []) {
             if (!variant.inventory) variant.inventory = {};
             variant.inventory.lowStockThreshold = updates.lowStockThreshold;
         }

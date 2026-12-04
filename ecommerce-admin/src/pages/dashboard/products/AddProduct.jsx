@@ -42,7 +42,7 @@ function cartesian(attrs) {
     );
 }
 
-function makePipeKey(combo) {
+function combinationKey(combo) {
     return JSON.stringify(combo.map(a => a.value));
 }
 
@@ -118,7 +118,7 @@ const AddProductForm = ({ recovery }) => {
         { label: 'Selling price added', done: Number(formData.pricing.sellingPrice) > 0, helper: 'This is the price customers see.' },
         { label: 'At least one image added', done: imageFiles.length > 0, helper: 'The first image becomes the product card cover.' },
         { label: 'Image alt text added', done: Boolean(formData.imageAltText.trim()), helper: 'Describe the product image for search engines and accessibility.' },
-        { id: 'stock', label: 'Stock added', done: Number(defaultStock) > 0 || Object.values(stockOverrides).some(value => Number(value) > 0), helper: 'Stock lets customers buy without overselling.' },
+        { id: 'stock', label: 'Stock added', done: combinations.length ? combinations.some(combo => Number(stockOverrides[combinationKey(combo)] ?? defaultStock) > 0) : Number(defaultStock) > 0, helper: 'Stock lets customers buy without overselling.' },
         { label: 'Description written', done: Boolean(formData.description.trim()), helper: 'Explain benefits, usage, and what comes in the box.' },
         { id: 'publication', label: 'Ready to publish', done: formData.status === 'Published', helper: 'Draft products stay hidden from shoppers.' }
     ];
@@ -128,7 +128,7 @@ const AddProductForm = ({ recovery }) => {
         hasImage: imageFiles.length > 0
     }), [defaultStock, formData, imageFiles.length, selectedCollections]);
     const imagePreviews = useProductImagePreviews(imageFiles);
-    const variantImageCount = productImageSources({ variants: combinations.map(combo => variantDetails[makePipeKey(combo)] || {}) }).length;
+    const variantImageCount = productImageSources({ variants: combinations.map(combo => variantDetails[combinationKey(combo)] || {}) }).length;
     const imageUsage = imageFiles.length + variantImageCount;
     const previewImageUrl = imagePreviews[coverImageIndex]?.url || imagePreviews[0]?.url || null;
 
@@ -228,22 +228,22 @@ const AddProductForm = ({ recovery }) => {
     // ── Stock override handlers ───────────────────────────────────────────────
 
     const getStock = (combo) => {
-        const key = makePipeKey(combo);
+        const key = combinationKey(combo);
         return stockOverrides[key] !== undefined ? stockOverrides[key] : defaultStock;
     };
 
     const setStock = (combo, val) => {
-        const key = makePipeKey(combo);
+        const key = combinationKey(combo);
         setStockOverrides(prev => ({ ...prev, [key]: Number(val) }));
     };
 
     const getVariantField = (combo, field, fallback = '') => {
-        const key = makePipeKey(combo);
+        const key = combinationKey(combo);
         return variantDetails[key]?.[field] ?? fallback;
     };
 
     const setVariantField = (combo, field, value) => {
-        const key = makePipeKey(combo);
+        const key = combinationKey(combo);
         setVariantDetails(prev => ({
             ...prev,
             [key]: {
@@ -256,20 +256,6 @@ const AddProductForm = ({ recovery }) => {
     const handleDefaultStockChange = (val) => {
         const n = Number(val);
         setDefaultStock(n);
-        setStockOverrides(prev => {
-            const cleaned = { ...prev };
-            for (const key of Object.keys(cleaned)) {
-                if (cleaned[key] === n) delete cleaned[key];
-            }
-            return cleaned;
-        });
-        setVariantDetails(prev => {
-            const next = { ...prev };
-            for (const key of Object.keys(next)) {
-                next[key] = { ...next[key], stock: n };
-            }
-            return next;
-        });
     };
 
     const setAllStock = (val) => {
@@ -364,17 +350,18 @@ const AddProductForm = ({ recovery }) => {
     const getAiVariants = () => {
         if (validAttrs.length === 0) {
             return [{
-                attributes: [{ name: 'default', value: 'default' }],
+                attributes: [],
                 stock: Number(defaultStock || 0),
                 priceOverride: Number(formData.pricing.sellingPrice || 0)
             }];
         }
 
         return combinations.map(combo => {
-            const key = makePipeKey(combo);
+            const key = combinationKey(combo);
             const details = variantDetails[key] || {};
             return {
                 attributes: combo,
+                status: details.status || 'active',
                 stock: Number(stockOverrides[key] ?? defaultStock ?? 0),
                 priceOverride: Number(details.price ?? formData.pricing.sellingPrice ?? 0)
             };
@@ -422,7 +409,7 @@ const AddProductForm = ({ recovery }) => {
 
         const overrides = {};
         for (const combo of combinations) {
-            const key = makePipeKey(combo);
+            const key = combinationKey(combo);
             const stock = stockOverrides[key];
             const details = variantDetails[key] || {};
             const cleanNumber = (value) => value === '' || value === undefined || value === null ? undefined : Number(value);
@@ -923,8 +910,8 @@ const AddProductForm = ({ recovery }) => {
                                     </thead>
                                     <tbody className="divide-y divide-gray-100">
                                     {combinations.map((combo) => {
-                                        const key       = makePipeKey(combo);
-                                        const isOverride = stockOverrides[key] !== undefined && stockOverrides[key] !== defaultStock;
+                                        const key       = combinationKey(combo);
+                                        const isOverride = stockOverrides[key] !== undefined;
                                         return (
                                             <tr key={key} className="hover:bg-gray-50/60">
                                                 <td className="px-4 py-2 flex flex-wrap gap-1.5">
@@ -979,6 +966,11 @@ const AddProductForm = ({ recovery }) => {
                                                             isOverride ? 'border-indigo-300 bg-indigo-50/50' : ''
                                                         }`}
                                                     />
+                                                    {isOverride && <button type="button" className="block ml-auto text-xs text-indigo-600 underline" onClick={() => setStockOverrides(previous => {
+                                                        const next = { ...previous };
+                                                        delete next[key];
+                                                        return next;
+                                                    })}>Use default</button>}
                                                 </td>
                                                 <td className="px-3 py-2 text-right">
                                                     <input

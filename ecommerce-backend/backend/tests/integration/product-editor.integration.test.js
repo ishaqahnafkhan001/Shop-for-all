@@ -191,3 +191,31 @@ test('initial product stock is logged and invalid multipart/media requests leave
     assert.equal((await client.unsafePost('/api/admin/products', upload)).status, 400);
     assert.equal(await Product.countDocuments(), before);
 });
+
+test('ordered variant identities survive deletion attempts and remain archivable', async t => {
+    const ctx = await createLaunchSafetyContext(t);
+    const product = ctx.data.products.productA.product;
+    const ordered = String(product.variants[0]._id);
+    product.variants.push({ attributes: [{ name: 'size', value: 'New' }], stock: 0 });
+    await product.save();
+    const url = `/api/admin/products/${product._id}`;
+    const client = ctx.vendorAClient();
+    assert.equal((await client.unsafePatch(url, { removeVariants: [ordered] })).status, 409);
+    assert.equal((await client.unsafePatch(url, { variants: [{ _id: ordered, status: 'archived' }] })).status, 200);
+    const saved = await Product.findById(product._id);
+    assert.equal(saved.variants.id(ordered).isActive, false);
+});
+
+test('public card shows stock per combination for uniform inventory and prompts for options for mixed inventory', async t => {
+    const ctx = await createLaunchSafetyContext(t);
+    const { PUBLIC_PRODUCT_CARD_PROJECT } = require('../../services/publicProductSerializer');
+    const { getCardInventory } = await import('../../../../packages/storefront-renderer/normalizeProduct.js');
+    const product = ctx.data.products.productA.product;
+    const variants = Array.from({ length: 36 }, (_, i) => ({ attributes: [{ name: 'style', value: String(i) }], stock: 2 }));
+    variants.push({ attributes: [], status: 'archived', stock: 100 });
+    await Product.updateOne({ _id: product._id }, { $set: { variants } });
+    const card = async () => (await Product.aggregate([{ $match: { _id: product._id } }, { $project: PUBLIC_PRODUCT_CARD_PROJECT }]))[0];
+    assert.deepEqual(getCardInventory(await card()), { stock: 72, stockText: '2 in stock per combination' });
+    await Product.updateOne({ _id: product._id }, { $set: { 'variants.0.stock': 0 } });
+    assert.deepEqual(getCardInventory(await card()), { stock: 70, stockText: 'In stock · choose options' });
+});

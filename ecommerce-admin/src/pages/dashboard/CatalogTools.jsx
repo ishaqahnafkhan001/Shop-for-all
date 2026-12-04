@@ -1,3 +1,5 @@
+import { useAuth } from '../../context/AuthContext.jsx';
+import { hasStaffPermission } from '../../utils/staffPermissions.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Check, CheckSquare2, Download, Edit3, Image as ImageIcon, Images, Layers, Loader2, Package, RefreshCcw, Search, SlidersHorizontal, Sparkles, Trash2, Upload, Wand2, X } from 'lucide-react';
 import { toast } from 'react-hot-toast';
@@ -57,7 +59,37 @@ const lowStockVariantCount = (product) => {
     )).length;
 };
 
+const ThresholdScope = ({ value, onChange, disabled }) => (
+    <label className="block text-sm">Apply low-stock level to
+        <select className="ml-2 rounded border p-2" value={value} onChange={event => onChange(event.target.value)} disabled={disabled}>
+            <option value="product">Product default only</option>
+            <option value="all">Product and every variant</option>
+        </select>
+    </label>
+);
+
+const VariantReview = ({ variants, price, cost, alert }) => (
+    <ul className="space-y-2 text-sm">{variants.map((v, index) => <li key={index}>
+        <strong>{v.label}{v.sku && ` · ${v.sku}`}</strong>
+        {price && <div>{v.override ? 'Variant price' : 'Inherited price'} {v.before} → {v.after}. After product discount {v.payableBefore} → {v.payableAfter}{v.payableAfter < v.costAfter && ' · Below cost'}</div>}
+        {cost && <div>Buying cost {v.costBefore} → {v.costAfter}</div>}
+        {alert && <div>Low-stock alert {v.alertBefore} → {v.alertAfter}</div>}
+    </li>)}</ul>
+);
+
+const changeLabels = { category: 'Category', status: 'Status', isActive: 'Storefront enabled', tags: 'Tags', lowStockThreshold: 'Default low-stock level', seo: 'SEO' };
+const displayChange = value => {
+    if (Array.isArray(value)) return value.join(', ') || 'None';
+    if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+    if (value && typeof value === 'object') return Object.entries(value).map(([key, text]) => `${key}: ${text}`).join(', ');
+    return value ?? 'None';
+};
+
 const CatalogTools = () => {
+    const { user } = useAuth();
+    const canEditProduct = hasStaffPermission(user, 'products');
+    const [importThresholdScope, setImportThresholdScope] = useState('product');
+    const [bulkThresholdScope, setBulkThresholdScope] = useState('all');
     const [products, setProducts] = useState([]);
     const [productStats, setProductStats] = useState({ total: 0, published: 0, lowStockProducts: 0, lowStockVariants: 0 });
     const [productTotal, setProductTotal] = useState(0);
@@ -257,7 +289,7 @@ const CatalogTools = () => {
         if (!importDraft || importLock.current) return;
         importLock.current = true; setImportBusy(true);
         try {
-            const { data } = await API.post('/admin/products/bulk-import', { products: importDraft.rows, mode: importMode, dryRun: preview, operationId: importDraft.key });
+            const { data } = await API.post('/admin/products/bulk-import', { products: importDraft.rows, mode: importMode, thresholdScope: importMode === 'update' ? importThresholdScope : 'product', dryRun: preview, ...(!preview && importMode === 'update' && { expectedVersions: importResult?.versions }), operationId: importDraft.key });
             setImportResult(data);
             if (!preview) {
                 toast.success(`${data.count} products ${importMode === 'update' ? 'updated' : 'created'}.`);
@@ -309,7 +341,8 @@ const CatalogTools = () => {
                 return;
             }
             updates.lowStockThreshold = threshold;
-            changedFields.push(`Every variant alert level: ${threshold}`);
+            updates.thresholdScope = bulkThresholdScope;
+            changedFields.push(`Low-stock alert level: ${threshold}`);
         }
 
         if (bulk.discount !== '') {
@@ -664,6 +697,8 @@ const CatalogTools = () => {
                         </p>
                     </div>
                     <div className="flex flex-wrap gap-2">
+                        <button className="rounded-xl border px-3 py-2 font-semibold" onClick={() => { setActiveView('products'); requestAnimationFrame(() => document.getElementById('products')?.scrollIntoView()); }}>Edit multiple products</button>
+                        <button className="rounded-xl border px-3 py-2 font-semibold" onClick={() => { if (collectionDirty && !window.confirm('Discard unsaved collection changes?')) return; resetCollectionEditor(true); setCollectionMembers([...selected]); setActiveView('collections'); }}>Create a collection</button>
                         <PageRefreshButton
                             onClick={loadData}
                             loading={loading && (products.length > 0 || collections.length > 0)}
@@ -716,10 +751,13 @@ const CatalogTools = () => {
                 <h2 className="text-xl font-bold">Import with confidence</h2>
                 <p className="text-sm text-slate-600">Upload up to 200 rows. Validate first, then apply the entire batch. If a row fails, nothing is saved. Summary exports preserve neither images nor variant details and are not full backups.</p>
                 <label className="block text-sm font-bold">Import mode<select disabled={importBusy} value={importMode} onChange={event => { setImportMode(event.target.value); setImportResult(null); }} className="ml-3 rounded-lg border p-2"><option value="create">Create new products</option><option value="update">Update existing products by ID</option></select></label>
-                <p className="text-sm text-slate-500">Updates preserve variants, stock, images, descriptions and URLs. New Published rows will be published. Existing publication schedules are preserved. Review status before applying.</p>
+                {importMode === 'update' && <ThresholdScope value={importThresholdScope} disabled={importBusy} onChange={value => { setImportThresholdScope(value); setImportResult(null); }} />}
+                <p className="text-sm text-slate-500">Updates preserve stock quantities, images, descriptions and URLs. Review variant prices after validating. New Published rows will be published. Existing publication schedules are preserved. Review status before applying.</p>
                 <label className="inline-flex cursor-pointer rounded-lg bg-indigo-600 px-4 py-3 font-bold text-white">Choose CSV<input aria-label="Choose catalog CSV" type="file" accept=".csv" disabled={importBusy} onChange={importCsv} className="sr-only" /></label>
                 {importDraft && <div className="rounded-xl bg-slate-50 p-4 space-y-3"><p className="font-semibold">{importDraft.name} · {importDraft.rows.length} rows</p><div className="max-h-60 overflow-auto"><table className="w-full text-left text-sm"><thead><tr><th>Row</th><th>Product</th><th>Status</th><th>Price</th></tr></thead><tbody>{importDraft.rows.map((row, index) => <tr key={index}><td>{index + 2}</td><td>{row.title || row.id}</td><td>{row.status || (importMode === 'create' ? 'Draft' : 'Unchanged')}</td><td>{row.sellingPrice ?? 'Unchanged'}</td></tr>)}</tbody></table></div><button disabled={importBusy} onClick={() => runImport(true)} className="rounded-lg border bg-white px-4 py-2 font-bold">{importBusy ? 'Processing…' : 'Validate rows'}</button>{importResult?.preview && <button disabled={importBusy} onClick={() => runImport(false)} className="ml-2 rounded-lg bg-indigo-600 px-4 py-2 font-bold text-white">Apply {importDraft.rows.length} {importMode === 'update' ? 'updates' : 'new products'}</button>}</div>}
-                {importResult && <div role="status" className={`rounded-xl p-4 text-sm ${importResult.success ? 'bg-emerald-50 text-emerald-800' : 'bg-rose-50 text-rose-800'}`}>{importResult.error || (importResult.preview ? 'Validation passed. Review the rows above and apply when ready.' : `${importResult.count} products saved.`)}{importResult.errors?.map(item => <p key={item.row}>Row {item.row}: {item.error}</p>)}{importResult.errors?.length > 0 && <button onClick={() => { const url = URL.createObjectURL(new Blob([JSON.stringify(importResult.errors, null, 2)], { type: 'application/json' })); const link = document.createElement('a'); link.href = url; link.download = 'catalog-import-errors.json'; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); }} className="mt-2 font-bold underline">Download row errors</button>}</div>}
+                {importResult?.preview && importMode === 'create' && <p className="text-sm">{importResult.remaining == null ? 'Your plan has unlimited product slots.' : `${importResult.remaining} product slots available before this import.`}</p>}
+                {importResult?.pricePreview?.map((row, index) => <details key={index} className="rounded border p-3"><summary>{row.title} · Review variant prices</summary><VariantReview variants={row.variants} price cost /></details>)}
+                {importResult && <div role="status" className={`rounded-xl p-4 text-sm ${importResult.success ? 'bg-emerald-50 text-emerald-800' : 'bg-rose-50 text-rose-800'}`}>{importResult.error || importResult.message || (importResult.preview ? 'Validation passed. Review the rows above and apply when ready.' : `${importResult.count} products saved.`)}{importResult.errors?.map(item => <p key={item.row}>Row {item.row}: {item.error}</p>)}{importResult.errors?.length > 0 && <button onClick={() => { const url = URL.createObjectURL(new Blob([JSON.stringify(importResult.errors, null, 2)], { type: 'application/json' })); const link = document.createElement('a'); link.href = url; link.download = 'catalog-import-errors.json'; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); }} className="mt-2 font-bold underline">Download row errors</button>}</div>}
             </section>}
 
             <div className={`${['products', 'collections'].includes(activeView) ? 'grid' : 'hidden'} grid-cols-1 gap-6 ${activeView === 'products' ? 'xl:grid-cols-[minmax(0,1fr)_380px]' : ''}`}>
@@ -909,7 +947,7 @@ const CatalogTools = () => {
                                             </div>
                                             <div className="min-w-0 flex-1">
                                                 <div className="flex flex-wrap items-center gap-2">
-                                                    <div className="truncate font-bold text-slate-900">{product.title}</div><a href={`/dashboard/products/edit/${product._id}`} onClick={event => { if (collectionDirty && !window.confirm('Leave with unsaved collection changes?')) event.preventDefault(); event.stopPropagation(); }} className="text-xs font-semibold text-indigo-600 underline">Edit product</a>
+                                                    <div className="truncate font-bold text-slate-900">{product.title}</div>{canEditProduct ? <a href={`/dashboard/products/edit/${product._id}`} onClick={event => { if (collectionDirty && !window.confirm('Leave with unsaved collection changes?')) event.preventDefault(); event.stopPropagation(); }} className="text-xs font-semibold text-indigo-600 underline">Edit product</a> : <span className="text-xs text-slate-500">Products permission required to edit</span>}
                                                     <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
                                                         status.toLowerCase() === 'published'
                                                             ? 'bg-emerald-50 text-emerald-700'
@@ -1097,7 +1135,7 @@ const CatalogTools = () => {
                                     />
                                 </label>
                             </div>
-                            <p className="text-xs leading-5 text-slate-500">Changing the alert level updates every variant of each selected product. It does not change stock quantities.</p>
+                            {bulk.lowStockThreshold !== '' && <ThresholdScope value={bulkThresholdScope} onChange={setBulkThresholdScope} />}
                         </div>
 
                         <div className="mt-4 rounded-xl border border-amber-100 bg-amber-50 px-3 py-2.5 text-xs leading-5 text-amber-800">
@@ -1541,7 +1579,19 @@ const CatalogTools = () => {
             <Modal isOpen={Boolean(bulkPreview)} onClose={() => { if (!bulkSaving) setBulkPreview(null); }} title="Review bulk changes">
                 <p className="text-sm text-slate-600">{bulkPreview?.rows.length} products will change. Stock quantities stay unchanged. If any product changes before you apply, you will need to review again.</p>
                 <ul className="my-3 list-disc pl-5 text-sm">{bulkPreview?.changes.map(change => <li key={change}>{change}</li>)}</ul>
-                <div className="max-h-80 overflow-auto"><table className="w-full text-left text-sm"><thead><tr><th>Product / variant</th><th>Current price</th><th>New price</th><th>After discount</th></tr></thead><tbody>{bulkPreview?.rows.map(row => <tr key={row.id}><td className="py-3">{row.title}<div className="text-xs text-slate-500">{row.variants.map(variant => `${variant.sku || 'Default'}: ${variant.before} → ${variant.after}`).join('; ')}</div></td><td>{row.before.sellingPrice}</td><td>{row.after.sellingPrice}</td><td>{(row.after.sellingPrice * (1 - row.after.discount / 100)).toFixed(2)}{row.after.sellingPrice * (1 - row.after.discount / 100) < row.after.buyingPrice && <span className="block text-amber-700">Below cost</span>}</td></tr>)}</tbody></table></div>
+                <div className="max-h-80 space-y-2 overflow-auto">{bulkPreview?.rows.map(row => {
+                    const updates = bulkPreview.updates;
+                    const price = Boolean(updates.pricing || updates.sellingPricePercent !== undefined);
+                    const cost = updates.buyingPricePercent !== undefined || updates.pricing?.buyingPrice !== undefined;
+                    return <section key={row.id} className="rounded border p-3 text-sm">
+                        <strong>{row.title}</strong>
+                        {(row.changes || []).map(change => <div key={change.field}>{changeLabels[change.field]}: {displayChange(change.before)} → {displayChange(change.after)}</div>)}
+                        {price && <div>Base price {row.before.sellingPrice} → {row.after.sellingPrice}. Discount {row.before.discount ?? 0}% → {row.after.discount ?? 0}%</div>}
+                        {(price || cost || updates.lowStockThreshold !== undefined) && <details><summary>Review {row.variants.length} variants</summary>
+                            <VariantReview variants={row.variants} price={price} cost={cost} alert={updates.lowStockThreshold !== undefined} />
+                        </details>}
+                    </section>;
+                })}</div>
                 <button disabled={bulkSaving || !bulkPreview?.rows.length} onClick={commitBulk} className="mt-4 rounded-lg bg-indigo-600 px-4 py-3 font-bold text-white disabled:opacity-50">{bulkSaving ? 'Applying…' : 'Apply changes'}</button>
             </Modal>
             <Modal

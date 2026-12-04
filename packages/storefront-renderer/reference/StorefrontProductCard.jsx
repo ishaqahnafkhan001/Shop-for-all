@@ -3,6 +3,7 @@
 
 import { memo, useEffect, useState } from "react";
 import { Heart, ShoppingBag, Zap, Star } from "lucide-react";
+import { getCardInventory } from '../normalizeProduct';
 import { AtelierProductCard } from '../atelier/AtelierProductCard';
 
 import {
@@ -44,7 +45,7 @@ export const ProductCard = memo(function ProductCard({
         ? Math.round(((originalPrice - price) / originalPrice) * 100)
         : 0;
     const hasDiscount = activeDiscount > 0;
-    const stock = product.stock ?? product.totalStock ?? 0;
+    const { stock, stockText } = getCardInventory(product);
     const rating = Number(product.averageRating || 0);
     const reviewCount = Math.max(Number(product.numReviews || 0), 0);
     const showReviews = productCard?.showReviews !== false && reviewCount > 0;
@@ -96,7 +97,6 @@ export const ProductCard = memo(function ProductCard({
     const buttonInlineStyle = buttonStyle === "Solid"
         ? { backgroundColor: cardColors.addToCartBackground, color: cardColors.addToCartText, borderColor: cardColors.addToCartBackground }
         : { color: cardColors.addToCartBackground, borderColor: buttonStyle === "Ghost" ? "transparent" : cardColors.addToCartBackground, backgroundColor: buttonStyle === "Ghost" ? "transparent" : "#ffffff" };
-    const stockText = stock > 0 ? `${stock} in stock` : "Out of stock";
     const sku = product.sku || product.variants?.[0]?.sku || (product._id ? `ID ${String(product._id).slice(-6)}` : "");
     const isOutOfStock = stock <= 0;
     const imageFrameSpacing = imageRadiusClass === "rounded-none"

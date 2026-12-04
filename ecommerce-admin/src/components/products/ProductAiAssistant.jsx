@@ -247,6 +247,21 @@ const ProductAiSuggestionModal = ({ suggestion, usedImage, imageSource, imageCou
                         </div>
                     </section>
 
+                    {suggestion.researchStatus && suggestion.researchStatus !== 'skipped' && (
+                        <section className="rounded-xl border p-4">
+                            <h3 className="font-black">Product research</h3>
+                            {suggestion.webFacts?.length ? <ul className="mt-2 space-y-2 text-sm">
+                                {suggestion.webFacts.map(({ model, fact, url, title }) => (
+                                    <li key={fact}>{model} · {fact}{' '}
+                                        {/^https:\/\//i.test(url) && <a className="font-semibold text-indigo-700 underline" href={url} target="_blank" rel="noopener noreferrer">{title}</a>}
+                                    </li>
+                                ))}
+                            </ul> : <p className="mt-1 text-sm text-slate-600">
+                                {suggestion.researchStatus === 'no_match' ? 'No exact-model fact had a usable citation.' : 'This draft uses listing evidence only.'}
+                            </p>}
+                        </section>
+                    )}
+
                     {suggestion.confidenceNotes?.length > 0 && (
                         <section className="rounded-xl border border-amber-100 bg-amber-50 p-4">
                             <h3 className="font-black text-amber-950">Notes from AI</h3>
@@ -279,6 +294,7 @@ const ProductAiAssistant = ({
     compact = false,
     entityId = 'new-product', health, readiness = []
 }) => {
+    const [webSearchEnabled, setWebSearchEnabled] = useState(true);
     const [requestedSections, setRequestedSections] = useState([]);
     const [selectedIssues, setSelectedIssues] = useState([]);
     const [edited, setEdited] = useState(false);
@@ -291,7 +307,7 @@ const ProductAiAssistant = ({
 
     const imagesForStatus = [...new Set((getImages?.() || [getFirstImage?.()]).filter(Boolean))].slice(0, 3);
     const firstImageForStatus = imagesForStatus[0];
-    const operationInput = { formData, variants: getVariants?.() || [], images: imagesForStatus };
+    const operationInput = { formData, webSearchEnabled, variants: getVariants?.() || [], images: imagesForStatus };
     const operation = useAiOperation({ feature: 'product.content', entity: entityId, input: operationInput });
     const undo = useAiUndo(entityId, formData, setFormData);
     const hasImage = Boolean(firstImageForStatus);
@@ -300,13 +316,14 @@ const ProductAiAssistant = ({
     const isGenerating = operation.loading;
     const imageStatusLabel = hasImage
         ? `${imagesForStatus.length} product image${imagesForStatus.length === 1 ? '' : 's'} ready for AI analysis (cover first)`
-        : 'No product image available — AI will use text only';
+        : 'No product photos selected';
 
     const buildRequestData = (sections) => {
         const data = new FormData();
         const images = [...new Set((getImages?.() || [getFirstImage?.()]).filter(Boolean))].slice(0, 3);
 
         data.append('title', formData.title || '');
+        data.append('webSearchEnabled', String(webSearchEnabled));
         data.append('category', formData.category || '');
         data.append('tags', JSON.stringify(Array.isArray(formData.tags) ? formData.tags : String(formData.tags || '').split(',').map(tag => tag.trim()).filter(Boolean)));
         data.append('sellingPrice', String(formData.pricing?.sellingPrice || ''));
@@ -405,6 +422,13 @@ const ProductAiAssistant = ({
                     <p className="mt-1 break-words text-xs leading-5 text-slate-600">
                         {imageStatusLabel}
                     </p>
+                    <label className="mt-2 inline-flex cursor-pointer items-center gap-2 text-sm font-semibold text-slate-800">
+                        <input type="checkbox" role="switch" checked={webSearchEnabled} disabled={isGenerating}
+                            onChange={event => setWebSearchEnabled(event.target.checked)} className="peer sr-only" />
+                        <span aria-hidden="true" className="relative h-5 w-9 rounded-full bg-slate-400 transition after:absolute after:left-0.5 after:top-0.5 after:h-4 after:w-4 after:rounded-full after:bg-white after:transition-transform peer-checked:bg-indigo-600 peer-checked:after:translate-x-4 peer-focus-visible:ring-2 peer-focus-visible:ring-indigo-600 peer-focus-visible:ring-offset-2" />
+                        Web search
+                    </label>
+                    <p className="mt-1 text-xs text-slate-600">{webSearchEnabled ? 'Look up exact-model facts and show sources.' : 'Use only your product details and photos.'}</p>
 
                 </div>
                 <div className="flex flex-col gap-2 sm:flex-row">

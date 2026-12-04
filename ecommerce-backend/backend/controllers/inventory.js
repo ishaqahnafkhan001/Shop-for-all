@@ -40,7 +40,7 @@ exports.updateStock = async (req, res) => {
             const variant = product?.variants.id(variantId);
             if (!variant) throw Object.assign(new Error('Product or variant not found'), { statusCode: 404 });
             const beforeStock = Number(variant.stock || 0);
-            if (mode === 'set' && (!isNumericInput(expectedCurrentStock) || !Number.isSafeInteger(Number(expectedCurrentStock)) || Number(expectedCurrentStock) !== beforeStock)) throw Object.assign(new Error('Stock changed. Refresh before setting a new value.'), { statusCode: 409, code: 'STALE_STOCK' });
+            if (mode === 'set' && (!isNumericInput(expectedCurrentStock) || !Number.isSafeInteger(Number(expectedCurrentStock)) || Number(expectedCurrentStock) !== beforeStock)) throw Object.assign(new Error('Stock changed. Refresh before setting a new value.'), { statusCode: 409, code: 'STALE_STOCK', currentStock: beforeStock });
             const afterStock = mode === 'set' ? amount : beforeStock + amount;
             if (!Number.isSafeInteger(afterStock) || afterStock < Number(variant.inventory?.reservedStock || 0)) throw Object.assign(new Error('Stock cannot become negative or fall below reserved stock.'), { statusCode: 400 });
             await Product.updateOne({ _id: productId, shop_id: shopId, 'variants._id': variantId }, { $set: { 'variants.$.stock': afterStock, 'variants.$.inventory.stock': afterStock } }, { session, runValidators: true });
@@ -53,7 +53,7 @@ exports.updateStock = async (req, res) => {
             result = { beforeStock, afterStock, mode };
         });
     } catch (error) {
-        return res.status(error.statusCode || (error.code === 11000 ? 409 : 500)).json({ success: false, ...(error.statusCode ? { code: error.code } : {}), error: error.statusCode ? error.message : 'Failed to update stock. Retry using the same request.' });
+        return res.status(error.statusCode || (error.code === 11000 ? 409 : 500)).json({ success: false, ...(error.statusCode ? { code: error.code } : {}), ...(error.code === 'STALE_STOCK' ? { currentStock: error.currentStock } : {}), error: error.statusCode ? error.message : 'Failed to update stock. Retry using the same request.' });
     } finally {
         await session.endSession();
     }

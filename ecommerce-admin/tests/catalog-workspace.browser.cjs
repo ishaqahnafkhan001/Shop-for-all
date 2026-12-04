@@ -37,6 +37,7 @@ test('catalog tabs, collection selection isolation, import preview, dialogs and 
     await page.getByText('Move to category', { exact: true }).locator('..').locator('input').fill('Browser category');
     await page.getByRole('button', { name: 'Review and apply to 1 product', exact: true }).click();
     await page.getByRole('dialog', { name: 'Review bulk changes' }).waitFor();
+    assert.match(await page.getByRole('dialog').innerText(), /Category:.*→ Browser category/);
     await page.getByRole('button', { name: 'Apply changes', exact: true }).click();
     await page.getByRole('dialog').waitFor({ state: 'hidden' });
     await page.getByRole('button', { name: 'Collections', exact: true }).click();

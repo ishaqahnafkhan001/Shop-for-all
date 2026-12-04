@@ -14,6 +14,7 @@ const parseProductPayload = (body) => {
         'seo',
         'sellerFacts',
         'addAttributeOption',
+        'addVariantAttribute',
         'removeVariants',
         'existingImages',
         'removedImages',

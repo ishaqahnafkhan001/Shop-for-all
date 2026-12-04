@@ -50,16 +50,19 @@ export const productVariantKey = variant => JSON.stringify((variant.attributes |
     .map(attribute => [String(attribute.name || '').trim().toLowerCase(), String(attribute.value || '').trim().toLowerCase()])
     .sort((a, b) => a[0].localeCompare(b[0])));
 
-export const productOptionCombinationCount = (variants, attributeName) => {
-    const dimensions = new Map();
-    for (const variant of variants) for (const attribute of variant.attributes || []) {
-        const name = attribute.name.trim().toLowerCase();
-        if (!dimensions.has(name)) dimensions.set(name, new Set());
-        dimensions.get(name).add(attribute.value.trim().toLowerCase());
-    }
+export const productOptionCombinationCount = (variants, attributeName, option = '') => {
     const name = attributeName.trim().toLowerCase();
-    if (!dimensions.has(name)) return 0;
-    return [...dimensions].reduce((count, [key, values]) => key === name ? count : count * values.size, 1);
+    const combinations = new Set();
+    const filled = new Set();
+    for (const variant of variants) {
+        const attrs = variant.attributes || [];
+        if (attrs.some(attr => attr.name.trim().toLowerCase() === name)) {
+            const key = productVariantKey({ attributes: attrs.filter(attr => attr.name.trim().toLowerCase() !== name) });
+            combinations.add(key);
+            if (attrs.some(attr => attr.name.trim().toLowerCase() === name && attr.value.trim().toLowerCase() === option.trim().toLowerCase())) filled.add(key);
+        }
+    }
+    return combinations.size - filled.size;
 };
 
 export const productImageSources = ({ images = [], variants = [] } = {}) => [...new Set([

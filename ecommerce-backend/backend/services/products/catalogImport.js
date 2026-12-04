@@ -1,3 +1,4 @@
+const { updateProductPricing } = require('./productVariantService');
 const allowed = new Set(['id', 'title', 'slug', 'status', 'category', 'tags', 'buyingPrice', 'sellingPrice', 'discount', 'totalStock', 'stock', 'lowStockThreshold', 'seoTitle', 'seoDescription', 'description', 'image', 'sku']);
 const prepareImportRow = (row, mode) => {
     if (!row || typeof row !== 'object' || Array.isArray(row)) throw new Error('Expected a product row');
@@ -16,16 +17,25 @@ const prepareImportRow = (row, mode) => {
     if (values.status && !['Draft', 'Published', 'Archived'].includes(values.status)) throw new Error('Status must be Draft, Published or Archived');
     return values;
 };
-const applyImportRow = (product, row, mode) => {
+const applyImportRow = (product, row, mode, thresholdScope = 'product') => {
     for (const key of ['title', 'category', 'status']) if (row[key] !== undefined && row[key] !== '') product[key] = row[key];
     if (row.tags !== undefined) {
         const tags = [...new Set(row.tags.split('|').map(tag => tag.trim().toLowerCase()).filter(Boolean))];
         if (tags.length > 30 || tags.some(tag => tag.length > 60)) throw new Error('Use up to 30 tags of at most 60 characters');
         product.tags = tags;
     }
-    for (const key of ['buyingPrice', 'sellingPrice', 'discount']) if (typeof row[key] === 'number') product.pricing[key] = row[key];
-    if (product.pricing.sellingPrice < product.pricing.buyingPrice) throw new Error('Selling price is below buying cost; correct the row before importing');
-    if (typeof row.lowStockThreshold === 'number') product.lowStockThreshold = row.lowStockThreshold;
+    const prices = Object.fromEntries(['buyingPrice', 'sellingPrice', 'discount'].filter(key => typeof row[key] === 'number').map(key => [key, row[key]]));
+    if ((prices.sellingPrice ?? product.pricing.sellingPrice) < (prices.buyingPrice ?? product.pricing.buyingPrice)) throw new Error('Selling price is below buying cost; correct the row before importing');
+    if (Object.keys(prices).length) updateProductPricing(product, prices);
+    if (typeof row.lowStockThreshold === 'number') {
+        product.lowStockThreshold = row.lowStockThreshold;
+        if (thresholdScope === 'all' || mode === 'create') {
+            for (const variant of product.variants || []) {
+                variant.inventory ??= {};
+                variant.inventory.lowStockThreshold = row.lowStockThreshold;
+            }
+        }
+    }
     if (row.seoTitle !== undefined) product.seo.title = row.seoTitle;
     if (row.seoDescription !== undefined) product.seo.description = row.seoDescription;
     if (mode === 'update' && row.slug && row.slug !== product.slug) throw new Error('URLs cannot be changed through summary import; edit the product instead');

@@ -223,11 +223,23 @@ function expandMatrix(matrix, existingStockMap = new Map(), validateExistingOver
 
     const combinations = cartesian(attributes);
 
+    const structuredKey = combo => JSON.stringify(combo.map(attr => attr.value));
+    const structuredKeys = new Set(combinations.map(structuredKey));
+    const usedLegacyKeys = new Set();
     return combinations.map(attrCombo => {
-        const pipeKey   = makePipeKey(attrCombo);    // "black|m"   — used in overrides map
-        const stableKey = makeVariantKey(attrCombo); // Canonical JSON key used for DB match.
-
-        const override = overrides[JSON.stringify(attrCombo.map(a => a.value))] || overrides[pipeKey] || {};
+        const key = structuredKey(attrCombo);
+        const legacyKey = makePipeKey(attrCombo);
+        const stableKey = makeVariantKey(attrCombo);
+        let override = {};
+        if (Object.hasOwn(overrides, key)) {
+            override = overrides[key];
+        } else if (!structuredKeys.has(legacyKey) && Object.hasOwn(overrides, legacyKey)) {
+            if (usedLegacyKeys.has(legacyKey)) {
+                throw Object.assign(new Error('Ambiguous variant override. Use JSON arrays of option values as keys.'), { statusCode: 400 });
+            }
+            usedLegacyKeys.add(legacyKey);
+            override = overrides[legacyKey];
+        }
         const existing = existingStockMap.get(stableKey);
         if (existing && validateExistingOverride) validateExistingOverride(override);
         return buildVariantRecord(attrCombo, override, existing, {
@@ -258,55 +270,27 @@ function expandMatrix(matrix, existingStockMap = new Map(), validateExistingOver
 function generateNewOptionCombos(existingVariants, attrName, attrValue, defaultStock = 0, defaultPrice, maxVariants = 500) {
     attrName = normalizeOptionName(attrName);
     attrValue = normalizeOptionText(attrValue);
-    // Build dimension map from existing variants
-    const dimensionMap = new Map(); // name → Set<value>
-    for (const v of existingVariants) {
-        for (const a of v.attributes) {
-            const name = normalizeOptionName(a.name);
-            if (!dimensionMap.has(name)) dimensionMap.set(name, new Map());
-            const value = normalizeOptionText(a.value);
-            if (!dimensionMap.get(name).has(value.toLowerCase())) dimensionMap.get(name).set(value.toLowerCase(), value);
-        }
+    const existingKeys = new Set(existingVariants.map(v => makeVariantKey(v.attributes)));
+    const savedValue = existingVariants.flatMap(v => v.attributes || []).find(a =>
+        normalizeOptionName(a.name) === attrName && normalizeOptionText(a.value).toLowerCase() === attrValue.toLowerCase());
+    if (savedValue) attrValue = normalizeOptionText(savedValue.value);
+    const combinations = new Map();
+    for (const variant of existingVariants) {
+        const attrs = normalizeAttributes(variant.attributes);
+        const target = attrs.find(attr => attr.name === attrName);
+        if (!target) continue;
+        target.value = attrValue;
+        const key = makeVariantKey(attrs);
+        if (!existingKeys.has(key) && !combinations.has(key)) combinations.set(key, attrs);
     }
-
-    if (!dimensionMap.has(attrName)) {
-        return {
-            newVariants: [],
-            error: `Attribute "${attrName}" does not exist on this product. Use variantMatrix to fully redefine variants.`
-        };
+    if (!combinations.size && savedValue) return { newVariants: [], error: `Option "${attrValue}" already exists in every matching combination.` };
+    if (!combinations.size) return { newVariants: [], error: `Attribute "${attrName}" does not exist on this product.` };
+    if (existingVariants.length + combinations.size > maxVariants) {
+        return { newVariants: [], error: `Maximum allowed is ${maxVariants} variants.` };
     }
-
-    if (dimensionMap.get(attrName).has(attrValue.toLowerCase())) {
-        return {
-            newVariants: [],
-            error: `Option "${attrValue}" already exists for attribute "${attrName}".`
-        };
-    }
-
-    // Cross the new value with all other dimension options
-    const otherDims = [...dimensionMap.entries()]
-        .filter(([name]) => name !== attrName)
-        .map(([name, values]) => ({ name, options: [...values.values()] }));
-
-    const projected = existingVariants.length + otherDims.reduce((count, dim) => count * dim.options.length, 1);
-    if (projected > maxVariants) return { newVariants: [], error: `Maximum allowed is ${maxVariants} variants.` };
-
-    let newCombos;
-    if (otherDims.length === 0) {
-        // Product only has one attribute dimension
-        newCombos = [[{ name: attrName, value: attrValue }]];
-    } else {
-        const otherCombinations = cartesian(otherDims);
-        newCombos = otherCombinations.map(combo => [
-            { name: attrName, value: attrValue },
-            ...combo
-        ]);
-    }
-
-    const newVariants = newCombos.map(attrCombo => {
-        return buildVariantRecord(attrCombo, {}, null, { defaultStock, defaultPrice });
-    });
-
+    const newVariants = Array.from(combinations.values(), attrs =>
+        buildVariantRecord(attrs, {}, null, { defaultStock, defaultPrice })
+    );
     return { newVariants, error: null };
 }
 
