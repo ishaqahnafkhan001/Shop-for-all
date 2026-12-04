@@ -13,6 +13,8 @@ import {
     XCircle
 } from 'lucide-react';
 import API from '../../api/api';
+import SuperAdminInviteForm from './SuperAdminInviteForm';
+import { useAuth } from '../../context/AuthContext';
 import useDebouncedValue from '../../hooks/useDebouncedValue.js';
 import {
     EmptyState,
@@ -70,6 +72,7 @@ const label = value => String(value || '')
 const formatMoney = value => `৳${Number(value || 0).toLocaleString()}`;
 
 const SuperAdminPlatform = () => {
+    const { user } = useAuth();
     const location = useLocation();
     const mode = modeFromPath(location.pathname);
     const workspace = config[mode];
@@ -307,6 +310,7 @@ const SuperAdminPlatform = () => {
                     Refresh
                 </button>
             </header>
+            {mode === 'roles' && user?.role === 'SuperAdmin' && <SuperAdminInviteForm />}
             <SectionCard title={workspace.title} icon={Icon}>
                 {loading && !data && rows.length === 0 ? (
                     <div className="px-5 py-12 text-center text-sm text-slate-500">Loading {workspace.title.toLowerCase()}...</div>

@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 
 const { protect } = require('../middlewares/auth');
+const superAdminRegistration = require('../controllers/superAdminRegistration');
 const {
     requirePlatformPermission,
     requirePlatformRole,
@@ -70,6 +71,8 @@ const {
 
 router.use(protect);
 router.use(requirePlatformRole);
+
+router.post('/registration-invitations', requirePlatformPermission('*'), requireRecentAuthentication, superAdminRegistration.issue);
 
 router.get('/overview', requirePlatformPermission('platform.overview.read'), getPlatformOverview);
 router.get('/subscription-timeline', requirePlatformPermission('billing.read'), getSuperAdminSubscriptionTimeline);

@@ -65,9 +65,14 @@ const generalLimiter = rateLimit({
 const authLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
     max: isProduction ? 30 : 300,
+    // Session restoration and CSRF token reads already have the general API limit.
+    skip: req => ['GET', 'HEAD'].includes(req.method) && /^\/(me|csrf-token)\/?$/i.test(req.path),
     standardHeaders: true,
     legacyHeaders: false,
-    message: { error: 'Too many authentication attempts. Please try again later.' }
+    message: req => {
+        const minutes = Math.max(1, Math.ceil((req.rateLimit.resetTime.getTime() - Date.now()) / 60000));
+        return { error: `Too many authentication attempts. Try again in ${minutes} minute${minutes === 1 ? '' : 's'}.` };
+    }
 });
 
 const publicWriteLimiter = rateLimit({

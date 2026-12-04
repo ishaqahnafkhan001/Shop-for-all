@@ -842,6 +842,7 @@ exports.login = async (req, res) => {
                     id: platformUser._id,
                     fullName: platformUser.fullName,
                     role: platformUser.role,
+                    platformPermissions: [...(PLATFORM_ROLE_PERMISSIONS[platformUser.role] || [])],
                     shopId: null,
                     email: platformUser.email
                 }

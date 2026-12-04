@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import API from '../api/api';
 import { useAuth } from '../context/AuthContext';
+import { getPlatformHomePath, isPlatformRole } from '../utils/platformAccess';
 import Input from '../components/ui/Input.jsx';
 import Button from '../components/ui/Button.jsx';
 import PasswordResetForm from './PasswordResetForm.jsx';
@@ -24,9 +25,13 @@ const LoginForm = () => {
         try {
             const res = await API.post('/auth/login', { email, password });
             setUser(res.data.user);
-            navigate('/dashboard'); // Redirect after successful login
+            navigate(isPlatformRole(res.data.user.role) ? getPlatformHomePath(res.data.user) : '/dashboard', { replace: true });
         } catch (err) {
-            setError(err.response?.data?.error || "Invalid email or password");
+            if (!err.response) {
+                setError('Could not reach the sign-in server. Check your connection and try again.');
+            } else {
+                setError(err.response.data?.error || 'Sign-in failed. Please try again.');
+            }
         } finally {
             setIsLoading(false);
         }

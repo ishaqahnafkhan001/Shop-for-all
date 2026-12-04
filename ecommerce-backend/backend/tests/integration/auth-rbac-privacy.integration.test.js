@@ -34,6 +34,21 @@ test('login sets a session cookie and logout clears it through CSRF-protected fl
     assert.equal(logout.cookies.token || '', '');
 });
 
+test('session and CSRF reads leave the authentication attempt budget available', async (t) => {
+    const ctx = await createLaunchSafetyContext(t);
+    const client = ctx.client();
+    const first = await client.post('/api/auth/login', {});
+    assert.equal(first.status, 400);
+    for (const path of ['/api/auth/me', '/api/auth/csrf-token']) {
+        const read = await client.get(path);
+        assert.equal(read.status, 200);
+        assert.ok(Number(read.headers.get('ratelimit-limit')) > Number(first.headers.get('ratelimit-limit')));
+    }
+    const second = await client.post('/api/auth/login', {});
+    assert.equal(second.status, 400);
+    assert.equal(Number(second.headers.get('ratelimit-remaining')), Number(first.headers.get('ratelimit-remaining')) - 1);
+});
+
 test('protected and privileged APIs reject unauthenticated or wrong-role callers', async (t) => {
     const ctx = await createLaunchSafetyContext(t);
 
