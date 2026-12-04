@@ -57,9 +57,12 @@ const reconcileProductOptions = product => {
 // Move those copies only on an explicit base edit; preserve distinct custom amounts.
 const updateProductPricing = (product, pricing) => {
     const previous = plain(product.pricing);
-    const variant = product.variants?.length === 1 && !(product.variants[0].attributes || []).length ? product.variants[0] : null;
+    const only = product.variants?.length === 1 ? product.variants[0] : null;
+    const attrs = only?.attributes || [];
+    const variant = !attrs.length || (attrs.length === 1 && attrs[0].name === 'default' && attrs[0].value === 'default') ? only : null;
     if (variant) {
         if (pricing.sellingPrice !== undefined && (variant.pricing?.price ?? variant.priceOverride) === previous.sellingPrice && (variant.priceOverride == null || variant.priceOverride === previous.sellingPrice)) {
+            variant.pricing ??= {};
             variant.pricing.price = pricing.sellingPrice;
             variant.priceOverride = pricing.sellingPrice;
         }

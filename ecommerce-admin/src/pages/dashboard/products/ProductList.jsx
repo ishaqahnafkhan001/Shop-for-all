@@ -1,3 +1,5 @@
+import { hasStaffPermission } from '../../../utils/staffPermissions.js';
+import { hasFeature } from '../../../utils/featureAccess.js';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
@@ -548,6 +550,9 @@ const ProductList = () => {
                         <p className="mt-2 max-w-xl text-sm leading-6 text-indigo-100 sm:text-[15px]">
                             Manage your listings, keep inventory accurate, and find what needs your attention.
                         </p>
+                        {hasStaffPermission(user, 'catalogTools') && <p className="mt-2 text-sm text-indigo-100">
+                            {hasFeature(user, 'bulkProductTools') ? <a className="font-bold underline" href="/dashboard/catalog-tools">Open Catalog Tools</a> : 'Catalog Tools for bulk edits, collections and CSV imports is included with Growth and Pro.'}
+                        </p>}
                     </div>
                     <div className="flex w-full flex-wrap items-center gap-2.5 sm:w-auto">
                         <PageRefreshButton onRefresh={refetchProducts} loading={Boolean(loading && products.length > 0)} label="Refresh catalog" />

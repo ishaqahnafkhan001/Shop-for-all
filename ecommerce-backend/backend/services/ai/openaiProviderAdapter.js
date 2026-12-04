@@ -32,6 +32,34 @@ const extractText = (response) => {
     return (typeof response.output_text === 'string' ? response.output_text : content
         .filter(item => item.type === 'output_text' && typeof item.text === 'string').map(item => item.text).join('\n')).trim();
 };
+// Only retain a fact on the line carrying a provider-issued inline citation.
+function extractCitedFacts(response) {
+    const facts = [];
+    if (!response.output?.some(item => item.type === 'web_search_call' && item.status === 'completed')) return facts;
+    for (const item of response.output.filter(item => item.type === 'message')) {
+        for (const part of item.content || []) {
+            if (part.type !== 'output_text') continue;
+            for (const cite of part.annotations || []) {
+                if (cite.type !== 'url_citation' || !Number.isInteger(cite.start_index) || !Number.isInteger(cite.end_index)
+                    || cite.start_index < 0 || cite.end_index <= cite.start_index || cite.end_index > part.text.length) continue;
+                let url;
+                try { url = new URL(cite.url); } catch { continue; }
+                if (url.protocol !== 'https:' || url.username || url.password) continue;
+                const start = part.text.lastIndexOf('\n', cite.start_index - 1) + 1;
+                const line = part.text.slice(start, cite.start_index).trim();
+                const split = line.indexOf(' | ');
+                if (split < 1) continue;
+                const model = line.slice(0, split).replace(/^(?:[-*] |\d+[.)] )/, '').trim();
+                const fact = line.slice(split + 3).trim();
+                if (!fact || model.length > 160 || fact.length > 350 || facts.some(entry => entry.fact === fact)) continue;
+                facts.push({ model, fact, url: url.href, title: String(cite.title || url.hostname).slice(0, 160) });
+                if (facts.length >= 5) return facts;
+            }
+        }
+    }
+    return facts;
+}
+
 // Responses strict JSON requires every declared property and closed objects.
 // Preserve optional feature fields with null instead of inventing their content.
 const toStrictSchema = schema => {
@@ -94,12 +122,13 @@ const createProviderSession = ({ operation, signal, config = getAiConfig(), clie
         if (controller.signal.aborted) throw controller.signal.reason;
         if (deadline - Date.now() < minimumMs) throw providerError('AI_PROVIDER_TIMEOUT');
     };
-    const generate = async ({ prompt, imagePart, imageParts, schema, temperature, topP, maxOutputTokens, feature }) => {
+    const generate = async ({ prompt, imagePart, imageParts, schema, temperature, topP, maxOutputTokens, feature, research = false, listingContext }) => {
         check();
         if (!config.apiKey) throw providerError('AI_NOT_CONFIGURED');
-        if (attempts.length >= (feature === 'product.content' ? 2 : 1)) throw providerError('AI_ATTEMPT_LIMIT');
+        if (research && (feature !== 'product.content' || attempts.length)) throw providerError('AI_ATTEMPT_LIMIT');
+        if (attempts.length >= (feature === 'product.content' ? (attempts[0]?.research ? 3 : 2) : 1)) throw providerError('AI_ATTEMPT_LIMIT');
         const images = (Array.isArray(imageParts) ? imageParts : imagePart ? [imagePart] : []).slice(0, 3);
-        const attempt = { attemptId: randomUUID(), epoch: attempts.length + 1, feature, model: config.model,
+        const attempt = { attemptId: randomUUID(), epoch: attempts.length + 1, feature, ...(research && { research: true }), model: config.model,
             provider: 'openai', modality: images.length ? 'image' : 'text', startedAt: new Date(), endedAt: null,
             outcome: 'unknown', latencyMs: null, statusClass: null, inputTokens: null, outputTokens: null, totalTokens: null };
         attempts.push(attempt);
@@ -107,11 +136,11 @@ const createProviderSession = ({ operation, signal, config = getAiConfig(), clie
         const onAbort = () => attemptController.abort(controller.signal.reason);
         controller.signal.addEventListener('abort', onAbort, { once: true });
         const attemptTimer = setTimeout(() => attemptController.abort(providerError('AI_PROVIDER_TIMEOUT')),
-            Math.min(config.attemptTimeoutMs, deadline - Date.now()));
+            Math.min(config.attemptTimeoutMs, (deadline - Date.now()) * (research ? 0.5 : 1)));
         try {
             if (attempt.epoch === 1) await awaitWithAbort(bindContext(operation, {
                 contract: 5, provider: 'openai', feature, model: config.model, prompt, images,
-                schema, temperature, topP, maxOutputTokens
+                schema, temperature, topP, maxOutputTokens, research, listingContext
             }), attemptController.signal);
             await awaitWithAbort(Promise.resolve().then(() => onAttemptStarted({ ...attempt })), attemptController.signal).catch(() => {});
             const client = clientFactory(config.apiKey);
@@ -123,8 +152,11 @@ const createProviderSession = ({ operation, signal, config = getAiConfig(), clie
                 input: [{ role: 'user', content }],
                 max_output_tokens: Math.min(maxOutputTokens || config.outputTokens, config.outputTokens),
                 // These short, schema-constrained generations used no reasoning on GPT-4.1 mini.
-                ...(config.model === 'gpt-6-luna' ? { reasoning: { effort: 'none' } } : {}),
-                text: { format: { type: 'json_schema', name: feature.replace(/[^a-zA-Z0-9_-]/g, '_'), strict: true, schema: toStrictSchema(schema) } },
+                ...(!research && config.model === 'gpt-6-luna' ? { reasoning: { effort: 'none' } } : {}),
+                ...(research ? {
+                    tools: [{ type: 'web_search', search_context_size: 'medium' }],
+                    tool_choice: 'required', max_tool_calls: 3
+                } : { text: { format: { type: 'json_schema', name: feature.replace(/[^a-zA-Z0-9_-]/g, '_'), strict: true, schema: toStrictSchema(schema) } } }),
                 // Reasoning models do not all support sampling controls. Preserve them only for GPT-4 models.
                 ...(/^gpt-4/.test(config.model) ? { temperature, top_p: topP } : {})
             }, { signal: attemptController.signal, timeout: Math.max(1, Math.min(config.attemptTimeoutMs, deadline - Date.now())), maxRetries: 0 }), attemptController.signal);
@@ -132,7 +164,7 @@ const createProviderSession = ({ operation, signal, config = getAiConfig(), clie
             Object.assign(attempt, extractUsage(result), { outcome: 'response', statusClass: '2xx' });
             const text = extractText(result);
             if (!text) throw providerError('AI_RESPONSE_EMPTY');
-            return text;
+            return research ? extractCitedFacts(result) : text;
         } catch (error) {
             const code = classifyProviderError(error, attemptController.signal);
             attempt.outcome = ['AI_PROVIDER_TIMEOUT', 'AI_OPERATION_CANCELLED', 'AI_PROVIDER_CONNECTION_FAILED'].includes(code) ? 'unknown' : 'failed';

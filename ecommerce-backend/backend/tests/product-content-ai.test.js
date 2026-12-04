@@ -338,3 +338,48 @@ test('product copy sees merchant options beyond its sample without exposing inac
     assert.doesNotMatch(__test.buildPrompt(context), /Prototype|912345/);
     assert.equal(__test.buildContext({ variants: [{ attributes: [{ name: 'default', value: 'default' }] }] }).catalogOptions.length, 0);
 });
+
+test('research drafts receive only exact-model facts carrying provider citations and expose their source to the seller', async () => {
+    const inputs = [];
+    const lines = ['Acme X10 | Supports two inputs. [1]', 'Acme X10 Pro | Has four inputs. [2]', 'Acme X10 | Uncited rumor.'];
+    const text = lines.join('\n');
+    const result = await generateProductContentSuggestion({
+        body: { title: 'Acme X10', sellerFacts: { brand: 'Acme', model: 'X10' }, requestedSections: ['description'] },
+        providerOptions: { config: { apiKey: 'mock', model: 'gpt-4.1-mini', operationTimeoutMs: 3000, attemptTimeoutMs: 2000, outputTokens: 2000 },
+            clientFactory: () => ({ responses: { create: async body => {
+                inputs.push(body);
+                if (body.tools) return { status: 'completed', output: [
+                    { type: 'web_search_call', status: 'completed' },
+                    { type: 'message', content: [{ type: 'output_text', text, annotations: ['[1]', '[2]'].map(marker => ({
+                        type: 'url_citation', start_index: text.indexOf(marker), end_index: text.indexOf(marker) + 3,
+                        title: 'Manufacturer manual', url: 'https://example.com/manual'
+                    })) }] }
+                ] };
+                return { status: 'completed', output_text: JSON.stringify({ description: 'Acme X10 supports two inputs.' }) };
+            } } }) }
+    });
+    assert.deepEqual(inputs[0].tools.map(tool => tool.type), ['web_search']);
+    assert.equal(inputs[0].tool_choice, 'required');
+    assert.match(inputs[1].input[0].content[0].text, /Supports two inputs/);
+    assert.doesNotMatch(inputs[1].input[0].content[0].text, /Has four inputs|Uncited rumor/);
+    assert.equal(result.data.researchStatus, 'cited');
+    assert.deepEqual(result.data.webFacts, [{ model: 'Acme X10', fact: 'Supports two inputs.', url: 'https://example.com/manual', title: 'Manufacturer manual' }]);
+});
+
+test('web search switch controls tool use for multipart and JSON without skipping the draft', async () => {
+    for (const [setting, expected] of [['false', false], [false, false], ['true', true], [true, true], [undefined, true]]) {
+        const requests = [];
+        const result = await generateProductContentSuggestion({
+            body: { title: 'Cotton shirt', requestedSections: ['description'], webSearchEnabled: setting },
+            providerOptions: { config: { apiKey: 'mock', model: 'gpt-4.1-mini', operationTimeoutMs: 3000, attemptTimeoutMs: 2000, outputTokens: 1000 },
+                clientFactory: () => ({ responses: { create: async request => {
+                    requests.push(request);
+                    return { status: 'completed', output_text: request.tools ? 'NO_MATCH' : '{"description":"Cotton shirt."}' };
+                } } }) }
+        });
+        assert.equal(requests.length, expected ? 2 : 1);
+        assert.equal(requests.some(r => r.tools?.some(t => t.type === 'web_search')), expected);
+        assert.equal(result.data.description, 'Cotton shirt.');
+        assert.equal(result.data.researchStatus, expected ? 'no_match' : 'skipped');
+    }
+});

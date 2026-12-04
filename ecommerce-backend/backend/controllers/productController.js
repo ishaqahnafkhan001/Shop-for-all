@@ -1177,6 +1177,22 @@ exports.exportProductsCsv = async (req, res) => {
     }
 };
 
+const catalogVariantPreview = (product, previous) => product.variants.map((variant, index) => {
+    const old = previous.variants[index];
+    const price = (v, p) => v.pricing?.price ?? v.priceOverride ?? p.sellingPrice;
+    const before = price(old, previous.pricing);
+    const after = price(variant, product.pricing);
+    const discounted = (amount, discount) => Math.round(amount - amount * (discount || 0) / 100);
+    return {
+        sku: variant.sku, label: (variant.attributes || []).map(a => a.name + ': ' + a.value).join(' / ') || 'Default',
+        before, after, override: (variant.pricing?.price ?? variant.priceOverride) != null,
+        payableBefore: discounted(before, previous.pricing.discount), payableAfter: discounted(after, product.pricing.discount),
+        costBefore: old.pricing?.costPrice ?? previous.pricing.buyingPrice, costAfter: variant.pricing?.costPrice ?? product.pricing.buyingPrice,
+        alertBefore: old.inventory?.lowStockThreshold ?? previous.lowStockThreshold,
+        alertAfter: variant.inventory?.lowStockThreshold ?? product.lowStockThreshold
+    };
+});
+
 exports.bulkUpdateProducts = async (req, res) => {
     let session;
 
@@ -1209,8 +1225,16 @@ exports.bulkUpdateProducts = async (req, res) => {
         for (const product of products) {
             const before = Object.fromEntries(['category', 'status', 'isActive', 'tags', 'pricing', 'lowStockThreshold', 'variants', 'seo', 'publicationStatus', 'publishAt', 'publishedAt', 'schedulePlanBlockedAt', 'schedulePlanBlockedReason'].map(key => [key, product.toObject()[key]]));
             applyBulkProductUpdates(product, updates);
+            // Scheduled listings stay in Draft until the publishing job runs.
+            if (product.publicationStatus === 'scheduled') product.status = 'Draft';
             await product.validate();
-            preview.push({ id: String(product._id), version: product.updatedAt.toISOString(), title: product.title, before: before.pricing, after: product.pricing.toObject(), variants: product.variants.map((variant, index) => ({ sku: variant.sku, before: before.variants[index]?.priceOverride ?? before.variants[index]?.pricing?.price ?? before.pricing.sellingPrice, after: variant.priceOverride ?? variant.pricing?.price ?? product.pricing.sellingPrice })) });
+            if (dryRun) {
+                const fields = ['category', 'status', 'isActive', 'tags', 'lowStockThreshold', 'seo'].filter(field => updates[field] !== undefined);
+                preview.push({ id: String(product._id), version: product.updatedAt.toISOString(), title: product.title,
+                    before: before.pricing, after: product.pricing.toObject(),
+                    changes: fields.map(field => ({ field, before: before[field], after: product[field] })),
+                    variants: catalogVariantPreview(product, before) });
+            }
             if (!dryRun) {
                 await product.save({ session });
                 const visibility = updates.isActive ?? before.isActive;
@@ -1292,11 +1316,11 @@ exports.undoCatalogOperation = async (req, res) => {
 exports.bulkImportProducts = async (req, res) => {
     const { prepareImportRow, applyImportRow } = require('../services/products/catalogImport');
     const { createHash } = require('node:crypto');
-    const { products, mode = 'create', dryRun = false, operationId } = req.body;
-    if (!['create', 'update'].includes(mode) || !Array.isArray(products) || !products.length || products.length > 200 || typeof operationId !== 'string' || !/^[a-zA-Z0-9-]{16,80}$/.test(operationId) || typeof dryRun !== 'boolean') {
+    const { products, mode = 'create', dryRun = false, operationId, thresholdScope = 'product' } = req.body;
+    if (!['product', 'all'].includes(thresholdScope) || !['create', 'update'].includes(mode) || !Array.isArray(products) || !products.length || products.length > 200 || typeof operationId !== 'string' || !/^[a-zA-Z0-9-]{16,80}$/.test(operationId) || typeof dryRun !== 'boolean') {
         return res.status(400).json({ success: false, error: 'Choose a mode, operation ID and 1–200 rows.' });
     }
-    const fingerprint = createHash('sha256').update(JSON.stringify({ products, mode })).digest('hex');
+    const fingerprint = createHash('sha256').update(JSON.stringify({ products, mode, ...(thresholdScope === 'all' && { thresholdScope }) })).digest('hex');
     const identity = { shop_id: req.tenantId, operationId };
     let session;
     try {
@@ -1307,11 +1331,24 @@ exports.bulkImportProducts = async (req, res) => {
             if (previous.fingerprint !== fingerprint) return res.status(409).json({ success: false, error: 'This import ID was already used for different rows. Upload the file again.' });
             return res.json({ success: true, count: previous.count, replayed: true });
         }
+        let remaining = null;
+        if (dryRun && mode === 'create') {
+            const context = await getPlanContext(req);
+            const limit = context.limits.productCount;
+            if (limit != null) {
+                const used = await Product.countDocuments({ shop_id: req.tenantId, isDeleted: { $ne: true }, status: { $ne: 'Archived' } });
+                remaining = Math.max(0, limit - used);
+                if (products.length > remaining) return res.status(403).json({ error: `Your plan has ${remaining} remaining product slots. This file requires ${products.length}.`, remaining });
+            }
+        }
+        const pricePreview = [];
+        const versions = {};
         session = await mongoose.startSession();
         let count = 0;
         await session.withTransaction(async () => {
             const errors = [];
             const documents = [];
+            pricePreview.length = 0;
             const seen = new Set();
             for (let index = 0; index < products.length; index += 1) {
                 try {
@@ -1322,13 +1359,19 @@ exports.bulkImportProducts = async (req, res) => {
                     if (mode === 'update') {
                         product = await Product.findOne({ _id: row.id, shop_id: req.tenantId, isDeleted: false }).session(session);
                         if (!product) throw new Error('Product not found in this store');
+                        const version = product.updatedAt.toISOString();
+                        if (dryRun) versions[row.id] = version;
+                        else if (req.body.expectedVersions && req.body.expectedVersions[row.id] !== version) throw new Error('Product changed after validation. Validate the file again.');
+
                     } else {
-                        product = new Product({ shop_id: req.tenantId, title: row.title, slug: await getUniqueSlug({ shopId: req.tenantId, requestedSlug: row.slug, title: row.title, session }), description: row.description || 'Imported product. Please update the product description.', category: row.category || 'General', status: row.status || 'Draft', images: row.image ? [row.image] : [], pricing: { buyingPrice: 0, sellingPrice: 0, discount: 0 }, variants: [{ sku: row.sku || '', attributes: [{ name: 'default', value: 'default' }], stock: row.stock ?? row.totalStock ?? 0, isActive: true }], seo: {}, lowStockThreshold: row.lowStockThreshold ?? 5 });
+                        product = new Product({ shop_id: req.tenantId, title: row.title, slug: await getUniqueSlug({ shopId: req.tenantId, requestedSlug: row.slug, title: row.title, session }), description: row.description || 'Imported product. Please update the product description.', category: row.category || 'General', status: row.status || 'Draft', images: row.image ? [row.image] : [], pricing: { buyingPrice: 0, sellingPrice: 0, discount: 0 }, variants: [{ sku: row.sku || '', attributes: [], stock: row.stock ?? row.totalStock ?? 0, isActive: true }], seo: {}, lowStockThreshold: row.lowStockThreshold ?? 5 });
                         const base = product.slug;
                         let suffix = 2;
                         while (documents.some(doc => doc.slug === product.slug)) product.slug = `${base}-${suffix++}`;
                     }
-                    applyImportRow(product, row, mode);
+                    const previous = dryRun && mode === 'update' && ['sellingPrice', 'discount', 'buyingPrice'].some(key => row[key] !== undefined) ? product.toObject() : null;
+                    applyImportRow(product, row, mode, thresholdScope);
+                    if (previous) pricePreview.push({ title: product.title, variants: catalogVariantPreview(product, previous) });
                     await product.validate();
                     documents.push(product);
                 } catch (error) { errors.push({ row: index + 2, error: error.message }); }
@@ -1348,7 +1391,7 @@ exports.bulkImportProducts = async (req, res) => {
             const results = await Promise.allSettled([invalidateProductReadCaches(req.tenantId), logAudit({ req, shop_id: req.tenantId, action: 'product.catalog_imported', entityType: 'Product', entityLabel: `${count} products`, after: { count, mode }, metadata: { operationId } })]);
             results.filter(result => result.status === 'rejected').forEach(result => console.error('Import follow-up failed:', result.reason));
         }
-        return res.json({ success: true, count, preview: dryRun });
+        return res.json({ success: true, count, preview: dryRun, ...(dryRun && { pricePreview, remaining, versions }) });
     } catch (error) {
         // A concurrent submission may have committed the same operation while this request waited.
         const previous = await CatalogImport.findOne(identity).lean().catch(() => null);
