@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, Filter, PackageX, Layers3, X } from "lucide-react";
+import { getStorefrontPresentationVariant } from "@scaleup/storefront-theme";
 
 import { useStorefrontProductActions } from "@/hooks/useStorefrontProductActions";
 import { useStorefrontTheme } from "@/components/storefront/StorefrontThemeProvider";

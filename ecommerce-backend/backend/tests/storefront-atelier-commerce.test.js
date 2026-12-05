@@ -26,7 +26,7 @@ const render = (page, extra = {}) => h.render(h.React.createElement(h.ui.Phase4C
   theme: theme('atelier-editorial'),
   ...extra
 }));
-for (const preset of getPrebuiltThemes()) for (const page of ['cart', 'checkout', 'policy', 'account', 'register', 'reset', 'dashboard', 'profile', 'security', 'vendor', 'track', 'otp', 'policy-index']) test(preset.id + '/' + page + ': exact original markup retained', async () => {
+for (const preset of getPrebuiltThemes()) for (const page of ['cart', 'checkout', 'policy', 'account', 'register', 'reset', 'dashboard', 'profile', 'security', 'vendor', 'track', 'otp', 'policy-index']) test(preset.id + '/' + page + ': matches the legacy preset markup snapshot', async () => {
   const candidate = theme(preset.id);
   let view;
   if (page === 'policy-index') {
@@ -54,10 +54,10 @@ test('cart keeps real item/quantity/promo/checkout elements and clearly defers c
     scenario: 'empty'
   }), /Your cart is empty/);
 });
-test('checkout retains required delivery fields, COD, separate consent and actual form submission', () => {
+test('checkout preview renders district-based delivery fields, COD and separate consent', () => {
   const html = render('checkout');
   for (const name of ['fullName', 'email', 'phone', 'address', 'city']) assert.ok(html.includes('name="' + name + '"'), name);
-  for (const value of ['Inside Dhaka', 'Outside Dhaka', 'Cash on Delivery', 'checkout-policy-consent', 'checkout-summary', 'checkout-fields', 'Place Order']) assert.ok(html.includes(value), value);
+  for (const value of ['Select delivery district', 'Your delivery charge', 'Awaiting delivery charge', 'Cash on Delivery', 'checkout-policy-consent', 'checkout-summary', 'checkout-fields', 'Place Order', 'Optional; unsubscribe anytime.']) assert.ok(html.includes(value), value);
   assert.ok(!html.includes('PLACE DEMO ORDER'));
   assert.ok(!html.includes('CONCEPT PREVIEW'));
   const candidate = theme('atelier-editorial');

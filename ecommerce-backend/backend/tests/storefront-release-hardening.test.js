@@ -331,7 +331,7 @@ test('checkout totals and coupon payload keep zero with multiple items', async t
   const total = items.reduce((sum, i) => sum + prices.getCartItemPrice(i) * i.quantity, 0);
   const totals = runtime.render(() => h.ui.useCheckoutTotals({
     cartTotal: total,
-    city: 'Inside Dhaka',
+    quote: { originalCharge: 80 },
     promotionPreview: {
       discountAmount: 10
     }
@@ -742,12 +742,20 @@ for (const audience of ['guest', 'customer']) for (const [override, expected] of
     getScheduledSaleLinePrice: async () => null,
     enqueueOrderReceipt: async () => {},
     enqueueLowStockAlertsForLogs: async () => {},
+    reportingCache: { delPattern: async () => {} },
     notifyNewOrder() {},
     notifyOrderCreated() {},
     logAudit: async () => {},
     sanitizeOrderForCustomer: o => o,
-    getShippingCostForZone: () => 80,
+    getOrderShippingRate: async ({ shopId: quotedShopId, district, token, session: orderSession }) => {
+      assert.equal(quotedShopId, shopId);
+      assert.equal(district, 'Dhaka');
+      assert.equal(token, 'fixture-quote');
+      assert.equal(orderSession, session);
+      return { ruleId: 'inside', zone: 'Inside Dhaka district', originalCharge: 80, configurationVersion: 1, district, currency: 'BDT' };
+    },
     ...require('../services/orders/orderPricingService'),
+    ...require('../services/orders/reportingMetrics'),
     createOrderSchema: require('../validations/orderValidation').createOrderSchema
   };
   const body = {
@@ -767,12 +775,13 @@ for (const audience of ['guest', 'customer']) for (const [override, expected] of
       price: -999999
     }],
     shipping: {
-      zone: 'Inside Dhaka',
+      zone: 'Inside Dhaka district',
+      quoteToken: 'fixture-quote',
       address: {
         fullName: 'Test',
         phone: '01712345678',
         addressLine: 'Test address',
-        city: 'Inside Dhaka'
+        city: 'Dhaka'
       }
     },
     payment: {
@@ -824,6 +833,7 @@ for (const audience of ['guest', 'customer']) for (const [override, expected] of
   assert.equal(writes.length, 1);
   assert.equal(writes[0].items[0].price, expected);
   assert.equal(writes[0].pricing.subtotal, expected * 2);
+  assert.equal(writes[0].shipping.rateSnapshot.finalCharge, 80);
   assert.equal(writes[0].pricing.total, expected * 2 + 80);
   assert.equal(res.body.total, expected * 2 + 80);
   assert.equal(queries[0].shop_id, shopId);
@@ -1022,11 +1032,14 @@ for (const audience of ['guest', 'customer']) test(audience + ' checkout: verifi
   });
   const requests = [];
   let finishOrder;
-  t.mock.method(h.ui.API, 'get', async () => ({
-    data: {
-      data: [product]
+  t.mock.method(h.ui.API, 'get', async (url, options) => {
+    if (url.endsWith('/shipping/rates')) return { data: { data: { districts: ['Dhaka'] } } };
+    if (url.endsWith('/shipping/quote')) {
+      assert.equal(options.params.district, 'Dhaka');
+      return { data: { data: { district: 'Dhaka', zone: 'Inside Dhaka district', originalCharge: 80, token: 'fixture-quote' } } };
     }
-  }));
+    return { data: { data: [product] } };
+  });
   t.mock.method(h.ui.API, 'post', async (url, payload) => {
     requests.push({
       url,
@@ -1068,7 +1081,7 @@ for (const audience of ['guest', 'customer']) test(audience + ' checkout: verifi
     email: 'test@example.invalid',
     phone: '01712345678',
     address: 'Test address',
-    city: 'Inside Dhaka'
+    city: 'Dhaka'
   })) fields.props.onInputChange({
     target: {
       name,
@@ -1107,6 +1120,8 @@ for (const audience of ['guest', 'customer']) test(audience + ' checkout: verifi
   const orders = requests.filter(r => r.url.endsWith('/orders'));
   assert.equal(orders.length, 1);
   assert.equal(orders[0].payload.phoneVerificationToken, 'mock-proof');
+  assert.equal(orders[0].payload.shipping.quoteToken, 'fixture-quote');
+  assert.equal(orders[0].payload.shipping.address.city, 'Dhaka');
   assert.equal(orders[0].payload.consent.marketingEmailOptIn, false);
   if (audience === 'guest') {
     assert.equal(orders[0].payload.items[0].price, 0);

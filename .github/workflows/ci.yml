@@ -20,8 +20,17 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: ecommerce-backend/backend/package-lock.json
-      - name: Install
+          cache-dependency-path: |
+            ecommerce-backend/backend/package-lock.json
+            ecommerce-admin/package-lock.json
+            ecommerce-storefront/package-lock.json
+      - name: Install backend dependencies
+        run: npm ci
+      - name: Install admin dependencies for component tests
+        working-directory: ecommerce-admin
+        run: npm ci
+      - name: Install storefront dependencies for component tests
+        working-directory: ecommerce-storefront
         run: npm ci
       - name: Test
         run: npm test

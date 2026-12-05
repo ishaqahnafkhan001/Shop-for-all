@@ -19,9 +19,9 @@ test('empty Product output is never chargeable; every requested section is check
 });
 
 test('concise Bangla is accepted and quality repair shares the remaining deadline', async () => {
-    const result = await product.generateProductContentSuggestion({ body: { title: 'শাড়ি', requestedSections: ['description'] }, providerOptions: options({ description: 'নীল শাড়ি।' }) });
+    const result = await product.generateProductContentSuggestion({ body: { title: 'শাড়ি', requestedSections: ['description'], webSearchEnabled: false }, providerOptions: options({ description: 'নীল শাড়ি।' }) });
     assert.equal(result.meta.source, 'provider'); assert.equal(result.meta.attemptCount, 1);
-    const fallback = await product.generateProductContentSuggestion({ body: { title: 'Shirt', category: 'clothing', requestedSections: ['description'] }, providerOptions: options({}, 1000) });
+    const fallback = await product.generateProductContentSuggestion({ body: { title: 'Shirt', category: 'clothing', requestedSections: ['description'], webSearchEnabled: false }, providerOptions: options({}, 1000) });
     assert.equal(fallback.meta.source, 'deterministic_fallback'); assert.equal(fallback.meta.attemptCount, 1);
     const cleaned = product.cleanProductContentSuggestion({ whyBuy: [{ point: 'নীল রং', reason: 'নীল পোশাকের সঙ্গে মানায়।' }] });
     assert.equal(cleaned.sellingPoints.length, 1);

@@ -265,7 +265,7 @@ test('billing gates enforce product and staff limits before create actions', () 
 
     assert.match(adminRoutes, /requireProductLimit\(\)/);
     assert.match(adminRoutes, /requireStaffLimit/);
-    assert.match(adminRoutes, /requireProductLimit\(\(req\) => Array\.isArray\(req\.body\?\.products\)/);
+    assert.ok(/requireProductLimit\(\((\w+)\) => Array\.isArray\(\1\.body\?\.products\) \? \1\.body\.products\.length : 1\)/.test(adminRoutes), 'Bulk create must count the submitted rows against the product limit');
     assert.match(billingGate, /PLAN_LIMIT_REACHED/);
     assert.match(billingGate, /reserveQuota/);
     assert.match(billingGate, /SUBSCRIPTION_INACTIVE/);

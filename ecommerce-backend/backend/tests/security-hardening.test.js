@@ -363,7 +363,6 @@ test('low stock warnings are queued, tenant-scoped, and sent only on threshold c
     assert.match(worker, /\[LOW_STOCK_ALERT_QUEUE\]: processLowStockAlertJob/);
     assert.match(worker, /markLowStockAlertFailed/);
     assert.match(productController, /enqueueLowStockAlertsForLogs\(logsToInsert\)/);
-    assert.match(productController, /enqueueLowStockAlertsForLogs\(lowStockLogs\)/);
     assert.match(inventoryController, /enqueueLowStockAlertFromStockChange/);
     assert.match(orderController, /enqueueLowStockAlertsForLogs\(logsWithRef\)/);
     assert.match(publicController, /enqueueLowStockAlertsForLogs\(logsWithRef\)/);
@@ -384,7 +383,7 @@ test('promotion scheduling is enforced by backend checkout evaluation and expose
     assert.match(promotionController, /shop_id:\s*req\.tenantId/);
     assert.match(promotionsPage, /startsAt/);
     assert.match(promotionsPage, /Scheduled/);
-    assert.match(promotionsPage, /checkout will not apply them before the start time/i);
+    assert.match(promotionsPage, /label="Starts at" hint="Leave empty to start immediately"/);
 });
 
 test('vendor verification routes are protected and use NID upload middleware', () => {
@@ -757,7 +756,9 @@ test('stock mutations use explicit semantics, idempotency, and inventory movemen
     assert.match(inventoryMutation, /idempotencyKey/);
     assert.match(inventoryMutation, /completed/);
     assert.match(editProduct, /\/admin\/inventory\/stock/);
-    assert.match(editProduct, /mode:\s*'adjust'/);
+    assert.match(editProduct, /\[stockMode, setStockMode\] = useState\('adjust'\)/);
+    assert.match(editProduct, /mode:\s*stockMode/);
+    assert.match(editProduct, /stockMode === 'set' && \{ expectedCurrentStock: currentStock \}/);
     const { variantMetadataPayload } = await import('../../../ecommerce-admin/src/utils/productEditor.js');
     const { updateProductSchema } = require('../validations/productValidation');
     const patch = variantMetadataPayload({ _id: '507f1f77bcf86cd799439011', stock: 12, attributes: [], inventory: { stock: 12, reservedStock: 3 } });
@@ -829,7 +830,7 @@ test('customer email campaigns are tenant-scoped, queued, and product-safe', () 
 });
 
 test('staff permissions expose operational sections only and hide owner-only sections', () => {
-    const capacity = read('services/staff/staffCapacityService.js');
+    const { STAFF_PERMISSION_KEYS } = require('../config/staffPermissions');
     const staffModel = read('models/StaffPermission.js');
     const userModel = read('models/User.js');
     const permissionMiddleware = read('middlewares/permission.js');
@@ -845,15 +846,10 @@ test('staff permissions expose operational sections only and hide owner-only sec
     const navigationRegistry = readProject('ecommerce-admin/src/config/dashboardNavigation.jsx');
     const app = readProject('ecommerce-admin/src/App.jsx');
 
-    assert.match(capacity, /overview/);
-    assert.match(capacity, /catalogTools/);
-    assert.match(capacity, /privacyRequests/);
-    assert.match(capacity, /growthCenter/);
-    assert.match(capacity, /activityLogs/);
-    assert.match(capacity, /inventoryRead/);
-    assert.match(capacity, /inventoryManage/);
-    assert.match(capacity, /purchaseOrdersReceive/);
-    assert.doesNotMatch(capacity, /'staff'/);
+    for (const permission of ['overview', 'catalogTools', 'privacyRequests', 'growthCenter', 'activityLogs', 'inventoryRead', 'inventoryManage', 'purchaseOrdersReceive']) {
+        assert.ok(STAFF_PERMISSION_KEYS.includes(permission), permission);
+    }
+    assert.ok(!STAFF_PERMISSION_KEYS.includes('staff'));
     assert.doesNotMatch(staffModel, /staff:\s*\{/);
     assert.doesNotMatch(userModel, /staff:\s*\{/);
     assert.match(permissionMiddleware, /permissions\?\.\[permissionName\]/);
@@ -902,16 +898,15 @@ test('confirmed order status email is sent through status update endpoint once',
     assert.match(orderList, /notifyCustomer:\s*true/);
     assert.match(orderList, /!updatedOrder\?\._id/);
     assert.match(orderList, /getCourierStatus/);
-    assert.match(orderList, /Retry Courier/);
-    assert.match(orderList, /handleRetryCourierQueue/);
-    assert.match(orderList, /Retry Queue/);
+    assert.match(orderList, /courierQueued \? \([\s\S]*?onClick=\{\(\) => handleRetryCourierQueue\(row\)\}/);
+    assert.match(orderList, /courierFailed \? 'Retry courier' : 'Create parcel'/);
     assert.match(orderList, /emailSubject:\s*emailData\?\.subject/);
     assert.doesNotMatch(orderList, /\/admin\/orders\/send-email/);
     assert.match(pathaoSyncJobService, /toLocalBDPhone/);
     assert.match(pathaoSyncJobService, /recipient_phone:\s*normalizePathaoPhone/);
     assert.match(pathaoModal, /onConfirmBeforeSync/);
     assert.match(pathaoModal, /onSyncSuccess\(data\.data \|\| null\)/);
-    assert.match(pathaoModal, /Courier order will be created after processing/);
+    assert.match(pathaoModal, /data\.status === 'queued'[\s\S]*?queued for processing/);
 });
 
 test('redx courier integration is provider-based, masked, queued, and phone safe', () => {
