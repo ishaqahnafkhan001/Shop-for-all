@@ -1,10 +1,10 @@
-const scalarFields = { description: ['description'], seo: ['seoTitle', 'seoDescription'], seoTitle: ['seoTitle'], seoDescription: ['seoDescription'], imageAlt: ['imageAlt'] };
+const scalarFields = { productTitle: ['productTitle'], description: ['description'], seo: ['seoTitle', 'seoDescription'], seoTitle: ['seoTitle'], seoDescription: ['seoDescription'], imageAlt: ['imageAlt'] };
 const rowFields = { sellingPoints: ['point', 'reason'], specifications: ['label', 'value'] };
 export default function ProductSuggestionEditor({ value, sections, onChange }) {
     return <details className="rounded-lg border p-3 text-sm">
         <summary className="cursor-pointer font-bold">Edit suggested wording before Apply</summary>
         {sections.flatMap(section => (scalarFields[section] || []).map(key => <label key={key} className="mt-3 block">{key.replace(/([A-Z])/g, ' $1')}
-            <textarea aria-label={`Suggested ${key}`} className="mt-1 w-full rounded border p-2" value={value[key] || ''} maxLength={key === 'description' ? 4000 : 500}
+            <textarea aria-label={`Suggested ${key}`} className="mt-1 w-full rounded border p-2" value={value[key] || ''} maxLength={key === 'description' ? 4000 : key === 'productTitle' ? 100 : 500}
                 onChange={e => onChange({ ...value, [key]: e.target.value })} /></label>))}
         {sections.filter(section => rowFields[section]).map(section => <div key={section} className="mt-3 space-y-2">
             <p className="font-semibold">{section === 'sellingPoints' ? 'Buyer benefits' : 'Specifications'}</p>

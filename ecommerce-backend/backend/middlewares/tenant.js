@@ -12,7 +12,6 @@ const {
     buildKnownCustomDomainQuery,
     PLATFORM_ROOT_DOMAIN
 } = require('../utils/domainUtils');
-const TENANT_AVAILABILITY_CHECK_TTL = 30 * 1000;
 
 const unavailableResponse = (res, extra = {}) => res.status(423).json({
     success: false,
@@ -100,56 +99,39 @@ const getRequestedTenant = (req) => {
     };
 };
 
-const isAvailabilityFresh = (shop = {}) => (
-    shop.availabilityCheckedAt &&
-    Date.now() - Number(shop.availabilityCheckedAt) < TENANT_AVAILABILITY_CHECK_TTL &&
-    shop.isActive !== false &&
-    shop.approvalStatus !== 'Suspended'
-);
+const readVerifiedTenant = async (query) => {
+    // Domain ownership and availability must come from the database on each attempt.
+    const shop = await Shop.findOne(query)
+        .select('_id shopName subdomain customDomain isActive approvalStatus suspensionReason verification createdAt');
+    if (!shop) return null;
+    const checked = await ensureShopVerificationStatus(shop);
+    return checked.shop;
+};
 
-const buildCachedTenant = (shop) => ({
-    _id: shop._id,
-    shopName: shop.shopName,
-    subdomain: shop.subdomain,
-    customDomain: shop.customDomain,
-    isActive: shop.isActive,
-    approvalStatus: shop.approvalStatus,
-    suspensionReason: shop.suspensionReason,
-    availabilityCheckedAt: Date.now()
-});
-
-const attachActiveTenant = async ({ req, res, shop, tenantKey, cacheKey, tenantType }) => {
-    const checked = isAvailabilityFresh(shop)
-        ? { shop }
-        : await ensureShopVerificationStatus(shop);
-    const currentShop = checked.shop || shop;
-
+const attachActiveTenant = async ({ req, res, shop, cacheKey, tenantType }) => {
     if (tenantType === 'customDomain') {
         const { hasFeature } = require('../services/shops/featureAccessService');
         if (
-            currentShop?.customDomain?.planInactive === true ||
-            !(await hasFeature(currentShop?._id, 'customDomain'))
+            shop.customDomain?.planInactive === true ||
+            !(await hasFeature(shop._id, 'customDomain'))
         ) {
             await cache.del(cacheKey);
             return unavailableResponse(res, {
                 code: 'CUSTOM_DOMAIN_PLAN_INACTIVE',
-                platformHost: currentShop?.subdomain
-                    ? `${currentShop.subdomain}.${PLATFORM_ROOT_DOMAIN}`
+                platformHost: shop.subdomain
+                    ? `${shop.subdomain}.${PLATFORM_ROOT_DOMAIN}`
                     : ''
             });
         }
     }
 
-    if (!currentShop || currentShop.isActive === false || currentShop.approvalStatus === 'Suspended') {
+    if (shop.isActive === false || shop.approvalStatus === 'Suspended') {
         await cache.del(cacheKey);
         return unavailableResponse(res);
     }
 
-    const tenant = buildCachedTenant(currentShop);
-
-
-    req.tenantId = tenant._id;
-    req.tenantName = tenant.shopName;
+    req.tenantId = shop._id;
+    req.tenantName = shop.shopName;
     req.tenantType = tenantType;
     return null;
 };
@@ -168,16 +150,19 @@ exports.resolveTenant = async (req, res, next) => {
 
         const { key: tenantKey, query, tenantType } = requestedTenant;
         const cacheKey = `tenant:${tenantKey}`;
-        // Domain ownership and store availability are authorization inputs. Resolve
-        // them from the database, never a worker-local or recovered Redis snapshot.
-        const shop = await Shop.findOne(query)
-            .select('_id shopName subdomain customDomain isActive approvalStatus suspensionReason verification createdAt');
+        let shop;
+        try {
+            shop = await readVerifiedTenant(query);
+        } catch (error) {
+            if (error.name !== 'VersionError') throw error;
+            shop = await readVerifiedTenant(query);
+        }
 
         if (!shop) {
             return res.status(404).json({ error: "Store not found." });
         }
 
-        const blocked = await attachActiveTenant({ req, res, shop, tenantKey, cacheKey, tenantType });
+        const blocked = await attachActiveTenant({ req, res, shop, cacheKey, tenantType });
         if (blocked) return blocked;
 
         next();

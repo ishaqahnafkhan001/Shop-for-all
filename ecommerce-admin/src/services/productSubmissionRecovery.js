@@ -2,6 +2,10 @@ import { blankSellerFacts } from '../utils/sellerFacts.js';
 export const RECOVERY_REVIEW_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 export const validSubmissionId = id => typeof id === 'string' && /^[a-zA-Z0-9-]{16,80}$/.test(id);
 export const validProductId = id => typeof id === 'string' && /^[a-f\d]{24}$/i.test(id);
+export const isInterruptedUploadMessage = message => /^(Unexpected end of (form|file)|Multipart: Boundary not found)$/i.test(message || '');
+export const describeSubmissionError = message => isInterruptedUploadMessage(message)
+    ? 'The upload ended before the server received the full form. Check your connection and retry the saved product.'
+    : message;
 const object = value => value && typeof value === 'object' && !Array.isArray(value) && !(value instanceof Blob);
 const text = value => typeof value === 'string' ? value : typeof value === 'number' ? String(value) : '';
 const scalar = value => ['number', 'string'].includes(typeof value) ? value : '';
@@ -68,5 +72,5 @@ export function normalizeSubmission(record, scope) {
     const live = typeof record.browserLock?.until === 'number' && record.browserLock.until > Date.now();
     const until = timestamp(record.browserLock?.until);
     const browserLock = typeof record.browserLock?.owner === 'string' && until && until <= Date.now() + 60000 ? { owner: record.browserLock.owner, until, purpose: 'saving' } : undefined;
-    return { ...record, createdAt: timestamp(record.createdAt), updatedAt: timestamp(record.updatedAt), checkedAt: timestamp(record.checkedAt), browserLock, title: text(record.title) || text(record.snapshot?.formData?.title) || 'Untitled product', state: saved ? 'saved' : validSubmissionId(record.id) && supported && (!['preparing', 'uploading', 'saving'].includes(record.state) || (live && browserLock)) ? record.state : 'recovery', editable: validSubmissionId(record.id) && !saved && record.state === 'failed' && record.editable === true, error: typeof record.error === 'string' ? record.error : '', originalError: typeof record.originalError === 'string' ? record.originalError : '', revision: Number.isSafeInteger(record.revision) ? record.revision : 0 };
+    return { ...record, createdAt: timestamp(record.createdAt), updatedAt: timestamp(record.updatedAt), checkedAt: timestamp(record.checkedAt), browserLock, title: text(record.title) || text(record.snapshot?.formData?.title) || 'Untitled product', state: saved ? 'saved' : validSubmissionId(record.id) && supported && (!['preparing', 'uploading', 'saving'].includes(record.state) || (live && browserLock)) ? record.state : 'recovery', editable: validSubmissionId(record.id) && !saved && record.state === 'failed' && record.editable === true, error: typeof record.error === 'string' ? describeSubmissionError(record.error) : '', originalError: typeof record.originalError === 'string' ? describeSubmissionError(record.originalError) : '', revision: Number.isSafeInteger(record.revision) ? record.revision : 0 };
 }

@@ -1,6 +1,8 @@
 const { randomUUID } = require('node:crypto');
 const ProductSubmission = require('../../models/ProductSubmission');
 const Product = require('../../models/Product');
+const interruptedUploadMessage = 'The upload ended before the server received the full form. Check your connection and retry the saved product.';
+const expiredSaveMessage = 'The save was interrupted before the product was created. Review your saved form and try again.';
 const indexClients = new WeakMap();
 const ensureSubmissionIndex = async () => {
     const client = ProductSubmission.db.getClient();
@@ -29,9 +31,32 @@ exports.getProductSubmission = async (req, res, next) => {
     if (!checkScope(req, res)) return;
     if (!validKey(req.params.key)) return res.status(400).json({ error: 'Invalid submission identifier.' });
     try {
-        const receipt = await ProductSubmission.findOne(scope(req, req.params.key)).lean();
-        return res.json({ success: true, data: receipt ? receiptView(receipt) : { state: 'not_found' } });
+        const query = scope(req, req.params.key);
+        let receipt = await ProductSubmission.findOne(query).lean();
+        if (receipt?.state === 'processing' && receipt.leaseUntil <= new Date()) {
+            // Completion writes the receipt in the product transaction. Whichever
+            // update wins prevents the other from changing the outcome.
+            const retired = await retireExpiredSubmission(receipt, new Date());
+            receipt = retired || await ProductSubmission.findOne(query).lean();
+        }
+        return res.set('Cache-Control', 'no-store').json({ success: true, data: receipt ? receiptView(receipt) : { state: 'not_found' } });
     } catch (error) { next(error); }
+};
+
+const retireExpiredSubmission = (receipt, now) => ProductSubmission.findOneAndUpdate(
+    { _id: receipt._id, owner: receipt.owner, state: 'processing', leaseUntil: { $lte: now } },
+    { $set: { owner: randomUUID(), state: 'failed', error: expiredSaveMessage, httpStatus: 503 } },
+    { returnDocument: 'after' }
+);
+
+const rejectSubmission = (req, httpStatus, error) => ProductSubmission.updateOne(
+    { ...req.productSubmission, state: 'processing' },
+    { $set: { state: 'failed', httpStatus, error } }
+);
+exports.interruptedUploadMessage = interruptedUploadMessage;
+exports.recordInterruptedProductUpload = async req => {
+    if (!req.productSubmission) return;
+    await rejectSubmission(req, 400, interruptedUploadMessage);
 };
 
 exports.claimProductSubmission = async (req, res, next) => {
@@ -72,10 +97,18 @@ exports.claimProductSubmission = async (req, res, next) => {
             if (res.statusCode >= 400 && typeof body?.error === 'string') req.productSubmissionError = body.error.slice(0, 500);
             return sendJson.call(this, body);
         };
-        // Only definitive responses fail a receipt. Disconnects retain uncertainty.
+        // An incomplete HTTP body cannot reach the product transaction.
+        const interrupted = () => exports.recordInterruptedProductUpload(req).catch(error => {
+            console.error('Could not record interrupted product upload:', error.message);
+        });
+        if (res.destroyed) { await interrupted(); return; }
+        res.once('close', () => {
+            if (!req.complete && !res.writableFinished) void interrupted();
+        });
+        // A lost response after the request body arrived can still be a committed save.
         res.once('finish', () => {
             if (res.statusCode < 400 || req.productCommitted || req.productCommitUncertain) return;
-            ProductSubmission.updateOne({ ...req.productSubmission, state: 'processing' }, { $set: { state: 'failed', httpStatus: res.statusCode, error: req.productSubmissionError || 'The save was rejected. Review the product and try again.' } }).catch(() => {});
+            rejectSubmission(req, res.statusCode, req.productSubmissionError || 'The save was rejected. Review the product and try again.').catch(() => {});
         });
         return next();
     } catch (error) { next(error); }
@@ -113,7 +146,7 @@ exports.cleanupProductSubmissionAssets = async ({ limit = 50, now = new Date() }
     let cleaned = 0;
     for (let receipt of receipts) {
         if (receipt.state === 'processing' && receipt.leaseUntil <= now) {
-            receipt = await ProductSubmission.findOneAndUpdate({ _id: receipt._id, owner: receipt.owner, state: 'processing', leaseUntil: { $lte: now } }, { $set: { owner: randomUUID(), state: 'failed', error: 'The interrupted save did not commit. Review and retry.', httpStatus: 503 } }, { returnDocument: 'after' });
+            receipt = await retireExpiredSubmission(receipt, now);
             if (!receipt) continue; // A concurrent commit may have retained these assets.
         }
         for (const asset of receipt.assets) {

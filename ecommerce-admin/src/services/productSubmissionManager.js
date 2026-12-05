@@ -1,4 +1,4 @@
-import { inspectRecovery, normalizeSubmission, validSubmissionId, validProductId } from './productSubmissionRecovery.js';
+import { describeSubmissionError, inspectRecovery, isInterruptedUploadMessage, normalizeSubmission, validSubmissionId, validProductId } from './productSubmissionRecovery.js';
 import { MAX_UNFINISHED_PRODUCTS, PRODUCT_TAB_LEASE_MS } from './productSubmissionStore.js';
 export const ACTIVE_PRODUCT_STATES = ['preparing', 'uploading', 'saving'];
 export const productSubmissionScope = user => {
@@ -24,6 +24,7 @@ export function classifySubmissionError(error) {
     const message = body?.error || body?.message || error.message || 'Unable to save product.';
     if (status === 401 || body?.code === 'PRODUCT_SCOPE_CHANGED') return { kind: 'authentication', message, transient: false };
     if (status === 403) return { kind: 'permission', message, transient: false };
+    if (body?.code === 'PRODUCT_UPLOAD_INTERRUPTED' || isInterruptedUploadMessage(message)) return { kind: 'upload', message: describeSubmissionError(message), transient: true };
     if (body?.code === 'INVALID_PRODUCT_MEDIA' || body?.code === 'PRODUCT_UPLOAD_FAILED') return { kind: 'upload', message, transient: status >= 500 };
     if (body?.code === 'SUBMISSION_PROCESSING' || body?.code === 'SUBMISSION_CONTENT_CHANGED') return { kind: 'uncertain', message, transient: false };
     if (status === 408 || status === 429 || status >= 500) return { kind: 'server', message, transient: true };
@@ -109,7 +110,7 @@ export class ProductSubmissionManager {
             if (record.state !== 'saved') await this.checkStatus(record.id).catch(() => {});
         }));
     }
-    async enqueue({ snapshot, entries, id }) {
+    async enqueue({ snapshot, entries, id, newId }) {
         if (!this.active || this.paused) throw new Error('Sign in again before saving products. Your form is still here.');
         if (id && this.running.has(id)) throw new Error('This product is already being saved.');
         if (id) await this.checkStatus(id);
@@ -120,8 +121,9 @@ export class ProductSubmissionManager {
         if (!id && this.list().filter(record => record.state !== 'saved').length >= MAX_UNFINISHED_PRODUCTS) throw new Error('Review or discard an unfinished product before adding another. Your form remains open.');
         const fingerprint = await fingerprintEntries(entries);
         if (!this.active) throw new Error('Your account or shop changed. The form has not been submitted.');
-        const record = { id: id || crypto.randomUUID(), revision: existing?.revision || 0, scope: this.scope, createdAt: existing?.createdAt || Date.now(), snapshot, entries, fingerprint, title: snapshot.formData.title, state: 'preparing', editable: false, error: '', progress: null, browserLock: this.store.acquire ? { owner: this.clientId, until: Date.now() + PRODUCT_TAB_LEASE_MS, purpose: 'saving' } : undefined };
-        await this.save(record, {}, { create: !existing }); // Durable handoff and tab claim precede the POST.
+        const record = { id: id || newId || crypto.randomUUID(), revision: existing?.revision || 0, scope: this.scope, createdAt: existing?.createdAt || Date.now(), snapshot, entries, fingerprint, title: snapshot.formData.title, state: 'preparing', editable: false, error: '', progress: null, browserLock: this.store.acquire ? { owner: this.clientId, until: Date.now() + PRODUCT_TAB_LEASE_MS, purpose: 'saving' } : undefined };
+        const stored = await this.save(record, {}, { create: !existing }); // Durable handoff and tab claim precede the POST.
+        if (stored.state === 'saved') throw new Error('This draft was already saved. Open it from Product Activity.');
         if (!this.active) throw new Error('Your account or shop changed. Recover the form from the original account.');
         void this.run(record.id);
         return record.id;
@@ -156,7 +158,25 @@ export class ProductSubmissionManager {
             if ((current.revision || 0) !== (record.revision || 0)) return current;
             if (!internal && (this.running.has(id) || current.browserLock?.until > Date.now())) return current;
             const editable = receipt.state === 'failed';
-            return await this.save(current, { state: editable ? 'failed' : 'recovery', browserLock: current.browserLock?.until > Date.now() ? current.browserLock : undefined, receiptState: receipt.state, checkedAt: Date.now(), canRetryOriginal: receipt.state === 'not_found' || (receipt.state === 'processing' && Number(receipt.retryAfter) === 0), editable, originalError: editable ? receipt.error || current.originalError || current.error : current.originalError, error: editable ? receipt.error || current.originalError || current.error || 'Review the product and try again.' : receipt.state === 'processing' ? 'The server is still processing this product. Check again later.' : 'The server has no confirmed result. The original submission is preserved.', checkError: '' });
+            const processing = receipt.state === 'processing';
+            const canRetryOriginal = receipt.state === 'not_found' || (processing && receipt.retryAfter === 0);
+            const reason = describeSubmissionError(receipt.error) || current.originalError || current.error;
+            let message = 'The server has no confirmed result. The original submission is preserved.';
+            if (editable) message = reason || 'Review the product and try again.';
+            else if (processing) message = canRetryOriginal
+                ? 'The confirmation timed out. You can retry the original save.'
+                : 'Waiting for the server to confirm the save.';
+            return await this.save(current, {
+                state: editable ? 'failed' : 'recovery',
+                browserLock: current.browserLock?.until > Date.now() ? current.browserLock : undefined,
+                receiptState: receipt.state,
+                checkedAt: Date.now(),
+                canRetryOriginal,
+                editable,
+                originalError: editable ? reason : current.originalError,
+                error: message,
+                checkError: ''
+            });
         } catch (error) {
             if (!this.active || !this.records.has(id)) throw error;
             if (error.code === 'PRODUCT_STORAGE_CONFLICT') return this.records.get(id);
@@ -203,10 +223,12 @@ export class ProductSubmissionManager {
                 record = await this.save(record, { state: 'uploading', editable: false, error: '', progress: null });
                 const data = new FormData();
                 record.entries.forEach(([name, value]) => value instanceof Blob ? data.append(name, value, value.name || 'recovered-file') : data.append(name, value));
+                const hasMedia = record.entries.some(([, value]) => value instanceof Blob);
                 try {
                     const response = await this.api.post('/admin/products', data, {
                         signal: controller.signal,
-                        timeout: 120000,
+                        // Give large mobile uploads time to transfer while staying within the server lease.
+                        timeout: hasMedia ? 240000 : 120000,
                         headers: submissionHeaders(this.scope, id, record.fingerprint),
                         onUploadProgress: event => {
                             if (!this.active || controller.signal.aborted) return;
@@ -235,6 +257,7 @@ export class ProductSubmissionManager {
                     if (checked?.state === 'saved') return;
                     // Invalid data and authorization failures always require user action.
                     if (!failure.transient || attempt === 2 || this.paused || controller.signal.aborted) break;
+                    if (checked?.receiptState === 'processing' && !checked.canRetryOriginal) break;
                     await this.save(this.records.get(id), { state: 'preparing', editable: false, error: `Retrying save (${attempt + 2}/3)… ${failure.message}` });
                     await new Promise(resolve => {
                         const timer = setTimeout(resolve, this.retryDelay(attempt));

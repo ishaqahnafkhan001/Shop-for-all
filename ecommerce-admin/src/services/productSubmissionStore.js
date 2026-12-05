@@ -20,10 +20,11 @@ function activityChannel() {
 function openDatabase() {
     if (!database) database = new Promise((resolve, reject) => {
         if (!globalThis.indexedDB) return reject(new Error('Recovery storage is unavailable in this browser. Keep your form open.'));
-        const request = indexedDB.open(DB_NAME, 2);
+        const request = indexedDB.open(DB_NAME, 3);
         request.onupgradeneeded = () => {
             const store = request.result.objectStoreNames.contains('submissions') ? request.transaction.objectStore('submissions') : request.result.createObjectStore('submissions', { keyPath: 'storageKey' });
             if (!store.indexNames.contains('scope')) store.createIndex('scope', 'scope');
+            if (!request.result.objectStoreNames.contains('drafts')) request.result.createObjectStore('drafts', { keyPath: 'scope' });
         };
         request.onsuccess = () => { const db = request.result; db.onversionchange = () => { db.close(); database = undefined; }; resolve(db); };
         request.onerror = () => reject(request.error);
@@ -31,6 +32,27 @@ function openDatabase() {
     }).catch(error => { database = undefined; throw error; });
     return database;
 }
+
+async function formDraftTransaction(operation, mode = 'readwrite') {
+    const db = await openDatabase();
+    return new Promise((resolve, reject) => {
+        const tx = db.transaction('drafts', mode);
+        const request = operation(tx.objectStore('drafts'));
+        tx.oncomplete = () => resolve(request.result);
+        tx.onerror = () => reject(tx.error || request.error);
+        tx.onabort = () => reject(tx.error || new Error('The form draft could not be saved.'));
+    });
+}
+
+export const productFormDraftStore = {
+    get: scope => formDraftTransaction(store => store.get(scope), 'readonly'),
+    put: draft => formDraftTransaction(store => store.put(draft)),
+    clear: (scope, id) => formDraftTransaction(store => {
+        const read = store.get(scope);
+        read.onsuccess = () => { if (read.result?.id === id) store.delete(scope); };
+        return read;
+    })
+};
 async function read(scope, id) {
     const db = await openDatabase();
     return new Promise((resolve, reject) => {

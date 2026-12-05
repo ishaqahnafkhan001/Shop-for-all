@@ -43,6 +43,17 @@ function ScopedProvider({ scope, children }) {
     }, [manager, scope]);
 
     useEffect(() => {
+        const pending = records.filter(record => record.state === 'recovery' && record.receiptState === 'processing'
+            && !record.canRetryOriginal && !record.checkError && !manager.running.has(record.id)
+            && !(record.browserLock?.until > Date.now()));
+        if (!pending.length) return undefined;
+        const timer = setTimeout(() => {
+            pending.forEach(record => manager.checkStatus(record.id).catch(() => {}));
+        }, 5000);
+        return () => clearTimeout(timer);
+    }, [manager, records]);
+
+    useEffect(() => {
         if (!records.some(record => ACTIVE_PRODUCT_STATES.includes(record.state))) return undefined;
         const warn = event => { event.preventDefault(); event.returnValue = ''; };
         window.addEventListener('beforeunload', warn);

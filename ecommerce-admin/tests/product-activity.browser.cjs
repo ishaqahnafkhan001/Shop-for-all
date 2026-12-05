@@ -29,20 +29,16 @@ test('Product Activity restores scoped unfinished work, reconciles safely, disca
     const upload = cloudinary.uploader.upload_stream;
     const destroy = cloudinary.uploader.destroy;
     let uploadCount = 0;
-    let holdUpload = false;
-    let releaseUpload;
+    let releaseCheck;
+    let releaseSave;
     cloudinary.uploader.destroy = async () => ({ result: 'ok' });
     cloudinary.uploader.upload_stream = (options, callback) => new Writable({
         write(_chunk, _encoding, done) { done(); },
         final(done) {
             const index = ++uploadCount;
             const resourceType = options.resource_type === 'video' ? 'video' : 'image';
-            const finish = () => {
-                callback(null, { public_id: `${options.folder}/${options.public_id || `activity-${index}`}`, secure_url: `https://example.com/activity-${index}.${resourceType === 'video' ? 'mp4' : 'webp'}`, resource_type: resourceType, bytes: 100 });
-                done();
-            };
-            if (holdUpload) { holdUpload = false; releaseUpload = finish; }
-            else finish();
+            callback(null, { public_id: `${options.folder}/${options.public_id || `activity-${index}`}`, secure_url: `https://example.com/activity-${index}.${resourceType === 'video' ? 'mp4' : 'webp'}`, resource_type: resourceType, bytes: 100 });
+            done();
         }
     });
     const vite = spawn(process.execPath, [path.resolve(__dirname, '../node_modules/vite/bin/vite.js'), '--host', 'localhost', '--port', '5183', '--strictPort'], {
@@ -55,7 +51,8 @@ test('Product Activity restores scoped unfinished work, reconciles safely, disca
     vite.stderr.on('data', chunk => { viteLog += chunk; });
     const browser = await chromium.launch({ channel: 'chrome', headless: true });
     t.after(async () => {
-        if (releaseUpload) releaseUpload();
+        releaseCheck?.();
+        releaseSave?.();
         await browser.close();
         vite.kill('SIGTERM');
         cloudinary.uploader.upload_stream = upload;
@@ -211,7 +208,6 @@ test('Product Activity restores scoped unfinished work, reconciles safely, disca
     await drawer.getByRole('tab', { name: /^Unfinished/ }).click();
 
     // Check Status coalesces repeated clicks and cannot POST or make an uncertain form editable.
-    let releaseCheck;
     let checkRequests = 0;
     await page.route(`**/api/admin/product-submissions/${ids.processing}`, async route => {
         checkRequests++;
@@ -238,7 +234,6 @@ test('Product Activity restores scoped unfinished work, reconciles safely, disca
 
     // The backend receipt is the only authority for moving an uncertain record to Saved.
     await ProductSubmission.updateOne({ key: ids.processing }, { $set: { state: 'completed', productId: ctx.data.products.productA.product._id } });
-    await processing.getByRole('button', { name: 'Check Status', exact: true }).click();
     await drawer.getByRole('tab', { name: /^Recently Saved/ }).click();
     await card(drawer, seeded.processing.title).getByRole('link', { name: /View Product/i }).waitFor();
     assert.equal((await readRecord(page, ids.processing)).snapshot, undefined);
@@ -338,9 +333,11 @@ test('Product Activity restores scoped unfinished work, reconciles safely, disca
     assert.equal(await page.locator('#title').inputValue(), 'Storage capacity problem');
     assert.equal(productPosts, postsBeforeQuota);
     await page.evaluate(() => { IDBObjectStore.prototype.put = window.originalActivityStorePut; });
+    page.once('dialog', dialog => dialog.accept());
+    await page.getByRole('button', { name: 'Discard draft', exact: true }).click();
+    await page.waitForURL('**/products/add?fresh=*');
 
     // Two open dashboards share one active record; only its owner emits a success toast.
-    page.once('dialog', dialog => dialog.accept());
     await page.goto(`${origin}/dashboard/products`);
     const second = await context.newPage();
     second.setDefaultTimeout(12000);
@@ -361,18 +358,24 @@ test('Product Activity restores scoped unfinished work, reconciles safely, disca
     const successToasts = target => target.getByRole('status').filter({ hasText: 'Product added successfully' });
     await successToasts(page).waitFor({ state: 'hidden' });
     await successToasts(second).waitFor({ state: 'hidden' });
-    holdUpload = true;
+    await page.getByText(/1 of 1 photos uploaded/).waitFor();
+    let liveKey;
+    await page.route('**/api/admin/products', async route => {
+        if (route.request().method() !== 'POST') return route.continue();
+        liveKey = route.request().headers()['x-product-submission'];
+        await new Promise(resolve => { releaseSave = resolve; });
+        return route.continue();
+    });
     await page.bringToFront();
     await page.getByRole('button', { name: 'Save Product', exact: true }).click();
     await page.waitForURL('**/dashboard/products');
-    await waitFor(() => Boolean(releaseUpload));
+    await waitFor(() => Boolean(releaseSave));
     await card(secondDrawer, 'Cross-tab single background product').getByText('Saving', { exact: true }).waitFor();
     assert.equal(await card(secondDrawer, 'Cross-tab single background product').count(), 1);
     assert.equal(await card(secondDrawer, 'Cross-tab single background product').getByRole('button', { name: 'Discard recovery', exact: true }).count(), 0);
-    const liveKey = (await ProductSubmission.findOne({ state: 'processing', key: { $nin: Object.values(ids) } })).key;
-    releaseUpload();
-    releaseUpload = undefined;
+    releaseSave();
     await waitFor(async () => (await ProductSubmission.findOne({ key: liveKey }))?.state === 'completed');
+    await page.unroute('**/api/admin/products');
     await secondDrawer.getByRole('tab', { name: /^Recently Saved/ }).click();
     await card(secondDrawer, 'Cross-tab single background product').getByRole('link', { name: /View Product/i }).waitFor();
     await successToasts(page).waitFor();

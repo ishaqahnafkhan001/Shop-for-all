@@ -2,8 +2,10 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
+const { randomBytes } = require('node:crypto');
 const { Writable } = require('node:stream');
 const path = require('node:path');
+const sharp = require('../../ecommerce-backend/backend/node_modules/sharp');
 const { createLaunchSafetyContext, Product } = require('../../ecommerce-backend/backend/tests/helpers/launchSafetyHarness');
 
 test('actual Add/Edit UI saves, reloads and retains input across media/metadata/failure interactions', { timeout: 120000 }, async t => {
@@ -17,10 +19,25 @@ test('actual Add/Edit UI saves, reloads and retains input across media/metadata/
     const originalDestroy = cloudinary.uploader.destroy;
     cloudinary.uploader.destroy = async () => ({ result: "ok" });
     let uploadCount = 0;
-    cloudinary.uploader.upload_stream = (options, callback) => new Writable({
-        write(_chunk, _encoding, done) { done(); },
-        final(done) { const n = ++uploadCount; const video = !options.format; callback(null, { public_id: `test/product-${n}`, secure_url: `https://example.com/upload-${n}.${video ? 'mp4' : 'webp'}`, resource_type: video ? 'video' : 'image', bytes: 100 }); done(); }
-    });
+    const resizedPhotos = [];
+    cloudinary.uploader.upload_stream = (options, callback) => {
+        const chunks = [];
+        return new Writable({
+            write(chunk, _encoding, done) { chunks.push(chunk); done(); },
+            async final(done) {
+                try {
+                    const buffer = Buffer.concat(chunks);
+                    if (options.format && buffer.toString('ascii', 8, 12) === 'WEBP') {
+                        resizedPhotos.push({ bytes: buffer.length, ...await sharp(buffer).metadata() });
+                    }
+                    const n = ++uploadCount;
+                    const video = !options.format;
+                    callback(null, { public_id: `test/product-${n}`, secure_url: `https://example.com/upload-${n}.${video ? 'mp4' : 'webp'}`, resource_type: video ? 'video' : 'image', bytes: buffer.length });
+                    done();
+                } catch (error) { done(error); }
+            }
+        });
+    };
     const vite = spawn(process.execPath, [path.resolve(__dirname, '../node_modules/vite/bin/vite.js'), '--host', 'localhost', '--port', '5179', '--strictPort'], {
         cwd: path.resolve(__dirname, '..'), env: { ...process.env, VITE_API_URL: `${ctx.baseUrl.replace('127.0.0.1', 'localhost')}/api` }, stdio: ['ignore', 'pipe', 'pipe']
     });
@@ -56,7 +73,7 @@ test('actual Add/Edit UI saves, reloads and retains input across media/metadata/
     const page = await context.newPage();
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
-    const png = await require('../../ecommerce-backend/backend/node_modules/sharp')({ create: { width: 16, height: 16, channels: 3, background: '#9944ff' } }).png().toBuffer();
+    const png = await sharp({ create: { width: 16, height: 16, channels: 3, background: '#9944ff' } }).png().toBuffer();
     await page.route('https://example.com/**', route => route.fulfill({ contentType: 'image/png', body: png }));
     await page.route('https://res.cloudinary.com/**', route => route.fulfill({ contentType: 'image/png', body: png }));
     const origin = 'http://localhost:5179';
@@ -74,7 +91,10 @@ test('actual Add/Edit UI saves, reloads and retains input across media/metadata/
         if (event.target.type === 'file') window.lastSelectedFiles = [...event.target.files];
     }, true));
     await page.locator('#lowStockThreshold').fill('0');
-    await fileInput.setInputFiles({ name: 'front.png', mimeType: 'image/png', buffer: png });
+    const photo = await sharp(randomBytes(2600 * 1700 * 3), { raw: { width: 2600, height: 1700, channels: 3 } })
+        .withMetadata({ orientation: 6 }).jpeg({ quality: 93 }).toBuffer();
+    assert.ok(photo.length > 2_500_000);
+    await fileInput.setInputFiles({ name: 'front.jpg', mimeType: 'image/jpeg', buffer: photo });
     const firstPreview = await page.locator('img[src^="blob:"]').first().getAttribute('src');
     await fileInput.setInputFiles({ name: 'back.png', mimeType: 'image/png', buffer: png });
     assert.equal(await page.locator('img[src^="blob:"]').first().getAttribute('src'), firstPreview);
@@ -116,6 +136,10 @@ test('actual Add/Edit UI saves, reloads and retains input across media/metadata/
     assert(created);
     assert.equal(created.images.length, 2);
     assert.equal(created.coverMediaId, created.images[1]);
+    assert.ok(resizedPhotos.length > 0);
+    assert.equal(resizedPhotos[0].height, 1200);
+    assert.equal(resizedPhotos[0].width, 785);
+    assert.ok(resizedPhotos[0].bytes < photo.length / 2);
     assert.equal(created.category, '');
     assert.equal(created.lowStockThreshold, 0);
     assert.equal(created.variants[0].inventory.lowStockThreshold, 0);
@@ -125,7 +149,8 @@ test('actual Add/Edit UI saves, reloads and retains input across media/metadata/
     await page.locator('#sellingPrice').fill('150');
     await page.locator('#buyingPrice').fill('70');
     await page.locator('#lowStockThreshold').fill('0');
-    await page.locator('input[type=file]').setInputFiles({ name: 'edit-new.png', mimeType: 'image/png', buffer: png });
+    const photosBeforeEdit = resizedPhotos.length;
+    await page.locator('input[type=file]').setInputFiles({ name: 'edit-new.jpg', mimeType: 'image/jpeg', buffer: photo });
     const editPreview = await page.getByAltText('New product image 1', { exact: true }).getAttribute('src');
     await page.locator('input[type=file]').setInputFiles({ name: 'edit-remove.png', mimeType: 'image/png', buffer: png });
     assert.equal(await page.getByAltText('New product image 1', { exact: true }).getAttribute('src'), editPreview);
@@ -141,6 +166,8 @@ test('actual Add/Edit UI saves, reloads and retains input across media/metadata/
     assert.equal(saved.variants[0].pricing.costPrice, 70);
     assert.equal(saved.images.length, 3);
     assert.equal(saved.coverMediaId, saved.images[2]);
+    assert.equal(resizedPhotos.length, photosBeforeEdit + 1);
+    assert.ok(resizedPhotos.at(-1).bytes < photo.length / 2);
     assert.equal(saved.variants[0].sku, 'BROWSER-SKU');
     assert.equal(saved.variants[0].stock, 0);
     assert.equal(saved.lowStockThreshold, 0);

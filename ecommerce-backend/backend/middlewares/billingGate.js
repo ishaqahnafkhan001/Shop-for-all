@@ -118,6 +118,10 @@ const requireProductLimit = (getRequestedCount = () => 1) => async (req, res, ne
             return res.status(403).json(payload);
         }
 
+        if (res.destroyed) {
+            await releaseQuotaSafely(reservation);
+            return;
+        }
         req.planQuotaReservation = reservation;
         res.once('finish', () => releaseQuotaSafely(reservation));
         res.once('close', () => releaseQuotaSafely(reservation));
