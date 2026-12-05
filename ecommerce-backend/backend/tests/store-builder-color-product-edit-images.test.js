@@ -166,7 +166,8 @@ test('product edit image updates preserve kept images and submit new files throu
     assert.match(editProduct, /body\.append\('existingImages'/);
     assert.match(editProduct, /body\.append\('removedImages'/);
     assert.match(editProduct, /body\.append\('coverImageIndex'/);
-    assert.match(editProduct, /newImageFiles\.forEach\(file => body\.append\('images', file\)\)/);
+    assert.match(editProduct, /const uploadImages = await optimizeProductImages\(newImageFiles\)/);
+    assert.match(editProduct, /uploadImages\.forEach\(file => body\.append\('images', file\)\)/);
     assert.match(editProduct, /const images = \[\.\.\.\(formData\.images \|\| \[\]\), \.\.\.newImageFiles\]/);
     assert.match(editProduct, /const cover = images\[coverImageIndex\]/);
 

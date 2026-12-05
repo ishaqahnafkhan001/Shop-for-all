@@ -251,7 +251,7 @@ test('phase 2 routes and models expose scheduled sales, banner windows, and gran
     const saleModel = readBackend('models/ScheduledSale.js');
     const bannerModel = readBackend('models/Banner.js');
     const bannerController = readBackend('controllers/bannerController.js');
-    const staffBackend = readBackend('services/staff/staffCapacityService.js');
+    const { STAFF_PERMISSION_KEYS } = require('../config/staffPermissions');
     const staffAdmin = readRepo('ecommerce-admin/src/utils/staffPermissions.js');
 
     assert.match(app, /scheduledSaleRoutes/);
@@ -266,10 +266,9 @@ test('phase 2 routes and models expose scheduled sales, banner windows, and gran
     assert.match(bannerModel, /startsAt/);
     assert.match(bannerModel, /endsAt/);
     assert.match(bannerController, /getActiveBannerQuery/);
-    assert.match(staffBackend, /collectionsAi/);
-    assert.match(staffBackend, /productsSchedule/);
-    assert.match(staffBackend, /salesManage/);
-    assert.match(staffBackend, /bannersManage/);
+    for (const permission of ['collectionsAi', 'productsSchedule', 'salesManage', 'bannersManage']) {
+        assert.ok(STAFF_PERMISSION_KEYS.includes(permission), permission);
+    }
     assert.match(staffAdmin, /Scheduled sales/);
     assert.match(staffAdmin, /Launch banners/);
 });

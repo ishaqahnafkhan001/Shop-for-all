@@ -403,7 +403,7 @@ export function CheckoutMarketingConsent({ checked, onChange }) {
     );
 }
 
-export function CheckoutDetailsColumn({ formData, isDhaka, onInputChange, presentationVariant }) {
+export function CheckoutDetailsColumn({ formData, delivery, onInputChange, presentationVariant }) {
     return (
         <div data-atelier-part={presentationVariant === 'atelier-editorial' ? 'checkout-fields' : undefined} className="space-y-7">
             <CheckoutCustomerInfo
@@ -413,7 +413,7 @@ export function CheckoutDetailsColumn({ formData, isDhaka, onInputChange, presen
             />
             <CheckoutDeliveryChargeNotice settings={delivery?.settings} />
             <CheckoutDeliveryMethod delivery={delivery} />
-            <CheckoutPaymentMethod />
+            <CheckoutPaymentMethod presentationVariant={presentationVariant} />
         </div>
     );
 }

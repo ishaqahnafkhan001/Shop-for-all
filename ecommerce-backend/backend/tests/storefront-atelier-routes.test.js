@@ -25,7 +25,7 @@ const render = (page, id = 'atelier-editorial', extra = {}) => harness.render(ha
   theme: theme(id),
   ...extra
 }));
-for (const preset of getPrebuiltThemes()) for (const page of ['product', 'category', 'collection']) test(preset.id + '/' + page + ': exact pre-change markup remains unchanged', () => {
+for (const preset of getPrebuiltThemes()) for (const page of ['product', 'category', 'collection']) test(preset.id + '/' + page + ': matches the legacy preset markup snapshot', () => {
   assert.equal(crypto.createHash('sha256').update(render(page, preset.id)).digest('hex'), baseline[preset.id + '/' + page]);
 });
 test('product uses merchant content, real media, options, identifiers and editorial related cards', () => {
@@ -111,14 +111,13 @@ test('existing product callbacks and quantity limits are forwarded without new c
   assert.ok(nodes.some(n => n.props?.onAddToCart === add && n.props?.onBuyNow === buy));
   assert.ok(nodes.some(n => n.props?.onSelect === select));
 });
-test('category preserves actual filters while collection contains only its supported sorting and paging', () => {
+test('category and collection preserve their filters, sorting and paging', () => {
   const category = render('category');
   for (const label of ['Minimum price', 'Maximum price', 'Availability', 'On sale', 'Rating', 'Filter products', 'Previous', 'Next', 'atelier-product-card']) assert.ok(category.includes(label), label);
   const collection = render('collection');
-  assert.ok(collection.includes('The merchant edit'));
-  assert.ok(collection.includes('Collection pagination'));
-  assert.ok(!collection.includes('Minimum price'));
-  assert.ok(!collection.includes('Filter products'));
+  for (const label of ['The merchant edit', 'Minimum price', 'Maximum price', 'Availability', 'On sale', 'Rating', 'Filter products', 'Sort', 'Collection pagination']) {
+    assert.ok(collection.includes(label), label);
+  }
   assert.ok(render('category', 'atelier-editorial', {
     scenario: 'empty'
   }).includes('No products in this category yet'));

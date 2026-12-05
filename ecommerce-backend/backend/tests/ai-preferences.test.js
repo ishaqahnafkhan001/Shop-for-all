@@ -36,14 +36,15 @@ test('all four generators use the same effective voice for English, Bangla, Bang
             } } }) };
         const operation = { preferences };
         const outputs = [
-            await features[0].generateProductContentSuggestion({ body: { title: 'পোশাক', requestedSections: ['description'] }, operation, providerOptions }),
+            await features[0].generateProductContentSuggestion({ body: { title: 'পোশাক', requestedSections: ['description'], webSearchEnabled: false }, operation, providerOptions }),
             await features[1].generateCollectionSuggestion({ title: 'পোশাক' }, { operation, providerOptions }),
             await features[2].generateStoreSeoSuggestion({ shop: { shopName: 'দোকান' }, operation, providerOptions }),
             await features[3].generateAdInsight({ product: { title: 'পোশাক' }, metrics: {}, operation, providerOptions })
         ];
         assert.equal(prompts.length, 4);
         for (const prompt of prompts) { assert.ok(prompt.includes(`"language":"${language}"`)); assert.ok(prompt.includes('সুতি')); }
-        for (const output of outputs) { assert.equal(output.meta.preferenceVersion, 3); assert.equal(output.meta.language, language); assert.equal(output.meta.promptVersion, '4.0.0'); }
+        assert.deepEqual(outputs.map(output => output.meta.promptVersion), ['6.1.0', '4.0.0', '4.0.0', '4.0.0']);
+        for (const output of outputs) { assert.equal(output.meta.preferenceVersion, 3); assert.equal(output.meta.language, language); }
     }
 });
 
