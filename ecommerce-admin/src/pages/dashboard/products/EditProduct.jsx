@@ -716,7 +716,7 @@ const EditProduct = () => {
             return;
         }
         tempVariantCounterRef.current += 1;
-        const tempId = `temp_${Date.now()}_${tempVariantCounterRef.current}`;
+        const tempId = `temp_${tempVariantCounterRef.current}`;
         const newVariant = {
             _tempId: tempId,
             attributes,

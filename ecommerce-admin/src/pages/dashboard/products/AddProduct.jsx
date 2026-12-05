@@ -104,8 +104,8 @@ const AddProductForm = ({ recovery, localDraft, readOnly = false }) => {
         attributes, optionInputs, defaultStock, stockOverrides, variantDetails
     }), [draftMediaId, formData, imageFiles, videoFiles, coverImageIndex, selectedCollections,
         attributes, optionInputs, defaultStock, stockOverrides, variantDetails]);
-    const initialSnapshot = useRef(formSnapshot);
-    const dirty = Boolean(localDraft || formSnapshot !== initialSnapshot.current);
+    const [initialSnapshot] = useState(formSnapshot);
+    const dirty = Boolean(localDraft || formSnapshot !== initialSnapshot);
 
     useEffect(() => {
         if (recovery || readOnly || !dirty || draftFinalized.current) return;
