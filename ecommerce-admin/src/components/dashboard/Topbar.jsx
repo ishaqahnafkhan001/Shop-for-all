@@ -1,5 +1,4 @@
 import {
-    useCallback,
     useEffect,
     useMemo,
     useRef,
@@ -8,7 +7,6 @@ import {
 import { Link } from 'react-router-dom';
 import {
     Bell,
-    Check,
     ChevronRight,
     ExternalLink,
     Loader2,
@@ -328,9 +326,7 @@ const UserIdentity = ({ user }) => (
     </div>
 );
 
-const Topbar = ({ onOpenMenu, menuButton, menuOpen }) => {
-    const { user, logout } = useAuth();
-
+const TopbarNotifications = () => {
     const [notificationOpen, setNotificationOpen] = useState(false);
     const [notificationLoading, setNotificationLoading] = useState(false);
     const [unreadCount, setUnreadCount] = useState(0);
@@ -338,37 +334,7 @@ const Topbar = ({ onOpenMenu, menuButton, menuOpen }) => {
 
     const notificationRef = useRef(null);
 
-    const isVendorUser = ['VendorAdmin', 'VendorStaff'].includes(user?.role);
-    const notificationsAvailable =
-        isVendorUser && hasFeature(user, 'notifications');
-
-    const liveStoreUrl = useMemo(
-        () => buildLiveStoreUrl(user),
-        [user]
-    );
-
-    const loadUnreadCount = useCallback(async () => {
-        if (!user || !notificationsAvailable) {
-            setUnreadCount(0);
-            return;
-        }
-
-        try {
-            const { data } = await API.get(
-                '/admin/notifications/unread-count'
-            );
-            setUnreadCount(Number(data.data?.count || 0));
-        } catch {
-            setUnreadCount(0);
-        }
-    }, [notificationsAvailable, user]);
-
-    const loadRecentNotifications = useCallback(async () => {
-        if (!user || !notificationsAvailable) {
-            setNotifications([]);
-            return;
-        }
-
+    const loadRecentNotifications = async () => {
         setNotificationLoading(true);
 
         try {
@@ -384,15 +350,18 @@ const Topbar = ({ onOpenMenu, menuButton, menuOpen }) => {
         } finally {
             setNotificationLoading(false);
         }
-    }, [notificationsAvailable, user]);
+    };
 
     useEffect(() => {
-        if (!notificationsAvailable) {
-            setNotificationOpen(false);
-            setNotifications([]);
-            setUnreadCount(0);
-            return undefined;
-        }
+        let active = true;
+        const loadUnreadCount = async () => {
+            try {
+                const { data } = await API.get('/admin/notifications/unread-count');
+                if (active) setUnreadCount(Number(data.data?.count || 0));
+            } catch {
+                if (active) setUnreadCount(0);
+            }
+        };
 
         const scheduleAfterPaint = window.requestIdleCallback
             ? (callback) => window.requestIdleCallback(callback)
@@ -409,10 +378,11 @@ const Topbar = ({ onOpenMenu, menuButton, menuOpen }) => {
         );
 
         return () => {
+            active = false;
             cancelAfterPaint(initialHandle);
             window.clearInterval(intervalHandle);
         };
-    }, [loadUnreadCount, notificationsAvailable]);
+    }, []);
 
     useEffect(() => {
         if (!notificationOpen) return undefined;
@@ -481,6 +451,68 @@ const Topbar = ({ onOpenMenu, menuButton, menuOpen }) => {
     };
 
     return (
+        <div
+            ref={notificationRef}
+            className="relative"
+        >
+            <IconButton
+                onClick={toggleNotifications}
+                className={
+                    notificationOpen
+                        ? 'bg-indigo-50 text-indigo-700 hover:bg-indigo-50 hover:text-indigo-700'
+                        : ''
+                }
+                aria-label={
+                    unreadCount > 0
+                        ? `Notifications, ${unreadCount} unread`
+                        : 'Notifications'
+                }
+                aria-expanded={notificationOpen}
+                aria-haspopup="true"
+                aria-controls="topbar-notification-popover"
+            >
+                <Bell
+                    className="h-[19px] w-[19px]"
+                    aria-hidden="true"
+                />
+
+                {unreadCount > 0 && (
+                    <span
+                        className={[
+                            'absolute right-0.5 top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full',
+                            'border-2 border-white bg-rose-500 px-1 text-[9px] font-black leading-none text-white'
+                        ].join(' ')}
+                    >
+                        {unreadCount > 99 ? '99+' : unreadCount}
+                    </span>
+                )}
+            </IconButton>
+
+            <NotificationPopover
+                open={notificationOpen}
+                loading={notificationLoading}
+                unreadCount={unreadCount}
+                notifications={notifications}
+                onMarkRead={markRead}
+                onClose={() => setNotificationOpen(false)}
+            />
+        </div>
+    );
+};
+
+const Topbar = ({ onOpenMenu, menuButton, menuOpen }) => {
+    const { user, logout } = useAuth();
+
+    const isVendorUser = ['VendorAdmin', 'VendorStaff'].includes(user?.role);
+    const notificationsAvailable =
+        isVendorUser && hasFeature(user, 'notifications');
+
+    const liveStoreUrl = useMemo(
+        () => buildLiveStoreUrl(user),
+        [user]
+    );
+
+    return (
         <header
             className={[
                 'sticky top-0 z-30 flex h-16 shrink-0 items-center border-b border-slate-200/80',
@@ -520,57 +552,12 @@ const Topbar = ({ onOpenMenu, menuButton, menuOpen }) => {
                         <LiveStoreButton href={liveStoreUrl} />
                     )}
 
-                    {isVendorUser && notificationsAvailable && (
+                    {notificationsAvailable && (
                         <div className="hidden h-6 w-px bg-slate-200 sm:block" />
                     )}
 
                     {notificationsAvailable && (
-                        <div
-                            ref={notificationRef}
-                            className="relative"
-                        >
-                            <IconButton
-                                onClick={toggleNotifications}
-                                className={
-                                    notificationOpen
-                                        ? 'bg-indigo-50 text-indigo-700 hover:bg-indigo-50 hover:text-indigo-700'
-                                        : ''
-                                }
-                                aria-label={
-                                    unreadCount > 0
-                                        ? `Notifications, ${unreadCount} unread`
-                                        : 'Notifications'
-                                }
-                                aria-expanded={notificationOpen}
-                                aria-haspopup="true"
-                                aria-controls="topbar-notification-popover"
-                            >
-                                <Bell
-                                    className="h-[19px] w-[19px]"
-                                    aria-hidden="true"
-                                />
-
-                                {unreadCount > 0 && (
-                                    <span
-                                        className={[
-                                            'absolute right-0.5 top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full',
-                                            'border-2 border-white bg-rose-500 px-1 text-[9px] font-black leading-none text-white'
-                                        ].join(' ')}
-                                    >
-                                        {unreadCount > 99 ? '99+' : unreadCount}
-                                    </span>
-                                )}
-                            </IconButton>
-
-                            <NotificationPopover
-                                open={notificationOpen}
-                                loading={notificationLoading}
-                                unreadCount={unreadCount}
-                                notifications={notifications}
-                                onMarkRead={markRead}
-                                onClose={() => setNotificationOpen(false)}
-                            />
-                        </div>
+                        <TopbarNotifications key={`${user.id}:${user.shopId}`} />
                     )}
 
                     <UserIdentity user={user} />

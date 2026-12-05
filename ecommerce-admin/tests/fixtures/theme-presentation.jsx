@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+/* eslint-disable react-refresh/only-export-components -- Standalone test fixture intentionally mounts its own root. */
+import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createDefaultSection, SECTION_TYPES } from '@scaleup/storefront-theme';
 import { resolvePrebuiltTheme, getPrebuiltThemes } from '@scaleup/storefront-theme/prebuilt';

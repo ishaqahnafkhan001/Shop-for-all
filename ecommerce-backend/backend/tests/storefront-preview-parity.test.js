@@ -36,6 +36,7 @@ test.before(async () => {
             if (id === 'virtual:parity') return `
                 export * from '${builder}/StorefrontPreview.jsx';
                 export * from '${builder}/themes/ThemeGallery.jsx';
+                export { buildPreviewTheme } from '${builder}/themes/buildPreviewTheme.js';
                 export * from '${builder}/StoreBuilderPreviewPanel.jsx';
                 export {default as Provider} from '${src}/components/storefront/StorefrontThemeProvider.jsx';
                 export {default as Navbar} from '${src}/components/storefront/Navbar.jsx';

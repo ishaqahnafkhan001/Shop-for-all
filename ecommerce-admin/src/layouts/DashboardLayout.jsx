@@ -218,7 +218,8 @@ const DashboardLayout = () => {
     const helpText = getHelpText(location.pathname);
 
     useEffect(() => {
-        if (isSidebarOpen) return () => menuButton.current?.focus();
+        const button = menuButton.current;
+        if (isSidebarOpen) return () => button?.focus();
     }, [isSidebarOpen]);
 
     // UX Improvement: Auto-close the mobile sidebar whenever the route changes.

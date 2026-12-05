@@ -35,6 +35,7 @@ test.before(async () => {
                 export * from '${base}/editors/BasicEditors.jsx';
                 export * from '${base}/editors/ProductCardsEditor.jsx';
                 export * from '${base}/StorefrontPreview.jsx';
+                export { createPreviewEditor } from '${base}/createPreviewEditor.js';
                 export * from '${shared}/reference/referenceCore.jsx';
                 export * from '${shared}/designTokens.js';
                 export * from '${shared}/normalizeProduct.js';

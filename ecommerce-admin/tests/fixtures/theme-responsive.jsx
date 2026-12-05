@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+/* eslint-disable react-refresh/only-export-components -- Standalone test fixture intentionally mounts its own root. */
+import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MobileEditor, LayoutEditor } from '../../src/pages/dashboard/StoreBuilder/editors/BasicEditors.jsx';
 import { StorefrontPreviewContent } from '../../src/pages/dashboard/StoreBuilder/StorefrontPreview.jsx';

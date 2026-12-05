@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+/* eslint-disable react-refresh/only-export-components -- Standalone test fixture intentionally mounts its own root. */
+import { useState } from 'react';
 import axios from 'axios';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';

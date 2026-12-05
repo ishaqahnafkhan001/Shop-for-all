@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import API from '../../../../api/api.js';
 import { createDraftWriteQueue } from './draftWriteQueue';
 
@@ -15,12 +15,15 @@ export function useAutosaveRecovery({ shopKey, enabled, currentSnapshot, theme,
     const lastSentSnapshot = useRef('');
     const localSavedSnapshot = useRef('');
     const latestSnapshot = useRef(currentSnapshot);
-    latestSnapshot.current = currentSnapshot;
     const timerRef = useRef(null);
     const localRecovery = useMemo(() => readLocal(shopKey), [shopKey]);
     const queueRef = useRef(null);
     const initialVersionRef = useRef(initialDraftVersion);
-    initialVersionRef.current = initialDraftVersion;
+
+    useLayoutEffect(() => {
+        latestSnapshot.current = currentSnapshot;
+        initialVersionRef.current = initialDraftVersion;
+    }, [currentSnapshot, initialDraftVersion]);
 
     useEffect(() => {
         lastSentSnapshot.current = '';
@@ -30,16 +33,15 @@ export function useAutosaveRecovery({ shopKey, enabled, currentSnapshot, theme,
             remove: version => API.delete('/store-builder/admin/draft', { data: { expectedDraftUpdatedAt: version, expectedShopId: shopKey } }),
         });
         queueRef.current = queue;
-        return () => { queue.close(); window.clearTimeout(timerRef.current); };
+        return () => queue.close();
     }, [shopKey]);
 
-    const payload = { theme, searchAliases, customDomain, storewideDiscount, basedOnRevision };
-    const persist = async () => {
+    const persist = useCallback(async () => {
         const queue = queueRef.current;
         if (!shopKey || !queue) return;
         setStatus('saving');
         try {
-            const saved = await queue.save(payload);
+            const saved = await queue.save({ theme, searchAliases, customDomain, storewideDiscount, basedOnRevision });
             if (!saved || queueRef.current !== queue) return;
             lastSentSnapshot.current = currentSnapshot;
             setLastSavedAt(saved.updatedAt);
@@ -50,7 +52,7 @@ export function useAutosaveRecovery({ shopKey, enabled, currentSnapshot, theme,
                 : localSavedSnapshot.current === currentSnapshot ? 'local-only' : 'error');
             throw error;
         }
-    };
+    }, [basedOnRevision, currentSnapshot, customDomain, searchAliases, shopKey, storewideDiscount, theme]);
 
     useEffect(() => {
         if (!shopKey || !enabled || !currentSnapshot || currentSnapshot === lastSentSnapshot.current) return;
@@ -60,9 +62,10 @@ export function useAutosaveRecovery({ shopKey, enabled, currentSnapshot, theme,
             }));
             localSavedSnapshot.current = currentSnapshot;
         } catch { /* Storage restrictions must not prevent a server save. */ }
-        timerRef.current = window.setTimeout(() => { persist().catch(() => {}); }, 1400);
-        return () => window.clearTimeout(timerRef.current);
-    }, [basedOnRevision, currentSnapshot, customDomain, enabled, searchAliases, shopKey, storewideDiscount, theme]);
+        const timer = window.setTimeout(() => { persist().catch(() => {}); }, 1400);
+        timerRef.current = timer;
+        return () => window.clearTimeout(timer);
+    }, [basedOnRevision, currentSnapshot, enabled, persist, shopKey]);
 
     const pause = async () => {
         window.clearTimeout(timerRef.current);
@@ -76,8 +79,10 @@ export function useAutosaveRecovery({ shopKey, enabled, currentSnapshot, theme,
         localSavedSnapshot.current = '';
         setStatus('idle');
     };
+    const resetVersion = useCallback(value => { queueRef.current?.resetVersion(value); }, []);
+
     return { status, lastSavedAt, localRecovery, clearRecovery, pause,
         resume: () => queueRef.current?.resume(),
-        resetVersion: value => queueRef.current?.resetVersion(value),
+        resetVersion,
         saveNow: () => { window.clearTimeout(timerRef.current); return persist(); } };
 }

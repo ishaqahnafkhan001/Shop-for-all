@@ -181,6 +181,7 @@ const StoreBuilderPage = () => {
         basedOnRevision: themeRevision,
         initialDraftVersion: bootstrap?.draft?.updatedAt ?? null
     });
+    const { resetVersion: resetDraftVersion } = autosave;
     useEffect(() => {
         dirtyRef.current = hasUnsavedChanges;
     }, [hasUnsavedChanges]);
@@ -493,7 +494,7 @@ const StoreBuilderPage = () => {
         setEditorHistory({ past: [], future: [] });
 
         const serverDraft = bootstrap.draft;
-        autosave.resetVersion(serverDraft?.updatedAt ?? null);
+        resetDraftVersion(serverDraft?.updatedAt ?? null);
         if (serverDraft?.theme && !serverDraft.stale) {
             const draftSnapshot = stableStringify({
                 theme: loadBuilderTheme(serverDraft.theme),
@@ -505,7 +506,7 @@ const StoreBuilderPage = () => {
                 window.setTimeout(() => setRecoveryDraft({ ...serverDraft, snapshot: draftSnapshot, source: 'server' }), 0);
             }
         }
-    }, [bootstrap, hydratedShopKey]);
+    }, [bootstrap, hydratedShopKey, resetDraftVersion]);
 
     useEffect(() => {
         const handleBeforeUnload = (event) => {
