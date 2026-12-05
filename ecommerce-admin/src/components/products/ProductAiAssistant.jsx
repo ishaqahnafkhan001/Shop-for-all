@@ -11,9 +11,11 @@ import { useAiOperation } from '../../hooks/useAiOperation.js';
 import { useAiUndo } from '../../hooks/useAiUndo.js';
 import AiOperationStatus, { AiFieldComparison } from '../ai/AiOperationStatus.jsx';
 import { aiSourceLabel } from '../../utils/aiSourceLabel.js';
+import { optimizeProductImages } from '../../utils/optimizeProductImages.js';
 
 const SECTION_LABELS = {
     all: 'All content',
+    productTitle: 'Product title',
     seo: 'SEO',
     description: 'Description',
     sellingPoints: 'Why customers should buy this',
@@ -23,6 +25,7 @@ const SECTION_LABELS = {
 };
 
 const SECTIONS = ['seo', 'description', 'sellingPoints', 'specifications', 'extraNotes', 'imageAlt'];
+const PHOTO_SECTIONS = ['productTitle', 'description', 'imageAlt'];
 
 const isFileLike = (value) => {
     if (!value) return false;
@@ -31,6 +34,7 @@ const isFileLike = (value) => {
 };
 
 const getSectionHasContent = (formData, section) => {
+    if (section === 'productTitle') return Boolean(formData.title?.trim());
     if (section === 'seo') return Boolean(formData.seo?.title || formData.seo?.description);
     if (section === 'description') return Boolean(formData.description?.trim());
     if (section === 'sellingPoints') return Boolean(formData.features?.length);
@@ -148,6 +152,13 @@ const ProductAiSuggestionModal = ({ suggestion, usedImage, imageSource, imageCou
                 <div className="flex-1 space-y-5 overflow-y-auto px-5 py-4">
                     <p className="text-sm text-slate-600">{aiSourceLabel(meta?.source)}. {stale ? 'Inputs changed. Close this preview and generate again.' : 'Apply updates the form. Save remains your final step.'}</p>
                     <ProductSuggestionEditor value={suggestion} sections={sections} onChange={onEdit} />
+                    {sections.includes('productTitle') && <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-4">
+                        <div>
+                            <h3 className="font-black text-slate-900">Suggested product title</h3>
+                            <p className="mt-1 text-sm text-slate-600">{suggestion.productTitle}</p>
+                        </div>
+                        {suggestion.productTitle && applyButton('productTitle')}
+                    </section>}
                     <AiFieldComparison current={{ description: formData.description, seo: formData.seo, sellingPoints: formData.features, specifications: formData.specifications, extraNotes: formData.comments, imageAlt: formData.imageAltText }} proposed={suggestion} />
                     <section className="rounded-xl border border-emerald-100 bg-emerald-50 p-4">
                         <h3 className="font-black text-emerald-950">Image analysis</h3>
@@ -291,6 +302,7 @@ const ProductAiAssistant = ({
     getFirstImage,
     getImages,
     getVariants,
+    photoFirst = false,
     compact = false,
     entityId = 'new-product', health, readiness = []
 }) => {
@@ -318,7 +330,7 @@ const ProductAiAssistant = ({
         ? `${imagesForStatus.length} product image${imagesForStatus.length === 1 ? '' : 's'} ready for AI analysis (cover first)`
         : 'No product photos selected';
 
-    const buildRequestData = (sections) => {
+    const buildRequestData = async (sections) => {
         const data = new FormData();
         const images = [...new Set((getImages?.() || [getFirstImage?.()]).filter(Boolean))].slice(0, 3);
 
@@ -344,9 +356,11 @@ const ProductAiAssistant = ({
         const imageOrder = [];
         const imageUrls = [];
         let fileIndex = 0;
+        const files = images.filter(isFileLike);
+        const prepared = sections.includes('productTitle') ? await optimizeProductImages(files) : files;
         images.forEach(image => {
             if (isFileLike(image)) {
-                data.append('images', image);
+                data.append('images', prepared[fileIndex]);
                 imageOrder.push({ type: 'file', index: fileIndex++ });
             } else if (typeof image === 'string' && image.trim()) {
                 imageOrder.push({ type: 'url', index: imageUrls.push(image.trim()) - 1 });
@@ -368,15 +382,14 @@ const ProductAiAssistant = ({
         toast.success(response.data.fallback ? 'Basic suggestions are ready to review.' : 'AI suggestions are ready to review.');
     };
     const generate = async (sections = SECTIONS) => {
-        if (!formData.title?.trim()) { toast.error('Add a product title first.'); return; }
+        if (!formData.title?.trim() && !(photoFirst && hasImage && sections.includes('productTitle'))) { toast.error('Add a product title first.'); return; }
         if (!operation.access.allowed) return;
         setRequestedSections(sections);
         setEdited(false);
         setActiveSection(sections.length === SECTIONS.length ? 'all' : sections[0]);
         setSuggestion(null);
-        const body = buildRequestData(sections);
         try {
-            receiveSuggestion(await operation.run(options => API.post('/admin/products/ai/content-suggest', body, {
+            receiveSuggestion(await operation.run(async options => API.post('/admin/products/ai/content-suggest', await buildRequestData(sections), {
                 ...options, headers: { ...options.headers, 'Content-Type': 'multipart/form-data' }
             })));
         } finally { setActiveSection(null); }
@@ -432,6 +445,10 @@ const ProductAiAssistant = ({
 
                 </div>
                 <div className="flex flex-col gap-2 sm:flex-row">
+                    {photoFirst && hasImage && <button type="button" onClick={() => generate(PHOTO_SECTIONS)}
+                        disabled={isGenerating || !operation.access.allowed} className={buttonClass}>
+                        <Sparkles size={14} />{isGenerating && activeSection === 'productTitle' ? 'Generating…' : 'Generate product details from photos'}
+                    </button>}
                     <button type="button" onClick={() => generate(SECTIONS)}
                         disabled={isGenerating || !operation.access.allowed || !formData.title?.trim()}
                         className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-center text-sm font-black text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto">

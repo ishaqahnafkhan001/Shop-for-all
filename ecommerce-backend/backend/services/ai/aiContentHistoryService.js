@@ -2,7 +2,7 @@ const History = require('../../models/AiContentHistory');
 const Ledger = require('../../models/AiGenerationRequest');
 const { ownedProduct, productText } = require('./aiEntityService');
 const { error, textFields, createBoundedContent, provenance } = require('./aiContentStorage');
-const FIELDS = { description: 4000, seoTitle: 160, seoDescription: 500, imageAlt: 300 };
+const FIELDS = { productTitle: 100, description: 4000, seoTitle: 160, seoDescription: 500, imageAlt: 300 };
 const live = shopId => ({ shopId, expiresAt: { $gt: new Date() } });
 const version = product => new Date(product.updatedAt).toISOString();
 const getEntry = async (shopId, id) => {

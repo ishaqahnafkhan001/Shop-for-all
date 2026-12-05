@@ -25,9 +25,11 @@ export function getProductActivityDescription(record) {
     const status = getProductActivityStatus(record).key;
     if (status === 'saved') return 'The server confirmed this product was created.';
     if (status === 'attention') return 'Review the problem, correct the product, and save again.';
-    if (status === 'check') return record?.receiptState === 'processing'
-        ? 'The server is still processing this save. Check again shortly.'
-        : 'We have not confirmed the outcome. Check before making changes.';
+    if (status === 'check') {
+        if (record.canRetryOriginal) return 'You can retry the original save from this browser.';
+        if (record.receiptState === 'processing' && !record.checkError) return 'Product Activity will check for confirmation automatically.';
+        return 'We have not confirmed the outcome. Check before making changes.';
+    }
     if (record.state === 'preparing') return 'Preparing your saved form and attachments.';
     if (record.state === 'saving') return 'Waiting for the server to confirm your product.';
     return 'Transferring your images and videos to the server.';

@@ -42,6 +42,7 @@ const normalizeSpecs = (specifications = []) => specifications
 
 export const applyProductContentSuggestion = (formData, suggestion, sections, mode = 'replace') => {
     const next = { ...formData };
+    if (sections.includes('productTitle') && suggestion.productTitle) next.title = suggestion.productTitle;
     if (sections.some(section => ['seo', 'seoTitle', 'seoDescription'].includes(section))) {
         next.seo = {
             ...next.seo,

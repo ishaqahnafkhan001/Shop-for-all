@@ -3,6 +3,7 @@ const parseProductPayload = (body) => {
     const jsonFields = [
         'pricing',
         'images',
+        'draftPhotoIds',
         'videos',
         'variants',
         'variantMatrix',

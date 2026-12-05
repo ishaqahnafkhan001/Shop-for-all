@@ -68,13 +68,20 @@ const getExistingVerification = async (shop, owner = {}) => {
 
     let verification = await VendorVerification.findOne({ shop_id: shop._id });
     if (!verification) {
-        verification = await VendorVerification.create({
-            shop_id: shop._id,
-            ...ownerRef,
-            status: shop.verification?.status || 'not_submitted',
-            verificationDeadline: deadline
-        });
-    } else if (!verification.verificationDeadline) {
+        try {
+            verification = await VendorVerification.create({
+                shop_id: shop._id,
+                ...ownerRef,
+                status: shop.verification?.status || 'not_submitted',
+                verificationDeadline: deadline
+            });
+        } catch (error) {
+            if (error.code !== 11000 || error.keyPattern?.shop_id !== 1) throw error;
+            verification = await VendorVerification.findOne({ shop_id: shop._id });
+            if (!verification) throw error;
+        }
+    }
+    if (!verification.verificationDeadline) {
         verification.verificationDeadline = deadline;
         await verification.save();
     }
@@ -151,20 +158,6 @@ const ensureShopVerificationStatus = async (shopOrId, options = {}) => {
         if (!verification.suspendedAt) verification.suspendedAt = new Date();
     }
 
-    const shopStatus = finalStatus === 'approved' ? 'approved' : finalStatus;
-    shop.verification = {
-        ...(shop.verification?.toObject ? shop.verification.toObject() : shop.verification || {}),
-        status: shopStatus,
-        deadline,
-        approvedAt: verification.approvedAt || shop.verification?.approvedAt || null,
-        suspendedAt: verification.suspendedAt || shop.verification?.suspendedAt || null,
-        phoneVerified,
-        phoneVerifiedAt: shop.verification?.phoneVerifiedAt || null,
-        registrationOtpChannel: shop.verification?.registrationOtpChannel || '',
-        isVendorVerified: verificationComplete,
-        verifiedAt: verificationComplete ? (shop.verification?.verifiedAt || verification.approvedAt || new Date()) : null
-    };
-
     if (expired) {
         shop.approvalStatus = 'Suspended';
         shop.isActive = false;
@@ -173,9 +166,25 @@ const ensureShopVerificationStatus = async (shopOrId, options = {}) => {
         }
     }
 
+    const { isVendorVerified } = buildVendorVerificationStatus({ shop, verification });
+    shop.verification = {
+        ...(shop.verification?.toObject ? shop.verification.toObject() : shop.verification || {}),
+        status: finalStatus,
+        deadline,
+        approvedAt: verification.approvedAt || shop.verification?.approvedAt || null,
+        suspendedAt: verification.suspendedAt || shop.verification?.suspendedAt || null,
+        phoneVerified,
+        phoneVerifiedAt: shop.verification?.phoneVerifiedAt || null,
+        registrationOtpChannel: shop.verification?.registrationOtpChannel || '',
+        isVendorVerified,
+        verifiedAt: isVendorVerified ? (shop.verification?.verifiedAt || verification.approvedAt || new Date()) : null
+    };
+
     if (verification.isModified()) await verification.save();
-    if (shop.isModified()) await shop.save();
-    await syncShopVendorVerifiedFlag({ shop, verification });
+    if (shop.isModified()) {
+        // Tenant resolution loads a partial Shop document. Save only verification-related fields.
+        await shop.save({ pathsToSave: ['verification', 'isActive', 'approvalStatus', 'suspensionReason', 'updatedAt'] });
+    }
 
     if (shouldSetVerificationSuspensionReason) {
         await Promise.all([

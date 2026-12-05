@@ -127,6 +127,31 @@ test('product content AI accepts one to three ordered images and does not requir
     assert.equal(result.fallback, false);
 });
 
+test('product content AI drafts a title, description and alt text from a photo without a product title', async () => {
+    const png = await require('sharp')({ create: { width: 16, height: 16, channels: 3, background: 'blue' } }).png().toBuffer();
+    const result = await generateProductContentSuggestion({
+        body: { requestedSections: ['productTitle', 'description', 'imageAlt'] },
+        files: [{ mimetype: 'image/png', buffer: png }],
+        providerOptions: {
+            config: { apiKey: 'mock', model: 'gpt-6-luna', operationTimeoutMs: 5000, attemptTimeoutMs: 5000, outputTokens: 2400 },
+            clientFactory: () => ({ responses: { create: async request => {
+                assert.ok(request.text.format.schema.properties.productTitle);
+                assert.ok(request.input[0].content.some(item => item.type === 'input_image'));
+                return { status: 'completed', output_text: JSON.stringify({
+                    productTitle: 'Blue canvas bag',
+                    description: 'A blue bag with two carry handles.',
+                    imageAlt: 'Blue bag shown from the front'
+                }) };
+            } } })
+        }
+    });
+    assert.equal(result.data.productTitle, 'Blue canvas bag');
+    assert.equal(result.data.description, 'A blue bag with two carry handles.');
+    assert.equal(result.usedImage, true);
+    const { applyProductContentSuggestion } = await import('../../../ecommerce-admin/src/utils/applyProductContentSuggestion.js');
+    assert.equal(applyProductContentSuggestion({ title: '' }, result.data, ['productTitle']).title, 'Blue canvas bag');
+});
+
 test('product content AI preserves mixed saved and uploaded image order within the three-image limit', () => {
     const first = { buffer: Buffer.from('first') };
     const second = { buffer: Buffer.from('second') };

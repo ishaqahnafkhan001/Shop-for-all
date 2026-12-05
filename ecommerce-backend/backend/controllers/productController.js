@@ -5,6 +5,7 @@ const PurchaseOrder = require('../models/PurchaseOrder');
 const CatalogImport = require('../models/CatalogImport');
 const CatalogOperation = require('../models/CatalogOperation');
 const { completeProductSubmission } = require('../services/products/productSubmissionService');
+const { takeDraftPhotos } = require('../services/products/productDraftPhotos');
 const Collection = require('../models/Collection');
 const Category = require('../models/Category');
 const User = require('../models/User');
@@ -263,10 +264,10 @@ exports.generateDescription = async (req, res) => {
 exports.generateProductContent = async (req, res) => {
     let generationState = null;
     try {
-        if (!req.body?.title?.trim()) {
+        if (!req.body?.title?.trim() && !req.files?.images?.length && !req.files?.image?.length) {
             return res.status(400).json({
                 success: false,
-                message: 'Product title is required before generating AI suggestions.'
+                message: 'Add a product title or photo before generating AI suggestions.'
             });
         }
 
@@ -590,6 +591,13 @@ exports.createProduct = async (req, res) => {
         }
         const coverImageIndexInput = parsedBody.coverImageIndex;
         delete parsedBody.coverImageIndex;
+        if (parsedBody.draftPhotoIds !== undefined) {
+            if (!req.productSubmission || imageUrls.length || parsedBody.images !== undefined) {
+                throw Object.assign(new Error('Save staged product photos using the product creation form.'), { statusCode: 400 });
+            }
+            imageUrls = await takeDraftPhotos(req, parsedBody.draftPhotoIds, session);
+            delete parsedBody.draftPhotoIds;
+        }
         if (parsedBody.coverMediaId && !coverMediaBelongsToProduct({
             images: imageUrls.length ? imageUrls : (parsedBody.images || []),
             videos: videoUrls.length ? videoUrls : (parsedBody.videos || []),

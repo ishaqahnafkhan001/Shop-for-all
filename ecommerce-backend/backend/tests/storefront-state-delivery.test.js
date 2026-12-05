@@ -151,6 +151,89 @@ test('tenant middleware resolves reassigned domains from the database on every r
     assert.equal(reads, 2);
 });
 
+test('a verification version conflict reloads the storefront tenant before checking suspension', async () => {
+    const shop = { _id: 'a', subdomain: 'merchant', isActive: true, approvalStatus: 'Approved' };
+    let reads = 0;
+    const middleware = load('middlewares/tenant.js', {
+        crypto: require('crypto'),
+        '../utils/domainUtils': require('../utils/domainUtils'),
+        '../services/cacheService': { del: async () => {} },
+        '../models/Shop': { findOne: query => {
+            assert.deepEqual(query, { subdomain: 'merchant' });
+            return { select: async () => (++reads === 1 ? shop : { ...shop, isActive: false }) };
+        } },
+        '../services/vendorVerificationService': {
+            ensureShopVerificationStatus: async snapshot => {
+                if (snapshot === shop) throw Object.assign(new Error('Stale version'), { name: 'VersionError' });
+                return { shop: snapshot };
+            }
+        }
+    });
+    const req = { params: { subdomain: 'merchant' }, get: () => '' };
+    const res = {
+        status(code) { this.statusCode = code; return this; },
+        json(body) { this.body = body; return this; }
+    };
+
+    await middleware.resolveTenant(req, res, () => assert.fail('Suspended storefront was served'));
+
+    assert.equal(reads, 2);
+    assert.equal(res.statusCode, 423);
+    assert.equal(res.body.code, 'STORE_UNAVAILABLE');
+    assert.equal(req.tenantId, undefined);
+});
+
+test('parallel storefront verification shares the created record and only saves verification fields', async t => {
+    const Shop = require('../models/Shop');
+    const shopId = new (require('mongoose').Types.ObjectId)();
+    const shopSnapshot = {
+        _id: shopId, shopName: 'Example Store', subdomain: 'example-store', isActive: true, approvalStatus: 'Approved',
+        createdAt: new Date(), verification: { status: 'not_submitted' }
+    };
+    const projection = Object.fromEntries(Object.keys(shopSnapshot).map(key => [key, 1]));
+    const save = t.mock.method(Shop.collection, 'updateOne', async (filter, update) => {
+        assert.ok(shopId.equals(filter._id));
+        assert.ok(update.$set.verification.deadline instanceof Date);
+        assert.deepEqual(Object.keys(update.$set).sort(), ['updatedAt', 'verification']);
+        return { matchedCount: 1 };
+    });
+    let storedVerification;
+    let duplicateAttempts = 0;
+    const { ensureShopVerificationStatus } = load('services/vendorVerificationService.js', {
+        '../models/Shop': Shop,
+        '../models/VendorVerification': {
+            findOne: async ({ shop_id }) => {
+                assert.ok(shopId.equals(shop_id));
+                return storedVerification;
+            },
+            create: async record => {
+                if (storedVerification) {
+                    duplicateAttempts++;
+                    throw Object.assign(new Error('Duplicate verification'), { code: 11000, keyPattern: { shop_id: 1 } });
+                }
+                storedVerification = { ...record, isModified: () => false };
+                return storedVerification;
+            }
+        },
+        './vendorVerificationPrivacyService': {
+            documentSummaries: () => ({}),
+            maskNidNumber: () => ''
+        },
+        './verification/vendorVerificationStatusService': require('../services/verification/vendorVerificationStatusService')
+    });
+
+    const snapshots = [Shop.hydrate(shopSnapshot, projection), Shop.hydrate(shopSnapshot, projection)];
+    const results = await Promise.all(snapshots.map(shop => ensureShopVerificationStatus(shop)));
+
+    assert.equal(duplicateAttempts, 1);
+    assert.equal(save.mock.callCount(), 2);
+    for (const result of results) {
+        assert.equal(result.verification, storedVerification);
+        assert.equal(result.shop.isActive, true);
+        assert.equal(result.status.nidStatus, 'not_submitted');
+    }
+});
+
 test('public revision handler exposes only the authorized tenant revision with no-store caching', async () => {
     const controller = load('controllers/storeController.js', { joi: require('joi'), '../models/Shop': {
         findById: id => { assert.equal(id, 'a'); return { select() { return this; }, lean: async () => ({ _id: id, themeRevision: 7 }) }; },

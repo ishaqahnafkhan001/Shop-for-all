@@ -26,12 +26,13 @@ const {
 const { getShopPlanAccess, buildLimitError } = require('../services/billing/planAccessService');
 const { SUBSCRIPTION_EVENTS, emitSubscriptionEvent } = require('../services/billing/subscriptionEvents');
 const Product = require('../models/Product');
-const { claimProductSubmission, getProductSubmission } = require('../services/products/productSubmissionService');
+const { claimProductSubmission, getProductSubmission, interruptedUploadMessage, recordInterruptedProductUpload } = require('../services/products/productSubmissionService');
 const {
     reserveQuota,
     releaseQuotaSafely
 } = require('../services/billing/planQuotaReservationService');
 const { getUniqueProductImageSources } = require('../services/products/productMediaService');
+const { checkPhotoScope, listDraftPhotos, replayDraftPhoto, stageDraftPhoto } = require('../services/products/productDraftPhotos');
 
 // =========================
 // Controllers
@@ -184,12 +185,21 @@ const registerFailedUploadCleanup = (req, res) => {
     });
 };
 const productMediaUpload = (req, res, next) => {
+    if (res.destroyed) return;
     productMediaUploadMiddleware(req, res, async (err) => {
         if (!err) {
             registerFailedUploadCleanup(req, res);
             return next();
         }
+        const interrupted = !req.complete || /^(Unexpected end of (form|file)|Multipart: Boundary not found)$/i.test(err.message);
+        if (interrupted) {
+            await recordInterruptedProductUpload(req).catch(error => {
+                console.error('Could not record interrupted product upload:', error.message);
+            });
+        }
         await cleanupUploadedProductMedia(req);
+        if (res.destroyed) return;
+        if (interrupted) return res.status(400).json({ success: false, code: 'PRODUCT_UPLOAD_INTERRUPTED', error: interruptedUploadMessage });
         const planLimit = err.code === 'PLAN_IMAGE_LIMIT';
         if (planLimit && req.planAccess) {
             const limit = req.planAccess.limits.imagesPerProduct;
@@ -952,6 +962,18 @@ router.patch(
 );
 
 router.get('/product-submissions/:key', protect, authorize('VendorAdmin', 'VendorStaff'), requirePermission('products'), getProductSubmission);
+
+const draftPhotoAccess = [protect, authorize('VendorAdmin', 'VendorStaff'), requirePermission('products'), checkPhotoScope];
+const draftPhotoUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 + 1, files: 1, fields: 0 } }).single('photo');
+router.get('/product-drafts/:draftId/photos', ...draftPhotoAccess, listDraftPhotos);
+router.post('/product-drafts/:draftId/photos/:photoKey', ...draftPhotoAccess, blockBillingSuspendedShop, blockVerificationSuspendedShop,
+    replayDraftPhoto, (req, res, next) => draftPhotoUpload(req, res, error => {
+        if (res.destroyed) return;
+        if (!error) return next();
+        return res.status(400).json({
+            error: error.code === 'LIMIT_FILE_SIZE' ? 'Choose a photo up to 10 MiB.' : 'The photo upload was incomplete. Try this photo again.'
+        });
+    }), stageDraftPhoto);
 
 router.get(
     '/products/:id',

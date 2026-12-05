@@ -179,7 +179,8 @@ class CloudinaryMulterStorage {
         let truncated = false;
         file.stream.once('limit', () => { truncated = true; });
         file.stream.on('data', chunk => chunks.push(chunk));
-        file.stream.on('error', cb);
+        // Multer owns stream errors and its pending-file counter.
+        file.stream.once('error', () => { chunks.length = 0; });
         file.stream.on('end', async () => {
             try {
                 if (truncated) return cb(Object.assign(new Error('Uploaded file exceeds the size limit'), { code: 'LIMIT_FILE_SIZE' }));
@@ -421,6 +422,20 @@ const streamUpload = (buffer, options) => new Promise((resolve, reject) => {
     stream.end(buffer);
 });
 
+const uploadDraftProductImage = async (file, target, recordIntent) => {
+    if (!file.mimetype.startsWith('image/') || !await validateProductMediaBuffer(file.buffer, file)) {
+        throw Object.assign(new Error('Use a valid JPG, PNG, or WebP image up to 10 MiB.'), { statusCode: 400 });
+    }
+    await recordIntent();
+    return streamUpload(file.buffer, {
+        ...buildStorefrontUploadOptions(file),
+        ...target,
+        resource_type: 'image',
+        overwrite: false,
+        timeout: 120000
+    });
+};
+
 const buildNidUploadOptions = ({ shopId, documentType }) => ({
     folder: `vendor_verifications/nid/${shopId}`,
     public_id: `${documentType}_${Date.now()}`,
@@ -482,6 +497,7 @@ const createSignedNidUrl = ({ document, expiresInSeconds = 300 }) => {
 
 module.exports = {
     cloudinary,
+    uploadDraftProductImage,
     upload,
     brandUpload,
     essentialBrandingUpload,

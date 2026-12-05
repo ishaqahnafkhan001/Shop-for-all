@@ -5,8 +5,10 @@ import { Boxes, DollarSign, FileText, ListChecks, PackagePlus, Plus, Search, Tra
 import API from '../../../api/api';
 import { useProductSubmissions } from '../../../context/ProductSubmissionContext.jsx';
 import { inspectRecovery, normalizeSubmission, validProductId } from '../../../services/productSubmissionRecovery.js';
+import { productFormDraftStore, productSubmissionStore } from '../../../services/productSubmissionStore.js';
 import { productImageLimit, mergeProductFiles, toPublishInstant, MAX_VARIANTS, productCombinationCount, productImageSources } from '../../../utils/productEditor.js';
 import { useProductImagePreviews } from '../../../hooks/useProductImagePreviews.js';
+import { useProductDraftPhotos } from '../../../hooks/useProductDraftPhotos.js';
 import { hasStaffPermission } from '../../../utils/staffPermissions.js';
 import Input from '../../../components/ui/Input';
 import Button from '../../../components/ui/Button';
@@ -48,11 +50,15 @@ function combinationKey(combo) {
 
 // ─────────────────────────────────────────────────────────────────────────────
 
-const AddProductForm = ({ recovery }) => {
+const AddProductForm = ({ recovery, localDraft, readOnly = false }) => {
     const navigate   = useNavigate();
     const { manager } = useProductSubmissions();
     const submissionLock = useRef(false);
-    const restored = recovery?.snapshot;
+    const restored = recovery?.snapshot || localDraft?.snapshot;
+    const [draftMediaId] = useState(() => restored?.draftMediaId || crypto.randomUUID());
+    const [draftError, setDraftError] = useState('');
+    const [storedSnapshot, setStoredSnapshot] = useState(null);
+    const draftFinalized = useRef(false);
     const { user } = useAuth();
     const [isLoading, setIsLoading] = useState(false);
     const imageLimit = productImageLimit(user?.planAccess?.limits?.imagesPerProduct);
@@ -91,14 +97,66 @@ const AddProductForm = ({ recovery }) => {
     const [defaultStock,  setDefaultStock]  = useState(restored?.defaultStock ?? 0);
     const [stockOverrides, setStockOverrides] = useState(restored?.stockOverrides || {});
     const [variantDetails, setVariantDetails] = useState(restored?.variantDetails || {});
+    const photoQueue = useProductDraftPhotos(manager.scope, draftMediaId, imageFiles, !readOnly);
+    const uploadedPhotos = imageFiles.filter(file => photoQueue.status(file)?.state === 'ready').length;
+    const formSnapshot = useMemo(() => ({
+        draftMediaId, formData, imageFiles, videoFiles, coverImageIndex, selectedCollections,
+        attributes, optionInputs, defaultStock, stockOverrides, variantDetails
+    }), [draftMediaId, formData, imageFiles, videoFiles, coverImageIndex, selectedCollections,
+        attributes, optionInputs, defaultStock, stockOverrides, variantDetails]);
+    const initialSnapshot = useRef(formSnapshot);
+    const dirty = Boolean(localDraft || formSnapshot !== initialSnapshot.current);
 
     useEffect(() => {
-        const dirty = Boolean(formData.title || formData.description || imageFiles.length || videoFiles.length || formData.pricing.sellingPrice !== '');
-        if (!dirty || isLoading) return undefined;
+        if (recovery || readOnly || !dirty || draftFinalized.current) return;
+        const save = () => {
+            if (!draftFinalized.current) productFormDraftStore.put({
+                scope: manager.scope, id: draftMediaId, snapshot: formSnapshot
+            }).then(() => {
+                setStoredSnapshot(formSnapshot);
+                setDraftError('');
+            }).catch(() => setDraftError('Draft recovery could not be saved on this device. Keep this page open or try saving again.'));
+        };
+        const timer = setTimeout(save, 250);
+        const onVisibilityChange = () => { if (document.visibilityState === 'hidden') save(); };
+        document.addEventListener('visibilitychange', onVisibilityChange);
+        window.addEventListener('pagehide', save);
+        return () => {
+            clearTimeout(timer);
+            document.removeEventListener('visibilitychange', onVisibilityChange);
+            window.removeEventListener('pagehide', save);
+        };
+    }, [recovery, readOnly, dirty, manager.scope, draftMediaId, formSnapshot]);
+
+    const saveLocalDraft = async () => {
+        try {
+            await productFormDraftStore.put({ scope: manager.scope, id: draftMediaId, snapshot: formSnapshot });
+            setStoredSnapshot(formSnapshot);
+            setDraftError('');
+            toast.success('Draft saved on this device.');
+        } catch {
+            setDraftError('Draft recovery could not be saved on this device. Keep this page open or try saving again.');
+        }
+    };
+
+    const discardLocalDraft = async () => {
+        if (!window.confirm('Discard this draft and its saved form details?')) return;
+        draftFinalized.current = true;
+        try {
+            await productFormDraftStore.clear(manager.scope, draftMediaId);
+            navigate(`/dashboard/products/add?fresh=${crypto.randomUUID()}`, { replace: true });
+        } catch {
+            draftFinalized.current = false;
+            setDraftError('The draft could not be discarded. Try again.');
+        }
+    };
+
+    useEffect(() => {
+        if (readOnly || draftFinalized.current || (!recovery && (!dirty || storedSnapshot === formSnapshot))) return undefined;
         const warn = event => { event.preventDefault(); event.returnValue = ''; };
         window.addEventListener('beforeunload', warn);
         return () => window.removeEventListener('beforeunload', warn);
-    }, [formData.title, formData.description, formData.pricing.sellingPrice, imageFiles.length, videoFiles.length, isLoading]);
+    }, [readOnly, recovery, dirty, storedSnapshot, formSnapshot, isLoading]);
 
     // ── Derived ───────────────────────────────────────────────────────────────
     const validAttrs = useMemo(
@@ -116,7 +174,7 @@ const AddProductForm = ({ recovery }) => {
         { label: 'Product title added', done: Boolean(formData.title.trim()), helper: 'Use a clear name customers would search for.' },
         { label: 'Category selected', done: Boolean(formData.category.trim()), helper: 'Categories help filters and storefront sections.' },
         { label: 'Selling price added', done: Number(formData.pricing.sellingPrice) > 0, helper: 'This is the price customers see.' },
-        { label: 'At least one image added', done: imageFiles.length > 0, helper: 'The first image becomes the product card cover.' },
+        { label: 'At least one image added', done: imageFiles.length > 0, helper: 'Choose the photo shoppers will see first.' },
         { label: 'Image alt text added', done: Boolean(formData.imageAltText.trim()), helper: 'Describe the product image for search engines and accessibility.' },
         { id: 'stock', label: 'Stock added', done: combinations.length ? combinations.some(combo => Number(stockOverrides[combinationKey(combo)] ?? defaultStock) > 0) : Number(defaultStock) > 0, helper: 'Stock lets customers buy without overselling.' },
         { label: 'Description written', done: Boolean(formData.description.trim()), helper: 'Explain benefits, usage, and what comes in the box.' },
@@ -293,24 +351,32 @@ const AddProductForm = ({ recovery }) => {
         catch (error) { toast.error(error.message); }
     };
 
+    const remapVariantImages = mapIndex => {
+        setVariantDetails(current => Object.fromEntries(Object.entries(current).map(([key, details]) => {
+            const reference = /^product-image:(\d+)$/.exec(details.image || '');
+            if (!reference) return [key, details];
+            const mapped = mapIndex(Number(reference[1]));
+            return [key, { ...details, image: mapped === null ? '' : `product-image:${mapped}` }];
+        })));
+    };
+
     const removeImageFile = (index) => {
         setImageFiles(prev => prev.filter((_, itemIndex) => itemIndex !== index));
         setCoverImageIndex(prev => Math.max(0, Math.min(prev > index ? prev - 1 : prev, imageFiles.length - 2)));
+        remapVariantImages(current => current === index ? null : current > index ? current - 1 : current);
     };
 
     const moveImageFile = (index, direction) => {
+        const nextIndex = index + direction;
+        if (nextIndex < 0 || nextIndex >= imageFiles.length) return;
+        const swap = current => current === index ? nextIndex : current === nextIndex ? index : current;
         setImageFiles(prev => {
-            const nextIndex = index + direction;
-            if (nextIndex < 0 || nextIndex >= prev.length) return prev;
             const next = [...prev];
             [next[index], next[nextIndex]] = [next[nextIndex], next[index]];
-            setCoverImageIndex(current => {
-                if (current === index) return nextIndex;
-                if (current === nextIndex) return index;
-                return current;
-            });
             return next;
         });
+        setCoverImageIndex(swap);
+        remapVariantImages(swap);
     };
 
     const handleVideoFiles = files => {
@@ -484,16 +550,14 @@ const AddProductForm = ({ recovery }) => {
             data.append('sellerFacts',    JSON.stringify(formData.sellerFacts));
             data.append('coverImageIndex', JSON.stringify(coverImageIndex));
 
-            imageFiles.forEach(file => data.append('images', file));
+            const draftPhotoIds = await photoQueue.finish(imageFiles);
+            if (draftPhotoIds.length) data.append('draftPhotoIds', JSON.stringify(draftPhotoIds));
             videoFiles.forEach(file => data.append('videos', file));
-
-            const snapshot = {
-                formData, imageFiles, videoFiles, coverImageIndex, selectedCollections,
-                attributes, optionInputs, defaultStock, stockOverrides, variantDetails
-            };
             const id = await manager.enqueue({
-                snapshot, entries: [...data.entries()], id: recovery?.id
+                snapshot: formSnapshot, entries: [...data.entries()], id: recovery?.id, newId: draftMediaId
             });
+            draftFinalized.current = true;
+            if (!recovery) await productFormDraftStore.clear(manager.scope, draftMediaId).catch(() => {});
             const addAnother = e.nativeEvent?.submitter?.value === 'another';
             navigate(addAnother ? `/dashboard/products/add?fresh=${id}` : '/dashboard/products', { replace: Boolean(recovery) });
         } catch (err) {
@@ -514,21 +578,127 @@ const AddProductForm = ({ recovery }) => {
                 <h1 className="text-xl sm:text-2xl font-bold">Add Product</h1>
                 <p className="text-sm text-gray-500 mt-1">Add the product details shoppers need to compare, trust, and buy.</p>
             </div>
+            {localDraft && <p className="rounded-lg bg-indigo-50 p-3 text-sm text-indigo-800">Draft restored from this browser.</p>}
+            {draftError && <p role="alert" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">{draftError}</p>}
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
 
                 {/* ── LEFT COLUMN: FORM ────────────────────────────────────────── */}
-                <form onSubmit={handleSubmit} className="lg:col-span-2 space-y-6">
+                <form onSubmit={handleSubmit} className="lg:col-span-2 min-w-0">
+                    <fieldset disabled={isLoading || readOnly} className="min-w-0 space-y-6">
+
+                    {/* ── MEDIA ─────────────────────────────────────────────── */}
+                    <ProductFormSection
+                        title="1. Product photos and videos"
+                        description="Photos start uploading when you select them. You can fill in the product details while they upload."
+                        icon={ImageIcon}
+                    >
+                        <ImageEmptyState selectedCount={imageFiles.length} max={imageLimit} />
+                        <Input
+                            id="imageAltText"
+                            label="Product image alt text"
+                            value={formData.imageAltText}
+                            onChange={handleChange}
+                            helperText="Describe the main product image. Example: White cotton panjabi for men."
+                        />
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div className="space-y-1">
+                                <label className="text-sm font-medium text-gray-600">Images (max {imageLimit})</label>
+                                <input
+                                    type="file" accept="image/jpeg,image/png,image/webp" multiple
+                                    onChange={(e) => { handleImageFiles(e.target.files); e.target.value = ''; }}
+                                    className="w-full border rounded-lg p-2 text-sm bg-gray-50"
+                                />
+                                {imageFiles.length > 0 && <p role="status" className="text-xs font-medium text-indigo-700">
+                                    {uploadedPhotos} of {imageFiles.length} photos uploaded · {imageUsage} of {imageLimit} image slots used
+                                </p>}
+                            </div>
+                            <div className="space-y-1">
+                                <label className="text-sm font-medium text-gray-600 flex items-center gap-1">
+                                    <Video size={14} /> Videos (max 2)
+                                </label>
+                                <input
+                                    type="file" accept="video/mp4,video/quicktime" multiple
+                                    onChange={(e) => { handleVideoFiles(e.target.files); e.target.value = ''; }}
+                                    className="w-full border rounded-lg p-2 text-sm bg-gray-50"
+                                />
+                                {videoFiles.length > 0 && (
+                                    <p className="text-xs text-indigo-600 font-medium">{videoFiles.length} video(s) selected</p>
+                                )}
+                            </div>
+                        </div>
+                        {imagePreviews.length > 0 && (
+                            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+                                {imagePreviews.map((preview, index) => {
+                                    const photo = photoQueue.status(preview.file);
+                                    return (
+                                    <div key={`${preview.file.name}-${index}`} className={`rounded-xl border bg-white p-2 ${coverImageIndex === index ? 'border-indigo-400 ring-2 ring-indigo-100' : 'border-slate-200'}`}>
+                                        <img src={preview.url} alt={`Product image ${index + 1}`} className="aspect-square w-full rounded-lg object-cover" />
+                                        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                                            <button
+                                                type="button"
+                                                onClick={() => setCoverImageIndex(index)}
+                                                className={`rounded-full px-2 py-1 text-[11px] font-bold ${coverImageIndex === index ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'}`}
+                                            >
+                                                {coverImageIndex === index ? 'Cover' : 'Make cover'}
+                                            </button>
+                                            <button type="button" onClick={() => moveImageFile(index, -1)} disabled={index === 0} className="rounded-full bg-slate-100 px-2 py-1 text-[11px] font-bold text-slate-600 disabled:opacity-40">Left</button>
+                                            <button type="button" onClick={() => moveImageFile(index, 1)} disabled={index === imagePreviews.length - 1} className="rounded-full bg-slate-100 px-2 py-1 text-[11px] font-bold text-slate-600 disabled:opacity-40">Right</button>
+                                            <button
+                                                type="button"
+                                                onClick={() => removeImageFile(index)}
+                                                className="ml-auto rounded-full bg-red-50 p-1.5 text-red-500 hover:bg-red-100"
+                                                aria-label={`Remove product image ${index + 1}`}
+                                            >
+                                                <X size={14} />
+                                            </button>
+                                        </div>
+                                        {photo?.state === 'failed' ? <div className="mt-2 space-y-1">
+                                            <p className="text-xs text-rose-700">{photo.error}</p>
+                                            <button type="button" onClick={() => photoQueue.add(preview.file, true)} className="min-h-9 text-xs font-bold text-indigo-700 underline"
+                                                aria-label={`Retry photo ${index + 1}`}>Retry photo</button>
+                                        </div> : <p className="mt-1 text-xs text-slate-600">
+                                            {photo?.state === 'ready' ? 'Uploaded' : photo?.state === 'uploading'
+                                                ? photo.percent === 100 ? 'Processing' : photo.percent > 0 ? `Uploading ${photo.percent}%` : 'Preparing photo'
+                                                : 'Queued'}
+                                        </p>}
+                                    </div>
+                                    );
+                                })}
+                            </div>
+                        )}
+                        {videoFiles.length > 0 && (
+                            <div className="grid gap-3 sm:grid-cols-2">
+                                {videoFiles.map((file, index) => (
+                                    <div key={`${file.name}-${index}`} className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3">
+                                        <div className="min-w-0">
+                                            <p className="truncate text-sm font-bold text-slate-800">{file.name}</p>
+                                            <p className="text-xs text-slate-400">{file.type || 'video'} · {(file.size / 1024 / 1024).toFixed(1)} MB</p>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={() => setVideoFiles(prev => prev.filter((_, itemIndex) => itemIndex !== index))}
+                                            className="rounded-full bg-red-50 p-2 text-red-500 hover:bg-red-100"
+                                            aria-label={`Remove product video ${index + 1}`}
+                                        >
+                                            <X size={15} />
+                                        </button>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </ProductFormSection>
 
                     {/* ── BASIC ─────────────────────────────────────────────── */}
                     <ProductFormSection
-                        title="1. Product basics"
+                        title="2. Product basics"
                         description="Start with the details shoppers scan first: name, category, status, and description."
                         icon={PackagePlus}
                     >
                         <SellerHint>Keep the title specific. Example: “Premium Cotton Panjabi - White” works better than “New Product”.</SellerHint>
 
                         <ProductAiAssistant
+                            photoFirst
                             health={productSeoHealth}
                             readiness={readinessItems}
                             formData={formData}
@@ -666,97 +836,6 @@ const AddProductForm = ({ recovery }) => {
                         </div>
                         <SellerFactsEditor value={formData.sellerFacts}
                             onChange={sellerFacts => setFormData(prev => ({ ...prev, sellerFacts }))} />
-                    </ProductFormSection>
-
-                    {/* ── MEDIA ─────────────────────────────────────────────── */}
-                    <ProductFormSection
-                        title="2. Product images and videos"
-                        description="Use clear product images from multiple angles. The first image becomes the storefront cover."
-                        icon={ImageIcon}
-                    >
-                        <ImageEmptyState selectedCount={imageFiles.length} max={imageLimit} />
-                        <Input
-                            id="imageAltText"
-                            label="Product image alt text"
-                            value={formData.imageAltText}
-                            onChange={handleChange}
-                            helperText="Describe the main product image. Example: White cotton panjabi for men."
-                        />
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                            <div className="space-y-1">
-                                <label className="text-sm font-medium text-gray-600">Images (max {imageLimit})</label>
-                                <input
-                                    type="file" accept="image/jpeg,image/png,image/webp" multiple
-                                    onChange={(e) => { handleImageFiles(e.target.files); e.target.value = ''; }}
-                                    className="w-full border rounded-lg p-2 text-sm bg-gray-50"
-                                />
-                                {imageFiles.length > 0 && (
-                                    <p className="text-xs text-indigo-600 font-medium">Images: {imageUsage} of {imageLimit} used, including variant images</p>
-                                )}
-                            </div>
-                            <div className="space-y-1">
-                                <label className="text-sm font-medium text-gray-600 flex items-center gap-1">
-                                    <Video size={14} /> Videos (max 2)
-                                </label>
-                                <input
-                                    type="file" accept="video/mp4,video/quicktime" multiple
-                                    onChange={(e) => { handleVideoFiles(e.target.files); e.target.value = ''; }}
-                                    className="w-full border rounded-lg p-2 text-sm bg-gray-50"
-                                />
-                                {videoFiles.length > 0 && (
-                                    <p className="text-xs text-indigo-600 font-medium">{videoFiles.length} video(s) selected</p>
-                                )}
-                            </div>
-                        </div>
-                        {imagePreviews.length > 0 && (
-                            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-                                {imagePreviews.map((preview, index) => (
-                                    <div key={`${preview.file.name}-${index}`} className={`rounded-xl border bg-white p-2 ${coverImageIndex === index ? 'border-indigo-400 ring-2 ring-indigo-100' : 'border-slate-200'}`}>
-                                        <img src={preview.url} alt={`Product image ${index + 1}`} className="aspect-square w-full rounded-lg object-cover" />
-                                        <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                                            <button
-                                                type="button"
-                                                onClick={() => setCoverImageIndex(index)}
-                                                className={`rounded-full px-2 py-1 text-[11px] font-bold ${coverImageIndex === index ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'}`}
-                                            >
-                                                {coverImageIndex === index ? 'Cover' : 'Make cover'}
-                                            </button>
-                                            <button type="button" onClick={() => moveImageFile(index, -1)} disabled={index === 0} className="rounded-full bg-slate-100 px-2 py-1 text-[11px] font-bold text-slate-600 disabled:opacity-40">Left</button>
-                                            <button type="button" onClick={() => moveImageFile(index, 1)} disabled={index === imagePreviews.length - 1} className="rounded-full bg-slate-100 px-2 py-1 text-[11px] font-bold text-slate-600 disabled:opacity-40">Right</button>
-                                            <button
-                                                type="button"
-                                                onClick={() => removeImageFile(index)}
-                                                className="ml-auto rounded-full bg-red-50 p-1.5 text-red-500 hover:bg-red-100"
-                                                aria-label={`Remove product image ${index + 1}`}
-                                            >
-                                                <X size={14} />
-                                            </button>
-                                        </div>
-                                        <p className="mt-1 truncate text-[11px] text-slate-400">{preview.file.type || 'image'} · {(preview.file.size / 1024).toFixed(0)} KB</p>
-                                    </div>
-                                ))}
-                            </div>
-                        )}
-                        {videoFiles.length > 0 && (
-                            <div className="grid gap-3 sm:grid-cols-2">
-                                {videoFiles.map((file, index) => (
-                                    <div key={`${file.name}-${index}`} className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3">
-                                        <div className="min-w-0">
-                                            <p className="truncate text-sm font-bold text-slate-800">{file.name}</p>
-                                            <p className="text-xs text-slate-400">{file.type || 'video'} · {(file.size / 1024 / 1024).toFixed(1)} MB</p>
-                                        </div>
-                                        <button
-                                            type="button"
-                                            onClick={() => setVideoFiles(prev => prev.filter((_, itemIndex) => itemIndex !== index))}
-                                            className="rounded-full bg-red-50 p-2 text-red-500 hover:bg-red-100"
-                                            aria-label={`Remove product video ${index + 1}`}
-                                        >
-                                            <X size={15} />
-                                        </button>
-                                    </div>
-                                ))}
-                            </div>
-                        )}
                     </ProductFormSection>
 
                     {/* ── PRICING ───────────────────────────────────────────── */}
@@ -1153,7 +1232,11 @@ const AddProductForm = ({ recovery }) => {
                     <div className="flex flex-wrap gap-3">
                         <Button type="submit" isLoading={isLoading} className="w-full sm:w-auto">Save Product</Button>
                         <button type="submit" value="another" disabled={isLoading} className="min-h-11 w-full rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 focus-visible:outline-2 focus-visible:outline-indigo-500 disabled:opacity-60 sm:w-auto">Save &amp; Add Another</button>
+                        {!recovery && <Button variant="secondary" onClick={saveLocalDraft} disabled={!dirty} className="w-full sm:w-auto">Save draft on this device</Button>}
+                        {!recovery && dirty && <button type="button" onClick={discardLocalDraft} className="min-h-11 px-3 text-sm font-semibold text-rose-700">Discard draft</button>}
+                        {isLoading && uploadedPhotos < imageFiles.length && <p role="status" className="text-sm text-slate-600">Finishing photo uploads…</p>}
                     </div>
+                    </fieldset>
                 </form>
 
                 {/* ── RIGHT COLUMN: LIVE PREVIEW ───────────────────────────────── */}
@@ -1274,7 +1357,7 @@ function AddProduct() {
         return () => { active = false; };
     }, [id, manager]);
 
-    if (!id) return <AddProductForm key={params.get('fresh') || 'new'} />;
+    if (!id) return <LocalProductForm key={params.get('fresh') || 'new'} scope={manager.scope} />;
     if (loaded?.id !== id) return <p role="status" className="p-6">Checking product recovery…</p>;
     if (loaded.error) return <p role="alert" className="p-6 text-rose-700">{loaded.error}</p>;
     const record = records.find(item => item.id === id) || manager.records.get(id);
@@ -1302,12 +1385,30 @@ function AddProduct() {
             catch (error) { toast.error(error.message); }
             finally { setChecking(false); }
         }}>Retry original submission</Button>}
-        {inspection.validForm && <fieldset disabled aria-label="Unconfirmed product form"><AddProductForm key={id} recovery={recovery} /></fieldset>}
+        {inspection.validForm && <fieldset disabled aria-label="Unconfirmed product form"><AddProductForm key={id} recovery={recovery} readOnly /></fieldset>}
     </div>;
     return <div>
         <div className="mx-4 mt-4 space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm"><p role="status">Recovered {record.title}. Review your entries and save again.</p>{(record.originalError || record.error) && <p className="text-rose-800">Original problem: {record.originalError || record.error}</p>}{warnings}</div>
         <AddProductForm key={id} recovery={recovery} />
     </div>;
+}
+
+function LocalProductForm({ scope }) {
+    const [draft, setDraft] = useState(undefined);
+    useEffect(() => {
+        let active = true;
+        productFormDraftStore.get(scope).then(async value => {
+            if (value && await productSubmissionStore.get(scope, value.id)) {
+                await productFormDraftStore.clear(scope, value.id);
+                value = null;
+            }
+            if (active) setDraft(value || null);
+        })
+            .catch(() => { if (active) setDraft(null); });
+        return () => { active = false; };
+    }, [scope]);
+    if (draft === undefined) return <p role="status" className="p-6">Opening product form…</p>;
+    return <AddProductForm localDraft={draft} />;
 }
 
 export default AddProduct;

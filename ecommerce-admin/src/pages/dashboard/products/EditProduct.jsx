@@ -6,6 +6,7 @@ import { Boxes, DollarSign, FileText, Image as ImageIcon, ListChecks, PackagePlu
 import API from '../../../api/api';
 import { productImageLimit, mergeProductFiles, toPublishInstant, variantMetadataPayload, productVariantKey, productOptionCombinationCount, productImageSources, MAX_VARIANTS } from '../../../utils/productEditor.js';
 import { useProductImagePreviews } from '../../../hooks/useProductImagePreviews.js';
+import { optimizeProductImages } from '../../../utils/optimizeProductImages.js';
 import { hasStaffPermission } from '../../../utils/staffPermissions.js';
 import Input from '../../../components/ui/Input';
 import Button from '../../../components/ui/Button';
@@ -883,7 +884,8 @@ const EditProduct = () => {
             body.append('existingImages', JSON.stringify(formData.images || []));
             body.append('removedImages', JSON.stringify(removedImages));
             if (coverImageIndex >= 0) body.append('coverImageIndex', JSON.stringify(coverImageIndex));
-            newImageFiles.forEach(file => body.append('images', file));
+            const uploadImages = await optimizeProductImages(newImageFiles);
+            uploadImages.forEach(file => body.append('images', file));
 
             // Existing stock is NEVER sent through this endpoint: inventory has its own audited route.
             if (Object.keys(changedStocks).length > 0) {

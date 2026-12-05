@@ -37,6 +37,7 @@ const { cleanupExpiredActivityLogs } = require('../services/billing/activityLogR
 const { initializeSubscriptionEventHandlers } = require('../services/billing/subscriptionEventHandlers');
 const { cleanupExpiredStoreBuilderAssets } = require('../services/storeBuilder/storeBuilderAssetService');
 const { cleanupProductSubmissionAssets } = require('../services/products/productSubmissionService');
+const { cleanupDraftPhotos } = require('../services/products/productDraftPhotos');
 let nextProductAssetCleanupAt = 0;
 const { hasFeature } = require('../services/shops/featureAccessService');
 const { processDueDowngrades } = require('../services/billing/subscriptionDowngradeService');
@@ -174,6 +175,7 @@ const run = async () => {
             nextProductAssetCleanupAt = Date.now() + 60 * 1000;
             try {
                 await cleanupProductSubmissionAssets({ limit: 50 });
+                await cleanupDraftPhotos();
             } catch (error) {
                 logger.error('product_submission_asset_cleanup_failed', { error: String(error?.message || error) });
             }

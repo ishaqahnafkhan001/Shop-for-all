@@ -72,6 +72,33 @@ test('transient server and upload failures use bounded retries with the same ide
     }
 });
 
+test('an incomplete upload retries the preserved attachments using the same submission', async () => {
+    const submissions = [];
+    const { manager } = setup({ post: async (_url, data, config) => {
+        submissions.push(config.headers['X-Product-Submission']);
+        assert.equal(await data.get('images').text(), 'real image bytes');
+        if (submissions.length === 1) throw fail(400, 'PRODUCT_UPLOAD_INTERRUPTED', 'Unexpected end of form');
+        return { data: { success: true, data: { _id: productId } } };
+    } });
+    const id = await manager.enqueue(fixture());
+    await idle(manager);
+    assert.deepEqual(submissions, [id, id]);
+    assert.equal(manager.records.get(id).state, 'saved');
+});
+
+test('a timeout with an active server receipt waits for confirmation instead of resending', async () => {
+    let posts = 0;
+    const { manager } = setup({
+        post: async () => { posts++; throw new Error('Connection lost'); },
+        get: async () => ({ data: { success: true, data: { state: 'processing', retryAfter: 30 } } })
+    });
+    const id = await manager.enqueue(fixture());
+    await idle(manager);
+    assert.equal(posts, 1);
+    assert.equal(manager.records.get(id).state, 'recovery');
+    assert.equal(manager.records.get(id).canRetryOriginal, false);
+});
+
 test('a lost response reconciles server success without another POST', async () => {
     let calls = 0;
     const { manager, notifications } = setup({ post: async () => { calls++; throw new Error('Connection lost'); }, get: async () => ({ data: { success: true, data: { state: 'completed', productId } } }) });
