@@ -119,7 +119,9 @@ test('CO-21 expiry, a removed sale and a revoked coupon preserve stock and unspe
     const terms = JSON.parse(Buffer.from(input.checkoutQuote.split('.')[0], 'base64url').toString());
     const encoded = Buffer.from(JSON.stringify([terms[0], terms[1], Date.now() - 10000, Date.now() - 1])).toString('base64url');
     const expired = encoded + '.' + signProof('checkout-agreement-v1', encoded);
-    assert.equal((await f.submit({ ...input, checkoutQuote: expired })).body.code, 'QUOTE_EXPIRED');
+    const timeout = await f.submit({ ...input, checkoutQuote: expired });
+    assert.equal(timeout.body.code, 'QUOTE_EXPIRED');
+    assert.ok(timeout.body.quote.token && timeout.body.quote.expiresAt > Date.now());
     await ScheduledSale.updateOne({ _id: sale._id }, { $set: { endsAt: new Date(Date.now() - 1) } });
     const changed = await f.submit(input);
     assert.equal(changed.body.code, 'QUOTE_CHANGED', changed.text);

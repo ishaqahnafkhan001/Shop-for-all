@@ -96,7 +96,10 @@ function observe(client) {
             const elapsed = performance.now() - transactions.get(op.key);
             if (op.commandName === 'commitTransaction') {
                 if (e.failure) active.failedCommits++;
-                else active.committed.push(elapsed);
+                else {
+                    active.committed.push(elapsed);
+                    active.wireCommit.push(e.duration);
+                }
             } else {
                 active.aborted.push(elapsed);
             }
@@ -279,10 +282,11 @@ async function measure(work, { name, quantities, promo, width, waves }, t) {
         commands: 0, transactionCommands: 0, starts: 0, writeConflicts: 0, overlaps: 0,
         withMaxTime: 0, commitBounded: 0, longestCommitLimit: 0,
         lineCommands: 0, lineBounded: 0, longestLineLimit: 0,
-        aborted: [], committed: [], failedCommits: 0, wait: [], peakTransactions: 0,
+        aborted: [], committed: [], wireCommit: [], failedCommits: 0, wait: [], peakTransactions: 0,
         peakInUse: 0, peakCheckouts: 0, checkoutFailures: 0
     };
     const residentStart = await serverMiB();
+    const heapStart = process.memoryUsage().heapUsed;
     let rssPeak = 0, heapPeak = 0;
     function sample() {
         const { rss, heapUsed } = process.memoryUsage();
@@ -331,6 +335,8 @@ async function measure(work, { name, quantities, promo, width, waves }, t) {
     const n = expected.length;
     assert.equal(n, width * waves);
     assert.equal(stats.committed.length, n);
+    assert.equal(stats.wireCommit.length, n);
+    assert.ok(stats.wireCommit.every(Number.isFinite));
     assert.equal(stats.starts, n + stats.aborted.length);
     assert.equal(stats.overlaps, 0);
     assert.equal(stats.checkoutFailures, 0);
@@ -357,6 +363,10 @@ async function measure(work, { name, quantities, promo, width, waves }, t) {
         writeConflicts: stats.writeConflicts, txRetries: stats.starts - latency.length,
         httpRetries: latency.length - n, peakTransactions: stats.peakTransactions,
         overlaps: stats.overlaps, httpMs: distribution(latency), purchaseMs: distribution(eventual),
+        // Preserve the historical transaction-to-ack metric separately from
+        // the actual commitTransaction command measured by the driver.
+        wireCommitMs: distribution(stats.wireCommit), heapStartMiB: mib(heapStart),
+        heapEndMiB: mib(process.memoryUsage().heapUsed),
         commitMs: distribution(stats.committed), abortMs: stats.aborted.length ? distribution(stats.aborted) : null,
         peakCheckouts: stats.peakCheckouts, peakInUse: stats.peakInUse,
         checkoutFailures: stats.checkoutFailures, checkoutMs: distribution(stats.wait),

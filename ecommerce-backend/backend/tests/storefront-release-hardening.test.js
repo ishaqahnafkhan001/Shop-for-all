@@ -1222,3 +1222,82 @@ test('OTP responses from a previous tenant are ignored even with identical check
   assert.equal(x.view().phoneVerificationToken, '');
   x.runtime.unmount();
 });
+
+test('FE-01 Quick Add waits for a choice and adds exactly the selected eligible option', async t => {
+  const added = [];
+  const runtime = hooks(t, ctx => ctx._currentValue || { addToCart: p => added.push(p) });
+  const view = () => runtime.render(() => h.ui.useStorefrontProductActions({ subdomain: 'tenant-a' }));
+  const product = fixture(200);
+  product.variants[0].attributes = [{ name: 'Colour', value: 'Blue' }];
+  product.variants.push({ ...fixture(0).variants[0], _id: 'bbbbbbbbbbbbbbbbbbbbbbb2',
+    attributes: [{ name: 'Colour', value: 'Gold' }] });
+  await view().addProductToCart(product);
+  assert.equal(added.length, 0);
+  const picker = view().variantPicker.props;
+  assert.equal(picker.open, true);
+  picker.onSelectVariant(picker.product.variants[1]);
+  assert.equal(added.length, 1);
+  assert.equal(added[0].variantId, product.variants[1]._id);
+  assert.equal(added[0].selectedVariant.attributes[0].value, 'Gold');
+  assert.equal(added[0].cartPrice, 0);
+  assert.equal(view().variantPicker.props.open, false);
+  runtime.unmount();
+});
+
+test('FE-02 edited email, code and cart invalidate estimates and late preview responses', async t => {
+  globalValue(t, 'sessionStorage', { getItem: () => null });
+  const runtime = hooks(t);
+  let email = 'a@example.invalid', quantity = 1, finish;
+  t.mock.method(h.ui.API, 'post', () => new Promise(resolve => {
+    finish = () => resolve({ data: { data: { discountAmount: 2, identityPending: true } } });
+  }));
+  const view = () => runtime.render(() => h.ui.useCheckoutCoupon({
+    cartItems: [{ _id: 'a', variantId: 'b', cartPrice: 20, quantity }],
+    subtotal: 20 * quantity, customerEmail: email, subdomain: 'tenant-a'
+  }));
+  view().setPromotionCode('FIRST');
+  const apply = async () => {
+    const pending = view().handleApplyPromotion();
+    finish();
+    await pending;
+    assert.equal(view().promotionPreview.discountAmount, 2);
+  };
+  await apply();
+  email = 'b@example.invalid';
+  assert.equal(view().promotionPreview, null);
+  email = 'a@example.invalid';
+  assert.equal(view().promotionPreview, null);
+  await apply();
+  quantity = 2;
+  assert.equal(view().promotionPreview, null);
+  const late = view().handleApplyPromotion();
+  view().setPromotionCode('OTHER');
+  finish();
+  await late;
+  assert.equal(view().promotionPreview, null);
+  runtime.unmount();
+});
+
+test('FE-03 a missing batch response or missing option blocks checkout until verified', async t => {
+  const runtime = hooks(t);
+  let response;
+  t.mock.method(h.ui.API, 'get', async () => ({ data: { data: response } }));
+  const product = fixture(0);
+  const view = () => runtime.render(() => h.ui.useCheckoutCartProducts({
+    subdomain: 'tenant-a', cartItems: [{ _id: product._id, variantId: product.variants[0]._id, quantity: 1 }]
+  }));
+  assert.equal(view().pending, true);
+  await Promise.resolve();
+  assert.match(view().error, /verify/);
+  response = [];
+  view().refresh();
+  assert.equal(view().pending, true);
+  await Promise.resolve();
+  assert.match(view().error, /unavailable/);
+  response = [product];
+  view().refresh();
+  assert.equal(view().pending, true);
+  await Promise.resolve();
+  assert.ok(!view().error && !view().pending);
+  runtime.unmount();
+});

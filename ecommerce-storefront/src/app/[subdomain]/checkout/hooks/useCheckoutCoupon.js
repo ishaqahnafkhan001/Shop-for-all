@@ -15,6 +15,14 @@ export function useCheckoutCoupon({ cartItems, customerEmail, subdomain, subtota
     const request = useRef(0);
     const identity = JSON.stringify([subdomain, promotionCode, customerEmail, subtotal,
         cartItems.map(item => [item._id, item.variantId, item.quantity, item.cartPrice])]);
+    // Stale responses must not become valid again after A → B → A edits.
+    const [lastIdentity, setLastIdentity] = useState(identity);
+    if (identity !== lastIdentity) {
+        setLastIdentity(identity);
+        setEstimate(null);
+        setNotice(null);
+    }
+    useEffect(() => () => { request.current++; }, [identity]);
     const setPromotionMessage = message => setNotice({ identity, message });
     const promotionPreview = estimate?.identity === identity ? estimate.data : null;
     const promotionMessage = notice?.identity === identity ? notice.message : null;
@@ -68,6 +76,7 @@ export function useCheckoutCoupon({ cartItems, customerEmail, subdomain, subtota
             );
 
             if (id !== request.current) return;
+            if (!data?.data || !Number.isFinite(data.data.discountAmount) || data.data.discountAmount < 0) throw new Error();
             setEstimate({ identity, data: data.data });
             setPromotionMessage({
                 type: "success",

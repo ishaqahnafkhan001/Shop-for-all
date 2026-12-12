@@ -96,7 +96,7 @@ function verify(token, terms, replacement) {
     if (parts.length !== 2 || !verifyProof(PURPOSE, parts[0], parts[1])) changed();
     const [version, bound, issued, until] = JSON.parse(Buffer.from(parts[0], 'base64url').toString());
     if (version !== VERSION || issued > Date.now() || until <= issued || until > issued + MAX_AGE) changed();
-    if (until <= Date.now()) throw fault('QUOTE_EXPIRED');
+    if (until <= Date.now()) throw Object.assign(fault('QUOTE_EXPIRED'), { quote: replacement });
     if (bound !== terms) changed();
     return { version, terms, issued, until };
 }
@@ -137,7 +137,7 @@ async function agreement({ body, shopId, session, customer, address, deliveryRat
         address.fullName, address.phone, address.addressLine, districtKey(address.city), deliveryRate,
         admission.pricingPolicy, revisions, promotionSnapshot, promo.expiresAt, summary]);
     const cutoffs = [Date.now() + MAX_AGE, +proofUntil];
-    for (const date of [promo.expiresAt, saleContext.nextStartAt, ...priced.map(l => l.scheduledSale?.endsAt)]) {
+    for (const date of [deliveryRate.validUntil, promo.expiresAt, saleContext.nextStartAt, ...priced.map(l => l.scheduledSale?.endsAt)]) {
         if (date != null) cutoffs.push(+new Date(date));
     }
     const expiresAt = Math.min(...cutoffs);
@@ -162,6 +162,8 @@ const quoteHandler = guest => async (req, res) => {
         if (!shopId || input.error) throw fault('INVALID_CHECKOUT');
         const body = guest ? req.body : input.value;
         validateCart(body.items);
+        if (guest && (typeof body.customer?.fullName !== 'string' || !body.customer.fullName.trim() ||
+            body.customer.fullName.length > 160)) throw fault('INVALID_CHECKOUT');
         const phone = guest ? normalizeGuestContact(body) : normalizeBDPhone(body.shipping.address.phone);
         const address = destination(body, phone);
         if (!phone || typeof body.phoneVerificationToken !== 'string' || body.phoneVerificationToken.length > 512 ||

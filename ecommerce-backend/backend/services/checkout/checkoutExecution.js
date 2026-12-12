@@ -62,7 +62,7 @@ function rejectCheckout(req, res, err) {
     const key = Object.hasOwn(errors, err?.code) ? err.code : 'CHECKOUT_RETRYABLE';
     const [status, error] = errors[key];
     return res.status(status).json({ success: false, code: key === 'OUT_OF_STOCK' ? 'INSUFFICIENT_STOCK' : key,
-        requestId: req.id, error, ...(key === 'QUOTE_CHANGED' && err.quote ? { quote: err.quote } : {}) });
+        requestId: req.id, error, ...(['QUOTE_CHANGED', 'QUOTE_EXPIRED'].includes(key) && err.quote ? { quote: err.quote } : {}) });
 }
 const pending = (req, res) => res.status(202).json({
     success: false, code: 'CHECKOUT_PENDING', requestId: req.id, message: 'Checking the original order. Do not place another order.'

@@ -45,7 +45,8 @@ const verifyQuote = (token, shopId, rate) => {
     if (extra !== undefined || !data || !verifyProof('shipping-quote', data, signed)) throw fail('Invalid delivery quote. Refresh the delivery charge.');
     let quote;
     try { quote = JSON.parse(Buffer.from(data, 'base64url').toString()); } catch { throw fail('Invalid delivery quote.'); }
-    if (quote.shopId !== String(shopId) || quote.expiresAt < Date.now() || quote.configurationVersion !== rate.configurationVersion || quote.originalCharge !== rate.originalCharge || districtKey(quote.district) !== districtKey(rate.district) || quote.ruleId !== rate.ruleId) throw fail('Delivery charges changed or expired. Review the updated charge before ordering.');
+    if (quote.shopId !== String(shopId) || !Number.isSafeInteger(quote.expiresAt) || quote.expiresAt <= Date.now() || quote.configurationVersion !== rate.configurationVersion || quote.originalCharge !== rate.originalCharge || districtKey(quote.district) !== districtKey(rate.district) || quote.ruleId !== rate.ruleId) throw fail('Delivery charges changed or expired. Review the updated charge before ordering.');
+    return quote.expiresAt;
 };
 const getOrderShippingRate = async ({ shopId, district, token, session }) => {
     const shop = await Shop.findById(shopId).select('deliveryRates').session(session || null).lean();
@@ -53,7 +54,10 @@ const getOrderShippingRate = async ({ shopId, district, token, session }) => {
     const settings = settingsFor(shop);
     // Legacy zone labels never select the charge, even on unconfigured shops.
     const rate = resolveRate(settings, district);
-    if (token || settings.configured) verifyQuote(token, shopId, rate);
+    if (token || settings.configured) {
+        // The transport credential is never persisted in the rate snapshot.
+        Object.defineProperty(rate, 'validUntil', { value: verifyQuote(token, shopId, rate) });
+    }
     return rate;
 };
 module.exports = { districts, districtKey, settingsFor, normalizeSettings, resolveRate, issueQuote, verifyQuote, getOrderShippingRate };
