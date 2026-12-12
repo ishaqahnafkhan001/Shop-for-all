@@ -1,7 +1,10 @@
-// No network requests. Use the two fonts bundled with the locked Next package.
+// Use only the two fonts bundled with the locked Next package.
 const path = require('node:path');
-const local = name => path.resolve('node_modules/next/dist/next-devtools/server/font', name)
-    .replaceAll('\\', '/').replace(/^[A-Za-z]:/, '');
+// Webpack evaluates this file from the app, Turbopack from this directory.
+const local = name => process.env.SFA_FONT_ORIGIN
+    ? process.env.SFA_FONT_ORIGIN + '/' + name
+    : path.resolve(__dirname, '../../ecommerce-storefront/node_modules/next/dist/next-devtools/server/font', name)
+        .replaceAll('\\', '/').replace(/^[A-Za-z]:/, '');
 
 module.exports = {
     'https://fonts.googleapis.com/css2?family=Geist:wght@100..900&display=swap':
