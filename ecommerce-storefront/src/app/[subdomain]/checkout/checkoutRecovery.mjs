@@ -66,6 +66,7 @@ const reviewMessages = {
     PHONE_OTP_REQUIRED: "Verify your phone number before ordering.",
     INVALID_PROMOTION: "Check or remove the coupon before ordering.",
     COLLECTION_HOLD: "Review your order total and cash on delivery details.",
+    CHECKOUT_CONTACT_INVALID: "Enter a valid checkout email address.",
     CHECKOUT_CONTACT_MISMATCH: "Use the verified phone number for delivery.",
     SHIPPING_REVIEW_REQUIRED: "Review the updated delivery charge before ordering.",
 };

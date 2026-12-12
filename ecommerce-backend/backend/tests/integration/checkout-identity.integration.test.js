@@ -69,6 +69,11 @@ test('every delivery phone alias must match proof and guest coupon usage survive
     const shopId = ctx.data.shops.shopA._id;
     await Promotion.updateOne({ shop_id: shopId, code: 'SAVEA' }, { $set: { perCustomerLimit: 1 } });
     const payload = await guestRequest(ctx, 'one@example.test', { promotionCode: 'SAVEA' });
+    const invalid = await ctx.client().unsafePost(publicPath, {
+        ...payload, customer: { ...payload.customer, email: 'invalid' }
+    });
+    assert.equal(invalid.status, 400);
+    assert.equal(invalid.body.code, 'CHECKOUT_CONTACT_INVALID');
     const wrong = { ...payload.shippingAddress, phone: '01722222222' };
     for (const change of [
         { shippingAddress: wrong },

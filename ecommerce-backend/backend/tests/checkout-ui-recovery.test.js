@@ -41,6 +41,7 @@ test('Only an explicit receipt confirms checkout. Ambiguous and untrusted respon
     ]) assert.deepEqual(result(status, { code }), { state });
     assert.equal(result(400, { code: 'SHIPPING_REVIEW_REQUIRED' }).refreshQuote, true);
     assert.equal(result(400, { code: 'INVALID_CHECKOUT' }).state, 'review');
+    assert.equal(result(400, { code: 'CHECKOUT_CONTACT_INVALID' }).state, 'review');
     for (const status of [400, 404, 409, 422]) {
         assert.deepEqual(result(status, { code: 'INSUFFICIENT_STOCK' }, true), { state: 'pending' });
     }

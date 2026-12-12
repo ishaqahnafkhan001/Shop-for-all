@@ -1,3 +1,4 @@
+const logger = require('../services/logger');
 const { executeCheckout, rejectCheckout, fault } = require('../services/checkout/checkoutExecution');
 const { checkAuthenticatedBuyer, buildCheckoutIdentity } = require('../services/checkout/checkoutIdentity');
 const { ensureDeliveryFact } = require('../services/orders/financialFactService');
@@ -179,8 +180,9 @@ exports.syncOrderToPathao = async (req, res) => {
         });
 
     } catch (err) {
-        console.error("Pathao Sync Error:", err);
-        res.status(err.statusCode || 500).json({ success: false, error: err.message });
+        logger.error('order_courier_queue_failed', { requestId: req.id, error: err });
+        res.status(err.statusCode || 500).json({ success: false, requestId: req.id,
+            error: err.statusCode && err.statusCode < 500 ? err.message : 'Could not queue the shipment.' });
     }
 };
 
@@ -543,7 +545,7 @@ exports.getShopOrders = async (req, res) => {
         });
 
     } catch (err) {
-        console.error("Error fetching orders:", err);
+        logger.error('order_list_failed', { requestId: req.id, error: err });
         res.status(500).json({ success: false, error: "Failed to fetch orders" });
     }
 };
@@ -635,7 +637,7 @@ exports.updateOrderStatus = async (req, res) => {
         });
 
     } catch (err) {
-        console.error("Error updating order status:", err);
+        logger.error('order_update_failed', { requestId: req.id, error: err });
         res.status(err.statusCode || 500).json({ success: false, error: err.statusCode ? err.message : "Failed to update order status" });
     } finally { await session.endSession(); }
 };

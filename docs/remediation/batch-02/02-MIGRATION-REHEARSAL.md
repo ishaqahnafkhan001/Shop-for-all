@@ -1,5 +1,7 @@
 # Batch 2A · Migration rehearsal and operator procedure
 
+**Revision note.** The 2A command below is specific to `d3c9fdd`. The final cumulative version is `002-checkout`. Use the version identifiers in [03](03-CHECKOUT-RECOVERY-IMPLEMENTATION.md) for this batch's final code. A synthetic prior receipt with an incompatible checksum or unfinished state blocks advancement.
+
 **No real environment was accessed.** The runner is additive. It never drops or rebuilds an existing constraint. The public API and worker do not invoke it. File paths below are relative to `ecommerce-backend/backend`.
 
 ## Operator procedure for a separately approved environment

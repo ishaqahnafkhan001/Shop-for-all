@@ -57,14 +57,39 @@ async function testFiles(names) {
     if (names.length === 1 && names[0] === '--indexes') {
         return [path.join(root, 'tests/database-indexes/check-indexes.cjs')];
     }
-    const directory = path.join(root, 'tests/integration');
+    const browser = names[0] === '--browser';
+    if (browser) names = names.slice(1);
+    const directory = browser ? path.resolve(root, '../../ecommerce-admin/tests') : path.join(root, 'tests/integration');
+    const accepted = browser ? /^[\w-]+\.browser\.cjs$/ : /^[\w.-]+\.integration\.test\.js$/;
     const files = (await fs.readdir(directory, { withFileTypes: true }))
-        .filter(entry => entry.isFile() && /^[\w.-]+\.integration\.test\.js$/.test(entry.name))
+        .filter(entry => entry.isFile() && accepted.test(entry.name))
         .map(entry => entry.name).sort();
     if (!files.length || names.some(name => !files.includes(name))) {
-        throw new Error('Expected existing integration test basenames only.');
+        throw new Error('Expected existing test basenames for the selected suite only.');
     }
     return (names.length ? names : files).map(name => path.join(directory, name));
+}
+
+async function browserEnvironment(env, files) {
+    for (const relative of ['.', '../..', '../../ecommerce-admin', '../../ecommerce-storefront']) {
+        if ((await fs.readdir(path.resolve(root, relative))).some(name => /^\.env(?:\.|$)/i.test(name) && !name.endsWith('.example'))) {
+            throw new Error('Browser verification requires a clean checkout without local environment files.');
+        }
+    }
+    const { SFA_TEST_PLAYWRIGHT_MODULE: modulePath, SFA_TEST_CHROME: chrome } = env;
+    if (!modulePath || !path.isAbsolute(modulePath) ||
+        JSON.parse(await fs.readFile(path.join(modulePath, 'package.json'), 'utf8')).name !== 'playwright') {
+        throw new Error('Set SFA_TEST_PLAYWRIGHT_MODULE to the absolute directory of a trusted Playwright installation.');
+    }
+    if (!chrome || !path.isAbsolute(chrome) || !(await fs.stat(chrome)).isFile()) {
+        throw new Error('Set SFA_TEST_CHROME to the absolute path of a trusted Chrome or Chromium executable.');
+    }
+    if (files.some(file => /(?:checkout-recovery|reporting-shipping)\.browser\.cjs$/.test(file))) {
+        await fs.access(path.resolve(root, '../../ecommerce-storefront/.next/BUILD_ID')).catch(() => {
+            throw new Error('Build the clean storefront with scripts/verification/check.cjs build-storefront first.');
+        });
+    }
+    return { SFA_TEST_PLAYWRIGHT_MODULE: modulePath, SFA_TEST_CHROME: chrome };
 }
 
 async function run() {
@@ -74,6 +99,7 @@ async function run() {
     }
     if (process.env.MONGO_URI_TEST) throw new Error('Unset MONGO_URI_TEST. This runner creates its own database.');
     const files = await testFiles(process.argv.slice(2));
+    const browser = process.argv[2] === '--browser' ? await browserEnvironment(process.env, files) : {};
     const port = await availablePort();
     const dbPath = await fs.mkdtemp(path.join(await fs.realpath(os.tmpdir()), 'sfa-mongo-'));
     const created = await fs.lstat(dbPath);
@@ -103,7 +129,7 @@ async function run() {
         suite = spawn(process.execPath, [
             '--require', helper, '--test', '--test-concurrency=1', ...files
         ], { cwd: root, stdio: 'inherit', windowsHide: true, env: {
-            ...env, NODE_ENV: 'test', SFA_TEST_OWNER: JSON.stringify(owner),
+            ...env, ...browser, NODE_ENV: 'test', SFA_TEST_OWNER: JSON.stringify(owner),
             JWT_SECRET: secret(), CSRF_SECRET: secret(), SMS_MOCK_MODE: 'true'
         } });
         mongo.once('exit', () => { if (running(suite)) stop(); });
@@ -129,4 +155,4 @@ if (require.main === module) run().catch(error => {
     console.error('Isolated tests stopped:', error.message);
     process.exitCode = 1;
 });
-module.exports = { baseEnvironment, testFiles };
+module.exports = { availablePort, baseEnvironment, testFiles };

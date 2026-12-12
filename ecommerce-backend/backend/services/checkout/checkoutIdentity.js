@@ -29,7 +29,7 @@ const normalizeGuestContact = ({ customer, shipping, shippingAddress }) => {
     }
     if (!mailbox(customer.email)) {
         throw Object.assign(new Error('Enter a valid checkout email address.'), {
-            statusCode: 400, code: 'INVALID_CHECKOUT'
+            statusCode: 400, code: 'CHECKOUT_CONTACT_INVALID'
         });
     }
     return phone;
