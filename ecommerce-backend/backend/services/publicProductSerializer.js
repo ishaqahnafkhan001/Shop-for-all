@@ -54,6 +54,14 @@ const PUBLIC_PRODUCT_CARD_PROJECT = {
     scheduledSale: 1,
     averageRating: 1,
     numReviews: 1,
+    // Internal projection used to price the first available option on cards.
+    // Never expose balances, supplier costs, or a partial selectable variant list.
+    _cardVariants: { $map: {
+        input: activeVariants, as: 'variant', in: {
+            pricing: { price: '$$variant.pricing.price' }, priceOverride: '$$variant.priceOverride',
+            available: { $gt: [stockByVariant.$map.in, 0] }
+        }
+    } },
     totalStock: { $sum: stockByVariant },
     variantCount: { $size: activeVariants },
     uniformVariantStock: { $let: {
@@ -153,6 +161,7 @@ const sanitizePublicProduct = (product) => {
     clean.specifications = sanitizePublicKeyValueItems(clean.specifications);
     clean.comments = sanitizePublicKeyValueItems(clean.comments);
     delete clean.sellerFacts;
+    delete clean._cardVariants;
     delete clean.entitlementMedia;
     delete clean.planArchive;
     delete clean.__v;

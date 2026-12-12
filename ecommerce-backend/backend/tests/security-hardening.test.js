@@ -385,15 +385,19 @@ test('low stock warnings are queued, tenant-scoped, and sent only on threshold c
 test('promotion scheduling is enforced by backend checkout evaluation and exposed in admin UI', () => {
     const promotionModel = read('models/Promotion.js');
     const promotionService = read('services/promotionService.js');
+    const rules = read('services/promotionRules.js');
     const promotionController = read('controllers/promotionController.js');
     const promotionsPage = readProject('ecommerce-admin/src/pages/dashboard/Promotions.jsx');
 
     assert.match(promotionModel, /startsAt/);
     assert.match(promotionModel, /expiresAt/);
-    assert.match(promotionModel, /Promotion expiry date must be after start date/);
-    assert.match(promotionService, /promotion\.startsAt && new Date\(promotion\.startsAt\) > now/);
+    assert.match(promotionModel, /termsError\(this\)/);
+    assert.match(rules, /\+startsAt >= \+expiresAt/);
+    assert.match(promotionService, /availability\(promotion, new Date\(\)\)/);
+    assert.match(promotionService, /offer\.startsAt && \+offer\.startsAt > \+now/);
     assert.match(promotionService, /Coupon has not started yet/);
-    assert.match(promotionService, /promotion\.expiresAt && new Date\(promotion\.expiresAt\) < now/);
+    assert.match(promotionService, /offer\.expiresAt && \+offer\.expiresAt <= \+now/);
+    assert.match(promotionService, /redeemPromotion[\s\S]*startsAt: \{ \$lte: now \}[\s\S]*expiresAt: \{ \$gt: now \}/);
     assert.match(promotionController, /shop_id:\s*req\.tenantId/);
     assert.match(promotionsPage, /startsAt/);
     assert.match(promotionsPage, /Scheduled/);

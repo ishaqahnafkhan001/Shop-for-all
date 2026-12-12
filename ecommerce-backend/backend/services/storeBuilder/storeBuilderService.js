@@ -47,7 +47,7 @@ const BUILDER_SHOP_FIELDS = [
     'badgeStatus', 'badgeType', 'badgeApprovedAt', 'badgeExpiresAt', 'badgeRevokedAt',
     'verification.status', 'verification.phoneVerified', 'verification.phoneVerifiedAt', 'verification.isVendorVerified', 'verification.verifiedAt'
 ].join(' ');
-const PREVIEW_PRODUCT_FIELDS = '_id title slug category tags images imageAltText coverMediaId entitlementMedia pricing.sellingPrice pricing.discount pricing.salePrice pricing.compareAtPrice averageRating numReviews variants._id variants.stock variants.inventory.reservedStock variants.priceOverride variants.pricing.price variants.attributes variants.image variants.isActive variants.status options features specifications comments status isActive';
+const PREVIEW_PRODUCT_FIELDS = '_id title slug category collections tags images imageAltText coverMediaId entitlementMedia pricing.sellingPrice pricing.discount pricing.salePrice pricing.compareAtPrice averageRating numReviews variants._id variants.stock variants.inventory.reservedStock variants.priceOverride variants.pricing.price variants.attributes variants.image variants.isActive variants.status options features specifications comments status isActive';
 
 const getActorId = (req) => req?.user?._id || req?.user?.id || null;
 const getActorName = (req) => String(req?.user?.fullName || req?.user?.email || req?.user?.role || 'Vendor').slice(0, 120);

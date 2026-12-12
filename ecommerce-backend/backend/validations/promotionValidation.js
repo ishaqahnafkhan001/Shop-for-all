@@ -1,7 +1,10 @@
 const { z } = require('zod');
+const { parseTaka } = require('../services/finance/money');
+const { validRate } = require('../services/promotionRules');
 
 const ids = z.array(z.string().regex(/^[a-f\d]{24}$/i).toLowerCase());
 const amount = z.number().nonnegative().max(Number.MAX_SAFE_INTEGER);
+const bdt = amount.refine(n => { try { parseTaka(n); return true; } catch { return false; } });
 const date = z.union([z.iso.datetime({ offset: true }), z.iso.date()]).nullable();
 
 // A scope change replaces the old selection, including IDs from the previous scope.
@@ -19,7 +22,7 @@ const appliesTo = z.strictObject({
 const buyXGetY = z.strictObject({
     buyQuantity: z.int().nonnegative().optional(),
     getQuantity: z.int().nonnegative().optional(),
-    getDiscountPercent: z.number().min(0).max(100).optional()
+    getDiscountPercent: z.number().refine(validRate).optional()
 }).refine(value => Object.keys(value).length > 0);
 
 // Neither schema accepts document metadata, ownership, plan state or usage counters.
@@ -30,7 +33,7 @@ const createPromotionSchema = z.strictObject({
     value: amount.optional(),
     appliesTo: appliesTo.optional(),
     buyXGetY: buyXGetY.optional(),
-    minSubtotal: amount.optional(),
+    minSubtotal: bdt.optional(),
     startsAt: date.optional(),
     expiresAt: date.optional(),
     usageLimit: z.int().positive().nullable().optional(),

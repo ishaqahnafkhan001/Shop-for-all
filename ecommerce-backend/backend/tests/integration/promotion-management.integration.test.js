@@ -127,18 +127,27 @@ test('both shops can use the same coupon code and independently manage the merch
     assert.equal((await a.unsafePatch(url, { code: 'RENAME' })).status, 409);
     assert.equal((await Promotion.findOne(selector)).code, 'NEW_EARLY');
 
-    // Deletion preserves order history. Reuse starts a new total counter, but the
-    // existing per-customer lookup still counts past orders with the same code.
-    assert.equal((await a.unsafeDelete(url)).status, 200);
-    assert.equal(await Promotion.countDocuments({ _id: initial._id }), 0);
-    const replacement = await a.unsafePost(path, { ...coupon, code: 'NEW_EARLY' });
-    assert.equal(replacement.status, 201, replacement.text);
-    assert.equal(replacement.body.data.usageCount, 0);
+    // The retired-code policy supersedes the earlier observation that deletion
+    // reset the aggregate. Check the actor history and the retained counter.
     const evaluation = await evaluatePromotion({
         shopId: shopA._id, code: 'NEW_EARLY', customerId: order.customer, subtotal: 1200
     });
     assert.equal(evaluation.valid, false);
     assert.equal(evaluation.error, 'Coupon usage limit reached for this customer');
+    const originalOrder = await Order.findById(order._id).lean();
+    const archived = await a.unsafeDelete(url);
+    assert.equal(archived.status, 200);
+    assert.equal(archived.body.data.archived, true);
+    assert.equal(await Promotion.countDocuments({ _id: initial._id, archivedAt: null }), 0);
+    assert.equal(await Promotion.countDocuments({ _id: initial._id, archivedAt: { $type: 'date' },
+        isActive: false, usageCount: 1 }), 1);
+    assert.equal((await a.unsafePatch(url, { isActive: true })).status, 404);
+    const replacement = await a.unsafePost(path, { ...coupon, code: 'NEW_EARLY' });
+    assert.equal(replacement.status, 409, replacement.text);
+    assert.equal((await Promotion.findOne(selector)).usageCount, 1);
+    assert.equal((await evaluatePromotion({ shopId: shopA._id, code: 'NEW_EARLY',
+        customerId: order.customer, subtotal: 1200 })).valid, false);
+    assert.deepEqual(await Order.findById(order._id).lean(), originalOrder);
     assert.deepEqual(await Promotion.find({ shop_id: shopB._id }).lean(), shopBBefore);
 });
 

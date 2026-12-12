@@ -75,6 +75,7 @@ const normalizeSearchText = (value = '') => (
 );
 
 const addComputedProductFields = (product) => {
+    if (product.pricingHold) return { ...product, finalPrice: null };
     if (product.finalPrice !== undefined || product.salePrice !== undefined || product.pricing?.salePrice !== undefined) {
         return {
             ...product,

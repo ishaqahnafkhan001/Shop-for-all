@@ -1,7 +1,10 @@
-const { parseTaka, toTaka, discountedPrice } = require('../finance/money');
+const { parseTaka, toTaka, discountedPrice, CollectionHold } = require('../finance/money');
 const mongoose = require('mongoose');
 
 const ScheduledSale = require('../../models/ScheduledSale');
+const Shop = require('../../models/Shop');
+const { validRate } = require('../promotionRules');
+const { sellableStock } = require('../inventoryQuantity');
 const Product = require('../../models/Product');
 const Collection = require('../../models/Collection');
 const cache = require('../cacheService');
@@ -37,11 +40,6 @@ const toSafeDate = (value) => {
     return Number.isFinite(date.getTime()) ? date : null;
 };
 
-const toIdArray = (value = []) => {
-    if (Array.isArray(value)) return value;
-    return String(value || '').split(',');
-};
-
 const getRuntimeStatus = (sale, now = new Date()) => {
     if (!sale || sale.status === 'cancelled') return 'cancelled';
     if (sale.status === 'ended') return 'ended';
@@ -63,33 +61,33 @@ const invalidateSaleCache = async (shopId) => {
     ]);
 };
 
+const isoDate = require('zod').z.iso.datetime({ offset: true });
+const saleDate = value => value instanceof Date ? value : isoDate.safeParse(value).success ? new Date(value) : null;
 const normalizePayload = (payload = {}) => {
-    const startsAt = new Date(payload.startsAt);
-    const endsAt = new Date(payload.endsAt);
-    if (!Number.isFinite(startsAt.getTime())) throw new Error('Sale start time is required');
-    if (!Number.isFinite(endsAt.getTime())) throw new Error('Sale end time is required');
+    if (typeof payload.name !== 'string' || !stripText(payload.name)) throw new Error('Enter a sale name');
+    const startsAt = saleDate(payload.startsAt);
+    const endsAt = saleDate(payload.endsAt);
+    if (!startsAt || !Number.isFinite(+startsAt)) throw new Error('Sale start time is required');
+    if (!endsAt || !Number.isFinite(+endsAt)) throw new Error('Sale end time is required');
     if (endsAt <= startsAt) throw new Error('Sale end time must be after start time');
-
-    const discountType = payload.discountType === 'fixed' ? 'fixed' : 'percentage';
-    const discountValue = Math.max(0, Number(payload.discountValue) || 0);
-    if (discountType === 'percentage' && discountValue > 100) {
-        throw new Error('Percentage discount cannot exceed 100');
+    const { discountType, discountValue, scope, priority = 0 } = payload;
+    if (typeof discountValue !== 'number' || !['percentage', 'fixed'].includes(discountType) ||
+        (discountType === 'percentage' ? !validRate(discountValue) : !parseTaka(discountValue))) {
+        throw new Error('Choose a positive fixed price reduction or a percentage up to 100');
     }
-
-    const validScopes = new Set(['all_products', 'selected_products', 'selected_collections']);
-    const scope = validScopes.has(payload.scope) ? payload.scope : 'all_products';
-    const productIds = scope === 'selected_products'
-        ? [...new Set(toIdArray(payload.productIds).map(String).filter(isObjectId))]
-        : [];
-    const collectionIds = scope === 'selected_collections'
-        ? [...new Set(toIdArray(payload.collectionIds).map(String).filter(isObjectId))]
-        : [];
-    if (scope === 'selected_products' && productIds.length === 0) {
-        throw new Error('Select at least one product for this sale');
+    if (!Number.isSafeInteger(priority) || priority < 0) throw new Error('Enter a nonnegative priority');
+    if (!['all_products', 'selected_products', 'selected_collections'].includes(scope)) {
+        throw new Error('Choose an explicit sale scope');
     }
-    if (scope === 'selected_collections' && collectionIds.length === 0) {
-        throw new Error('Select at least one collection for this sale');
-    }
+    const ids = (values = [], required) => {
+        if (!Array.isArray(values) || Boolean(values.length) !== required ||
+            values.some(value => !mongoose.isObjectIdOrHexString(value))) throw new Error('Choose a valid sale selection');
+        const clean = [...new Set(values.map(id => String(id).toLowerCase()))];
+        if (clean.length !== values.length) throw new Error('Duplicate sale selection');
+        return clean;
+    };
+    const productIds = ids(payload.productIds, scope === 'selected_products');
+    const collectionIds = ids(payload.collectionIds, scope === 'selected_collections');
 
     return {
         name: stripText(payload.name, 120),
@@ -99,10 +97,10 @@ const normalizePayload = (payload = {}) => {
         collectionIds,
         discountType,
         discountValue,
-        priority: Math.max(0, Number(payload.priority) || 0),
+        priority,
         startsAt,
         endsAt,
-        status: getRuntimeStatus({ status: payload.status || 'scheduled', startsAt, endsAt }),
+        status: getRuntimeStatus({ status: 'scheduled', startsAt, endsAt }),
         popup: {
             enabled: Boolean(payload.popup?.enabled),
             title: stripText(payload.popup?.title, 120),
@@ -120,30 +118,6 @@ const normalizePayload = (payload = {}) => {
             mobileImage: sanitizeUrl(payload.popup?.mobileImage)
         }
     };
-};
-
-const assertProductsBelongToShop = async ({ shopId, productIds = [] }) => {
-    if (!productIds.length) return;
-    const count = await Product.countDocuments({
-        _id: { $in: productIds },
-        shop_id: shopId,
-        isDeleted: false
-    });
-    if (count !== productIds.length) {
-        throw new Error('One or more selected products do not belong to this shop');
-    }
-};
-
-const assertCollectionsBelongToShop = async ({ shopId, collectionIds = [] }) => {
-    if (!collectionIds.length) return;
-    const count = await Collection.countDocuments({
-        _id: { $in: collectionIds },
-        shop_id: shopId,
-        isActive: true
-    });
-    if (count !== collectionIds.length) {
-        throw new Error('One or more selected collections do not belong to this shop');
-    }
 };
 
 const listScheduledSales = async ({ shopId, page = 1, limit = 25, status }) => {
@@ -206,48 +180,92 @@ const listSaleCollections = async ({ shopId, search = '', limit = 50 } = {}) => 
         .lean();
 };
 
-const createScheduledSale = async ({ shopId, userId, payload }) => {
-    const clean = normalizePayload(payload);
-    await assertProductsBelongToShop({ shopId, productIds: clean.productIds });
-    await assertCollectionsBelongToShop({ shopId, collectionIds: clean.collectionIds });
-    const sale = await ScheduledSale.create({
-        ...clean,
-        shop_id: shopId,
-        createdBy: userId,
-        updatedBy: userId
-    });
-    await invalidateSaleCache(shopId);
-    return sale;
-};
+async function checkSaleSelection(shopId, clean, session) {
+    const selected = { shop_id: shopId, isDeleted: false };
+    if (clean.scope === 'selected_products') {
+        selected._id = { $in: clean.productIds };
+        if (await Product.countDocuments(selected).session(session) !== clean.productIds.length) {
+            throw new Error('One or more selected products do not belong to this shop');
+        }
+    } else if (clean.scope === 'selected_collections') {
+        const collections = await Collection.find({ shop_id: shopId, isActive: true, _id: { $in: clean.collectionIds } })
+            .select({ _id: 1, productIds: { $slice: 50 } }).session(session).lean();
+        if (collections.length !== clean.collectionIds.length) {
+            throw new Error('One or more selected collections do not belong to this shop');
+        }
+        selected.$or = [
+            { collections: { $in: clean.collectionIds } },
+            { _id: { $in: collections.flatMap(row => row.productIds || []).slice(0, 50) } }
+        ];
+    }
+    if (clean.discountType !== 'percentage') return;
+    // Early feedback is bounded. A future price, membership or product can
+    // still change, so the checkout always computes exact prices again.
+    const sample = await Product.find({ ...selected, status: 'Published', isActive: true })
+        .select('pricing.sellingPrice pricing.discount variants.pricing.price variants.priceOverride variants.isActive variants.status')
+        .sort({ _id: 1 }).limit(50).session(session).lean();
+    for (const product of sample) {
+        for (const variant of product.variants || []) {
+            if (variant.status !== 'active' || variant.isActive !== true) continue;
+            try {
+                calculateSalePrice({ basePrice: getBaseFinalPrice(product, variant), sale: clean });
+            } catch (error) {
+                if (error.code !== 'COLLECTION_HOLD') throw error;
+                throw new Error('The discount requires fractional paisa for a current variant. Choose a different amount.');
+            }
+        }
+    }
+}
 
-const updateScheduledSale = async ({ shopId, saleId, userId, payload }) => {
-    const sale = await ScheduledSale.findOne({ _id: saleId, shop_id: shopId });
-    if (!sale) return null;
-    if (sale.status === 'cancelled') throw new Error('Cancelled sales cannot be edited');
-
-    const clean = normalizePayload({
-        ...sale.toObject(),
-        ...payload,
-        status: sale.status === 'plan_blocked' ? 'scheduled' : (payload.status || sale.status),
-        popup: { ...(sale.popup || {}), ...(payload.popup || {}) }
-    });
-    await assertProductsBelongToShop({ shopId, productIds: clean.productIds });
-    await assertCollectionsBelongToShop({ shopId, collectionIds: clean.collectionIds });
-    Object.assign(sale, clean, { updatedBy: userId });
-    await sale.save();
-    await invalidateSaleCache(shopId);
-    return sale;
-};
-
-const cancelScheduledSale = async ({ shopId, saleId, userId }) => {
-    const sale = await ScheduledSale.findOneAndUpdate(
-        { _id: saleId, shop_id: shopId, status: { $ne: 'cancelled' } },
-        { $set: { status: 'cancelled', cancelledAt: new Date(), updatedBy: userId } },
-        { new: true }
-    );
+// The same shop write is also in the order transaction. Inserting a competing
+// sale, including a brand new winner, cannot silently change an accepted quote.
+async function mutateSale(shopId, mutate) {
+    const sale = await mongoose.connection.transaction(async session => {
+        const result = await mutate(session);
+        if (!result) return null;
+        const changed = await Shop.updateOne({ _id: shopId }, { $inc: { saleFence: 1 } }, { session, timestamps: false });
+        if (!changed.matchedCount) throw new Error('Store unavailable');
+        return result;
+    }, { readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' } });
     if (sale) await invalidateSaleCache(shopId);
     return sale;
+}
+
+const createScheduledSale = async ({ shopId, userId, payload }) => {
+    const clean = normalizePayload(payload);
+    return mutateSale(shopId, async session => {
+        await checkSaleSelection(shopId, clean, session);
+        const [sale] = await ScheduledSale.create([{
+            ...clean, shop_id: shopId, createdBy: userId, updatedBy: userId
+        }], { session });
+        return sale;
+    });
 };
+
+const updateScheduledSale = async ({ shopId, saleId, userId, payload }) => mutateSale(shopId, async session => {
+    const sale = await ScheduledSale.findOne({ _id: saleId, shop_id: shopId }).session(session);
+    if (!sale) return null;
+    if (sale.status === 'cancelled') throw new Error('Cancelled sales cannot be edited');
+    const prior = sale.toObject();
+    const clean = normalizePayload({
+        ...prior,
+        ...(payload.scope && payload.scope !== prior.scope ? { productIds: [], collectionIds: [] } : {}),
+        ...payload, status: 'scheduled',
+        popup: { ...(prior.popup || {}), ...(payload.popup || {}) }
+    });
+    await checkSaleSelection(shopId, clean, session);
+    Object.assign(sale, clean, { updatedBy: userId, processingState: 'idle', processingBy: '',
+        processingStartedAt: null, processingCompletedAt: null, retryCount: 0, lastProcessingError: '' });
+    return sale.save({ session });
+});
+
+const cancelScheduledSale = async ({ shopId, saleId, userId }) => mutateSale(shopId, async session =>
+    ScheduledSale.findOneAndUpdate(
+        { _id: saleId, shop_id: shopId, status: { $ne: 'cancelled' } },
+        { $set: { status: 'cancelled', cancelledAt: new Date(), updatedBy: userId,
+            processingBy: '', processingState: 'completed', processingCompletedAt: new Date() }, $inc: { __v: 1 } },
+        { session, returnDocument: 'after' }
+    ));
 
 const getActiveScheduledSales = async (scope = {}) => {
     if (!(await hasFeature(scope.shopId, 'scheduledSales'))) return [];
@@ -273,20 +291,37 @@ const readActiveScheduledSales = async ({ shopId, productIds = [], now = new Dat
     return request.lean();
 };
 
-const getCollectionMembershipForProducts = async ({ shopId, productIds = [], session, checkDeadline } = {}) => {
+// A sale that begins after the snapshot can change the winning offer even when
+// no sale is active yet. A future collection may affect this cart, so cut the
+// quote short conservatively without enumerating its current membership.
+async function nextSaleStart({ shopId, productIds, now, session, checkDeadline }) {
+    const query = ScheduledSale.findOne({
+        shop_id: shopId, status: { $in: ['scheduled', 'active'] }, startsAt: { $gt: now },
+        $or: [
+            { scope: { $in: ['all_products', 'selected_collections'] } },
+            { scope: 'selected_products', productIds: { $in: productIds } }
+        ]
+    }).sort({ startsAt: 1 }).select('startsAt').session(session);
+    if (checkDeadline) query.setOptions({ timeoutMS: checkDeadline() });
+    return (await query.lean())?.startsAt ?? null;
+}
+
+const getCollectionMembershipForProducts = async ({ shopId, productIds = [], sales, session, checkDeadline } = {}) => {
     const ids = productIds.map(String).filter(isObjectId);
     if (!ids.length) return new Map();
 
+    const candidates = [...new Set(sales.flatMap(sale => sale.collectionIds || []).map(String).filter(isObjectId))];
     const request = Collection.find({
-        shop_id: shopId,
-        isActive: true,
-        productIds: { $in: ids }
-    }).select('_id productIds').lean();
+        shop_id: shopId, isActive: true, _id: { $in: candidates }
+    }).select({ _id: 1, productIds: { $setIntersection: [
+        { $ifNull: ['$productIds', []] }, ids.map(id => new mongoose.Types.ObjectId(id))
+    ] } }).lean();
     if (session) request.session(session);
     if (checkDeadline) request.setOptions({ timeoutMS: checkDeadline() });
 
     const collections = await request;
     const membership = new Map();
+    membership.active = new Set(collections.map(row => String(row._id)));
     collections.forEach(collection => {
         const collectionId = String(collection._id);
         (collection.productIds || []).forEach(productId => {
@@ -302,7 +337,7 @@ const getCollectionMembershipForProducts = async ({ shopId, productIds = [], ses
 
 const getBaseFinalPrice = (product = {}, variant = null) => {
     const variantPrice = variant?.pricing?.price ?? variant?.priceOverride;
-    const sellingPrice = variantPrice ?? product.pricing?.sellingPrice ?? product.sellingPrice ?? 0;
+    const sellingPrice = variantPrice ?? product.pricing?.sellingPrice ?? product.sellingPrice;
     return discountedPrice(sellingPrice, product.pricing?.discount ?? product.discount ?? 0);
 };
 
@@ -311,6 +346,7 @@ const calculateSalePrice = ({ basePrice, sale }) => {
     if (sale.discountType === 'fixed') {
         return toTaka(Math.max(0, parseTaka(basePrice) - parseTaka(sale.discountValue)));
     }
+    if (sale.discountType !== 'percentage') throw new CollectionHold();
     return discountedPrice(basePrice, sale.discountValue);
 };
 
@@ -325,7 +361,7 @@ const saleAppliesToProduct = (sale = {}, product = {}, collectionMembership = ne
     }
     if (sale.scope === 'selected_collections') {
         const directCollections = Array.isArray(product.collections)
-            ? product.collections.map(String)
+            ? product.collections.map(String).filter(id => !collectionMembership.active || collectionMembership.active.has(id))
             : [];
         if ((sale.collectionIds || []).some(id => directCollections.includes(String(id)))) {
             return true;
@@ -394,53 +430,64 @@ const buildPricingResult = ({ product, variant = null, sales = [], quantity = 1,
     };
 };
 
-const applyScheduledSaleToProduct = (product = {}, sales = [], collectionMembership = new Map()) => {
-    let best;
-    try { best = getBestSaleForProduct({ product, sales, collectionMembership }); }
-    catch (error) {
+const snapshotSale = best => best ? {
+    saleId: best.sale._id,
+    revision: best.sale.__v ?? 0,
+    name: best.sale.name,
+    discountType: best.sale.discountType,
+    discountValue: best.sale.discountValue,
+    discountAmount: best.discountAmount,
+    priority: Number(best.sale.priority || 0),
+    scope: best.sale.scope,
+    startsAt: best.sale.startsAt,
+    endsAt: best.sale.endsAt
+} : null;
+
+const displayTerms = (product, variant, sales, collectionMembership) => {
+    try {
+        const best = getBestSaleForProduct({ product, variant, sales, collectionMembership });
+        return {
+            finalPrice: best?.salePrice ?? getBaseFinalPrice(product, variant),
+            scheduledSale: snapshotSale(best),
+            ...(best ? { salePrice: best.salePrice, compareAtPrice: best.basePrice } : {})
+        };
+    } catch (error) {
         if (error.code !== 'COLLECTION_HOLD') throw error;
-        // Keep the catalog readable when one historical offer cannot be priced.
-        // The actual checkout uses getBestSaleForProduct directly and rejects it.
-        return { ...product, pricingHold: true, finalPrice: null };
+        return { pricingHold: true, finalPrice: null, scheduledSale: null };
     }
-    if (!best) return product;
+};
 
-    const saleSnapshot = {
-        saleId: best.sale._id,
-        name: best.sale.name,
-        discountType: best.sale.discountType,
-        discountValue: best.sale.discountValue,
-        discountAmount: best.discountAmount,
-        priority: Number(best.sale.priority || 0),
-        scope: best.sale.scope || 'all_products',
-        startsAt: best.sale.startsAt,
-        endsAt: best.sale.endsAt
-    };
-
-    return {
-        ...product,
-        finalPrice: best.salePrice,
-        salePrice: best.salePrice,
-        compareAtPrice: best.basePrice,
-        scheduledSale: saleSnapshot,
-        pricing: {
-            ...(product.pricing || {}),
-            salePrice: best.salePrice,
-            compareAtPrice: best.basePrice
-        }
-    };
+const applyScheduledSaleToProduct = (product = {}, sales = [], collectionMembership = new Map()) => {
+    const { _cardVariants, ...clean } = product;
+    const variants = _cardVariants || product.variants;
+    const choices = variants?.filter(v => v.isActive !== false && (v.status ?? 'active') === 'active');
+    const first = choices?.find(v => _cardVariants ? v.available : sellableStock(v) > 0) || choices?.[0];
+    const terms = displayTerms(product, first, sales, collectionMembership);
+    if (!variants && !terms.scheduledSale && !terms.pricingHold) return clean;
+    const result = { ...clean, ...terms };
+    if (terms.scheduledSale) {
+        result.pricing = { ...(product.pricing || {}), salePrice: terms.salePrice, compareAtPrice: terms.compareAtPrice };
+    } else if (first) {
+        result.compareAtPrice = first.pricing?.price ?? first.priceOverride ?? product.pricing?.sellingPrice;
+    }
+    if (product.variants) {
+        result.variants = product.variants.map(variant => {
+            const raw = variant.toObject ? variant.toObject() : variant;
+            if (raw.isActive === false || (raw.status ?? 'active') !== 'active') return raw;
+            const price = variant === first ? terms : displayTerms(product, variant, sales, collectionMembership);
+            return { ...raw, ...price };
+        });
+    }
+    return result;
 };
 
 const applyScheduledSalesToProducts = async ({ shopId, products = [], now = new Date() }) => {
     const ids = products.map(product => product?._id).filter(Boolean);
     if (!ids.length) return products;
-    if (!(await hasFeature(shopId, 'scheduledSales'))) return products;
-    const [sales, collectionMembership] = await Promise.all([
-        getActiveScheduledSales({ shopId, productIds: ids, now }),
-        getCollectionMembershipForProducts({ shopId, productIds: ids })
-    ]);
-    if (!sales.length) return products;
-    return products.map(product => applyScheduledSaleToProduct(product, sales, collectionMembership));
+    const sales = await getActiveScheduledSales({ shopId, productIds: ids, now });
+    const membership = sales.some(sale => sale.scope === 'selected_collections')
+        ? await getCollectionMembershipForProducts({ shopId, productIds: ids, sales }) : new Map();
+    return products.map(product => applyScheduledSaleToProduct(product, sales, membership));
 };
 
 const getActiveSalePopups = async ({ shopId, now = new Date(), limit = 3 } = {}) => {
@@ -470,11 +517,14 @@ const getActiveSalePopups = async ({ shopId, now = new Date(), limit = 3 } = {})
     })
         .sort({ priority: -1, startsAt: 1, createdAt: 1 })
         .limit(Math.min(Math.max(Number(limit) || 3, 1), 6))
-        .select('name discountType discountValue priority startsAt endsAt popup updatedAt')
+        .select('name scope discountType discountValue priority startsAt endsAt popup updatedAt')
         .lean();
 
-    return sales.map(sale => ({
+    return sales.filter(sale => ['selected_products', 'selected_collections', 'all_products'].includes(sale.scope) &&
+        (sale.discountType === 'percentage' ? validRate(sale.discountValue) : sale.discountType === 'fixed' && sale.discountValue > 0))
+        .map(sale => ({
         saleId: sale._id,
+        scope: sale.scope,
         version: sale.updatedAt ? new Date(sale.updatedAt).getTime() : new Date(sale.startsAt).getTime(),
         name: sale.name,
         discountType: sale.discountType,
@@ -495,13 +545,14 @@ const getActiveSalePopups = async ({ shopId, now = new Date(), limit = 3 } = {})
 const getScheduledSaleLinePrice = async ({ shopId, product, variant, session, admission, saleContext = {} }) => {
     // This context lives for just one checkout transaction attempt.
     if (!saleContext.sales) {
-        const scope = { shopId, productIds: saleContext.productIds || [product._id], session,
+        const scope = { shopId, productIds: saleContext.productIds || [product._id], session, now: new Date(),
             checkDeadline: saleContext.checkDeadline };
         // Checkout already resolved this feature from its own transactional snapshot.
         saleContext.sales = admission?.permitsScheduledSales?.(shopId, session)
             ? await readActiveScheduledSales(scope) : await getActiveScheduledSales(scope);
         saleContext.collectionMembership = saleContext.sales.some(sale => sale.scope === 'selected_collections')
-            ? await getCollectionMembershipForProducts(scope) : new Map();
+            ? await getCollectionMembershipForProducts({ ...scope, sales: saleContext.sales }) : new Map();
+        if (session) saleContext.nextStartAt = await nextSaleStart(scope);
     }
     const { sales, collectionMembership } = saleContext;
     const best = getBestSaleForProduct({ product, sales, variant, collectionMembership });
@@ -509,17 +560,7 @@ const getScheduledSaleLinePrice = async ({ shopId, product, variant, session, ad
         unitPrice: best.salePrice,
         compareAtPrice: best.basePrice,
         pricing: buildPricingResult({ product, variant, sales, collectionMembership }),
-        scheduledSale: {
-            saleId: best.sale._id,
-            name: best.sale.name,
-            discountType: best.sale.discountType,
-            discountValue: best.sale.discountValue,
-            discountAmount: best.discountAmount,
-            priority: Number(best.sale.priority || 0),
-            scope: best.sale.scope || 'all_products',
-            startsAt: best.sale.startsAt,
-            endsAt: best.sale.endsAt
-        }
+        scheduledSale: snapshotSale(best)
     } : null;
 };
 

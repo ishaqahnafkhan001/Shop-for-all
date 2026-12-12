@@ -352,6 +352,7 @@ exports.getPublicShopDetails = async (req, res) => {
                         numReviews: 1,
                         totalStock: PUBLIC_PRODUCT_CARD_PROJECT.totalStock,
                         variantCount: PUBLIC_PRODUCT_CARD_PROJECT.variantCount,
+                        _cardVariants: PUBLIC_PRODUCT_CARD_PROJECT._cardVariants,
                         uniformVariantStock: PUBLIC_PRODUCT_CARD_PROJECT.uniformVariantStock
                     }
                 }
