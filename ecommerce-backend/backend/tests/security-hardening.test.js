@@ -378,8 +378,8 @@ test('low stock warnings are queued, tenant-scoped, and sent only on threshold c
     assert.match(worker, /markLowStockAlertFailed/);
     assert.match(productController, /enqueueLowStockAlertsForLogs\(logsToInsert\)/);
     assert.match(inventoryController, /enqueueLowStockAlertFromStockChange/);
-    assert.match(orderController, /enqueueLowStockAlertsForLogs\(logsWithRef\)/);
-    assert.match(publicController, /enqueueLowStockAlertsForLogs\(logsWithRef\)/);
+    assert.match(orderController, /enqueueLowStockAlertsForLogs\(logsWithRef, byId\)/);
+    assert.match(publicController, /enqueueLowStockAlertsForLogs\(logsWithRef, byId\)/);
 });
 
 test('promotion scheduling is enforced by backend checkout evaluation and exposed in admin UI', () => {
@@ -550,7 +550,8 @@ test('dangerous super admin actions require reason and protect verification susp
     assert.match(vendorVerification, /runCriticalGovernanceAction/);
     assert.match(vendorVerification, /createAuditIntent/);
     assert.match(verificationService, /if \(isVerificationSuspension\(shop\)\) \{[\s\S]*shop\.approvalStatus = 'Approved'[\s\S]*shop\.isActive = true[\s\S]*shop\.suspensionReason = ''[\s\S]*\}/);
-    assert.match(verificationService, /shop\.suspensionReason !== VERIFICATION_SUSPENSION_REASON/);
+    assert.match(verificationService, /if \(phoneVerified && !isManuallySuspended\(shop\)\)/);
+    assert.doesNotMatch(verificationService, /suspensionReason [!=]== VERIFICATION_SUSPENSION_REASON/);
 });
 
 test('super admin sensitive actions create platform audit entries', () => {

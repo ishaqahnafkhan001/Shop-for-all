@@ -50,6 +50,7 @@ const errors = {
     CHECKOUT_KEY_CONFLICT: [409, 'This request was already used for different order details.'],
     CHECKOUT_IN_PROGRESS: [409, 'Checkout is still processing. Check the original request.'],
     OUT_OF_STOCK: [409, 'Insufficient stock for the selected items.'],
+    INVENTORY_REVIEW_REQUIRED: [409, 'The selected inventory needs review before ordering.'],
     SHIPPING_REVIEW_REQUIRED: [400, 'Delivery charges changed or expired. Review the charge before ordering.'],
     CHECKOUT_RETRYABLE: [503, 'Checkout could not be completed. Retry the same request.']
 };
@@ -256,7 +257,8 @@ function execution(store) {
                     if (await recover(id, req, res, 'racing')) return;
                     if (err.code === 11000 && (err.keyPattern?._id || err.keyPattern?.activeSession)) throw fault('CHECKOUT_IN_PROGRESS');
                     if (!transient(err)) throw err;
-                    const backoff = 60 * 2 ** (attempt - 1) + Math.floor(Math.random() * 30);
+                    const base = req.body.items.length >= 25 ? 140 : 60;
+                    const backoff = base * 2 ** (attempt - 1) + Math.floor(Math.random() * 30);
                     if (attempt >= 4 || Date.now() + backoff >= deadline) throw fault('CHECKOUT_IN_PROGRESS');
                     await delay(backoff);
                     if (await recover(id, req, res)) return;

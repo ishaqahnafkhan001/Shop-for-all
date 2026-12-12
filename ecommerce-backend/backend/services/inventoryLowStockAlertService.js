@@ -46,7 +46,7 @@ const shouldQueueLowStockAlert = ({ product, variant, beforeStock, afterStock })
     };
 };
 
-const resetLowStockAlertState = async ({ shopId, productId, variantId }) => Product.updateOne(
+const resetLowStockAlertState = async ({ shopId, productId, variantId, session = null }) => Product.updateOne(
     {
         _id: productId,
         shop_id: shopId,
@@ -59,10 +59,10 @@ const resetLowStockAlertState = async ({ shopId, productId, variantId }) => Prod
             'variants.$.inventory.lowStockAlertStatus': 'not_triggered',
             'variants.$.inventory.lowStockAlertSentAt': null
         }
-    }
+    }, { session }
 );
 
-const markLowStockAlertQueued = async ({ shopId, productId, variantId }) => Product.updateOne(
+const markLowStockAlertQueued = async ({ shopId, productId, variantId, session = null }) => Product.updateOne(
     {
         _id: productId,
         shop_id: shopId,
@@ -70,7 +70,7 @@ const markLowStockAlertQueued = async ({ shopId, productId, variantId }) => Prod
         variants: {
             $elemMatch: {
                 _id: variantId,
-                'inventory.lowStockAlertStatus': { $nin: ['queued', 'sent'] }
+                ...(!session && { 'inventory.lowStockAlertStatus': { $nin: ['queued', 'sent'] } })
             }
         }
     },
@@ -80,7 +80,7 @@ const markLowStockAlertQueued = async ({ shopId, productId, variantId }) => Prod
             'variants.$.inventory.lowStockAlertStatus': 'queued',
             'variants.$.inventory.lowStockAlertSentAt': null
         }
-    }
+    }, { session }
 );
 
 const markLowStockAlertSent = async ({ shopId, productId, variantId }) => Product.updateOne(
@@ -121,7 +121,9 @@ const enqueueLowStockAlertFromStockChange = async ({
     beforeStock,
     afterStock,
     source = 'inventory',
-    referenceId = null
+    referenceId = null,
+    session = null,
+    observedProduct = null
 }) => {
     try {
         if (!shopId || !productId || !variantId) return null;
@@ -129,7 +131,7 @@ const enqueueLowStockAlertFromStockChange = async ({
             return null;
         }
 
-        const product = await Product.findOne({
+        const product = observedProduct || await Product.findOne({
             _id: productId,
             shop_id: shopId,
             isDeleted: false
@@ -147,14 +149,16 @@ const enqueueLowStockAlertFromStockChange = async ({
         });
 
         if (toNumber(afterStock) > threshold) {
-            await resetLowStockAlertState({ shopId, productId, variantId });
+            await resetLowStockAlertState({ shopId, productId, variantId, session });
             return null;
         }
 
         if (!shouldAlert) return null;
 
         const currentStatus = variant?.inventory?.lowStockAlertStatus || (variant?.inventory?.lowStockAlertActive ? 'sent' : 'not_triggered');
-        if (['queued', 'sent'].includes(currentStatus)) return null;
+        // A transactional adjustment already proved a new threshold crossing.
+        // Its movement owns the event even if a previous job is still queued.
+        if (!session && ['queued', 'sent'].includes(currentStatus)) return null;
 
         const thresholdCrossingVersion = referenceId || `${toNumber(beforeStock)}:${toNumber(afterStock)}:${threshold}`;
         const idempotencyKey = [
@@ -178,14 +182,16 @@ const enqueueLowStockAlertFromStockChange = async ({
                 source,
                 referenceId
             },
-            idempotencyKey
+            idempotencyKey,
+            session
         });
 
         if (!job?._id) return null;
 
-        await markLowStockAlertQueued({ shopId, productId, variantId });
+        await markLowStockAlertQueued({ shopId, productId, variantId, session });
         return job;
     } catch (error) {
+        if (session) throw error;
         logger.warn('low_stock_alert_enqueue_failed', {
             shopId,
             productId,
@@ -197,11 +203,19 @@ const enqueueLowStockAlertFromStockChange = async ({
     }
 };
 
-const enqueueLowStockAlertsForLogs = async (logs = []) => {
+const enqueueLowStockAlertsForLogs = async (logs = [], checkoutProducts = null) => {
     const stockLogs = (logs || []).filter(log => log?.shop_id && log?.productId && log?.variantId);
     const results = [];
 
     for (const log of stockLogs) {
+        // The sale only decremented stock. Above-threshold lines with an
+        // idle latch need neither another capability read nor a reset write.
+        const product = checkoutProducts?.get(String(log.productId));
+        const variant = product?.variants?.find(v => String(v._id) === String(log.variantId));
+        if (variant && String(product.shop_id) === String(log.shop_id) && log.type === 'ORDER' &&
+            log.afterStock <= log.beforeStock && !variant.inventory?.lowStockAlertActive &&
+            ['not_triggered', undefined, null].includes(variant.inventory?.lowStockAlertStatus) &&
+            log.afterStock > getLowStockThreshold(product, variant)) continue;
         results.push(await enqueueLowStockAlertFromStockChange({
             shopId: log.shop_id,
             productId: log.productId,

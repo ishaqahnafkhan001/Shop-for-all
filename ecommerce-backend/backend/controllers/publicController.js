@@ -17,7 +17,7 @@ const refundValue = require('../services/returns/refundValue');
 const { add, toTaka, buildOrderLineItem } = require('../services/orders/orderPricingService');
 const { evaluatePromotion } = require('../services/promotionService');
 const { enqueueOrderReceipt } = require('../services/orders/orderEmailService');
-const { decrementVariantStockAtomically } = require('../services/inventoryStockService');
+const { decrementVariantStockAtomically, sellableStock } = require('../services/inventoryStockService');
 const {
     enqueueLowStockAlertsForLogs
 } = require('../services/inventoryLowStockAlertService');
@@ -262,8 +262,10 @@ exports.createPublicOrder = async (req, res) => {
         let subtotalPaisa = 0;
 
         const admission = await require('../services/billing/orderAccess').authorizeSale(shop._id, session, promotionCode);
-        const saleContext = { productIds: items.map(item => item.productId || item.product), checkDeadline };
-        for (const item of items) {
+        const { byId, lines, saleContext } = await require('../services/checkout/checkoutCatalog').checkoutCatalog({
+            items, shopId: shop._id, session, checkDeadline
+        });
+        for (const { item, index, id } of lines) {
             checkDeadline();
             const productId = item.productId || item.product;
             const quantity = Number(item.quantity);
@@ -276,11 +278,7 @@ exports.createPublicOrder = async (req, res) => {
                 throw fault('INVALID_CHECKOUT');
             }
 
-            const product = await Product.findOne({
-                _id: productId,
-                shop_id: shop._id,
-                isDeleted: false
-            }, null, { timeoutMS: checkDeadline() }).session(session);
+            const product = byId.get(id);
 
             if (!product) {
                 throw fault('INVALID_CHECKOUT');
@@ -293,8 +291,7 @@ exports.createPublicOrder = async (req, res) => {
             const requestedVariant = item.variantId ?? item.selectedVariant?._id;
             const variant = requestedVariant
                 ? product.variants.id(requestedVariant)
-                : product.variants.find(v => v.isActive && v.stock >= quantity)
-                || product.variants.find(v => v.stock >= quantity)
+                : product.variants.find(v => sellableStock(v) >= quantity)
                 || product.variants.find(v => v.isActive)
                 || product.variants[0];
 
@@ -329,11 +326,11 @@ exports.createPublicOrder = async (req, res) => {
                 scheduledSale: scheduledSalePrice?.scheduledSale
             });
             if (!Number.isFinite(line.orderItem.buyingPrice)) throw fault('INVALID_CHECKOUT');
-            itemsWithSecurePrices.push(line.orderItem);
-            promotionItems.push(line.promotionItem);
+            itemsWithSecurePrices[index] = line.orderItem;
+            promotionItems[index] = line.promotionItem;
             subtotalPaisa = add(subtotalPaisa, line.subtotalPaisa);
 
-            logsToInsert.push({
+            logsToInsert[index] = {
                 shop_id: shop._id,
                 productId: product._id,
                 variantId: variant._id,
@@ -343,7 +340,7 @@ exports.createPublicOrder = async (req, res) => {
                 afterStock: stockUpdate.afterStock,
                 user: orderCustomer._id,
                 note: 'Public Storefront Order'
-            });
+            };
         }
 
         const calculatedSubtotal = toTaka(subtotalPaisa);
@@ -462,8 +459,10 @@ exports.createPublicOrder = async (req, res) => {
         // =========================
         // INVENTORY LOGS
         // =========================
-        const logsWithRef = logsToInsert.map(log => ({
+        const logsWithRef = logsToInsert.map((log, index) => ({
             ...log,
+            reason: 'order_accepted',
+            idempotencyKey: `order:${newOrder._id}:${index}`,
             referenceId: newOrder._id
         }));
         if (logsWithRef.length > 0) {
@@ -475,7 +474,7 @@ exports.createPublicOrder = async (req, res) => {
             order: newOrder, proofUntil: proof.proofUntil,
             afterCommit: [
                 () => reportingCache.delPattern('admin:dashboard-overview:' + shop._id + ':*'),
-                () => enqueueLowStockAlertsForLogs(logsWithRef),
+                () => enqueueLowStockAlertsForLogs(logsWithRef, byId),
                 () => logAudit({
                     req, shop_id: shop._id, action: 'order.created_after_phone_verification',
                     entityType: 'Order', entityId: newOrder._id,

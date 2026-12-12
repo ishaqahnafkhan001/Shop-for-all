@@ -1,4 +1,5 @@
 const Product = require('../models/Product');
+const { validQuantity, reviewRequired, stockSnapshot, stockCondition, sellableStock, assertAggregateAfterCredit } = require('./inventoryQuantity');
 
 class OutOfStockError extends Error {
     constructor(message) {
@@ -11,26 +12,16 @@ class OutOfStockError extends Error {
 
 const toNumberQuantity = (quantity) => {
     const numericQuantity = Number(quantity);
-    if (!Number.isInteger(numericQuantity) || numericQuantity < 1) {
+    if (!Number.isSafeInteger(numericQuantity) || numericQuantity < 1) {
         throw new Error('Quantity must be a positive whole number');
     }
     return numericQuantity;
 };
 
-const getVariantFromProduct = (product, variantId) => {
-    if (!product || !variantId) return null;
-
-    if (typeof product.variants?.id === 'function') {
-        return product.variants.id(variantId);
-    }
-
-    return (product.variants || []).find(variant => String(variant._id) === String(variantId));
-};
-
 const buildOutOfStockMessage = ({ product, variant, quantity }) => {
     const title = product?.title || 'Selected product';
     const sku = variant?.sku ? ` (SKU: ${variant.sku})` : '';
-    const available = Number(variant?.stock || 0);
+    const available = sellableStock(variant);
 
     if (available > 0 && available < quantity) {
         return `Insufficient stock for "${title}"${sku}. Available: ${available}`;
@@ -49,15 +40,10 @@ const decrementVariantStockAtomically = async ({
     session
 }) => {
     const numericQuantity = toNumberQuantity(quantity);
-    const variant = getVariantFromProduct(product, variantId);
-
-    if (!variant) {
-        throw new Error(`Variant not found for product: ${product?.title || product?._id || 'unknown'}`);
-    }
-
-    const beforeStock = Number(variant.stock || 0);
-
-    if (beforeStock < numericQuantity) {
+    if (String(product?.shop_id) !== String(shopId)) throw reviewRequired();
+    const variant = stockSnapshot(product, variantId);
+    const beforeStock = variant.stock;
+    if (sellableStock(variant) < numericQuantity) {
         throw new OutOfStockError(buildOutOfStockMessage({ product, variant, quantity: numericQuantity }));
     }
 
@@ -68,10 +54,13 @@ const decrementVariantStockAtomically = async ({
             _id: product._id,
             shop_id: shopId,
             isDeleted: false,
+            isActive: true,
+            status: 'Published',
             variants: {
                 $elemMatch: {
-                    _id: variant._id,
-                    stock: { $gte: numericQuantity }
+                    ...stockCondition(variant, numericQuantity),
+                    isActive: true,
+                    status: 'active'
                 }
             }
         },
@@ -89,6 +78,9 @@ const decrementVariantStockAtomically = async ({
         throw new OutOfStockError(buildOutOfStockMessage({ product, variant, quantity: numericQuantity }));
     }
 
+    // A later line in the same transaction may use the batched product again.
+    variant.stock = afterStock;
+    variant.inventory.stock = afterStock;
     return {
         variant,
         quantity: numericQuantity,
@@ -97,8 +89,29 @@ const decrementVariantStockAtomically = async ({
     };
 };
 
+// A soft-deleted product is an inventory tombstone. Only an authorized order
+// cancellation or return receipt may credit that exact identity. Never run
+// catalog save hooks, change visibility or recreate a missing variant here.
+async function restoreVariantStock({ shopId, productId, variantId, quantity, session }) {
+    if (!session?.inTransaction() || !validQuantity(quantity) || !quantity) throw reviewRequired();
+    const scope = { _id: productId, shop_id: shopId };
+    const product = await Product.findOne(scope).select('variants').session(session).lean();
+    const variant = stockSnapshot(product, variantId);
+    const beforeStock = variant.stock;
+    const afterStock = beforeStock + quantity;
+    if (!validQuantity(afterStock)) throw reviewRequired();
+    assertAggregateAfterCredit(product, quantity);
+    const result = await Product.updateOne({ ...scope, variants: { $elemMatch: stockCondition(variant) } }, {
+        $inc: { 'variants.$.stock': quantity },
+        $set: { 'variants.$.inventory.stock': afterStock }
+    }, { session });
+    if (result.modifiedCount !== 1) throw reviewRequired();
+    return { beforeStock, afterStock };
+}
+
 module.exports = {
     OutOfStockError,
-    decrementVariantStockAtomically,
-    getVariantFromProduct
+    sellableStock,
+    restoreVariantStock,
+    decrementVariantStockAtomically
 };

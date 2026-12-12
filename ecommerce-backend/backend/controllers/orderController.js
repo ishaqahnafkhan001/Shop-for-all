@@ -155,14 +155,12 @@ exports.createOrder = async (req, res) => {
 
         // ✅ Process each item
         const admission = await require('../services/billing/orderAccess').authorizeSale(shopId, session, promotionCode);
-        const saleContext = { productIds: items.map(item => item.productId || item.product), checkDeadline };
-        for (const item of items) {
+        const { byId, lines, saleContext } = await require('../services/checkout/checkoutCatalog').checkoutCatalog({
+            items, shopId: shopId, session, checkDeadline
+        });
+        for (const { item, index, id } of lines) {
             checkDeadline();
-            const product = await Product.findOne({
-                _id: item.productId,
-                shop_id: shopId,
-                isDeleted: false
-            }, null, { timeoutMS: checkDeadline() }).session(session);
+            const product = byId.get(id);
 
             if (!product) throw fault('INVALID_CHECKOUT');
             if (!product.isActive || product.status !== 'Published') {
@@ -203,11 +201,11 @@ exports.createOrder = async (req, res) => {
                 scheduledSale: scheduledSalePrice?.scheduledSale || null
             });
             subtotalPaisa = add(subtotalPaisa, lineItem.subtotalPaisa);
-            promotionItems.push(lineItem.promotionItem);
-            orderItems.push(lineItem.orderItem);
+            promotionItems[index] = lineItem.promotionItem;
+            orderItems[index] = lineItem.orderItem;
 
             // ✅ Stage inventory log (referenceId filled after order created)
-            inventoryLogs.push({
+            inventoryLogs[index] = {
                 shop_id: shopId,
                 productId: product._id,
                 variantId: variant._id,
@@ -218,7 +216,7 @@ exports.createOrder = async (req, res) => {
                 afterStock,
                 user: userId,
                 note: 'Order placed'
-            });
+            };
         }
 
         const subtotal = toTaka(subtotalPaisa);
@@ -283,8 +281,10 @@ exports.createOrder = async (req, res) => {
         await incrementPromotionUsage({ shopId, promotionSnapshot, session });
 
         // ✅ Link inventory logs to the new order
-        const logsWithRef = inventoryLogs.map(log => ({
+        const logsWithRef = inventoryLogs.map((log, index) => ({
             ...log,
+            reason: 'order_accepted',
+            idempotencyKey: `order:${order._id}:${index}`,
             referenceId: order._id
         }));
         await InventoryLog.insertMany(logsWithRef, { session });
@@ -294,7 +294,7 @@ exports.createOrder = async (req, res) => {
             order: order, proofUntil: proof.proofUntil,
             afterCommit: [
                 () => reportingCache.delPattern('admin:dashboard-overview:' + shopId + ':*'),
-                () => enqueueLowStockAlertsForLogs(logsWithRef),
+                () => enqueueLowStockAlertsForLogs(logsWithRef, byId),
                 () => logAudit({
                     req, shop_id: shopId, action: 'order.created_after_phone_verification',
                     entityType: 'Order', entityId: order._id,

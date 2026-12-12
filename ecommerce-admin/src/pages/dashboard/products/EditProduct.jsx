@@ -78,7 +78,7 @@ const readableError = error => {
 };
 
 const normalizeVariantForEdit = (variant = {}) => {
-    const stock = Number(variant.inventory?.stock ?? variant.stock ?? 0);
+    const stock = Number(variant.stock ?? variant.inventory?.stock ?? 0);
     const status = variant.status || (variant.isActive === false ? 'draft' : 'active');
 
     return {
@@ -471,7 +471,7 @@ const EditProduct = () => {
 
     const getDisplayStock = variant => variant?._tempId
         ? (variant.stock ?? 0)
-        : (variant?.inventory?.stock ?? variant?.stock ?? 0);
+        : (variant?.stock ?? variant?.inventory?.stock ?? 0);
 
     const openStockAdjustment = (variant, event) => {
         if (isBusy || !hasStaffPermission(user, 'inventoryManage')) { toast.error('Stock adjustments require inventory permission.'); return; }
@@ -487,7 +487,7 @@ const EditProduct = () => {
         const variantId = adjustingVariantId;
         const variant = formData.variants.find(item => String(item._id) === variantId);
         const quantity = Number(adjustQuantity);
-        const currentStock = Number(variant?.inventory?.stock ?? variant?.stock ?? 0);
+        const currentStock = Number(variant?.stock ?? variant?.inventory?.stock ?? 0);
         if (!variant) return;
         const nextStock = stockMode === 'set' ? quantity : currentStock + quantity;
         if (!adjustQuantity.trim() || !Number.isSafeInteger(quantity) || nextStock === currentStock || nextStock < (variant.inventory?.reservedStock ?? 0)) {
@@ -1752,7 +1752,7 @@ const EditProduct = () => {
 
             {adjustingVariantId && (() => {
                 const variant = formData.variants.find(item => String(item._id) === adjustingVariantId);
-                const stock = Number(variant?.inventory?.stock ?? variant?.stock ?? 0);
+                const stock = Number(variant?.stock ?? variant?.inventory?.stock ?? 0);
                 const quantity = Number(adjustQuantity);
                 const nextStock = stockMode === 'set' && adjustQuantity !== '' ? quantity : stock + quantity;
                 return (

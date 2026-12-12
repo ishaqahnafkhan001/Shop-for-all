@@ -2,7 +2,8 @@
 
 const Job = require('../../models/Job');
 const Intent = require('../../models/ShipmentIntent');
-const Product = require('../../models/Product');
+const { restoreVariantStock } = require('../inventoryStockService');
+const { validQuantity } = require('../inventoryQuantity');
 const InventoryLog = require('../../models/InventoryLog');
 const { accepted } = require('../finance/accepted');
 
@@ -89,22 +90,17 @@ async function restoreCancelledOrderInventory({ order, shopId, userId, session }
         type: { $in: ['ORDER', 'CANCEL', 'RETURN'] } }).session(session).limit(51).lean();
     const expected = order.items.map(item => movement(item, item.quantity)).sort();
     const actual = history.map(log => {
-        if (log.type !== 'ORDER' || log.afterStock !== log.beforeStock + log.change || !(log.change < 0)) conflict();
+        if (log.type !== 'ORDER' || !validQuantity(log.beforeStock) || !validQuantity(log.afterStock) ||
+            !Number.isSafeInteger(log.change) || log.afterStock !== log.beforeStock + log.change || !(log.change < 0)) conflict();
         return movement(log, -log.change);
     }).sort();
     if (!actual.length || actual.length !== expected.length || actual.some((value, i) => value !== expected[i])) conflict();
     const logs = [];
     for (const [index, item] of order.items.entries()) {
-        const product = await Product.findOne({ _id: item.productId, shop_id: shopId, isDeleted: false }).session(session);
-        const variant = product?.variants.id(item.variantId);
-        if (!variant || !Number.isSafeInteger(variant.stock) || variant.stock < 0 ||
-            !Number.isSafeInteger(variant.stock + item.quantity)) conflict();
-        const beforeStock = variant.stock;
-        variant.stock += item.quantity;
-        if (variant.inventory) variant.inventory.stock = variant.stock;
-        await product.save({ session });
-        logs.push({ shop_id: shopId, productId: product._id, variantId: variant._id,
-            change: item.quantity, type: 'CANCEL', referenceId: order._id, beforeStock, afterStock: variant.stock,
+        const { productId, variantId, quantity } = item;
+        const balance = await restoreVariantStock({ productId, variantId, quantity, shopId, session });
+        logs.push({ shop_id: shopId, productId, variantId, ...balance,
+            change: quantity, type: 'CANCEL', referenceId: order._id, reason: 'order_cancelled',
             idempotencyKey: 'cancel:' + order._id + ':' + index, user: userId,
             note: 'Order cancelled before handoff, stock restored' });
     }

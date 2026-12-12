@@ -1,5 +1,5 @@
 const Order = require('../../models/Order');
-const Product = require('../../models/Product');
+const { restoreVariantStock } = require('../inventoryStockService');
 const ReturnRequest = require('../../models/ReturnRequest');
 const InventoryLog = require('../../models/InventoryLog');
 const { key, setReceiptAmounts, variantQuantities } = require('./refundValue');
@@ -45,15 +45,14 @@ const receiveReturnInventory = async ({ request, receiptItems, shopId, userId, s
         if (quantity < item.quantity && note.length < 3) throw invalid('Explain why the remaining units cannot be restocked.');
         item.restockQuantity = quantity; item.dispositionNote = note;
         if (!quantity) continue;
-        const product = await Product.findOne({ _id: item.productId, shop_id: shopId, isDeleted: false }).session(session);
-        const variant = product?.variants.id(item.variantId);
-        if (!variant) throw invalid(`Cannot restock ${item.title}: its catalog variant is unavailable. Record zero sellable units and a reason to continue with its refund.`);
-        const beforeStock = Number(variant.stock || 0);
-        variant.stock = beforeStock + quantity;
-        if (variant.inventory) variant.inventory.stock = variant.stock;
-        await product.save({ session });
-        logs.push({ shop_id: shopId, productId: item.productId, variantId: item.variantId, change: quantity,
-            type: 'RETURN', referenceId: order._id, beforeStock, afterStock: variant.stock, user: userId,
+        const { productId, variantId } = item;
+        const balance = await restoreVariantStock({ productId, variantId, quantity, shopId, session }).catch(error => {
+            if (error.code !== 'INVENTORY_REVIEW_REQUIRED') throw error;
+            throw invalid('The inventory balance needs review. Record zero sellable units and a disposition reason if the item cannot be restocked.');
+        });
+        logs.push({ shop_id: shopId, productId, variantId, change: quantity, ...balance,
+            type: 'RETURN', referenceId: order._id, user: userId, reason: 'sellable_return',
+            idempotencyKey: `return:${request._id}:${productId}:${variantId}`,
             note: `Return ${request._id}: sellable units received` });
     }
     if (logs.length) await InventoryLog.insertMany(logs, { session });

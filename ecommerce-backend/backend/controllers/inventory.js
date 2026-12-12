@@ -5,6 +5,7 @@ const Product = require('../models/Product');
 const cache = require('../services/cacheService');
 const Order = require('../models/Order');
 const { enqueueLowStockAlertFromStockChange } = require('../services/inventoryLowStockAlertService');
+const { stockSnapshot, stockCondition, reviewRequired, assertAggregateAfterCredit } = require('../services/inventoryQuantity');
 
 
 /**
@@ -14,50 +15,64 @@ const { enqueueLowStockAlertFromStockChange } = require('../services/inventoryLo
  */
 exports.updateStock = async (req, res) => {
     const { productId, variantId, mode = 'adjust', quantity, expectedCurrentStock, reason = '', note = '', idempotencyKey = '' } = req.body;
-    const amount = Number(quantity);
-    const isNumericInput = value => typeof value === 'number' || (typeof value === 'string' && value.trim() !== '');
-    if (!mongoose.isValidObjectId(productId) || !mongoose.isValidObjectId(variantId) || !isNumericInput(quantity) || !Number.isSafeInteger(amount) || !['adjust', 'set'].includes(mode) || (mode === 'adjust' && amount === 0) || (mode === 'set' && amount < 0)) {
+    const isNumericInput = value => typeof value === 'number' || (typeof value === 'string' && /^-?\d+$/.test(value.trim()));
+    const amount = isNumericInput(quantity) ? Number(quantity) : NaN;
+    if (!mongoose.isObjectIdOrHexString(productId) || !mongoose.isObjectIdOrHexString(variantId) ||
+        !Number.isSafeInteger(amount) || !['adjust', 'set'].includes(mode) || (mode === 'adjust' && amount === 0) ||
+        (mode === 'set' && (amount < 0 || !isNumericInput(expectedCurrentStock) || !Number.isSafeInteger(Number(expectedCurrentStock))))) {
         return res.status(400).json({ success: false, error: 'Choose a valid variant and a whole-number stock quantity.' });
     }
-    const key = String(idempotencyKey || '').trim();
-    if (key.length > 160) return res.status(400).json({ success: false, error: 'Inventory request key is too long.' });
+    const key = typeof idempotencyKey === 'string' && idempotencyKey.trim();
+    if (!key || key.length > 160 || /^(order|cancel|return|opening|variant|import):/.test(key)) {
+        return res.status(400).json({ success: false, error: 'Supply a unique inventory request key of at most 160 characters.' });
+    }
+    if (typeof note !== 'string' || typeof reason !== 'string' || note.trim().length > 500 || reason.trim().length > 80) {
+        return res.status(400).json({ success: false, error: 'Enter a short stock adjustment reason and note.' });
+    }
+    const movementReason = reason.trim() || mode;
+    const movementNote = note.trim() || 'Manual stock adjustment';
     const shopId = req.tenantId;
-    const fingerprint = require('crypto').createHash('sha256').update(JSON.stringify([String(productId), String(variantId), mode, amount, mode === 'set' ? Number(expectedCurrentStock) : null])).digest('hex');
+    const fingerprint = require('crypto').createHash('sha256').update(JSON.stringify([String(req.user._id),
+        String(productId), String(variantId), mode, amount, mode === 'set' ? Number(expectedCurrentStock) : null,
+        movementReason, movementNote])).digest('hex');
     const session = await mongoose.startSession();
     let result;
     try {
         await session.withTransaction(async () => {
-            if (key) {
-                const previous = await InventoryMutation.findOne({ shop_id: shopId, idempotencyKey: key }).session(session).lean();
-                if (previous) {
-                    if (previous.requestFingerprint && previous.requestFingerprint !== fingerprint) throw Object.assign(new Error('This inventory request key was used for a different adjustment.'), { statusCode: 409, code: 'IDEMPOTENCY_MISMATCH' });
-                    if (previous.status !== 'completed') throw Object.assign(new Error('This inventory request is pending or previously failed. Refresh before retrying.'), { statusCode: 409, code: previous.status === 'processing' ? 'IDEMPOTENCY_IN_PROGRESS' : 'IDEMPOTENCY_FAILED' });
-                    result = { beforeStock: previous.beforeStock, afterStock: previous.afterStock, idempotent: true };
-                    return;
-                }
+            const previous = await InventoryMutation.findOne({ shop_id: shopId, idempotencyKey: key }).session(session).lean();
+            if (previous) {
+                if (previous.requestFingerprint !== fingerprint) throw Object.assign(new Error('This inventory request key was used for a different adjustment.'), { statusCode: 409, code: 'IDEMPOTENCY_MISMATCH' });
+                if (previous.status !== 'completed') throw Object.assign(new Error('This inventory request is pending or previously failed. Refresh before retrying.'), { statusCode: 409, code: previous.status === 'processing' ? 'IDEMPOTENCY_IN_PROGRESS' : 'IDEMPOTENCY_FAILED' });
+                result = { beforeStock: previous.beforeStock, afterStock: previous.afterStock, idempotent: true };
+                return;
             }
-            const product = await Product.findOne({ _id: productId, shop_id: shopId, isDeleted: false }).select('title variants').session(session);
-            const variant = product?.variants.id(variantId);
-            if (!variant) throw Object.assign(new Error('Product or variant not found'), { statusCode: 404 });
-            const beforeStock = Number(variant.stock || 0);
-            if (mode === 'set' && (!isNumericInput(expectedCurrentStock) || !Number.isSafeInteger(Number(expectedCurrentStock)) || Number(expectedCurrentStock) !== beforeStock)) throw Object.assign(new Error('Stock changed. Refresh before setting a new value.'), { statusCode: 409, code: 'STALE_STOCK', currentStock: beforeStock });
+            const scope = { _id: productId, shop_id: shopId, isDeleted: false };
+            const product = await Product.findOne(scope).select('title lowStockThreshold variants').session(session).lean();
+            if (!product?.variants?.some(v => String(v._id) === String(variantId))) throw Object.assign(new Error('Product or variant not found'), { statusCode: 404 });
+            const variant = stockSnapshot(product, variantId);
+            const beforeStock = variant.stock;
+            if (mode === 'set' && Number(expectedCurrentStock) !== beforeStock) throw Object.assign(new Error('Stock changed. Refresh before setting a new value.'), { statusCode: 409, code: 'STALE_STOCK', currentStock: beforeStock });
             const afterStock = mode === 'set' ? amount : beforeStock + amount;
-            if (!Number.isSafeInteger(afterStock) || afterStock < Number(variant.inventory?.reservedStock || 0)) throw Object.assign(new Error('Stock cannot become negative or fall below reserved stock.'), { statusCode: 400 });
-            await Product.updateOne({ _id: productId, shop_id: shopId, 'variants._id': variantId }, { $set: { 'variants.$.stock': afterStock, 'variants.$.inventory.stock': afterStock } }, { session, runValidators: true });
+            if (!Number.isSafeInteger(afterStock) || afterStock < variant.inventory.reservedStock || afterStock === beforeStock) throw Object.assign(new Error('Change the stock without falling below the reserved balance.'), { statusCode: 400 });
+            assertAggregateAfterCredit(product, afterStock - beforeStock);
+            const write = await Product.updateOne({ ...scope, variants: { $elemMatch: stockCondition(variant) } },
+                { $set: { 'variants.$.stock': afterStock, 'variants.$.inventory.stock': afterStock } }, { session, runValidators: true });
+            if (write.modifiedCount !== 1) throw reviewRequired();
             const [log] = await InventoryLog.create([{
                 shop_id: shopId, productId, variantId, change: afterStock - beforeStock, type: mode === 'adjust' && amount > 0 ? 'RESTOCK' : 'MANUAL',
-                beforeStock, afterStock, user: req.user._id, note: String(note || 'Manual stock adjustment').trim().slice(0, 500),
-                reason: String(reason || mode).trim().slice(0, 80), ...(key ? { idempotencyKey: key } : {})
+                beforeStock, afterStock, user: req.user._id, note: movementNote,
+                reason: movementReason, idempotencyKey: key
             }], { session });
-            if (key) await InventoryMutation.create([{ shop_id: shopId, idempotencyKey: key, requestFingerprint: fingerprint, status: 'completed', beforeStock, afterStock, inventoryLogId: log._id }], { session });
+            await InventoryMutation.create([{ shop_id: shopId, idempotencyKey: key, requestFingerprint: fingerprint, status: 'completed', beforeStock, afterStock, inventoryLogId: log._id }], { session });
+            await enqueueLowStockAlertFromStockChange({ shopId, productId, variantId, beforeStock, afterStock,
+                source: 'MANUAL', referenceId: String(log._id), session, observedProduct: product });
             result = { beforeStock, afterStock, mode };
-        });
+        }, { readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' } });
     } catch (error) {
         return res.status(error.statusCode || (error.code === 11000 ? 409 : 500)).json({ success: false, ...(error.statusCode ? { code: error.code } : {}), ...(error.code === 'STALE_STOCK' ? { currentStock: error.currentStock } : {}), error: error.statusCode ? error.message : 'Failed to update stock. Retry using the same request.' });
     } finally {
         await session.endSession();
     }
-    if (!result.idempotent) await enqueueLowStockAlertFromStockChange({ shopId, productId, variantId, beforeStock: result.beforeStock, afterStock: result.afterStock, source: 'MANUAL', referenceId: key || `${productId}:${variantId}:${result.afterStock}` });
     await Promise.all([cache.delPattern(`admin:dashboard-overview:${shopId}:*`), cache.delPattern(`storefront:*:${shopId}:*`)]);
     return res.status(200).json({ success: true, ...(result.idempotent ? { idempotent: true } : {}), message: `Stock updated. New stock: ${result.afterStock}`, data: result });
 };

@@ -135,7 +135,7 @@ async function prepare({ ctx, shop, catalog, quantities, promo, guest }) {
     const sample = makeCheckoutPayload(catalog[0]);
     const address = { ...sample.shippingAddress, phone };
     const form = guest ? {
-        ...sample, customer: { ...sample.customer, phone }, shippingAddress: address
+        ...sample, subdomain: shop.subdomain, customer: { ...sample.customer, phone }, shippingAddress: address
     } : {
         shipping: { zone: sample.shippingZone, address },
         payment: { method: 'COD' }, consent: sample.consent
@@ -153,7 +153,7 @@ async function prepare({ ctx, shop, catalog, quantities, promo, guest }) {
     const { csrfToken } = csrf.body;
     assert.ok(csrfToken);
     return {
-        key, sessionId: payload.checkoutSessionId, items,
+        key, shopId: shop._id, sessionId: payload.checkoutSessionId, items,
         submit: (patch = {}) => client.unsafePost(route, { ...payload, ...patch }, { csrfToken })
     };
 }
@@ -196,7 +196,7 @@ async function verifyEffects({ shop, catalog, quantities, promo, expected, previ
         assert.equal(product.variants[0].inventory.stock, previous.stock[i]);
     }
     previous.uses += promo ? n : 0;
-    assert.equal((await Promotion.findOne({ ...scope, code: 'SAVEA' })).usageCount, previous.uses);
+    if (previous.uses !== undefined) assert.equal((await Promotion.findOne({ ...scope, code: 'SAVEA' })).usageCount, previous.uses);
     const checkOnce = (values, ids) => assert.deepEqual(values.map(String).sort(), ids.map(String).sort());
     for (const name of ['order.placed_receipt', 'shop.new_order']) {
         const jobs = await Job.find({ ...scope, name, 'payload.orderId': { $in: ids } }).select('+payload').lean();
@@ -280,7 +280,8 @@ async function measure(work, { name, quantities, promo, width, waves }, t) {
     for (let wave = 0; wave < waves; wave++) {
         const requests = [];
         for (let i = 0; i < width; i++) {
-            requests.push(await prepare({ ...work, quantities, promo, guest: i === 1 }));
+            const alternate = work.second && i >= width / 2;
+            requests.push(await prepare({ ...work, ...(alternate ? work.second : {}), quantities, promo, guest: alternate || i === 1 }));
         }
         assert.equal(followups.length, 0);
         sample();
@@ -295,7 +296,7 @@ async function measure(work, { name, quantities, promo, width, waves }, t) {
                 if (result.status === 409 && result.body.code === 'CHECKOUT_IN_PROGRESS') return request;
                 assert.equal(result.status, 201, result.status + ' ' + result.body.code);
                 eventual.push(performance.now() - start);
-                expected.push({ key: request.key, sessionId: request.sessionId, id: result.body.orderId });
+                expected.push({ shopId: request.shopId, key: request.key, sessionId: request.sessionId, id: result.body.orderId });
             }
             // A contending buyer can exhaust the server retry budget. Only
             // retry the identical key once after the winning wave has drained.
@@ -330,7 +331,11 @@ async function measure(work, { name, quantities, promo, width, waves }, t) {
     assert.ok(stats.peakTransactions >= width);
     assert.ok(stats.committed.every(Number.isFinite) && stats.aborted.every(Number.isFinite));
     assert.ok(stats.wait.every(Number.isFinite));
-    await verifyEffects({ ...work, quantities, promo, expected });
+    for (const group of [work, work.second].filter(Boolean)) {
+        const slice = expected.filter(e => String(e.shopId) === String(group.shop._id));
+        assert.equal(slice.length, work.second ? n / 2 : n);
+        await verifyEffects({ ...group, quantities, promo, expected: slice });
+    }
     t.diagnostic('WORKLOAD ' + JSON.stringify({
         name, width, waves, orders: n, commands: stats.commands, transactionCommands: stats.transactionCommands,
         withMaxTime: stats.withMaxTime, commitBounded: stats.commitBounded, longestCommitLimit: stats.longestCommitLimit,
@@ -401,5 +406,13 @@ test('CO-39 bounded checkout workload through the real HTTP and transaction path
     await negativeControls(work, t);
     await measure(work, { name: 'saleCoupon', quantities: maximum, promo: true, width: 1, waves: 30 }, t);
     await measure(work, { name: 'sameStock', quantities: maximum, promo: true, width: 2, waves: 20 }, t);
+    const shopB = ctx.data.shops.shopB;
+    const second = { shop: shopB, previous: { stock: [initialStock], uses: 0 },
+        catalog: [await createProduct({ shop: shopB, title: 'Second', slug: 'second', stock: initialStock })] };
+    await Promotion.create({ shop_id: shopB._id, name: 'Control', code: 'SAVEA', type: 'PERCENTAGE', value: 10, isActive: false });
+    // The first shop now has an active sale only on the original 50 items.
+    const fresh = [await createProduct({ shop, title: 'Wide', slug: 'wide', stock: initialStock })];
+    await measure({ ...work, catalog: fresh, previous: { stock: [initialStock], uses: previous.uses }, second },
+        { name: 'twoShops', quantities: single, promo: false, width: 4, waves: 10 }, t);
     await verifyActiveFixture();
 });

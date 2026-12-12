@@ -26,7 +26,7 @@ const { getShopPlanAccess } = require('../services/billing/planAccessService');
 const { applyEffectiveStoreTheme } = require('../services/storeBuilder/effectiveThemeService');
 const { buildPagination } = require('../utils/pagination');
 const { mergeCategoryDetails, normalizeCategoryKey, publicCategoryMetadata } = require('../services/categories/categoryService');
-const { normalizeSearchText } = require('../services/products/productQueryService');
+const { normalizeSearchText, addComputedProductFields } = require('../services/products/productQueryService');
 const { resolveSlugRedirect } = require('../services/seo/slugRedirectService');
 
 const PUBLIC_SHOP_FIELDS = 'shopName subdomain searchAliases branding theme themeRevision storewideDiscount customDomain.domain customDomain.status customDomain.ownershipVerified customDomain.routingVerified customDomain.manuallyVerifiedRouting customDomain.planInactive badgeStatus badgeType badgeApprovedAt badgeExpiresAt badgeRevokedAt verification.status verification.phoneVerified verification.phoneVerifiedAt verification.isVendorVerified verification.verifiedAt isActive approvalStatus plan updatedAt';
@@ -225,8 +225,8 @@ exports.getStorefrontBootstrap = async (req, res) => {
         if (minRating) query.averageRating = { $gte: Math.min(Math.max(Number(minRating) || 0, 0), 5) };
         const normalizedSearch = normalizeSearchText(search);
         if (normalizedSearch) query.$text = { $search: normalizedSearch };
-        if (stock === 'in') query.$expr = { $gt: [{ $sum: '$variants.stock' }, 0] };
-        if (stock === 'out') query.$expr = { $lte: [{ $sum: '$variants.stock' }, 0] };
+        if (stock === 'in') query.$expr = { $gt: [PUBLIC_PRODUCT_CARD_PROJECT.totalStock, 0] };
+        if (stock === 'out') query.$expr = { $lte: [PUBLIC_PRODUCT_CARD_PROJECT.totalStock, 0] };
 
         let sortQuery = { createdAt: -1, _id: 1 };
         if (sort === 'priceAsc') sortQuery = { 'pricing.sellingPrice': 1, _id: 1 };
@@ -399,11 +399,11 @@ exports.getStorefrontBootstrap = async (req, res) => {
 
 exports.getStoreProducts = async (req, res) => {
     try {
-        const products = await Product.find({ shop_id: req.tenantId })
-            .sort({ createdAt: -1 });
+        const products = await Product.find({ shop_id: req.tenantId, isDeleted: false, isActive: true, status: 'Published' })
+            .sort({ createdAt: -1 }).lean();
         const pricedProducts = await applyScheduledSalesToProducts({
             shopId: req.tenantId,
-            products: products.map(product => product.toObject({ virtuals: true }))
+            products: products.map(addComputedProductFields)
         });
 
         res.status(200).json({
@@ -428,13 +428,13 @@ exports.getSingleProduct = async (req, res) => {
         let product = await Product.findOne({
             ...baseQuery,
             slug: slugOrId.toLowerCase()
-        });
+        }).lean();
 
         if (!product && mongoose.Types.ObjectId.isValid(slugOrId)) {
             product = await Product.findOne({
                 ...baseQuery,
                 _id: slugOrId
-            });
+            }).lean();
         }
 
         if (!product && !mongoose.Types.ObjectId.isValid(slugOrId)) {
@@ -444,7 +444,7 @@ exports.getSingleProduct = async (req, res) => {
                 oldSlug: slugOrId
             });
             if (historical) {
-                product = await Product.findOne({ ...baseQuery, _id: historical.resourceId });
+                product = await Product.findOne({ ...baseQuery, _id: historical.resourceId }).lean();
             }
         }
 
@@ -454,7 +454,9 @@ exports.getSingleProduct = async (req, res) => {
 
         const [pricedProduct] = await applyScheduledSalesToProducts({
             shopId: req.tenantId,
-            products: [product.toObject({ virtuals: true })]
+            // Lean reads preserve absence of a historical reservation. Hydrating
+            // and converting first would silently replace a missing value by 0.
+            products: [addComputedProductFields({ ...product, id: String(product._id) })]
         });
         res.status(200).json(sanitizePublicProduct(pricedProduct));
     } catch (err) {
@@ -671,7 +673,7 @@ exports.getCartRecommendations = async (req, res) => {
             isActive: true,
             status: 'Published',
             ...(cartObjectIds.length > 0 ? { _id: { $nin: cartObjectIds } } : {}),
-            $expr: { $gt: [{ $sum: '$variants.stock' }, 0] }
+            $expr: { $gt: [PUBLIC_PRODUCT_CARD_PROJECT.totalStock, 0] }
         };
 
         const cartProducts = cartObjectIds.length

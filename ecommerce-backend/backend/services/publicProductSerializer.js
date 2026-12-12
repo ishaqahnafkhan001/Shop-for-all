@@ -1,14 +1,27 @@
 const { visibleMedia } = require('./assets/publicMedia');
+const { sellableStock } = require('./inventoryQuantity');
 const activeVariants = { $filter: {
     input: { $ifNull: ['$variants', []] },
     as: 'variant',
     cond: { $and: [
         { $ne: [{ $ifNull: ['$$variant.isActive', true] }, false] },
-        { $ne: [{ $ifNull: ['$$variant.status', 'active'] }, 'archived'] }
+        { $eq: [{ $ifNull: ['$$variant.status', 'active'] }, 'active'] }
     ] }
 } };
 const stockByVariant = { $map: {
-    input: activeVariants, as: 'variant', in: { $ifNull: ['$$variant.stock', 0] }
+    // Match inventoryQuantity.sellableStock. Unknown legacy balances are held.
+    input: activeVariants, as: 'variant', in: { $let: {
+        vars: { stock: '$$variant.stock', reserved: '$$variant.inventory.reservedStock' },
+        in: { $cond: [
+            { $and: [{ $isNumber: '$$stock' }, { $isNumber: '$$reserved' }] },
+            { $cond: [{ $and: [
+                { $lte: ['$$stock', Number.MAX_SAFE_INTEGER] }, { $gte: ['$$reserved', 0] },
+                { $gte: ['$$stock', '$$reserved'] }, { $eq: ['$$stock', { $trunc: '$$stock' }] },
+                { $eq: ['$$reserved', { $trunc: '$$reserved' }] }
+            ] }, { $subtract: ['$$stock', '$$reserved'] }, 0] },
+            0
+        ] }
+    } }
 } };
 
 const PUBLIC_PRODUCT_CARD_PROJECT = {
@@ -71,6 +84,7 @@ const sanitizePublicVariantPricing = (pricing = {}) => {
 
 const sanitizePublicVariant = (variant = {}) => {
     const clean = toPlainObject(variant) || {};
+    clean.stock = sellableStock(variant);
     delete clean.inventory;
     delete clean.tax;
 
@@ -132,6 +146,7 @@ const sanitizePublicProduct = (product) => {
             if (!visible(sanitized.image)) delete sanitized.image;
             return sanitized;
         });
+        clean.totalStock = clean.variants.reduce((sum, variant) => sum + variant.stock, 0);
     }
 
     clean.features = sanitizePublicSellingPoints(clean.features);

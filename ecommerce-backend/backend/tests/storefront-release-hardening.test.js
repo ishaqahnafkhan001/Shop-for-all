@@ -715,18 +715,30 @@ for (const audience of ['guest', 'customer']) for (const [override, expected] of
       findById: () => query(user)
     },
     require(id) {
-      assert.equal(id, '../services/billing/orderAccess');
-      return { authorizeSale: async (tenant, tx) => {
+      if (id === '../services/billing/orderAccess') return { authorizeSale: async (tenant, tx) => {
         assert.equal(tenant, shopId);
         assert.equal(tx, session);
         return { scheduledSales: true, fence: async () => assert.equal(committed, false) };
       } };
-    },
-    Product: {
-      findOne: filter => {
-        queries.push(filter);
-        return query(filter.shop_id === shopId && filter._id === product._id ? product : null);
-      }
+      assert.equal(id, '../services/checkout/checkoutCatalog');
+      const catalog = { exports:{} };
+      vm.runInNewContext(fs.readFileSync(require.resolve(id), 'utf8'), {
+        module: catalog,
+        require(name) {
+          assert.equal(name, '../../models/Product');
+          return { find(filter, projection, options) {
+            queries.push(filter);
+            assert.ok(options.timeoutMS > 0);
+            assert.equal(filter.isDeleted, false);
+            assert.deepEqual(Array.from(filter._id.$in), [product._id]);
+            return { session: async tx => {
+              assert.equal(tx, session);
+              return filter.shop_id === shopId ? [product] : [];
+            } };
+          } };
+        }
+      });
+      return catalog.exports;
     },
     Order: {
       findOne: () => query(null),

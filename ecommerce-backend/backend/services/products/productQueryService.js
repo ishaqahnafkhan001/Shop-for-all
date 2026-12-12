@@ -144,10 +144,10 @@ const buildProductListQuery = ({ shopId, filters, isStorefrontRequest }) => {
     if (filters.minRating) query.averageRating = { $gte: Math.min(Math.max(Number(filters.minRating) || 0, 0), 5) };
     if (filters.rating) query.averageRating = { $gte: Math.min(Math.max(Number(filters.rating) || 0, 0), 5) };
     if (isStorefrontRequest && filters.stock === 'in') {
-        query.$expr = { $gt: [{ $sum: '$variants.stock' }, 0] };
+        query.$expr = { $gt: [PUBLIC_PRODUCT_CARD_PROJECT.totalStock, 0] };
     }
     if (isStorefrontRequest && filters.stock === 'out') {
-        query.$expr = { $lte: [{ $sum: '$variants.stock' }, 0] };
+        query.$expr = { $lte: [PUBLIC_PRODUCT_CARD_PROJECT.totalStock, 0] };
     }
     if (filters.lowStock === 'true') {
         const lowStockExpr = { $gt: [lowStockVariantCountExpression, 0] };
