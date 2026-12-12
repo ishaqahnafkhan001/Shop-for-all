@@ -39,3 +39,7 @@ The new `tests/integration/inventory-contract.integration.test.js` suite passed 
 The first targeted unit run passed 65/74. An unsaved option-repair fixture lacked persisted balances and the temporary checkout omitted frontend and documentation inputs. Validation now checks existing balances before variant replacement and validates new balances before saving. Restoring the missing test inputs left two missing Rolldown dependency failures in the expanded run. With the locked frontend dependencies available all 90 targeted tests passed. The focused replica runs passed 32/32 and 34/34 with overlapping files. Counts across these runs are not additive.
 
 No index or data migration is needed for this stock logic. Existing tenant-scoped movement and operation keys remain in use. Review unknown reservations, missing stock movements, inconsistent historical variant references and old adjustment receipts before cutover. This work does not establish a stock count from historical data, authorize a reservation expiry job, or change concurrent return-request eligibility under CO-16. See the [combined regression report](12-REGRESSION-VERIFICATION.md) for the integrated revision.
+
+## Legacy display check
+
+Review missing variant status and activity fields alongside missing reserve balances. Older cards may assume an enabled variant if these flags are absent. The conditional checkout write requires persisted active flags. An inconsistent legacy item can be shown as available and then refused. No automatic conversion or forced sale is authorized.

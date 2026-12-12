@@ -55,18 +55,19 @@ async function admitProducts({ shopId, session, rows, preview = false }) {
         .select('images videos coverMediaId variants.image status isDeleted planArchive').session(session).lean() : [];
     if (old.length !== ids.length) throw unavailable();
     const previous = new Map(old.map(p => [String(p._id), p]));
-    let delta = 0;
+    let delta = 0, addsListing = false;
     const media = [];
     for (const product of rows) {
         if (product.status === 'Archived' && product.publicationStatus === 'scheduled') throw unavailable();
         const before = previous.get(String(product._id));
         if (before?.planArchive?.active && counted(product)) throw unavailable();
+        if (counted(product) && !counted(before)) addsListing = true;
         delta += Number(counted(product)) - Number(counted(before));
         const prior = new Set(before ? getUniqueProductImageSources(before) : []);
         const sources = getUniqueProductImageSources(product);
         if (sources.some(item => !prior.has(item))) media.push(sources.length);
     }
-    if (delta <= 0 && !media.length) return;
+    if (!addsListing && !media.length) return;
     let plan, subscription;
     if (preview) {
         subscription = await Subscription.findOne({ shopId }).session(session).lean();
@@ -79,9 +80,9 @@ async function admitProducts({ shopId, session, rows, preview = false }) {
     if (media.some(n => imagesPerProduct !== null && n > imagesPerProduct)) {
         throw limitError('images', Math.max(...media), imagesPerProduct);
     }
-    if (delta <= 0) return;
-    if (['pending', 'running', 'failed'].includes(subscription.planWork?.status)) throw unavailable();
-    if (productCount === null) return;
+    // A net-zero swap can insert a new identity behind the archive cursor.
+    if (addsListing && ['pending', 'running', 'failed'].includes(subscription.planWork?.status)) throw unavailable();
+    if (delta <= 0 || productCount === null) return;
     const used = await Product.countDocuments(committed(shopId)).session(session);
     if (!Number.isSafeInteger(productCount) || used + delta > productCount) throw limitError('products', used, productCount);
 }

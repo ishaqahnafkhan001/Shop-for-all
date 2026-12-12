@@ -315,7 +315,7 @@ exports.createPublicOrder = async (req, res) => {
             const beforeStock = stockUpdate.beforeStock;
 
             const scheduledSalePrice = admission.scheduledSales && await getScheduledSaleLinePrice({
-                saleContext,
+                admission, saleContext,
                 shopId: shop._id,
                 product,
                 variant,

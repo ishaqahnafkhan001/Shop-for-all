@@ -17,3 +17,7 @@ The fixture uses the Growth plan's 500-product cap. Each counted resource is a n
 |Limit change during admission|A synthetic plan limit was reduced after preflight and before the capacity lock. The transaction conflicted before any opening. A fresh retry recognized the reduced cap.|
 
 The race hooks delay the real MongoDB writes and release them together. The disconnect case expires a legacy marker while the authoritative transaction is pending. It does not simulate a TTL worker repairing legacy records. The failed movement and lost reply are explicit fault injections. No external services were invoked. Production concurrency, historical marker reconciliation and restore procedures still need independent acceptance.
+
+## Review follow-up
+
+The final selection has ten cases. A same-file exchange can reactivate an archived product behind a running archival cursor even when its net count is zero. Admission now checks each incoming identity before deciding whether a count is needed. Both preview and commit refused the exchange during a running reconciliation. The operation left no receipt or revision increment. With work complete, the same exchange committed exactly once at 500 slots. Staff report checks separately showed that a grant change revoked the old session. A fresh inventory-only grant could not read analytics, an analytics-only grant could not read the ranking and a fully authorized grant still required a paid tier.

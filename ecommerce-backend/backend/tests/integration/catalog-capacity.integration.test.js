@@ -310,6 +310,36 @@ test('manual and CSV reactivation cannot outrun plan work or restore a plan-owne
     assert.equal(await f.revision(), f.startRevision);
 });
 
+test('a net-zero CSV swap cannot introduce an unselected listing during reconciliation', async t => {
+    const f = await fixture(t, 0);
+    await f.archive();
+    ok(await f.request('Outgoing listing').submit(), 201);
+    const outgoing = await Product.findOne({ shop_id: f.shopId, title: 'Outgoing listing' }).lean();
+    const vendor = f.ctx.vendorAClient();
+    const swap = { mode: 'update', operationId: randomUUID(), products: [
+        { id: String(f.original), status: 'Draft' },
+        { id: String(outgoing._id), status: 'Archived' }
+    ] };
+    const preview = await vendor.unsafePost(csv, { ...swap, dryRun: true });
+    ok(preview);
+    const commit = () => vendor.unsafePost(csv, { ...swap, expectedVersions: preview.body.versions });
+    await Subscription.updateOne({ shopId: f.shopId }, { $set: {
+        planWork: { operationId: randomUUID(), status: 'running', stage: 'archive' }
+    } });
+    ok(await vendor.unsafePost(csv, { ...swap, dryRun: true }), 409);
+    ok(await commit(), 409);
+    assert.equal((await Product.findById(f.original)).status, 'Archived');
+    assert.equal((await Product.findById(outgoing._id)).status, 'Draft');
+    assert.equal(await CatalogImport.countDocuments({ shop_id: f.shopId, operationId: swap.operationId }), 0);
+    assert.equal(await f.revision(), f.startRevision + 1);
+    await Subscription.updateOne({ shopId: f.shopId }, { $set: { 'planWork.status': 'completed' } });
+    ok(await commit());
+    assert.equal((await Product.findById(f.original)).status, 'Draft');
+    assert.equal((await Product.findById(outgoing._id)).status, 'Archived');
+    assert.equal(await f.used(), f.max);
+    assert.equal(await f.revision(), f.startRevision + 2);
+});
+
 test('a final-slot decision rejected after a plan limit changes cannot leave an orphan opening or stale receipt', async t => {
     const f = await fixture(t);
     const candidate = f.request('Repriced capacity');

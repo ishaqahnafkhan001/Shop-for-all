@@ -186,7 +186,7 @@ exports.createOrder = async (req, res) => {
             const afterStock = stockUpdate.afterStock;
 
             const scheduledSalePrice = admission.scheduledSales && await getScheduledSaleLinePrice({
-                saleContext,
+                admission, saleContext,
                 shopId,
                 product,
                 variant,

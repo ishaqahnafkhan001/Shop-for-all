@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { toast } from 'react-hot-toast';
 import { CreditCard, RefreshCw } from 'lucide-react';
+import { planUpdate } from './planUpdate.js';
 import API from '../../api/api';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { hasPlatformPermission } from '../../utils/platformAccess.js';
@@ -98,14 +99,12 @@ const SuperAdminPlans = () => {
 
     const savePlan = async (event) => {
         event.preventDefault();
-        if (!canManage || saving) return;
+        if (!canManage || saving || loading) return;
         setSaving(true);
         try {
-            await API.post('/super-admin/plans', {
-                ...planForm,
-                expectedVersion: planForm.__v
-            });
-            toast.success('Plan saved');
+            const initial = plans.find(row => row.slug === planForm.slug);
+            await API.post('/super-admin/plans', planUpdate(planForm, initial, registry.features));
+            toast.success('Plan saved. Reconciliation queued.');
             setRefreshVersion(version => version + 1);
         } catch (error) {
             toast.error(error.response?.data?.error || 'Failed to save plan');
@@ -172,7 +171,7 @@ const SuperAdminPlans = () => {
                             Disabled plan capabilities cannot be enabled by individual shop overrides.
                         </p>
                     </div>
-                    <fieldset disabled={!canManage || saving} className="space-y-5 disabled:opacity-70">
+                    <fieldset disabled={!canManage || saving || loading || !Number.isSafeInteger(planForm.version)} className="space-y-5 disabled:opacity-70">
                         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                             <select
                                 value={planForm.slug}
@@ -197,6 +196,7 @@ const SuperAdminPlans = () => {
                                     key={key}
                                     type="number"
                                     min="0"
+                                    max={key === 'productCount' ? 10000 : undefined}
                                     value={planForm.limits?.[key] ?? ''}
                                     onChange={event => setPlanLimit(key, event.target.value)}
                                     className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm"

@@ -249,8 +249,12 @@ const cancelScheduledSale = async ({ shopId, saleId, userId }) => {
     return sale;
 };
 
-const getActiveScheduledSales = async ({ shopId, productIds = [], now = new Date(), session, checkDeadline } = {}) => {
-    if (!(await hasFeature(shopId, 'scheduledSales'))) return [];
+const getActiveScheduledSales = async (scope = {}) => {
+    if (!(await hasFeature(scope.shopId, 'scheduledSales'))) return [];
+    return readActiveScheduledSales(scope);
+};
+
+const readActiveScheduledSales = async ({ shopId, productIds = [], now = new Date(), session, checkDeadline }) => {
     const query = {
         shop_id: shopId,
         status: { $in: ['scheduled', 'active'] },
@@ -488,12 +492,14 @@ const getActiveSalePopups = async ({ shopId, now = new Date(), limit = 3 } = {})
     }));
 };
 
-const getScheduledSaleLinePrice = async ({ shopId, product, variant, session, saleContext = {} }) => {
+const getScheduledSaleLinePrice = async ({ shopId, product, variant, session, admission, saleContext = {} }) => {
     // This context lives for just one checkout transaction attempt.
     if (!saleContext.sales) {
         const scope = { shopId, productIds: saleContext.productIds || [product._id], session,
             checkDeadline: saleContext.checkDeadline };
-        saleContext.sales = await getActiveScheduledSales(scope);
+        // Checkout already resolved this feature from its own transactional snapshot.
+        saleContext.sales = admission?.permitsScheduledSales?.(shopId, session)
+            ? await readActiveScheduledSales(scope) : await getActiveScheduledSales(scope);
         saleContext.collectionMembership = saleContext.sales.some(sale => sale.scope === 'selected_collections')
             ? await getCollectionMembershipForProducts(scope) : new Map();
     }

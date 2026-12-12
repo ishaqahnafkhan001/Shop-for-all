@@ -663,8 +663,14 @@ function sourceFunction(relative, name, context) {
 }
 for (const audience of ['guest', 'customer']) for (const [override, expected] of [[undefined, 1080], [null, 1080], [0, 0], [200, 180]]) test(audience + ' actual order controller ignores client prices; override ' + override, async t => {
     const originalSecret = process.env.JWT_SECRET;
+    const originalCheckoutKeys = process.env.SFA_CHECKOUT_KEYS;
+    process.env.SFA_CHECKOUT_KEYS = JSON.stringify({ active: 'fixture', keys: {
+        fixture: require('node:crypto').randomBytes(32).toString('hex')
+    } });
     process.env.JWT_SECRET = require('node:crypto').randomBytes(32).toString('hex');
     t.after(() => {
+        if (originalCheckoutKeys == null) delete process.env.SFA_CHECKOUT_KEYS;
+        else process.env.SFA_CHECKOUT_KEYS = originalCheckoutKeys;
         if (originalSecret == null) delete process.env.JWT_SECRET;
         else process.env.JWT_SECRET = originalSecret;
     });

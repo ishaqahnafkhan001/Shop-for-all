@@ -4,6 +4,7 @@ const Shop = require('../../models/Shop');
 const Subscription = require('../../models/Subscription');
 const VendorPlan = require('../../models/VendorPlan');
 const { allowsSubscriptionAction } = require('./subscriptionAccessResolver');
+const { mergePlan } = require('./billingPlanService');
 const { getPlanFeatureValue } = require('../../config/subscriptionFeatures');
 const { computeEffectiveFeatures } = require('../shops/featureAccessService');
 
@@ -25,13 +26,16 @@ async function authorizeSale(shopId, session, promotionCode) {
     const context = await decision(shopId, 'sale', session);
     if (!context || !session?.inTransaction()) reject();
     const { shop, subscription } = context;
-    const plan = await VendorPlan.findOne({ _id: subscription.planId, slug: subscription.activePlanSlug }).session(session).lean();
-    if (!plan) reject();
+    const stored = await VendorPlan.findOne({ _id: subscription.planId, slug: subscription.activePlanSlug }).session(session).lean();
+    if (!stored) reject();
+    const plan = mergePlan(stored);
     const features = computeEffectiveFeatures(shop, Object.fromEntries(['scheduledSales', 'coupons'].map(name =>
         [name, getPlanFeatureValue(plan, name)])), { isOperational: true });
     if (promotionCode?.trim() && !features.coupons) reject();
     return {
         scheduledSales: features.scheduledSales,
+        permitsScheduledSales: (tenant, tx) => features.scheduledSales && tx === session &&
+            session.inTransaction() && String(tenant) === String(shopId),
         async fence() {
             // Touch the term only after the conditional inventory writes. A concurrent
             // cancellation or restriction must abort the snapshot before a receipt.

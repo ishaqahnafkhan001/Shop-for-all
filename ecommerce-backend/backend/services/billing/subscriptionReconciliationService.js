@@ -81,6 +81,7 @@ const { randomUUID } = require('crypto');
 const VendorPlan = require('../../models/VendorPlan');
 const { mergePlan } = require('./billingPlanService');
 const PAGE = 32;
+const MAX_PRODUCT_COUNT = 10000;
 const LEASE = 90000;
 const transaction = callback => mongoose.connection.transaction(callback, {
     readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' }, maxCommitTimeMS: 4000
@@ -121,8 +122,14 @@ async function dispatchRollout(planId, now) {
                 const work = row.planWork;
                 if (work?.targetRevision === revision && work.targetPlanSlug === plan.slug) continue;
                 const next = createPlanWork({ plan, operationId: previous.operationId + '/' + row._id,
-                    reconciliationType: 'quota_change', retainedProductIds:
-                        work?.targetPlanSlug === plan.slug ? work.retainedProductIds : [] });
+                    reconciliationType: 'quota_change' });
+                if (work?.targetPlanSlug === plan.slug) {
+                    // An unfinished agreement still requires all chosen listings. A
+                    // later rollout may have fewer slots or a removed listing.
+                    if (work.status !== 'completed') next.retainedProductIds = work.retainedProductIds || [];
+                    next.preferredProductIds = work.retainedProductIds?.length && work.status === 'completed'
+                        ? work.retainedProductIds : (work.preferredProductIds || []);
+                }
                 const changed = await Subscription.updateOne({ ...filter, shopId: row.shopId, _id: row._id },
                     { $set: { planWork: next }, $inc: { entitlementVersion: 1, __v: 1 } }, { session });
                 if (!changed.matchedCount) throw Error('Target changed');
@@ -159,8 +166,10 @@ async function productsPage({ work, session, shopId, plan, now }) {
     if (work.stage === 'selection') {
         // Incremental top K. Memory depends on the approved cap, never total catalog size.
         if (limit !== null) {
-            if (!Number.isSafeInteger(limit) || limit < retained.size || limit > 10000) throw Error('Retention review required');
+            if (!Number.isSafeInteger(limit) || limit < retained.size || limit > MAX_PRODUCT_COUNT) throw Error('Retention review required');
+            const preferred = new Set((work.preferredProductIds || []).map(String));
             const compare = (a,b) => Number(retained.has(String(b._id))) - Number(retained.has(String(a._id))) ||
+                Number(preferred.has(String(b._id))) - Number(preferred.has(String(a._id))) ||
                 compareProductsForRetention(a,b);
             const candidates = products.filter(p => p.status !== 'Archived' || p.planArchive?.active).map(p => ({
                 _id:p._id, status:p.planArchive?.active ? p.planArchive.previousStatus : p.status, updatedAt:p.updatedAt
@@ -240,7 +249,7 @@ async function featurePage({ work, session, shopId, plan, now }) {
     }
     if (model === ScheduledSale && allowed('scheduledSales')) return [];
     if (model === CustomerEmailCampaign && allowed('emailCampaigns')) return [];
-    const rows = await model.find(filter).select('_id membership_id account_id').sort({ _id:1 }).limit(PAGE).session(session).lean();
+    const rows = await model.find(filter).select('_id membership_id account_id statusRevision').sort({ _id:1 }).limit(PAGE).session(session).lean();
     if (!rows.length) return [];
     const group = { ...filter, _id:{ $in:rows.map(p=>p._id) } };
     async function apply(where, fields, inc) {
@@ -251,11 +260,15 @@ async function featurePage({ work, session, shopId, plan, now }) {
         const fields = { status:'Suspended', planSuspendedAt:now, planSuspendedFor:plan.slug };
         for (const row of rows) {
             if (!row.membership_id || !row.account_id) throw Error('Staff links require review');
+            const revision = row.statusRevision ?? 0;
+            if (!Number.isSafeInteger(revision) || revision < 0 || revision >= Number.MAX_SAFE_INTEGER) {
+                throw Error('Staff status revision requires review');
+            }
             const result = await ShopMembership.updateOne({ _id:row.membership_id, account_id:row.account_id,
                 legacyUser_id:row._id, shop_id:shopId, role:'VendorStaff', status:'Active' }, { $set:fields }, { session });
             if (!result.matchedCount) throw Error('Staff links require review');
         }
-        await apply({}, fields, { sessionVersion:1 });
+        await apply({}, fields, { sessionVersion:1, statusRevision:1 });
     } else if (model === ScheduledSale) {
         const closed = { processingState:'completed', processingCompletedAt:now };
         await apply({ status:'scheduled' }, { ...closed, status:'plan_blocked' });
@@ -381,6 +394,6 @@ async function processPendingSubscriptionReconciliations({ limit = 20, now = new
     }
     return { processed:rows.length, completed, failed };
 }
-module.exports = { RECONCILIATION_MAX_ATTEMPTS, getReconciliationRetryAt, compareProductsForRetention,
+module.exports = { MAX_PRODUCT_COUNT, RECONCILIATION_MAX_ATTEMPTS, getReconciliationRetryAt, compareProductsForRetention,
     getUniqueMediaSources, buildRetentionSelection, createPlanWork, scheduleRollout, dispatchRollout, claimPage, runClaim,
     scheduleSubscriptionReconciliation, executePendingSubscriptionReconciliation, processPendingSubscriptionReconciliations };

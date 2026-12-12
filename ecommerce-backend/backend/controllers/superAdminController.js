@@ -1010,7 +1010,11 @@ exports.upsertPlan = async (req, res) => {
     try {
         const planKey = resolveCanonicalPlanKey(req.body.slug || req.body.name);
         const current = await VendorPlan.findOne({ slug: planKey }).lean();
-        const limits = req.body.limits || {};
+        const { MAX_PRODUCT_COUNT, scheduleRollout } = require('../services/billing/subscriptionReconciliationService');
+        const limits = req.body.limits === undefined ? {} : req.body.limits;
+        if (!limits || typeof limits !== 'object' || Array.isArray(limits)) {
+            return res.status(400).json({ success: false, code: 'INVALID_PLAN_LIMIT', error: 'Supply a plan limits object.' });
+        }
         const incomingFeatures = req.body.features || {};
         const unknownFeatures = Object.keys(incomingFeatures).filter(key => !FEATURE_REGISTRY[key]);
         if (unknownFeatures.length) {
@@ -1037,15 +1041,25 @@ exports.upsertPlan = async (req, res) => {
                 error: 'Capability values must be true or false.'
             });
         }
-        const numericFields = [
-            req.body.monthlyPrice,
-            req.body.yearlyPrice,
-            req.body.productLimit,
-            req.body.staffLimit,
-            ...Object.values(limits)
-        ].filter(value => value !== undefined && value !== null);
-        if (numericFields.some(value => !Number.isFinite(Number(value)) || Number(value) < 0)) {
+        const prices = [req.body.monthlyPrice, req.body.yearlyPrice].filter(value => value !== undefined && value !== null);
+        if (prices.some(value => !Number.isFinite(Number(value)) || Number(value) < 0)) {
             return res.status(400).json({ success: false, error: 'Plan prices and limits must be zero or positive numbers.' });
+        }
+        // Null explicitly means unlimited. Never coerce blanks, booleans or
+        // fractions into a count that cannot be applied by the rollout.
+        const countAllowed = (key, value) => value === null || (Number.isSafeInteger(value) && value >= 0 &&
+            (key !== 'productCount' || value <= MAX_PRODUCT_COUNT));
+        const proposedLimits = { ...PLAN_DEFINITIONS[planKey].limits, ...(current?.limits || {}), ...limits };
+        for (const [alias, key] of [['productLimit', 'productCount'], ['staffLimit', 'staffAccounts']]) {
+            if (!Object.hasOwn(req.body, alias)) continue;
+            if (Object.hasOwn(limits, key) && limits[key] !== req.body[alias]) {
+                return res.status(400).json({ success: false, code: 'INVALID_PLAN_LIMIT', error: 'Conflicting plan limits.' });
+            }
+            proposedLimits[key] = req.body[alias];
+        }
+        if (Object.entries(proposedLimits).some(([key, value]) => !countAllowed(key, value))) {
+            return res.status(400).json({ success: false, code: 'INVALID_PLAN_LIMIT',
+                error: 'Use nonnegative whole numbers or null for unlimited. The maximum finite product count is ' + MAX_PRODUCT_COUNT + '.' });
         }
         const storeBuilderAccess = req.body.storeBuilderAccess || current?.storeBuilderAccess || PLAN_DEFINITIONS[planKey].storeBuilderAccess;
         if (!STORE_BUILDER_CAPABILITIES[storeBuilderAccess]) {
@@ -1070,11 +1084,7 @@ exports.upsertPlan = async (req, res) => {
             monthlyPrice: req.body.monthlyPrice ?? current?.monthlyPrice ?? PLAN_DEFINITIONS[planKey].monthlyPrice,
             yearlyPrice: req.body.yearlyPrice ?? current?.yearlyPrice ?? PLAN_DEFINITIONS[planKey].yearlyPrice,
             currency: req.body.currency || current?.currency || PLAN_DEFINITIONS[planKey].currency,
-            limits: {
-                ...PLAN_DEFINITIONS[planKey].limits,
-                ...(current?.limits || {}),
-                ...limits
-            },
+            limits: proposedLimits,
             features,
             storeBuilderAccess,
             storeBuilderCapabilities: accessChanged
@@ -1096,13 +1106,12 @@ exports.upsertPlan = async (req, res) => {
         amountInPaisa(payload.yearlyPrice);
         payload.planConfigVersion = PLAN_CONFIG_VERSION;
         payload.lastSyncedAt = new Date();
-        payload.productLimit = payload.limits.productCount ?? payload.productLimit ?? current?.productLimit ?? null;
-        payload.staffLimit = payload.limits.staffAccounts ?? payload.staffLimit ?? current?.staffLimit ?? null;
+        payload.productLimit = payload.limits.productCount;
+        payload.staffLimit = payload.limits.staffAccounts;
         const expectedVersion = req.body.expectedVersion;
         if (
             current &&
-            expectedVersion !== undefined &&
-            Number(expectedVersion) !== Number(current.__v || 0)
+            (!Number.isSafeInteger(expectedVersion) || expectedVersion !== (current.__v || 0))
         ) {
             return res.status(409).json({
                 success: false,
@@ -1111,7 +1120,7 @@ exports.upsertPlan = async (req, res) => {
             });
         }
 
-        payload.rollout = require('../services/billing/subscriptionReconciliationService').scheduleRollout((current?.configRevision || 0) + 1);
+        payload.rollout = scheduleRollout((current?.configRevision || 0) + 1);
         const plan = await runCriticalGovernanceAction({
             mutate: async (session) => {
                 if (!current) {

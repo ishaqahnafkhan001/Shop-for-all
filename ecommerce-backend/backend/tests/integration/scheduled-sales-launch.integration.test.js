@@ -81,6 +81,23 @@ test('scheduled sale API enforces tenant scope and staff salesManage permission'
     assert.equal(staffSales.status, 403);
 });
 
+test('a linked Pro definition missing an optional sale field uses the same feature default at checkout', async t => {
+    const ctx = await createLaunchSafetyContext(t);
+    const shop = ctx.data.shops.shopA;
+    const { product, variant } = ctx.data.products.productA;
+    const plan = await require('../../models/VendorPlan').updateOne({ slug: 'pro' },
+        { $unset: { 'features.scheduledSales': 1 } });
+    assert.equal(plan.modifiedCount, 1);
+    assert.equal(await require('../../services/shops/featureAccessService').hasFeature(shop._id, 'scheduledSales'), true);
+    const sale = await createActiveSale({ shop, productIds: [product._id] });
+    const payload = await addCheckoutProof({ shop, payload: makeCheckoutPayload({ product, variant }) });
+    const result = await ctx.client().unsafePost('/api/public/orders', payload);
+    assert.equal(result.status, 201, result.text);
+    const row = await Order.findOne({ shop_id: shop._id, _id: result.body.orderId });
+    assert.equal(String(row.items[0].scheduledSale.saleId), String(sale._id));
+    assert.equal(row.items[0].price, 600);
+});
+
 test('scheduled sale pricing reaches public surfaces and checkout order snapshots', async (t) => {
     const ctx = await createLaunchSafetyContext(t);
     const { shopA } = ctx.data.shops;
