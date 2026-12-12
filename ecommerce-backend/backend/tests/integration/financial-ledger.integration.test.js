@@ -5,13 +5,16 @@ const ReturnRequest = require('../../models/ReturnRequest');
 const FinancialFact = require('../../models/FinancialFact');
 const InventoryLog = require('../../models/InventoryLog');
 const { getSalesReport } = require('../../services/orders/salesReportService');
+const { pendingCod, collectedCod } = require('../helpers/codFixture');
 
 async function setup(t, quantity = 2) {
     const ctx = await createLaunchSafetyContext(t);
     await FinancialFact.createIndexes();
     const { shopA } = ctx.data.shops, { orderA } = ctx.data.orders, { productA } = ctx.data.products;
     const line = { productId: productA.product._id, variantId: productA.variant._id, title: 'Ledger item', quantity, price: 100, total: 100 * quantity, buyingPrice: 40, couponDiscount: 0 };
-    await Order.updateOne({ _id: orderA._id }, { $set: { status: 'Shipped', items: [line], pricing: { subtotal: 100 * quantity, discount: 0, shipping: 80, tax: 10, total: 100 * quantity + 90 } } });
+    const liability = (100 * quantity + 90) * 100;
+    await Order.updateOne({ _id: orderA._id }, { $set: { status: 'Shipped', items: [line], payment: pendingCod(liability), pricing: { subtotal: 100 * quantity, discount: 0, shipping: 80, tax: 10, total: 100 * quantity + 90 } } });
+    const collect = () => Order.updateOne({ _id: orderA._id, shop_id: shopA._id }, { $set: { payment: collectedCod(liability) } });
     const vendor = ctx.vendorAClient();
     const deliver = () => vendor.unsafePatch(`/api/admin/orders/${orderA._id}/status`, { status: 'Delivered' });
     const createReturn = (items = [line]) => ReturnRequest.create({ shop_id: shopA._id, order_id: orderA._id, customer_id: orderA.customer,
@@ -20,7 +23,7 @@ async function setup(t, quantity = 2) {
     const refund = (request, fields = {}) => vendor.unsafePatch(`/api/admin/returns/${request._id}/refund`, { status: 'Refunded', amount: request.refund.amount, ...fields });
     const report = (bounds = {}) => getSalesReport({ tenantId: shopA._id, ...bounds });
     const stock = async () => (await Product.findById(productA.product._id)).variants.id(productA.variant._id).stock;
-    return { ctx, shopA, orderA, productA, line, vendor, deliver, createReturn, receive, refund, report, stock };
+    return { ctx, shopA, orderA, productA, line, vendor, deliver, collect, createReturn, receive, refund, report, stock };
 }
 const ok = result => assert.equal(result.status, 200, JSON.stringify(result.body));
 
@@ -49,6 +52,7 @@ test('delivery is atomic, idempotent and append-only; mutable order/catalog cann
 
 test('receipt restores only sellable units; later refund changes revenue without repeating stock or cost', async t => {
     const f = await setup(t); ok(await f.deliver());
+    await f.collect();
     const request = await f.createReturn(), initialStock = await f.stock();
     assert.equal((await f.refund(request)).status, 400, 'no settlement before receipt');
     assert.equal((await f.receive(request, 1, '')).status, 400, 'unsellable units need a disposition');
@@ -81,6 +85,7 @@ test('receipt restores only sellable units; later refund changes revenue without
 
 test('deleted catalog supports zero-restock receipt and component caps cannot be bypassed', async t => {
     const f = await setup(t); ok(await f.deliver()); const request = await f.createReturn();
+    await f.collect();
     await Product.deleteOne({ _id: f.productA.product._id });
     assert.equal((await f.receive(request, 2)).status, 400);
     assert.equal((await ReturnRequest.findById(request._id)).receivedAt, undefined);
@@ -117,7 +122,7 @@ test('failed multi-product receipt rolls back the first stock write when a later
     const f = await setup(t, 1);
     const extra = await createProduct({ shop: f.shopA, title: 'Missing variant', slug: 'missing-variant', sellingPrice: 100, buyingPrice: 40, stock: 4 });
     const second = { ...f.line, productId: extra.product._id, variantId: extra.variant._id };
-    await Order.updateOne({ _id: f.orderA._id }, { $set: { items: [f.line, second], 'pricing.subtotal': 200, 'pricing.total': 290 } });
+    await Order.updateOne({ _id: f.orderA._id }, { $set: { items: [f.line, second], payment: pendingCod(29000), 'pricing.subtotal': 200, 'pricing.total': 290 } });
     ok(await f.deliver()); const request = await f.createReturn([f.line, second]);
     const before = await f.stock(); await Product.deleteOne({ _id: extra.product._id });
     assert.equal((await f.receive(request, 1)).status, 400);

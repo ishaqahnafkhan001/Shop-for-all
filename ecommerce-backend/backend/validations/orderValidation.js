@@ -41,14 +41,11 @@ const shippingSchema = Joi.object({
 /**
  * Payment info
  */
-const paymentSchema = Joi.object({
-    method: Joi.string()
-        .valid('COD', 'BKASH', 'NAGAD', 'CARD')
-        .required()
-        .messages({
-            'any.only': 'Payment method must be one of: COD, BKASH, NAGAD, CARD'
-        })
-});
+const method = Joi.string().valid('COD').messages({ 'any.only': 'Only cash on delivery (COD) is supported.' });
+const paymentSchema = Joi.object({ method: method.required() });
+// The guest storefront historically omitted payment or used paymentMethod.
+// Validate both aliases independently, even if another alias is present.
+const guestPaymentSchema = Joi.object({ payment: paymentSchema, paymentMethod: method }).unknown(true);
 
 const consentSchema = Joi.object({
     checkoutPolicyAccepted: Joi.boolean().valid(true).required(),
@@ -100,4 +97,4 @@ const updateOrderStatusSchema = Joi.object({
     emailMessage: Joi.string().trim().max(2000).allow('').optional()
 });
 
-module.exports = { createOrderSchema, updateOrderStatusSchema };
+module.exports = { createOrderSchema, guestPaymentSchema, updateOrderStatusSchema };

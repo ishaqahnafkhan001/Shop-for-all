@@ -13,11 +13,7 @@ const { enqueueRegistrationNotifications, processVendorWelcomeDelivery,
 const { claimNextJob, completeJob } = require('../../services/jobQueueService');
 const { processResendEvent } = require('../../services/mail/resendWebhookService');
 
-const uri = process.env.MONGO_URI_TEST;
-const assertDisposable = () => assert.match(uri || '',
-    /^mongodb:\/\/(?:127\.0\.0\.1|localhost):\d+\/welcome_audit_test_[a-zA-Z0-9_]+(?:\?|$)/,
-    'Set MONGO_URI_TEST to a disposable loopback welcome_audit_test_* replica-set database.');
-
+const { connectTestDatabase, clearCollections, closeTestDatabase } = require('../helpers/ownedMongo.cjs');
 const ids = () => ({ shopId: new mongoose.Types.ObjectId(), accountId: new mongoose.Types.ObjectId() });
 const registration = ({ shopId, accountId }) => ({
     shopId, accountId, otpChannel: 'email',
@@ -35,27 +31,17 @@ const delivery = ({ shopId, accountId, channel, status = 'queued', claimedAt = n
 });
 
 test.before(async () => {
-    assertDisposable();
     process.env.PLATFORM_ROOT_DOMAIN = 'scaleup.codes';
     process.env.ADMIN_APP_URL = 'https://admin.scaleup.codes';
     process.env.EMAIL_PROVIDER = 'resend';
     process.env.EMAIL_USER = 'audit@example.test';
-    await mongoose.connect(uri, { serverSelectionTimeoutMS: 5000 });
+    await connectTestDatabase();
     assert.ok((await mongoose.connection.db.admin().command({ hello: 1 })).setName,
         'Welcome transaction tests require a MongoDB replica set.');
     await Promise.all([Job.init(), RegistrationWelcomeDelivery.init(), EmailWebhookEvent.init()]);
 });
-test.beforeEach(async () => {
-    await Promise.all([Shop.deleteMany({}), Account.deleteMany({}), ShopMembership.deleteMany({}),
-        Job.deleteMany({}), RegistrationWelcomeDelivery.deleteMany({}), EmailWebhookEvent.deleteMany({})]);
-});
-test.after(async () => {
-    if (mongoose.connection.readyState) {
-        assertDisposable();
-        await mongoose.connection.dropDatabase();
-        await mongoose.disconnect();
-    }
-});
+test.beforeEach(clearCollections);
+test.after(closeTestDatabase);
 
 test('aborting registration removes owner, shop, both deliveries and all jobs; commit exposes them together', async () => {
     const identity = ids();

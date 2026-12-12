@@ -1,0 +1,22 @@
+# Release gates
+
+**Decision on 12 December 2026 — BLOCKED.** The original 108 pre-launch flags remain under review. No closure has been counted from a patch alone. A failed test, missing migration proof or open financial control cannot be waived by a passing build.
+
+| Control and accountable owner | Current evidence | Required clearance |
+|---|---|---|
+| Scope and authority · Security | CO-01 and PL-10 have passing focused tests and independent agent source review. | Formal review on the final candidate, legacy identity and stale-target fixtures, negative assertions for cross-shop references and every plan mutation. |
+| Collection and settlement · Finance | CO-05 contained. New COD liability is explicit. Historical records are held. | Approved reconciliation policy and controlled evidence ingestion. Unique collection references, settlement/refund parity, outstanding obligations register and signed financial exceptions. |
+| Courier safety · Fulfillment | Both worker checks pass with synthetic transports. | Exclusive tenant and order dispatch claim, stale-owner fencing, bounded provider timeouts, payout and consignment lookup, no replay of unknown submissions and cancellation recovery. |
+| Database · Database engineering | Fresh model gate fails 6 of 73. Five registration checks cannot initialize Job. | Empty and migrated replicas pass index parity, legacy duplicate checks and restart tests. Eliminate startup DDL. Prove backup recovery and repeatable migration. |
+| Transaction correctness · Commerce | Single effect observed in synthetic checkout races. Six recovery checks fail the response contract. | Verify actor-bound fingerprint, mismatched retries, late rollback, primary change, lost acknowledgement and sanitized public errors. No leaked costs, raw provider data or identity tokens. |
+| Subscription and inventory · Billing | Restriction overlap, reservation semantics and quota races remain. | Versioned eligibility across customer, staff and worker calls. Demonstrate renewal, suspension, downgrade, expiry, recovery and existing-order obligations under contention. |
+| Publishing · Storefront | Two builder integration failures. No browser execution. | Lossless save and restore, exact limited-plan behavior, stable public revisions, tenant-owned media, two-editor contention and replayable cache convergence. |
+| Provider costs and durability · Reliability | Two AI mock-count failures. Worker supervision and external outcomes unverified. | Reconcile provider attempts and spend, recover stale leases and audit work, isolate retries, alarm on starvation and prove independent scheduler execution. |
+| CI and operations · Release engineering | Local unit, lint and verification builds pass. Database and recovery suites fail. Eight browser journeys blocked. | Green clean hosted CI including all tests, OS network isolation, browser mocks, branch enforcement and candidate build parity. Verify readiness under disconnection, logs, alerts, capacity limits and restore time. |
+| Register · Engineering owner | 138 validated, 15 awaiting evidence. No issue marked VERIFIED. | Review all 108 pre-launch entries, independently verify each fix or document an explicitly approved release decision. Preserve original IDs and evidence. |
+
+## Stop conditions
+
+During an authorized rehearsal or release, stop if an ownership or role test fails, a missing required index is found, checkout double-writes, a payment variance is unexplained, a worker attempts a duplicate side effect, a draft is lost or telemetry cannot establish safe operation. Freeze the affected capability, preserve event and attempt IDs, notify the accountable operator under the approved incident procedure and reconcile the last known good state. Do not replay queues or roll back live data automatically.
+
+A release record must identify the reviewed commit, environment and migration versions, test reports, unresolved exceptions, signatories, rollback owner, thresholds, provider reconciliation backlog and tested restore checkpoint. This document grants no deployment or migration approval.

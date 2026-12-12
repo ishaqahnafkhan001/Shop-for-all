@@ -84,20 +84,24 @@ const publicWriteLimiter = rateLimit({
 });
 
 const sanitizeMongoOperators = (value) => {
-    if (!value || typeof value !== 'object') return;
+    if (!value || typeof value !== 'object') return false;
 
+    let removed = false;
     for (const key of Object.keys(value)) {
         if (key.startsWith('$') || key.includes('.')) {
             delete value[key];
+            removed = true;
             continue;
         }
 
-        sanitizeMongoOperators(value[key]);
+        if (sanitizeMongoOperators(value[key])) removed = true;
     }
+    return removed;
 };
 
 const sanitizeRequest = (req, res, next) => {
-    sanitizeMongoOperators(req.body);
+    // Strict writes can reject the entire payload if sanitization removed a field.
+    req.bodyFieldsRemoved = sanitizeMongoOperators(req.body);
     sanitizeMongoOperators(req.params);
     sanitizeMongoOperators(req.query);
     next();

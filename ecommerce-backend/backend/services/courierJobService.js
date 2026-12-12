@@ -1,4 +1,5 @@
-const Order = require('../models/Order');
+const { CollectionHold, shipmentAmount } = require('./orders/codPolicy');
+const { loadShipmentOrder, holdSync, confirmPendingShipment } = require('./orders/dispatchOrderService');
 const Shop = require('../models/Shop');
 const { processPathaoSyncJob } = require('./pathaoSyncJobService');
 const { createRedxParcel } = require('./redx/redxService');
@@ -6,21 +7,15 @@ const { assertJobEntitlementStillValid } = require('./workers/jobEntitlementServ
 const { COURIER_CREDENTIAL_SELECT } = require('./courierConfigService');
 
 const processRedxCreateParcelJob = async (job) => {
-    const order = await Order.findOne({
-        _id: job.payload?.orderId,
-        shop_id: job.shop_id,
-        isDeleted: false
-    });
-
-    if (!order) throw new Error('Order not found for RedX parcel creation');
+    let order = await loadShipmentOrder(job);
     if (order.courierShipment?.provider === 'redx' && order.courierShipment?.trackingId) return;
-    if (order.isPathaoSynced || order.pathaoConsignmentId) {
-        throw new Error('Order already has a Pathao shipment');
-    }
+    const shipmentInput = job.payload?.shipmentInput || {};
+    shipmentAmount(order, shipmentInput.cashCollectionAmount);
 
     const shop = await Shop.findById(job.shop_id).select(COURIER_CREDENTIAL_SELECT);
     if (!shop) throw new Error('Shop not found for RedX parcel creation');
 
+    const startedAt = new Date();
     order.shippingProvider = 'redx';
     order.courierShipment = {
         ...(order.courierShipment || {}),
@@ -28,16 +23,18 @@ const processRedxCreateParcelJob = async (job) => {
         status: 'syncing',
         trackingId: '',
         lastError: '',
-        lastSyncedAt: new Date()
+        lastSyncedAt: startedAt
     };
     await order.save();
 
     try {
         await assertJobEntitlementStillValid({ job });
+        order = await loadShipmentOrder(job);
+        shipmentAmount(order, shipmentInput.cashCollectionAmount);
         const result = await createRedxParcel({
             shop,
             order,
-            shipmentInput: job.payload?.shipmentInput || {}
+            shipmentInput
         });
 
         order.shippingProvider = 'redx';
@@ -53,9 +50,9 @@ const processRedxCreateParcelJob = async (job) => {
             lastError: '',
             rawResponse: result.rawResponse
         };
-        if (order.status === 'Pending') order.status = 'Confirmed';
         await order.save();
     } catch (error) {
+        if (error instanceof CollectionHold) return holdSync(order, 'redx', startedAt, error);
         order.shippingProvider = 'redx';
         order.courierShipment = {
             ...(order.courierShipment || {}),
@@ -67,18 +64,25 @@ const processRedxCreateParcelJob = async (job) => {
         await order.save();
         throw error;
     }
+    await confirmPendingShipment(order);
 };
 
 const processCourierJob = async (job) => {
-    if (job.name === 'pathao.sync_order') {
-        return processPathaoSyncJob(job);
-    }
+    try {
+        if (job.name === 'pathao.sync_order') {
+            return await processPathaoSyncJob(job);
+        }
 
-    if (job.name === 'courier.create_parcel' && job.payload?.provider === 'redx') {
-        return processRedxCreateParcelJob(job);
+        if (job.name === 'courier.create_parcel' && job.payload?.provider === 'redx') {
+            return await processRedxCreateParcelJob(job);
+        }
+        throw new Error(`Unsupported courier job: ${job.name}`);
+    } catch (error) {
+        // The worker cancels a deterministic policy hold. Retrying it without
+        // reconciliation could dispatch a stale order after a later edit.
+        if (error instanceof CollectionHold) return { cancelled: true, reason: error.message };
+        throw error;
     }
-
-    throw new Error(`Unsupported courier job: ${job.name}`);
 };
 
 module.exports = {

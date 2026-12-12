@@ -1,6 +1,7 @@
 const { receiveReturnInventory, settleReturnRefund } = require('../services/returns/returnSettlementService');
 const reportingCache = require('../services/cacheService');
 const { money, orderAmounts } = require('../services/orders/reportingMetrics');
+const { inputPaisa } = require('../services/orders/codPolicy');
 const mongoose = require('mongoose');
 const ReturnRequest = require('../models/ReturnRequest');
 const Order = require('../models/Order');
@@ -39,7 +40,12 @@ const RETURN_SORT_MAP = Object.freeze({
 
 const isObjectId = (value) => mongoose.Types.ObjectId.isValid(String(value || ''));
 
-const toMoney = (value) => Math.max(0, Number(value) || 0);
+const assertUnsettled = request => {
+    if (request.status === 'Refunded' || request.refund?.status === 'Refunded' ||
+        request.refund?.financialFactId || request.refund?.refundedAt) {
+        throw Object.assign(new Error('A completed refund is locked. Contact support if a correction is needed.'), { statusCode: 409 });
+    }
+};
 
 const buildReturnItems = (order, submittedItems = []) => {
     const requested = Array.isArray(submittedItems) && submittedItems.length > 0
@@ -71,7 +77,9 @@ const buildReturnItems = (order, submittedItems = []) => {
             title: orderItem.title,
             sku: orderItem.sku || '',
             quantity,
-            refundAmount: toMoney(requestedItem.refundAmount ?? money(Math.floor(orderAmounts(order).find(item => item.productId === String(orderItem.productId) && item.variantId === String(orderItem.variantId)).net * quantity / orderItem.quantity)))
+            refundAmount: requestedItem.refundAmount !== undefined
+                ? money(inputPaisa(requestedItem.refundAmount))
+                : money(Math.floor(orderAmounts(order).find(item => item.productId === String(orderItem.productId) && item.variantId === String(orderItem.variantId)).net * quantity / orderItem.quantity))
         };
     });
 };
@@ -176,7 +184,7 @@ exports.createReturn = async (req, res) => {
         }
 
         const returnItems = buildReturnItems(order, items);
-        const refundAmount = returnItems.reduce((sum, item) => sum + toMoney(item.refundAmount), 0);
+        const refundAmount = money(returnItems.reduce((sum, item) => sum + inputPaisa(item.refundAmount), 0));
 
         const request = await ReturnRequest.create({
             shop_id: shopId,
@@ -248,6 +256,7 @@ exports.updateReturnStatus = async (req, res) => {
             }
 
             before = { status: request.status, internalNote: request.internalNote };
+            if (status === 'Refunded') assertUnsettled(request);
             if (status !== 'Received') request.status = status;
             if (note !== undefined) request.internalNote = note;
             request.updatedBy = req.user?._id;
@@ -336,20 +345,14 @@ exports.updateReturnRefund = async (req, res) => {
             if (status === 'Refunded' && !['Received', 'Refunded'].includes(request.status)) {
                 throw Object.assign(new Error('Receive the returned items before completing their refund.'), { statusCode: 400 });
             }
-            if (request.refund?.status === 'Refunded') {
-                throw Object.assign(new Error('A completed refund is locked. Contact support if a correction is needed.'), { statusCode: 409 });
-            }
-            if (amount !== undefined && (!Number.isFinite(Number(amount)) || Number(amount) < 0 || Math.abs(Number(amount) * 100 - Math.round(Number(amount) * 100)) > 0.00001)) throw new Error('Refund amount must be non-negative with at most two decimals.');
-            for (const component of [shippingAmount, taxAmount]) {
-                if (component !== undefined && (!Number.isFinite(Number(component)) || Number(component) < 0 || Math.abs(Number(component) * 100 - Math.round(Number(component) * 100)) > 0.00001)) throw new Error('Refund components must be non-negative amounts with at most two decimals.');
-            }
+            assertUnsettled(request);
             before = { refund: request.refund?.toObject ? request.refund.toObject() : request.refund };
             request.refund = {
                 ...(request.refund?.toObject ? request.refund.toObject() : request.refund || {}),
                 status: status || request.refund?.status || 'Pending',
-                amount: amount !== undefined ? toMoney(amount) : toMoney(request.refund?.amount),
-                shippingAmount: shippingAmount === undefined ? request.refund?.shippingAmount || 0 : Number(shippingAmount),
-                taxAmount: taxAmount === undefined ? request.refund?.taxAmount || 0 : Number(taxAmount),
+                amount: amount === undefined ? request.refund?.amount : money(inputPaisa(amount)),
+                shippingAmount: shippingAmount === undefined ? request.refund?.shippingAmount : money(inputPaisa(shippingAmount)),
+                taxAmount: taxAmount === undefined ? request.refund?.taxAmount : money(inputPaisa(taxAmount)),
                 method: method !== undefined ? method : request.refund?.method || '',
                 reference: reference !== undefined ? reference : request.refund?.reference || '',
                 note: note !== undefined ? note : request.refund?.note || '',

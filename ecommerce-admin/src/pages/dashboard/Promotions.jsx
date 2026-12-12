@@ -327,10 +327,17 @@ const Promotions = () => {
             if (!/^[A-Z0-9_-]{2,40}$/.test(code)) return toast.error('Use 2–40 letters, numbers, hyphens or underscores for the code.');
             const amount = Number(form.value);
             if (!['FREE_SHIPPING', 'BUY_X_GET_Y'].includes(form.type) && (!Number.isFinite(amount) || amount <= 0)) return toast.error('Enter a valid discount greater than zero.');
-            if (form.type === 'PERCENTAGE' && amount > 100) return toast.error('A percentage discount cannot exceed 100%.');
+            if (['PERCENTAGE', 'FIRST_ORDER'].includes(form.type) && amount > 100) return toast.error('A percentage discount cannot exceed 100%.');
             if (!Number.isFinite(Number(form.minSubtotal)) || Number(form.minSubtotal) < 0) return toast.error('Minimum subtotal must be zero or more.');
             if (form.usageLimit !== '' && (!Number.isSafeInteger(Number(form.usageLimit)) || Number(form.usageLimit) < 1)) return toast.error('Usage limit must be a positive whole number.');
-            if (form.type === 'BUY_X_GET_Y' && (!Number.isSafeInteger(Number(form.buyXGetY.buyQuantity)) || Number(form.buyXGetY.buyQuantity) < 1 || !Number.isSafeInteger(Number(form.buyXGetY.getQuantity)) || Number(form.buyXGetY.getQuantity) < 1 || Number(form.buyXGetY.getDiscountPercent) < 0 || Number(form.buyXGetY.getDiscountPercent) > 100)) return toast.error('Enter valid Buy X Get Y quantities and a discount from 0 to 100%.');
+            if (form.type === 'BUY_X_GET_Y') {
+                const { buyQuantity, getQuantity, getDiscountPercent } = form.buyXGetY;
+                const percent = Number(getDiscountPercent);
+                if (![buyQuantity, getQuantity].every(n => Number.isSafeInteger(Number(n)) && Number(n) > 0)
+                    || !(percent > 0 && percent <= 100)) {
+                    return toast.error('Enter positive whole quantities and a discount above 0% and up to 100%.');
+                }
+            }
             const windowError = validateWindow(form.startsAt, form.expiresAt);
             if (windowError) return toast.error(windowError);
             setCouponCreating(true);
@@ -520,8 +527,8 @@ const Promotions = () => {
                                             <option value="BUY_X_GET_Y">Buy X, get Y</option>
                                         </select>
                                     </Field>
-                                    {!['FREE_SHIPPING', 'BUY_X_GET_Y'].includes(form.type) && <Field label={form.type === 'PERCENTAGE' ? 'Discount (%)' : 'Discount value'}>
-                                        <input required type="number" min="0.01" max={form.type === 'PERCENTAGE' ? 100 : undefined} step="any" className={inputClass} value={form.value} onChange={e => setForm(prev => ({ ...prev, value: e.target.value }))} />
+                                    {!['FREE_SHIPPING', 'BUY_X_GET_Y'].includes(form.type) && <Field label={form.type === 'FIXED_AMOUNT' ? 'Discount value' : 'Discount (%)'}>
+                                        <input required type="number" min="0.01" max={form.type === 'FIXED_AMOUNT' ? undefined : 100} step="any" className={inputClass} value={form.value} onChange={e => setForm(prev => ({ ...prev, value: e.target.value }))} />
                                     </Field>}
                                 </div>
                                 {form.type === 'BUY_X_GET_Y' && <div className="mt-4 grid grid-cols-3 gap-2 rounded-2xl bg-slate-50 p-3">

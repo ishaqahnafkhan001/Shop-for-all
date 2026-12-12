@@ -181,20 +181,13 @@ git diff --check
 
 ### Mongo-backed launch gate
 
-The integration suite deletes all data in its configured database. It refuses databases whose name does not contain `test`.
-
-With Docker:
-
-```bash
-cd ecommerce-backend/backend
-npm run test:launch:local
-```
-
-With a disposable Atlas database:
+Use Node 22 and set `SFA_TEST_MONGOD` to a trusted, absolute MongoDB 7 executable path.
+The runner creates its own one-member loopback replica. Remove any `MONGO_URI_TEST` override.
 
 ```bash
 cd ecommerce-backend/backend
-MONGO_URI_TEST="<disposable-test-database-uri>" npm run test:integration
+npm run test:integration:local
+npm run test:integration:indexes
 ```
 
 Never use a development, staging, or production database for this suite. See [Testing](docs/testing.md) for details.

@@ -1,4 +1,5 @@
 const { ensureDeliveryFact } = require('../services/orders/financialFactService');
+const { assertFulfillment, shipmentAmount, totalPaisa } = require('../services/orders/codPolicy');
 const { snapshotCouponDiscounts } = require('../services/orders/reportingMetrics');
 const { getOrderShippingRate } = require('../services/orders/shippingRateService');
 const reportingCache = require('../services/cacheService');
@@ -70,7 +71,7 @@ exports.syncOrderToPathao = async (req, res) => {
         }
 
         // 2. Fetch the specific Order
-        const order = await Order.findOne({ _id: id, shop_id: shopId, isDeleted: false });
+        const order = await Order.findOne({ _id: id, shop_id: shopId, isDeleted: false }).select('+payment.verifiedCollection');
         if (!order) return res.status(404).json({ success: false, error: 'Order not found' });
         if (order.courierShipment?.trackingId && order.courierShipment?.provider !== 'pathao') {
             return res.status(400).json({ success: false, error: 'Order already has an active courier shipment' });
@@ -87,7 +88,7 @@ exports.syncOrderToPathao = async (req, res) => {
                 recipient_phone: req.body.recipient_phone,
                 recipient_address: req.body.recipient_address,
                 item_weight: req.body.item_weight,
-                amount_to_collect: req.body.amount_to_collect,
+                amount_to_collect: shipmentAmount(order, req.body.amount_to_collect),
                 special_instruction: req.body.special_instruction
             }
         };
@@ -179,7 +180,7 @@ exports.syncOrderToPathao = async (req, res) => {
 
     } catch (err) {
         console.error("Pathao Sync Error:", err);
-        res.status(500).json({ success: false, error: err.message });
+        res.status(err.statusCode || 500).json({ success: false, error: err.message });
     }
 };
 
@@ -373,7 +374,7 @@ exports.createOrder = async (req, res) => {
         });
         const { discountAmount, shippingCost, promotionSnapshot } = promotionTotals;
 
-        const totalAmount = Math.max(0, subtotal - discountAmount) + shippingCost;
+        const totalAmount = totalPaisa({ subtotal, discount: discountAmount, shipping: shippingCost }) / 100;
 
         // ✅ Create order
         const [order] = await Order.create([{
@@ -533,9 +534,6 @@ exports.cancelOrder = async (req, res) => {
 
         // ✅ Update order status
         order.status = 'Cancelled';
-        if (order.payment?.status === 'Paid') {
-            order.payment.status = 'Refunded';
-        }
         await order.save({ session });
 
         await session.commitTransaction();
@@ -621,11 +619,12 @@ exports.updateOrderStatus = async (req, res) => {
         let previousOrder, order;
         await session.withTransaction(async () => {
             previousOrder = await Order.findOne({ _id: req.params.id, shop_id: shopId, isDeleted: false })
-                .select('status shipping.deliveredAt').session(session).lean();
+                .select('+payment.verifiedCollection').session(session).lean();
             if (!previousOrder) throw Object.assign(new Error('Order not found or access denied'), { statusCode: 404 });
             if (['Cancelled', 'Returned'].includes(previousOrder.status) || (previousOrder.shipping?.deliveredAt && status !== 'Delivered')) {
                 throw Object.assign(new Error('Completed or cancelled orders cannot return to fulfillment. Use the dedicated return workflow for delivered items.'), { statusCode: 400 });
             }
+            assertFulfillment(previousOrder, status);
             const update = buildStatusUpdate(status);
             if (update['shipping.deliveredAt']) update['shipping.deliveredAt'] = { $ifNull: ['$shipping.deliveredAt', update['shipping.deliveredAt']] };
             order = await Order.findOneAndUpdate({ _id: req.params.id, shop_id: shopId, isDeleted: false },

@@ -1,4 +1,6 @@
 const reportingCache = require('../services/cacheService');
+const { guestPaymentSchema } = require('../validations/orderValidation');
+const { paisa, totalPaisa } = require('../services/orders/codPolicy');
 const { snapshotCouponDiscounts, orderAmounts, money } = require('../services/orders/reportingMetrics');
 const Shop = require('../models/Shop'); // Or wherever your Shop model is
 const Product = require('../models/Product');
@@ -274,6 +276,8 @@ const buildReturnItemsFromOrder = (order, submittedItems = []) => {
 };
 
 exports.createPublicOrder = async (req, res) => {
+    const { error } = guestPaymentSchema.validate(req.body);
+    if (error) return res.status(400).json({ success: false, error: error.details[0].message });
     const session = await mongoose.startSession();
     session.startTransaction();
 
@@ -615,8 +619,9 @@ exports.createPublicOrder = async (req, res) => {
         // =========================
         // FINAL TOTAL
         // =========================
-        const totalAmount =
-            Math.max(0, calculatedSubtotal - discountAmount) + finalShippingCost;
+        const totalAmount = totalPaisa({
+            subtotal: calculatedSubtotal, discount: discountAmount, shipping: finalShippingCost
+        }) / 100;
 
         // =========================
         // CREATE ORDER
@@ -640,7 +645,7 @@ exports.createPublicOrder = async (req, res) => {
                 address: normalizedAddress
             },
             payment: {
-                method: req.body.payment?.method || req.body.paymentMethod || 'COD',
+                method: 'COD',
                 status: 'Pending'
             },
             status: 'Pending',
@@ -1282,7 +1287,7 @@ exports.createTrackedReturnRequest = async (req, res) => {
 
         const returnItems = buildReturnItemsFromOrder(order, parseMaybeJson(req.body.items, req.body.items));
         const proof = buildProofFromFiles(req.files || {});
-        const refundAmount = returnItems.reduce((sum, item) => sum + (Number(item.refundAmount) || 0), 0);
+        const refundAmount = money(returnItems.reduce((sum, item) => sum + paisa(item.refundAmount), 0));
 
         const request = await ReturnRequest.create({
             shop_id: shopId,

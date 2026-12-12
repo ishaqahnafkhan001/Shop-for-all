@@ -1,7 +1,9 @@
 const Promotion = require('../models/Promotion');
 const { evaluatePromotion } = require('../services/promotionService');
+const { savePromotion, PromotionInputError } = require('../services/promotionManagementService');
 const Shop = require('../models/Shop');
-// const { evaluatePromotion } = require('../services/promotionService');
+const { isObjectIdOrHexString } = require('mongoose');
+
 exports.getPromotions = async (req, res) => {
     try {
         const promotions = await Promotion.find({
@@ -15,45 +17,39 @@ exports.getPromotions = async (req, res) => {
     }
 };
 
-exports.createPromotion = async (req, res) => {
+const writePromotion = (creating) => async (req, res) => {
     try {
-        const promotion = await Promotion.create({
-            ...req.body,
-            code: req.body.code?.toUpperCase(),
-            shop_id: req.tenantId
+        const promotion = await savePromotion({
+            creating,
+            shopId: req.tenantId,
+            promotionId: req.params.id,
+            body: req.body,
+            bodyFieldsRemoved: req.bodyFieldsRemoved
         });
-
-        res.status(201).json({ success: true, data: promotion });
-    } catch (err) {
-        console.error('Create promotion error:', err);
-        res.status(400).json({ success: false, error: err.message || 'Failed to create promotion' });
-    }
-};
-
-exports.updatePromotion = async (req, res) => {
-    try {
-        const payload = {
-            ...req.body,
-            ...(req.body.code && { code: req.body.code.toUpperCase() })
-        };
-
-        const promotion = await Promotion.findOneAndUpdate(
-            { _id: req.params.id, shop_id: req.tenantId },
-            payload,
-            { new: true, runValidators: true }
-        );
-
         if (!promotion) return res.status(404).json({ success: false, error: 'Promotion not found' });
-
-        res.status(200).json({ success: true, data: promotion });
+        return res.status(creating ? 201 : 200).json({ success: true, data: promotion });
     } catch (err) {
-        console.error('Update promotion error:', err);
-        res.status(400).json({ success: false, error: err.message || 'Failed to update promotion' });
+        if (err instanceof PromotionInputError) return res.status(400).json({ success: false, error: err.message });
+        if (err.name === 'ValidationError') {
+            const reason = Object.values(err.errors).find(field => field.kind === 'user defined');
+            return res.status(400).json({ success: false, error: reason?.message || 'Invalid promotion details.' });
+        }
+        if (err.code === 11000) return res.status(409).json({ success: false, error: 'Promotion code already exists.' });
+        if (['VersionError', 'DocumentNotFoundError'].includes(err.name)) {
+            return res.status(409).json({ success: false, error: 'Promotion changed. Refresh and retry.' });
+        }
+        return res.status(500).json({ success: false, error: 'Failed to save promotion' });
     }
 };
+
+exports.createPromotion = writePromotion(true);
+exports.updatePromotion = writePromotion(false);
 
 exports.deletePromotion = async (req, res) => {
     try {
+        if (!isObjectIdOrHexString(req.tenantId) || !isObjectIdOrHexString(req.params.id)) {
+            return res.status(404).json({ success: false, error: 'Promotion not found' });
+        }
         const promotion = await Promotion.findOneAndDelete({
             _id: req.params.id,
             shop_id: req.tenantId

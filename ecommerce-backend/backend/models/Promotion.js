@@ -10,6 +10,7 @@ const promotionSchema = new Schema({
         type: Schema.Types.ObjectId,
         ref: 'Shop',
         required: true,
+        immutable: true,
         index: true
     },
 
@@ -150,7 +151,8 @@ const promotionSchema = new Schema({
     }
 
 }, {
-    timestamps: true
+    timestamps: true,
+    optimisticConcurrency: true
 });
 
 /**
@@ -193,13 +195,10 @@ promotionSchema.pre('validate', function () {
     }
 });
 
-/**
- * 🔒 Safety validation
- * Important: throw errors directly instead of next(new Error()).
- */
-promotionSchema.pre('save', function () {
+// Validate the complete document, including fields omitted from a partial update.
+promotionSchema.pre('validate', function () {
     if (this.expiresAt && this.startsAt && this.expiresAt <= this.startsAt) {
-        throw new Error('Promotion expiry date must be after start date');
+        this.invalidate('expiresAt', 'Promotion expiry date must be after start date');
     }
 
     if (
@@ -207,19 +206,23 @@ promotionSchema.pre('save', function () {
         this.usageLimit !== undefined &&
         this.usageCount > this.usageLimit
     ) {
-        throw new Error('Usage count cannot exceed usage limit');
+        this.invalidate('usageLimit', 'Usage count cannot exceed usage limit');
     }
 
-    if (this.type === 'PERCENTAGE' && this.value > 100) {
-        throw new Error('Percentage discount cannot exceed 100');
+    if (['PERCENTAGE', 'FIRST_ORDER'].includes(this.type) && this.value > 100) {
+        this.invalidate('value', 'Percentage discount cannot exceed 100');
+    }
+    if (['PERCENTAGE', 'FIRST_ORDER', 'FIXED_AMOUNT'].includes(this.type) && !(this.value > 0)) {
+        this.invalidate('value', 'Discount must be greater than zero');
     }
 
     if (this.type === 'BUY_X_GET_Y') {
-        const buyQuantity = Number(this.buyXGetY?.buyQuantity || 0);
-        const getQuantity = Number(this.buyXGetY?.getQuantity || 0);
-
-        if (buyQuantity <= 0 || getQuantity <= 0) {
-            throw new Error('BUY_X_GET_Y requires buyQuantity and getQuantity');
+        const { buyQuantity, getQuantity, getDiscountPercent } = this.buyXGetY || {};
+        if (![buyQuantity, getQuantity].every(n => Number.isSafeInteger(n) && n > 0)) {
+            this.invalidate('buyXGetY', 'Buy and get quantities must be positive whole numbers');
+        }
+        if (!(getDiscountPercent > 0)) {
+            this.invalidate('buyXGetY.getDiscountPercent', 'Discount percentage must be greater than zero');
         }
     }
 });

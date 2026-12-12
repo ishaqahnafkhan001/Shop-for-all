@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { initializeCod } = require('../services/orders/codPolicy');
 const { Schema } = mongoose;
 
 /**
@@ -122,6 +123,7 @@ const orderPromotionSchema = new Schema({
  * 🔹 Payment Schema
  */
 const paymentSchema = new Schema({
+    // Legacy methods remain readable. New orders are checked by initializeCod.
     method: {
         type: String,
         enum: ['COD', 'BKASH', 'NAGAD', 'CARD'],
@@ -133,6 +135,21 @@ const paymentSchema = new Schema({
         type: String,
         enum: ['Pending', 'Paid', 'Failed', 'Refunded'],
         default: 'Pending'
+    },
+
+    codLiabilityPaisa: { type: Number, immutable: true, min: 0, validate: Number.isSafeInteger },
+
+    // Reserved for verified reconciliation. No customer or merchant endpoint
+    // writes this evidence. Never serialize references from a policy query.
+    verifiedCollection: {
+        type: new Schema({
+            amountPaisa: { type: Number, min: 1, validate: Number.isSafeInteger, required: true },
+            verifiedAt: { type: Date, required: true },
+            reference: { type: String, trim: true, required: true }
+        }, { _id: false }),
+        select: false,
+        immutable: true,
+        transform: () => undefined
     },
 
     transactionId: {
@@ -514,6 +531,7 @@ orderSchema.pre('validate', function () {
     if (!this.pricing) {
         throw new Error('Order pricing is required');
     }
+    if (this.isNew) initializeCod(this);
 
     const subtotal = Number(this.pricing.subtotal || 0);
     const discount = Number(this.pricing.discount || 0);

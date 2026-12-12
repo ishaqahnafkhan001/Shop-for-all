@@ -1,3 +1,5 @@
+// Fresh synthetic data models the post-cutover accounting contract.
+process.env.AI_ACCOUNTING_VERSION = '2';
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const mongoose = require('mongoose');
@@ -8,11 +10,7 @@ const recovery = require('../../services/ai/aiAccountingRecoveryService');
 const quota = require('../../services/billing/planUsageService');
 const { migrateAiAccounting } = require('../../scripts/migrate-ai-accounting');
 
-const uri = process.env.MONGO_URI_TEST;
-const assertDisposable = () => {
-    assert.ok(/^mongodb:\/\/(127\.0\.0\.1|localhost):\d+\/ai_accounting_test_[a-zA-Z0-9_]+(?:\?|$)/.test(uri || ''),
-        'Set MONGO_URI_TEST to a disposable loopback ai_accounting_test_* database. No application .env is loaded.');
-};
+const { connectTestDatabase, clearCollections, closeTestDatabase } = require('../helpers/ownedMongo.cjs');
 const request = (shopId = new mongoose.Types.ObjectId(), id = crypto.randomUUID(), limit = 10) => ({
     tenantId: shopId, user: { _id: new mongoose.Types.ObjectId() }, body: { title: 'নীল শাড়ি', requestId: id },
     planAccess: { limits: { aiProductCreationsPerWeek: limit } }
@@ -46,12 +44,11 @@ const faultAfter = (t, model, method, predicate) => {
 };
 
 test.before(async () => {
-    assertDisposable();
-    await mongoose.connect(uri, { serverSelectionTimeoutMS: 5000 });
+    await connectTestDatabase();
     await Promise.all([Ledger.init(), Usage.init()]);
 });
-test.beforeEach(async () => { await Promise.all([Ledger.deleteMany({}), Usage.deleteMany({})]); });
-test.after(async () => { if (mongoose.connection.readyState) { assertDisposable(); await mongoose.connection.dropDatabase(); await mongoose.disconnect(); } });
+test.beforeEach(clearCollections);
+test.after(closeTestDatabase);
 
 test('A/B concurrent settlement owns receipts and cannot release another request', async () => {
     const a = request(); const b = request(a.tenantId);

@@ -69,6 +69,22 @@ const {
     revokePlatformSessions
 } = require('../controllers/superAdminOperationsController');
 
+// Observe denials before either route's guards can short-circuit. A rejected
+// operation must never create an audit record, outbox intent or job in MongoDB.
+router.patch(['/shops/:id/plan', '/shops/:id'], (req, res, next) => {
+    if (/\/plan\/?$/i.test(req.path) || Object.hasOwn(req.body || {}, 'plan')) {
+        const shopId = req.params.id;
+        res.once('finish', () => {
+            if (![401, 403].includes(res.statusCode)) return;
+            require('../services/logger').warn('shop.plan_change_denied', {
+                shopId: /^[a-f0-9]{24}$/i.test(shopId) ? shopId : null,
+                actorId: req.user?.accountId || null,
+                status: res.statusCode
+            });
+        });
+    }
+    next();
+});
 router.use(protect);
 router.use(requirePlatformRole);
 

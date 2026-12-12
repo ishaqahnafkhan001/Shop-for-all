@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { authorizePlanChange } = require('../middlewares/platformAuthorization');
 const Shop = require('../models/Shop');
 const User = require('../models/User');
 const Order = require('../models/Order');
@@ -85,7 +86,7 @@ const CRITICAL_FEATURE_FLAGS = new Set([
 ]);
 const resolveCanonicalPlanKey = (value) => {
     const key = String(value || '').trim().toLowerCase();
-    if (!PLAN_DEFINITIONS[key]) {
+    if (!Object.hasOwn(PLAN_DEFINITIONS, key)) {
         const error = new Error('Plan must be beginner, starter, growth, or pro.');
         error.statusCode = 400;
         throw error;
@@ -690,14 +691,20 @@ exports.updateShopStatus = async (req, res) => {
     }
 };
 
-exports.updateShopPlan = async (req, res) => {
+exports.updateShopPlan = (req, res) => authorizePlanChange(req, res, async () => {
     try {
+        const body = req.body || {};
+        const incoming = Object.hasOwn(body, 'plan') ? body.plan : body;
+        if (['status', 'approvalStatus', 'featureFlags'].some(key => Object.hasOwn(body, key))
+            || !incoming || typeof (incoming.slug || incoming.name) !== 'string') {
+            return res.status(400).json({ success: false, code: 'INVALID_PLAN_CHANGE',
+                error: 'Submit a single plan change with a plan name or slug.' });
+        }
         const shop = await Shop.findById(req.params.shopId);
         if (!shop) return res.status(404).json({ success: false, error: 'Shop not found' });
 
         const reason = getReason(req.body);
         if (requireReason(res, reason, 'A reason is required for a forced plan change')) return;
-        const incoming = req.body.plan || req.body;
         const planKey = resolveCanonicalPlanKey(incoming.slug || incoming.name);
         const planDefinition = await getPlanBySlugOrNameOrDefault(planKey);
         const beforePlan = shop.plan?.toObject ? shop.plan.toObject() : shop.plan || {};
@@ -809,7 +816,7 @@ exports.updateShopPlan = async (req, res) => {
         console.error('Update shop plan error:', err);
         res.status(400).json({ success: false, error: err.message || 'Failed to update shop plan' });
     }
-};
+});
 
 exports.updateShopFeatureFlags = async (req, res) => {
     try {
@@ -893,16 +900,16 @@ exports.updateShopFeatureFlags = async (req, res) => {
 
 exports.updateShopGovernance = async (req, res) => {
     try {
+        if (Object.hasOwn(req.body || {}, 'plan')) {
+            req.params.shopId = req.params.id;
+            return exports.updateShopPlan(req, res);
+        }
+
         const status = req.body.approvalStatus || req.body.status;
         if (status) {
             req.params.shopId = req.params.id;
             req.body.status = status;
             return exports.updateShopStatus(req, res);
-        }
-
-        if (req.body.plan) {
-            req.params.shopId = req.params.id;
-            return exports.updateShopPlan(req, res);
         }
 
         if (req.body.featureFlags) {

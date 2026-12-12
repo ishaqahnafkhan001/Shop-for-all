@@ -28,7 +28,6 @@ const PathaoSyncModal = ({
         recipient_name: '',
         recipient_phone: '',
         recipient_address: '',
-        amount_to_collect: 0,
         item_weight: '0.5',
         special_instruction: ''
     });
@@ -64,7 +63,6 @@ const PathaoSyncModal = ({
                 recipient_address: `${order.shipping?.address?.addressLine || ''}, ${order.shipping?.address?.city || ''}`
                     .trim()
                     .replace(/^,|,$/g, ''),
-                amount_to_collect: order.payment?.method === 'COD' ? order.pricing?.total : 0,
                 item_weight: '0.5',
                 special_instruction: order.notes || ''
             });
@@ -391,18 +389,9 @@ const PathaoSyncModal = ({
 
                                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                     <div>
-                                        <label htmlFor="amount_to_collect" className={labelClass}>Amount to collect (৳)</label>
-                                        <input
-                                            id="amount_to_collect"
-                                            type="number"
-                                            min="0"
-                                            name="amount_to_collect"
-                                            value={formData.amount_to_collect}
-                                            onChange={handleChange}
-                                            className={`${inputClass} font-semibold`}
-                                            inputMode="decimal"
-                                        />
-                                        <p className="mt-1.5 text-[11px] text-slate-500">Use 0 for prepaid orders.</p>
+                                        <p className={labelClass}>Cash on delivery</p>
+                                        <p className="text-sm text-slate-700">Order total {order.pricing?.total != null ? `৳${order.pricing.total}` : 'unavailable'}</p>
+                                        <p className="mt-1.5 text-xs text-slate-500">The server checks the outstanding balance before dispatch and sends it to Pathao.</p>
                                     </div>
                                     <div>
                                         <label htmlFor="special_instruction" className={labelClass}>Special instruction</label>

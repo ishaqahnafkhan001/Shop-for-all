@@ -41,6 +41,11 @@ const attachUserFromToken = async (req, token) => {
 
         if (PLATFORM_ROLES.includes(legacyUser.role)) {
             if (account.platformRole !== legacyUser.role) throw new Error('Invalid platform role');
+            // Plan mutations require an explicit password authentication time
+            // on a session bound to this account. Token issuance alone is insufficient.
+            if (legacyUser.account_id && String(legacyUser.account_id) === String(account._id)) {
+                req.platformAuthTime = decoded.authTime;
+            }
         } else {
             const membership = await ShopMembership.findOne({
                 _id: decoded.membershipId,

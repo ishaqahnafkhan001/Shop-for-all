@@ -756,6 +756,8 @@ for (const audience of ['guest', 'customer']) for (const [override, expected] of
     },
     ...require('../services/orders/orderPricingService'),
     ...require('../services/orders/reportingMetrics'),
+    ...require('../services/orders/codPolicy'),
+    guestPaymentSchema: require('../validations/orderValidation').guestPaymentSchema,
     createOrderSchema: require('../validations/orderValidation').createOrderSchema
   };
   const body = {

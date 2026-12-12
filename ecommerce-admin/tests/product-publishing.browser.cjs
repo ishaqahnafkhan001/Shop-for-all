@@ -1,4 +1,4 @@
-/* Run with a disposable MONGO_URI_TEST and PLAYWRIGHT_MODULE when Playwright is bundled externally. */
+/* Requires isolated browser, frontend and MongoDB processes. Direct execution is blocked. */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
