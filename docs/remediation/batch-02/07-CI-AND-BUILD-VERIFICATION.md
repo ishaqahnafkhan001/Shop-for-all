@@ -15,7 +15,7 @@ Use [the verification guide](../../testing.md) with Node 22. The Windows runs us
 | Storefront verification | `build-storefront` selects `next build --webpack` for the browser fixture. |
 | Storefront deployment configuration | `build-deployment` checks the package build script and runs `next build` with its default Turbopack bundler. Both use the checked-in Next config. Neither build artifact is for deployment. |
 
-The first Turbopack trial failed resolving the Webpack-only filesystem font fixture. Correcting the working directory and embedding the font bytes did not satisfy the native loader. A temporary server now returns exactly two pinned font files by name on loopback for Turbopack. Webpack reads the same files directly. Both builds failed closed until the actual emitted WOFF2 bytes matched their sources. The storefront production font declarations are unchanged. An upgrade that relocates these internal Next assets requires fixture review. Synthetic API destinations, font acquisition and telemetry settings differ from hosted infrastructure.
+The first Turbopack trial failed resolving the Webpack-only filesystem font fixture. Correcting the working directory and embedding the font bytes did not satisfy the native loader. A temporary server now returns exactly two pinned font files by name on loopback for Turbopack. Webpack reads the same files directly. Both checks now compare the emitted WOFF2 bytes with the original fixtures and fail on a mismatch. The storefront production font declarations are unchanged. An upgrade that relocates these internal Next assets requires fixture review. Synthetic API destinations, font acquisition and telemetry settings differ from hosted infrastructure.
 
 ## Network and runtime limits
 

@@ -97,7 +97,8 @@
       "mongo #93 PASS · promotion create, update and delete preserve both shops and protected fields on denied writes",
       "mongo #94 PASS · promotion targets must belong to the current shop on both create and patch",
       "mongo #95 PASS · both shops can use the same coupon code and independently manage the merchant form",
-      "mongo #96 PASS · promotion edits validate merged values and preserve server usage during concurrent redemption"
+      "mongo #96 PASS · promotion edits validate merged values and preserve server usage during concurrent redemption",
+      "Batch 2 · 4/4 passing in mongo 125-128. See batch-02/verification-results.json."
     ],
     "independentReviewStatus": "IN_PROGRESS",
     "originalEffortDays": 2,
@@ -113,7 +114,28 @@
       "ecommerce-backend/backend/controllers/promotionController.js",
       "ecommerce-backend/backend/models/Promotion.js",
       "ecommerce-backend/backend/app.js"
-    ]
+    ],
+    "batch02": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "rootCause": "The initial ownership check does not constrain the resulting record.",
+      "change": "Independent Batch 1 review and regression rerun. No expansion of the original control.",
+      "changedFiles": [],
+      "migration": "Inventory used codes, orphaned selections and inconsistent limits. Preserve prior order snapshots during any move from names or codes to IDs.",
+      "regressionTests": [
+        "ecommerce-backend/backend/tests/promotion-management.test.js",
+        "ecommerce-backend/backend/tests/integration/promotion-management.integration.test.js",
+        "ecommerce-backend/backend/tests/security-hardening.test.js"
+      ],
+      "execution": {
+        "mongo": "125-128"
+      },
+      "actualResults": "4/4 passing in mongo 125-128",
+      "reviewEvidence": [
+        "docs/remediation/batch-02/00-BATCH-01-INDEPENDENT-REVIEW.md"
+      ],
+      "remainingRisk": "Recheck target deletion and code reuse during release review."
+    }
   },
   {
     "id": "CO-02",
@@ -123,7 +145,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "A · Authorization and identity",
     "rootCause": "Guest contact and authenticated customer identity are treated as interchangeable.",
@@ -185,18 +207,41 @@
     "regressionRisks": "Lockouts, forgotten revocation, mixed scopes and personal data leakage.",
     "remainingRisks": [
       "Customer history, coupon usage and order contacts become unreliable.",
-      "Potential disclosure of guest address and order data inside one shop."
+      "Potential disclosure of guest address and order data inside one shop.",
+      "Guest email receipt delivery is suppressed. Marketing intent retention and historic coupon attribution remain unresolved."
     ],
     "runtimeCheck": "Trace a synthetic guest order with a typo matching another test profile. Check customer linkage and mocked receipt recipient.",
-    "modifiedFiles": [],
+    "modifiedFiles": [
+      "ecommerce-backend/backend/controllers/authController.js",
+      "ecommerce-backend/backend/controllers/orderController.js",
+      "ecommerce-backend/backend/controllers/publicController.js",
+      "ecommerce-backend/backend/models/Order.js",
+      "ecommerce-backend/backend/models/User.js",
+      "ecommerce-backend/backend/services/checkout/checkoutIdentity.js",
+      "ecommerce-backend/backend/services/mail/mailService.js",
+      "ecommerce-backend/backend/services/marketing/marketingConsentJobService.js",
+      "ecommerce-backend/backend/services/marketing/marketingPreferenceService.js",
+      "ecommerce-backend/backend/services/orders/orderEmailService.js",
+      "ecommerce-backend/backend/services/promotionService.js",
+      "ecommerce-backend/backend/tests/integration/checkout-identity.integration.test.js",
+      "ecommerce-backend/backend/tests/integration/registration-http.integration.test.js",
+      "ecommerce-backend/backend/tests/marketing-consent-email.test.js",
+      "ecommerce-backend/backend/tests/order-customer-email.test.js"
+    ],
     "regressionTests": {
       "required": "Cover existing, new, suspended and mistyped addresses, guest account claim and opt-in isolation.",
-      "files": []
+      "files": [
+        "ecommerce-backend/backend/tests/integration/checkout-identity.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/registration-http.integration.test.js",
+        "ecommerce-backend/backend/tests/marketing-consent-email.test.js",
+        "ecommerce-backend/backend/tests/order-customer-email.test.js"
+      ]
     },
     "testExecutionEvidence": [
-      "No issue-specific runtime result claimed in this batch. Refer to sourceEvidence and the required regression."
+      "No issue-specific runtime result claimed in this batch. Refer to sourceEvidence and the required regression.",
+      "Batch 2 · 10/10 passing in mongo 48-52,129-133. See batch-02/verification-results.json."
     ],
-    "independentReviewStatus": "OPEN",
+    "independentReviewStatus": "IN_PROGRESS",
     "originalEffortDays": 4,
     "overlappingIds": [
       "CO-03",
@@ -208,7 +253,49 @@
     "implementationFilesTouchedInBatch": [
       "ecommerce-backend/backend/controllers/publicController.js",
       "ecommerce-backend/backend/services/orders/orderQueryService.js"
-    ]
+    ],
+    "batch02": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "rootCause": "Guest contact and authenticated customer identity are treated as interchangeable.",
+      "change": "Separate guest identity and mailbox consent. Require current verified linkage for receipt and status mail.",
+      "changedFiles": [
+        "ecommerce-backend/backend/controllers/authController.js",
+        "ecommerce-backend/backend/controllers/orderController.js",
+        "ecommerce-backend/backend/controllers/publicController.js",
+        "ecommerce-backend/backend/models/Order.js",
+        "ecommerce-backend/backend/models/User.js",
+        "ecommerce-backend/backend/services/checkout/checkoutIdentity.js",
+        "ecommerce-backend/backend/services/mail/mailService.js",
+        "ecommerce-backend/backend/services/marketing/marketingConsentJobService.js",
+        "ecommerce-backend/backend/services/marketing/marketingPreferenceService.js",
+        "ecommerce-backend/backend/services/orders/orderEmailService.js",
+        "ecommerce-backend/backend/services/promotionService.js",
+        "ecommerce-backend/backend/tests/integration/checkout-identity.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/registration-http.integration.test.js",
+        "ecommerce-backend/backend/tests/marketing-consent-email.test.js",
+        "ecommerce-backend/backend/tests/order-customer-email.test.js"
+      ],
+      "migration": "Apply cumulative 002-checkout before traffic. Retain legacy orders without inferring authority or backfilling receipts.",
+      "regressionTests": [
+        "ecommerce-backend/backend/tests/integration/checkout-identity.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/registration-http.integration.test.js",
+        "ecommerce-backend/backend/tests/marketing-consent-email.test.js",
+        "ecommerce-backend/backend/tests/order-customer-email.test.js"
+      ],
+      "execution": {
+        "mongo": "48-52,129-133"
+      },
+      "actualResults": "10/10 passing in mongo 48-52,129-133",
+      "reviewEvidence": [
+        "docs/remediation/batch-02/04-IDENTITY-AND-PRIVACY-REVIEW.md",
+        "docs/remediation/batch-02/customer-response-evidence.md",
+        "docs/remediation/batch-02/registration-and-ai.md"
+      ],
+      "independentReview": "Source and regression cross-review recorded in the linked reports. Formal acceptance is outstanding.",
+      "remainingRisk": "Guest email receipt delivery is suppressed. Marketing intent retention and historic coupon attribution remain unresolved."
+    },
+    "reviewNotes": "Batch 2 · Separate guest identity and mailbox consent. Require current verified linkage for receipt and status mail. Guest email receipt delivery is suppressed. Marketing intent retention and historic coupon attribution remain unresolved. See docs/remediation/batch-02/04-IDENTITY-AND-PRIVACY-REVIEW.md, docs/remediation/batch-02/customer-response-evidence.md, docs/remediation/batch-02/registration-and-ai.md."
   },
   {
     "id": "CO-03",
@@ -218,7 +305,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "A · Authorization and identity",
     "rootCause": "Two fields represent the identity that controls order actions.",
@@ -268,18 +355,31 @@
     "regressionRisks": "Lockouts, forgotten revocation, mixed scopes and personal data leakage.",
     "remainingRisks": [
       "Wrong recipients and support escalations.",
-      "Unverified authority over customer actions and contact privacy."
+      "Unverified authority over customer actions and contact privacy.",
+      "A different delivery contact is unsupported without an approved proof policy."
     ],
     "runtimeCheck": "Compare a guest fixture with distinct billing and recipient phones against the tracking OTP recipient rule.",
-    "modifiedFiles": [],
+    "modifiedFiles": [
+      "ecommerce-backend/backend/controllers/orderController.js",
+      "ecommerce-backend/backend/controllers/publicController.js",
+      "ecommerce-backend/backend/services/checkout/checkoutIdentity.js",
+      "ecommerce-backend/backend/services/checkout/checkoutOtpService.js",
+      "ecommerce-backend/backend/services/orders/orderAccessService.js",
+      "ecommerce-backend/backend/tests/integration/checkout-identity.integration.test.js",
+      "ecommerce-backend/backend/tests/integration/order-privacy.integration.test.js"
+    ],
     "regressionTests": {
       "required": "Check alternate formats, different valid numbers, invalid recipient and missing fields.",
-      "files": []
+      "files": [
+        "ecommerce-backend/backend/tests/integration/checkout-identity.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/order-privacy.integration.test.js"
+      ]
     },
     "testExecutionEvidence": [
-      "No issue-specific runtime result claimed in this batch. Refer to sourceEvidence and the required regression."
+      "No issue-specific runtime result claimed in this batch. Refer to sourceEvidence and the required regression.",
+      "Batch 2 · 4/4 passing in mongo 49,94-96. See batch-02/verification-results.json."
     ],
-    "independentReviewStatus": "OPEN",
+    "independentReviewStatus": "IN_PROGRESS",
     "originalEffortDays": 2,
     "overlappingIds": [
       "CO-02",
@@ -290,7 +390,38 @@
     "proposedAcceptance": "Store a proven contact for tracking. Require separate verification if recipients can differ.",
     "implementationFilesTouchedInBatch": [
       "ecommerce-backend/backend/controllers/publicController.js"
-    ]
+    ],
+    "batch02": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "rootCause": "Two fields represent the identity that controls order actions.",
+      "change": "Require verified shipping contact agreement and separate order action authorization.",
+      "changedFiles": [
+        "ecommerce-backend/backend/controllers/orderController.js",
+        "ecommerce-backend/backend/controllers/publicController.js",
+        "ecommerce-backend/backend/services/checkout/checkoutIdentity.js",
+        "ecommerce-backend/backend/services/checkout/checkoutOtpService.js",
+        "ecommerce-backend/backend/services/orders/orderAccessService.js",
+        "ecommerce-backend/backend/tests/integration/checkout-identity.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/order-privacy.integration.test.js"
+      ],
+      "migration": "Apply cumulative 002-checkout before traffic. Retain legacy orders without inferring authority or backfilling receipts.",
+      "regressionTests": [
+        "ecommerce-backend/backend/tests/integration/checkout-identity.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/order-privacy.integration.test.js"
+      ],
+      "execution": {
+        "mongo": "49,94-96"
+      },
+      "actualResults": "4/4 passing in mongo 49,94-96",
+      "reviewEvidence": [
+        "docs/remediation/batch-02/04-IDENTITY-AND-PRIVACY-REVIEW.md",
+        "docs/remediation/batch-02/customer-response-evidence.md"
+      ],
+      "independentReview": "Source and regression cross-review recorded in the linked reports. Formal acceptance is outstanding.",
+      "remainingRisk": "A different delivery contact is unsupported without an approved proof policy."
+    },
+    "reviewNotes": "Batch 2 · Require verified shipping contact agreement and separate order action authorization. A different delivery contact is unsupported without an approved proof policy. See docs/remediation/batch-02/04-IDENTITY-AND-PRIVACY-REVIEW.md, docs/remediation/batch-02/customer-response-evidence.md."
   },
   {
     "id": "CO-04",
@@ -300,7 +431,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "C · Commerce and checkout",
     "rootCause": "Idempotency lookup doubles as an access decision. The unique key protects inserts only.",
@@ -367,25 +498,54 @@
     "remainingRisks": [
       "Support may reconcile the wrong order or clear an unsent cart.",
       "Guest replay lacks independent authorization. Signed-in history also passes through internal data.",
-      "Additional failure-path coverage only. The new test demonstrates related HTTP error behavior. No broad recovery fix applied."
+      "Additional failure-path coverage only. The new test demonstrates related HTTP error behavior. No broad recovery fix applied.",
+      "Indeterminate reservations require manual reconciliation. Long partitions and a killed process at commit are untested."
     ],
     "runtimeCheck": "Specify an offline replay test with a known synthetic key, changed cart and a mock shipment, including suspended and expired-proof cases.",
     "modifiedFiles": [
-      "ecommerce-backend/backend/tests/integration/checkout-recovery.integration.test.js"
+      "ecommerce-backend/backend/tests/integration/checkout-recovery.integration.test.js",
+      "ecommerce-backend/backend/controllers/checkoutOtpController.js",
+      "ecommerce-backend/backend/controllers/orderController.js",
+      "ecommerce-backend/backend/controllers/publicController.js",
+      "ecommerce-backend/backend/middlewares/auth.js",
+      "ecommerce-backend/backend/middlewares/error.js",
+      "ecommerce-backend/backend/middlewares/requestContext.js",
+      "ecommerce-backend/backend/middlewares/tenant.js",
+      "ecommerce-backend/backend/migrations/002-checkout.json",
+      "ecommerce-backend/backend/models/CheckoutAttempt.js",
+      "ecommerce-backend/backend/routes/storefrontRoutes.js",
+      "ecommerce-backend/backend/services/checkout/checkoutExecution.js",
+      "ecommerce-backend/backend/services/checkout/checkoutIdentity.js",
+      "ecommerce-backend/backend/services/checkout/checkoutOtpService.js",
+      "ecommerce-backend/backend/services/orderPrivacyService.js",
+      "ecommerce-backend/backend/services/orders/orderAccessService.js",
+      "ecommerce-backend/backend/services/orders/orderQueryService.js",
+      "ecommerce-backend/backend/services/otpService.js",
+      "ecommerce-backend/backend/tests/checkout-election-guard.test.js",
+      "ecommerce-backend/backend/tests/database-indexes/checkout-election.cjs",
+      "ecommerce-backend/backend/tests/integration/order-privacy.integration.test.js",
+      "ecommerce-backend/backend/tests/order-customer-email.test.js",
+      "ecommerce-backend/backend/tests/order-privacy.test.js"
     ],
     "regressionTests": {
       "required": "Identical replay returns one receipt, mismatch conflicts, unverified replay returns no data, history excludes provider payloads and deleted rows.",
       "files": [
-        "ecommerce-backend/backend/tests/integration/checkout-recovery.integration.test.js"
+        "ecommerce-backend/backend/tests/integration/checkout-recovery.integration.test.js",
+        "ecommerce-backend/backend/tests/checkout-election-guard.test.js",
+        "ecommerce-backend/backend/tests/database-indexes/checkout-election.cjs",
+        "ecommerce-backend/backend/tests/integration/order-privacy.integration.test.js",
+        "ecommerce-backend/backend/tests/order-customer-email.test.js",
+        "ecommerce-backend/backend/tests/order-privacy.test.js"
       ]
     },
     "testExecutionEvidence": [
       "mongo #49 FAIL · guest checkout recovers a lost commit acknowledgement without repeating effects or leaking driver errors",
       "mongo #50 FAIL · guest concurrent identical requests have one effect and a stable replay",
       "mongo #52 FAIL · authenticated checkout recovers a lost commit acknowledgement without repeating effects or leaking driver errors",
-      "mongo #53 FAIL · authenticated concurrent identical requests have one effect and a stable replay"
+      "mongo #53 FAIL · authenticated concurrent identical requests have one effect and a stable replay",
+      "Batch 2 · 29/29 passing in mongo 57-71,94-100, backend 145-149, election 1, browser 3. See batch-02/verification-results.json."
     ],
-    "independentReviewStatus": "OPEN",
+    "independentReviewStatus": "IN_PROGRESS",
     "originalEffortDays": 3,
     "overlappingIds": [
       "CO-39",
@@ -400,7 +560,62 @@
       "ecommerce-backend/backend/services/orderPrivacyService.js",
       "ecommerce-backend/backend/models/Order.js",
       "ecommerce-backend/backend/services/pathaoSyncJobService.js"
-    ]
+    ],
+    "batch02": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "rootCause": "Idempotency lookup doubles as an access decision. The unique key protects inserts only.",
+      "change": "Bind replay to verified authority, fingerprint, proof lifetime and an authoritative order. Return projected receipts.",
+      "changedFiles": [
+        "ecommerce-backend/backend/controllers/checkoutOtpController.js",
+        "ecommerce-backend/backend/controllers/orderController.js",
+        "ecommerce-backend/backend/controllers/publicController.js",
+        "ecommerce-backend/backend/middlewares/auth.js",
+        "ecommerce-backend/backend/middlewares/error.js",
+        "ecommerce-backend/backend/middlewares/requestContext.js",
+        "ecommerce-backend/backend/middlewares/tenant.js",
+        "ecommerce-backend/backend/migrations/002-checkout.json",
+        "ecommerce-backend/backend/models/CheckoutAttempt.js",
+        "ecommerce-backend/backend/routes/storefrontRoutes.js",
+        "ecommerce-backend/backend/services/checkout/checkoutExecution.js",
+        "ecommerce-backend/backend/services/checkout/checkoutIdentity.js",
+        "ecommerce-backend/backend/services/checkout/checkoutOtpService.js",
+        "ecommerce-backend/backend/services/orderPrivacyService.js",
+        "ecommerce-backend/backend/services/orders/orderAccessService.js",
+        "ecommerce-backend/backend/services/orders/orderQueryService.js",
+        "ecommerce-backend/backend/services/otpService.js",
+        "ecommerce-backend/backend/tests/checkout-election-guard.test.js",
+        "ecommerce-backend/backend/tests/database-indexes/checkout-election.cjs",
+        "ecommerce-backend/backend/tests/integration/checkout-recovery.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/order-privacy.integration.test.js",
+        "ecommerce-backend/backend/tests/order-customer-email.test.js",
+        "ecommerce-backend/backend/tests/order-privacy.test.js"
+      ],
+      "migration": "Apply cumulative 002-checkout before traffic. Retain legacy orders without inferring authority or backfilling receipts.",
+      "regressionTests": [
+        "ecommerce-backend/backend/tests/integration/checkout-recovery.integration.test.js",
+        "ecommerce-backend/backend/tests/checkout-election-guard.test.js",
+        "ecommerce-backend/backend/tests/database-indexes/checkout-election.cjs",
+        "ecommerce-backend/backend/tests/integration/order-privacy.integration.test.js",
+        "ecommerce-backend/backend/tests/order-customer-email.test.js",
+        "ecommerce-backend/backend/tests/order-privacy.test.js"
+      ],
+      "execution": {
+        "mongo": "57-71,94-100",
+        "backend": "145-149",
+        "election": "1",
+        "browser": "3"
+      },
+      "actualResults": "29/29 passing in mongo 57-71,94-100, backend 145-149, election 1, browser 3",
+      "reviewEvidence": [
+        "docs/remediation/batch-02/03-CHECKOUT-RECOVERY-IMPLEMENTATION.md",
+        "docs/remediation/batch-02/04-IDENTITY-AND-PRIVACY-REVIEW.md",
+        "docs/remediation/batch-02/customer-response-evidence.md"
+      ],
+      "independentReview": "Source and regression cross-review recorded in the linked reports. Formal acceptance is outstanding.",
+      "remainingRisk": "Indeterminate reservations require manual reconciliation. Long partitions and a killed process at commit are untested."
+    },
+    "reviewNotes": "Batch 2 · Bind replay to verified authority, fingerprint, proof lifetime and an authoritative order. Return projected receipts. Indeterminate reservations require manual reconciliation. Long partitions and a killed process at commit are untested. See docs/remediation/batch-02/03-CHECKOUT-RECOVERY-IMPLEMENTATION.md, docs/remediation/batch-02/04-IDENTITY-AND-PRIVACY-REVIEW.md, docs/remediation/batch-02/customer-response-evidence.md."
   },
   {
     "id": "CO-05",
@@ -557,7 +772,8 @@
       "mongo #67 PASS · receipt rollback is atomic and concurrent returns cannot exceed delivered units",
       "mongo #68 PASS · failed multi-product receipt rolls back the first stock write when a later variant is absent",
       "mongo #104 PASS · partial refunds preserve delivery, reject repeat/excess returns and invalidate Overview cache",
-      "mongo #106 PASS · concurrent refunds of different products serialize on their order and finish fully returned"
+      "mongo #106 PASS · concurrent refunds of different products serialize on their order and finish fully returned",
+      "Batch 2 · 8/8 passing in mongo 72-79. See batch-02/verification-results.json."
     ],
     "independentReviewStatus": "IN_PROGRESS",
     "originalEffortDays": 7,
@@ -581,7 +797,36 @@
       "ecommerce-backend/backend/services/pathaoSyncJobService.js",
       "ecommerce-backend/backend/services/returns/returnSettlementService.js",
       "ecommerce-admin/src/pages/dashboard/orders/PathaoSyncModal.jsx"
-    ]
+    ],
+    "batch02": {
+      "previousStatus": "CONTAINED",
+      "currentStatus": "CONTAINED",
+      "rootCause": "Order method is treated as a settlement instruction. No storefront capture, failure or COD reconciliation writer was found.",
+      "change": "Independent Batch 1 review and regression rerun. No expansion of the original control.",
+      "changedFiles": [
+        "ecommerce-admin/tests/reporting-shipping.browser.cjs",
+        "ecommerce-backend/backend/controllers/orderController.js",
+        "ecommerce-backend/backend/controllers/publicController.js"
+      ],
+      "migration": "Inventory units, event IDs, daily boundaries and source documents. Add immutable corrections and explicit money versions only after finance approval.",
+      "regressionTests": [
+        "ecommerce-backend/backend/tests/cod-policy.test.js",
+        "ecommerce-backend/backend/tests/integration/cod-containment.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/checkout-order-safety.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/financial-ledger.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/reporting-shipping.integration.test.js",
+        "ecommerce-backend/backend/tests/security-hardening.test.js",
+        "ecommerce-backend/backend/tests/storefront-release-hardening.test.js"
+      ],
+      "execution": {
+        "mongo": "72-79"
+      },
+      "actualResults": "8/8 passing in mongo 72-79",
+      "reviewEvidence": [
+        "docs/remediation/batch-02/00-BATCH-01-INDEPENDENT-REVIEW.md"
+      ],
+      "remainingRisk": "Collection ingestion, reconciliation and dispatch exclusivity remain open."
+    }
   },
   {
     "id": "CO-06",
@@ -3671,7 +3916,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "IN_PROGRESS",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "C · Commerce and checkout",
     "rootCause": "Line-specific orchestration repeats catalog, plan and sale reads inside a long transaction.",
@@ -3740,18 +3985,32 @@
     "regressionRisks": "Wrong totals, double reservations, inconsistent variants and replay of another intent.",
     "remainingRisks": [
       "Intermittent checkout failures, higher response times and capacity loss.",
-      "Shared resource consumption risk."
+      "Shared resource consumption risk.",
+      "Serial per-line work remains. The retry budget cannot interrupt a blocked driver call. Profile production-sized workloads."
     ],
     "runtimeCheck": "Count operations on a 50-line eligible shop and compare against a single-line order. Use a disposable replica set to exercise contention later.",
-    "modifiedFiles": [],
+    "modifiedFiles": [
+      "ecommerce-backend/backend/controllers/orderController.js",
+      "ecommerce-backend/backend/controllers/publicController.js",
+      "ecommerce-backend/backend/migrations/002-checkout.json",
+      "ecommerce-backend/backend/models/CheckoutAttempt.js",
+      "ecommerce-backend/backend/services/checkout/checkoutExecution.js",
+      "ecommerce-backend/backend/services/orders/orderPricingService.js",
+      "ecommerce-backend/backend/services/orders/shippingRateService.js",
+      "ecommerce-backend/backend/services/sales/scheduledSaleService.js",
+      "ecommerce-backend/backend/tests/integration/checkout-recovery.integration.test.js"
+    ],
     "regressionTests": {
       "required": "Test maximum allowed lines, one over limit, sale-enabled baskets, conflict recovery and rollback.",
-      "files": []
+      "files": [
+        "ecommerce-backend/backend/tests/integration/checkout-recovery.integration.test.js"
+      ]
     },
     "testExecutionEvidence": [
-      "No issue-specific runtime result claimed in this batch. Refer to sourceEvidence and the required regression."
+      "No issue-specific runtime result claimed in this batch. Refer to sourceEvidence and the required regression.",
+      "Batch 2 · 11/11 passing in mongo 63-71,146, election 1. See batch-02/verification-results.json."
     ],
-    "independentReviewStatus": "OPEN",
+    "independentReviewStatus": "IN_PROGRESS",
     "originalEffortDays": 3,
     "overlappingIds": [
       "CO-04",
@@ -3764,7 +4023,39 @@
       "ecommerce-backend/backend/validations/orderValidation.js",
       "ecommerce-backend/backend/controllers/publicController.js",
       "ecommerce-backend/backend/controllers/orderController.js"
-    ]
+    ],
+    "batch02": {
+      "previousStatus": "OPEN",
+      "currentStatus": "IN_PROGRESS",
+      "rootCause": "Line-specific orchestration repeats catalog, plan and sale reads inside a long transaction.",
+      "change": "Bound line and unit counts, retry duration and commit attempts. Serialize reads on the session.",
+      "changedFiles": [
+        "ecommerce-backend/backend/controllers/orderController.js",
+        "ecommerce-backend/backend/controllers/publicController.js",
+        "ecommerce-backend/backend/migrations/002-checkout.json",
+        "ecommerce-backend/backend/models/CheckoutAttempt.js",
+        "ecommerce-backend/backend/services/checkout/checkoutExecution.js",
+        "ecommerce-backend/backend/services/orders/orderPricingService.js",
+        "ecommerce-backend/backend/services/orders/shippingRateService.js",
+        "ecommerce-backend/backend/services/sales/scheduledSaleService.js",
+        "ecommerce-backend/backend/tests/integration/checkout-recovery.integration.test.js"
+      ],
+      "migration": "Apply cumulative 002-checkout before traffic. Retain legacy orders without inferring authority or backfilling receipts.",
+      "regressionTests": [
+        "ecommerce-backend/backend/tests/integration/checkout-recovery.integration.test.js"
+      ],
+      "execution": {
+        "mongo": "63-71,146",
+        "election": "1"
+      },
+      "actualResults": "11/11 passing in mongo 63-71,146, election 1",
+      "reviewEvidence": [
+        "docs/remediation/batch-02/03-CHECKOUT-RECOVERY-IMPLEMENTATION.md"
+      ],
+      "independentReview": "Source and regression cross-review recorded in the linked reports. Formal acceptance is outstanding.",
+      "remainingRisk": "Serial per-line work remains. The retry budget cannot interrupt a blocked driver call. Profile production-sized workloads."
+    },
+    "reviewNotes": "Batch 2 · Bound line and unit counts, retry duration and commit attempts. Serialize reads on the session. Serial per-line work remains. The retry budget cannot interrupt a blocked driver call. Profile production-sized workloads. See docs/remediation/batch-02/03-CHECKOUT-RECOVERY-IMPLEMENTATION.md."
   },
   {
     "id": "CO-40",
@@ -3886,7 +4177,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "W · Worker durability and external integrations",
     "rootCause": "Merchant order notification depends on process survival after commit.",
@@ -3944,18 +4235,33 @@
     "regressionRisks": "Duplicate provider charges or messages, dropped work, starvation and stale dispatch.",
     "remainingRisks": [
       "Delayed fulfillment even though the customer may receive a receipt.",
-      "No new access identified. Notification reliability is affected."
+      "No new access identified. Notification reliability is affected.",
+      "An intent does not guarantee delivery or justify replaying old jobs."
     ],
     "runtimeCheck": "Model a process stop immediately after commit and check which job records would exist after restart.",
-    "modifiedFiles": [],
+    "modifiedFiles": [
+      "ecommerce-backend/backend/controllers/orderController.js",
+      "ecommerce-backend/backend/controllers/publicController.js",
+      "ecommerce-backend/backend/migrations/002-checkout.json",
+      "ecommerce-backend/backend/models/CheckoutAttempt.js",
+      "ecommerce-backend/backend/services/checkout/checkoutExecution.js",
+      "ecommerce-backend/backend/services/jobQueueService.js",
+      "ecommerce-backend/backend/services/shopEventNotificationService.js",
+      "ecommerce-backend/backend/tests/integration/checkout-recovery.integration.test.js",
+      "ecommerce-backend/backend/tests/order-customer-email.test.js"
+    ],
     "regressionTests": {
       "required": "Simulate crash after commit, rollback, duplicate claim and delayed vendor mail delivery.",
-      "files": []
+      "files": [
+        "ecommerce-backend/backend/tests/integration/checkout-recovery.integration.test.js",
+        "ecommerce-backend/backend/tests/order-customer-email.test.js"
+      ]
     },
     "testExecutionEvidence": [
-      "No issue-specific runtime result claimed in this batch. Refer to sourceEvidence and the required regression."
+      "No issue-specific runtime result claimed in this batch. Refer to sourceEvidence and the required regression.",
+      "Batch 2 · 17/17 passing in mongo 57-71, election 1, backend 145. See batch-02/verification-results.json."
     ],
-    "independentReviewStatus": "OPEN",
+    "independentReviewStatus": "IN_PROGRESS",
     "originalEffortDays": 2,
     "overlappingIds": [
       "CO-33",
@@ -3971,7 +4277,42 @@
     "implementationFilesTouchedInBatch": [
       "ecommerce-backend/backend/controllers/orderController.js",
       "ecommerce-backend/backend/controllers/publicController.js"
-    ]
+    ],
+    "batch02": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "rootCause": "Merchant order notification depends on process survival after commit.",
+      "change": "Persist the vendor order intent inside both purchase transactions.",
+      "changedFiles": [
+        "ecommerce-backend/backend/controllers/orderController.js",
+        "ecommerce-backend/backend/controllers/publicController.js",
+        "ecommerce-backend/backend/migrations/002-checkout.json",
+        "ecommerce-backend/backend/models/CheckoutAttempt.js",
+        "ecommerce-backend/backend/services/checkout/checkoutExecution.js",
+        "ecommerce-backend/backend/services/jobQueueService.js",
+        "ecommerce-backend/backend/services/shopEventNotificationService.js",
+        "ecommerce-backend/backend/tests/integration/checkout-recovery.integration.test.js",
+        "ecommerce-backend/backend/tests/order-customer-email.test.js"
+      ],
+      "migration": "Apply cumulative 002-checkout before traffic. Retain legacy orders without inferring authority or backfilling receipts.",
+      "regressionTests": [
+        "ecommerce-backend/backend/tests/integration/checkout-recovery.integration.test.js",
+        "ecommerce-backend/backend/tests/order-customer-email.test.js"
+      ],
+      "execution": {
+        "mongo": "57-71",
+        "election": "1",
+        "backend": "145"
+      },
+      "actualResults": "17/17 passing in mongo 57-71, election 1, backend 145",
+      "reviewEvidence": [
+        "docs/remediation/batch-02/03-CHECKOUT-RECOVERY-IMPLEMENTATION.md",
+        "docs/remediation/batch-02/job-and-retention.md"
+      ],
+      "independentReview": "Source and regression cross-review recorded in the linked reports. Formal acceptance is outstanding.",
+      "remainingRisk": "An intent does not guarantee delivery or justify replaying old jobs."
+    },
+    "reviewNotes": "Batch 2 · Persist the vendor order intent inside both purchase transactions. An intent does not guarantee delivery or justify replaying old jobs. See docs/remediation/batch-02/03-CHECKOUT-RECOVERY-IMPLEMENTATION.md, docs/remediation/batch-02/job-and-retention.md."
   },
   {
     "id": "CO-42",
@@ -4158,7 +4499,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "C · Commerce and checkout",
     "rootCause": "An optimistic concurrency failure is taken as proof that the stock predicate is false.",
@@ -4222,23 +4563,36 @@
     "remainingRisks": [
       "False stockouts, lost sales and poor behavior during bursts.",
       "No authorization issue or proven oversell. Availability is affected.",
-      "Additional failure-path coverage only. The new test demonstrates related HTTP error behavior. No broad recovery fix applied."
+      "Additional failure-path coverage only. The new test demonstrates related HTTP error behavior. No broad recovery fix applied.",
+      "Exhausted transient contention is retryable. No inventory reservation policy changed."
     ],
     "runtimeCheck": "Mock a transient write conflict with stock 100 and quantity one. Contrast with a genuine zero-match result.",
     "modifiedFiles": [
-      "ecommerce-backend/backend/tests/integration/checkout-recovery.integration.test.js"
+      "ecommerce-backend/backend/tests/integration/checkout-recovery.integration.test.js",
+      "ecommerce-backend/backend/controllers/orderController.js",
+      "ecommerce-backend/backend/controllers/publicController.js",
+      "ecommerce-backend/backend/migrations/002-checkout.json",
+      "ecommerce-backend/backend/models/CheckoutAttempt.js",
+      "ecommerce-backend/backend/services/checkout/checkoutExecution.js",
+      "ecommerce-backend/backend/services/inventoryStockService.js",
+      "ecommerce-backend/backend/services/orders/orderPricingService.js",
+      "ecommerce-backend/backend/tests/checkout-election-guard.test.js",
+      "ecommerce-backend/backend/tests/database-indexes/checkout-election.cjs"
     ],
     "regressionTests": {
       "required": "Test concurrent demand below available stock and at the last unit, unrelated variant writes, retry exhaustion and one log per order.",
       "files": [
-        "ecommerce-backend/backend/tests/integration/checkout-recovery.integration.test.js"
+        "ecommerce-backend/backend/tests/integration/checkout-recovery.integration.test.js",
+        "ecommerce-backend/backend/tests/checkout-election-guard.test.js",
+        "ecommerce-backend/backend/tests/database-indexes/checkout-election.cjs"
       ]
     },
     "testExecutionEvidence": [
       "mongo #50 FAIL · guest concurrent identical requests have one effect and a stable replay",
-      "mongo #53 FAIL · authenticated concurrent identical requests have one effect and a stable replay"
+      "mongo #53 FAIL · authenticated concurrent identical requests have one effect and a stable replay",
+      "Batch 2 · 16/16 passing in mongo 57-71, election 1. See batch-02/verification-results.json."
     ],
-    "independentReviewStatus": "OPEN",
+    "independentReviewStatus": "IN_PROGRESS",
     "originalEffortDays": 2,
     "overlappingIds": [
       "CO-04",
@@ -4250,7 +4604,42 @@
     "implementationFilesTouchedInBatch": [
       "ecommerce-backend/backend/controllers/orderController.js",
       "ecommerce-backend/backend/controllers/publicController.js"
-    ]
+    ],
+    "batch02": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "rootCause": "An optimistic concurrency failure is taken as proof that the stock predicate is false.",
+      "change": "Separate failed stock predicates from write conflicts and commit uncertainty.",
+      "changedFiles": [
+        "ecommerce-backend/backend/controllers/orderController.js",
+        "ecommerce-backend/backend/controllers/publicController.js",
+        "ecommerce-backend/backend/migrations/002-checkout.json",
+        "ecommerce-backend/backend/models/CheckoutAttempt.js",
+        "ecommerce-backend/backend/services/checkout/checkoutExecution.js",
+        "ecommerce-backend/backend/services/inventoryStockService.js",
+        "ecommerce-backend/backend/services/orders/orderPricingService.js",
+        "ecommerce-backend/backend/tests/checkout-election-guard.test.js",
+        "ecommerce-backend/backend/tests/database-indexes/checkout-election.cjs",
+        "ecommerce-backend/backend/tests/integration/checkout-recovery.integration.test.js"
+      ],
+      "migration": "Apply cumulative 002-checkout before traffic. Retain legacy orders without inferring authority or backfilling receipts.",
+      "regressionTests": [
+        "ecommerce-backend/backend/tests/integration/checkout-recovery.integration.test.js",
+        "ecommerce-backend/backend/tests/checkout-election-guard.test.js",
+        "ecommerce-backend/backend/tests/database-indexes/checkout-election.cjs"
+      ],
+      "execution": {
+        "mongo": "57-71",
+        "election": "1"
+      },
+      "actualResults": "16/16 passing in mongo 57-71, election 1",
+      "reviewEvidence": [
+        "docs/remediation/batch-02/03-CHECKOUT-RECOVERY-IMPLEMENTATION.md"
+      ],
+      "independentReview": "Source and regression cross-review recorded in the linked reports. Formal acceptance is outstanding.",
+      "remainingRisk": "Exhausted transient contention is retryable. No inventory reservation policy changed."
+    },
+    "reviewNotes": "Batch 2 · Separate failed stock predicates from write conflicts and commit uncertainty. Exhausted transient contention is retryable. No inventory reservation policy changed. See docs/remediation/batch-02/03-CHECKOUT-RECOVERY-IMPLEMENTATION.md."
   },
   {
     "id": "CO-45",
@@ -4967,7 +5356,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "A · Authorization and identity",
     "rootCause": "Failure accounting shares the transaction used for successful enrollment.",
@@ -5019,18 +5408,29 @@
     "regressionRisks": "Lockouts, forgotten revocation, mixed scopes and personal data leakage.",
     "remainingRisks": [
       "OTP policy and fraud reporting diverge.",
-      "Per-proof attempt enforcement is weakened."
+      "Per-proof attempt enforcement is weakened.",
+      "Historical failure counters cannot be reconstructed. Monitor cross-channel enrollment."
     ],
     "runtimeCheck": "Trace a failed validation in the transaction log of a fake session and inspect abort behavior.",
-    "modifiedFiles": [],
+    "modifiedFiles": [
+      "ecommerce-backend/backend/controllers/authController.js",
+      "ecommerce-backend/backend/services/otpService.js",
+      "ecommerce-backend/backend/services/registrationOtpService.js",
+      "ecommerce-backend/backend/tests/integration/registration-http.integration.test.js",
+      "ecommerce-backend/backend/tests/integration/registration-welcome.integration.test.js"
+    ],
     "regressionTests": {
       "required": "Rejected enrollment increments exactly once for SMS and email. Successful enrollment consumes once.",
-      "files": []
+      "files": [
+        "ecommerce-backend/backend/tests/integration/registration-http.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/registration-welcome.integration.test.js"
+      ]
     },
     "testExecutionEvidence": [
-      "No issue-specific runtime result claimed in this batch. Refer to sourceEvidence and the required regression."
+      "No issue-specific runtime result claimed in this batch. Refer to sourceEvidence and the required regression.",
+      "Batch 2 · 10/10 passing in mongo 129-138. See batch-02/verification-results.json."
     ],
-    "independentReviewStatus": "OPEN",
+    "independentReviewStatus": "IN_PROGRESS",
     "originalEffortDays": 2,
     "overlappingIds": [
       "CO-02",
@@ -5039,7 +5439,35 @@
       "FE-19"
     ],
     "proposedAcceptance": "Each rejected verification persists one attempt while registration stays atomic.",
-    "implementationFilesTouchedInBatch": []
+    "implementationFilesTouchedInBatch": [],
+    "batch02": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "rootCause": "Failure accounting shares the transaction used for successful enrollment.",
+      "change": "Persist bounded failed challenges independently of enrollment rollback and retain transactional success consumption.",
+      "changedFiles": [
+        "ecommerce-backend/backend/controllers/authController.js",
+        "ecommerce-backend/backend/services/otpService.js",
+        "ecommerce-backend/backend/services/registrationOtpService.js",
+        "ecommerce-backend/backend/tests/integration/registration-http.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/registration-welcome.integration.test.js"
+      ],
+      "migration": "No persistent data migration.",
+      "regressionTests": [
+        "ecommerce-backend/backend/tests/integration/registration-http.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/registration-welcome.integration.test.js"
+      ],
+      "execution": {
+        "mongo": "129-138"
+      },
+      "actualResults": "10/10 passing in mongo 129-138",
+      "reviewEvidence": [
+        "docs/remediation/batch-02/registration-and-ai.md"
+      ],
+      "independentReview": "Source and regression cross-review recorded in the linked reports. Formal acceptance is outstanding.",
+      "remainingRisk": "Historical failure counters cannot be reconstructed. Monitor cross-channel enrollment."
+    },
+    "reviewNotes": "Batch 2 · Persist bounded failed challenges independently of enrollment rollback and retain transactional success consumption. Historical failure counters cannot be reconstructed. Monitor cross-channel enrollment. See docs/remediation/batch-02/registration-and-ai.md."
   },
   {
     "id": "EA-05",
@@ -5291,7 +5719,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "V · Testing and production operations",
     "rootCause": "Logging occurs without URL normalization.",
@@ -5352,18 +5780,34 @@
     "regressionRisks": "Blind failures, accidental egress, missing workers, load amplification and misleading measurements.",
     "remainingRisks": [
       "Increases incident-response and log-retention obligations.",
-      "Access to retained logs can expose bearer links. Actual log destinations unknown."
+      "Access to retained logs can expose bearer links. Actual log destinations unknown.",
+      "Proxy, hosting and historical logs need independent inspection."
     ],
     "runtimeCheck": "Pass a placeholder string through the logger redaction function as a path and compare output to policy.",
-    "modifiedFiles": [],
+    "modifiedFiles": [
+      "ecommerce-backend/backend/app.js",
+      "ecommerce-backend/backend/controllers/orderController.js",
+      "ecommerce-backend/backend/middlewares/auth.js",
+      "ecommerce-backend/backend/middlewares/csrf.js",
+      "ecommerce-backend/backend/middlewares/otpRateLimiter.js",
+      "ecommerce-backend/backend/middlewares/requestContext.js",
+      "ecommerce-backend/backend/middlewares/tenant.js",
+      "ecommerce-backend/backend/services/logger.js",
+      "ecommerce-backend/backend/tests/integration/order-privacy.integration.test.js",
+      "ecommerce-backend/backend/tests/order-privacy.test.js"
+    ],
     "regressionTests": {
       "required": "Snapshot success, failure and unmatched-route logs with synthetic canaries. No token or PII remains.",
-      "files": []
+      "files": [
+        "ecommerce-backend/backend/tests/integration/order-privacy.integration.test.js",
+        "ecommerce-backend/backend/tests/order-privacy.test.js"
+      ]
     },
     "testExecutionEvidence": [
-      "No issue-specific runtime result claimed in this batch. Refer to sourceEvidence and the required regression."
+      "No issue-specific runtime result claimed in this batch. Refer to sourceEvidence and the required regression.",
+      "Batch 2 · 2/2 passing in mongo 98, backend 148. See batch-02/verification-results.json."
     ],
-    "independentReviewStatus": "OPEN",
+    "independentReviewStatus": "IN_PROGRESS",
     "originalEffortDays": 2,
     "overlappingIds": [
       "EA-15",
@@ -5373,7 +5817,41 @@
       "EA-35"
     ],
     "proposedAcceptance": "Only route templates and approved dimensions enter logs.",
-    "implementationFilesTouchedInBatch": []
+    "implementationFilesTouchedInBatch": [],
+    "batch02": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "rootCause": "Logging occurs without URL normalization.",
+      "change": "Log templates, redact structured metadata and omit driver messages and stacks on covered paths.",
+      "changedFiles": [
+        "ecommerce-backend/backend/app.js",
+        "ecommerce-backend/backend/controllers/orderController.js",
+        "ecommerce-backend/backend/middlewares/auth.js",
+        "ecommerce-backend/backend/middlewares/csrf.js",
+        "ecommerce-backend/backend/middlewares/otpRateLimiter.js",
+        "ecommerce-backend/backend/middlewares/requestContext.js",
+        "ecommerce-backend/backend/middlewares/tenant.js",
+        "ecommerce-backend/backend/services/logger.js",
+        "ecommerce-backend/backend/tests/integration/order-privacy.integration.test.js",
+        "ecommerce-backend/backend/tests/order-privacy.test.js"
+      ],
+      "migration": "No persistent data migration.",
+      "regressionTests": [
+        "ecommerce-backend/backend/tests/integration/order-privacy.integration.test.js",
+        "ecommerce-backend/backend/tests/order-privacy.test.js"
+      ],
+      "execution": {
+        "mongo": "98",
+        "backend": "148"
+      },
+      "actualResults": "2/2 passing in mongo 98, backend 148",
+      "reviewEvidence": [
+        "docs/remediation/batch-02/customer-response-evidence.md"
+      ],
+      "independentReview": "Source and regression cross-review recorded in the linked reports. Formal acceptance is outstanding.",
+      "remainingRisk": "Proxy, hosting and historical logs need independent inspection."
+    },
+    "reviewNotes": "Batch 2 · Log templates, redact structured metadata and omit driver messages and stacks on covered paths. Proxy, hosting and historical logs need independent inspection. See docs/remediation/batch-02/customer-response-evidence.md."
   },
   {
     "id": "EA-09",
@@ -5719,7 +6197,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "D · Database migrations",
     "rootCause": "Schema options conflict with supported partial-index definitions.",
@@ -5764,29 +6242,76 @@
     "migrationReview": "Rehearse replacement constraints on fresh and legacy replicas. Check conflicting keys and enforce replacement before retiring earlier indexes.",
     "regressionRisks": "Broken uniqueness, orphaned links, unintended expiry and write downtime.",
     "remainingRisks": [
-      "Both declarations fail fresh creation. Existing records, installed indexes and duplicate counts are unknown."
+      "Both declarations fail fresh creation. Existing records, installed indexes and duplicate counts are unknown.",
+      "Historical domains, aliases and conflicting values need operator review."
     ],
     "runtimeCheck": "Inspect schema.indexes() offline and compare options with the MongoDB partial index manual.",
     "modifiedFiles": [
-      "ecommerce-backend/backend/tests/database-indexes/check-indexes.cjs"
+      "ecommerce-backend/backend/tests/database-indexes/check-indexes.cjs",
+      "ecommerce-backend/backend/controllers/customDomainController.js",
+      "ecommerce-backend/backend/migrations/001-indexes.json",
+      "ecommerce-backend/backend/models/Shop.js",
+      "ecommerce-backend/backend/models/VendorPlan.js",
+      "ecommerce-backend/backend/scripts/sync-subscription-plans.js",
+      "ecommerce-backend/backend/tests/integration/domain-plan-constraints.integration.test.js",
+      "ecommerce-backend/backend/tests/integration/schema-legacy.integration.test.js",
+      "ecommerce-backend/backend/utils/domainUtils.js"
     ],
     "regressionTests": {
       "required": "Create indexes on an empty replica set and a legacy fixture. Duplicates fail, missing values coexist.",
       "files": [
-        "ecommerce-backend/backend/tests/database-indexes/check-indexes.cjs"
+        "ecommerce-backend/backend/tests/database-indexes/check-indexes.cjs",
+        "ecommerce-backend/backend/tests/integration/domain-plan-constraints.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/schema-legacy.integration.test.js"
       ]
     },
     "testExecutionEvidence": [
       "indexes #47 FAIL · Shop initializes its declared indexes on an empty replica",
-      "indexes #71 FAIL · VendorPlan initializes its declared indexes on an empty replica"
+      "indexes #71 FAIL · VendorPlan initializes its declared indexes on an empty replica",
+      "Batch 2 · 7/7 passing in indexes 48,72, mongo 81-84,149. See batch-02/verification-results.json."
     ],
-    "independentReviewStatus": "OPEN",
+    "independentReviewStatus": "IN_PROGRESS",
     "originalEffortDays": 3,
     "overlappingIds": [
       "EA-14"
     ],
     "proposedAcceptance": "Unique nonempty domains and slugs are enforced by deployable indexes.",
-    "implementationFilesTouchedInBatch": []
+    "implementationFilesTouchedInBatch": [],
+    "batch02": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "rootCause": "Schema options conflict with supported partial-index definitions.",
+      "change": "Enforce normalized global custom domains and canonical nonempty plan slugs.",
+      "changedFiles": [
+        "ecommerce-backend/backend/controllers/customDomainController.js",
+        "ecommerce-backend/backend/migrations/001-indexes.json",
+        "ecommerce-backend/backend/models/Shop.js",
+        "ecommerce-backend/backend/models/VendorPlan.js",
+        "ecommerce-backend/backend/scripts/sync-subscription-plans.js",
+        "ecommerce-backend/backend/tests/database-indexes/check-indexes.cjs",
+        "ecommerce-backend/backend/tests/integration/domain-plan-constraints.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/schema-legacy.integration.test.js",
+        "ecommerce-backend/backend/utils/domainUtils.js"
+      ],
+      "migration": "Use the cumulative 002-checkout migration after preflight. A retained global constraint or historical collision blocks cutover. No automatic drops.",
+      "regressionTests": [
+        "ecommerce-backend/backend/tests/database-indexes/check-indexes.cjs",
+        "ecommerce-backend/backend/tests/integration/domain-plan-constraints.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/schema-legacy.integration.test.js"
+      ],
+      "execution": {
+        "indexes": "48,72",
+        "mongo": "81-84,149"
+      },
+      "actualResults": "7/7 passing in indexes 48,72, mongo 81-84,149",
+      "reviewEvidence": [
+        "docs/remediation/batch-02/01-DATABASE-CONSTRAINT-REMEDIATION.md",
+        "docs/remediation/batch-02/02-MIGRATION-REHEARSAL.md"
+      ],
+      "independentReview": "Source and regression cross-review recorded in the linked reports. Formal acceptance is outstanding.",
+      "remainingRisk": "Historical domains, aliases and conflicting values need operator review."
+    },
+    "reviewNotes": "Batch 2 · Enforce normalized global custom domains and canonical nonempty plan slugs. Historical domains, aliases and conflicting values need operator review. See docs/remediation/batch-02/01-DATABASE-CONSTRAINT-REMEDIATION.md, docs/remediation/batch-02/02-MIGRATION-REHEARSAL.md."
   },
   {
     "id": "EA-14",
@@ -5796,7 +6321,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "D · Database migrations",
     "rootCause": "Schema migration is embedded in each process boot.",
@@ -5844,18 +6369,56 @@
     "regressionRisks": "Broken uniqueness, orphaned links, unintended expiry and write downtime.",
     "remainingRisks": [
       "Boot failure or a temporary integrity gap.",
-      "Production runtime needs unnecessary schema privileges."
+      "Production runtime needs unnecessary schema privileges.",
+      "Rehearse a restored historical dataset and restricted production credentials."
     ],
     "runtimeCheck": "Read the call order for two cold processes and simulate failure of the final DDL in a mock collection.",
-    "modifiedFiles": [],
+    "modifiedFiles": [
+      "ecommerce-backend/backend/app.js",
+      "ecommerce-backend/backend/config/db.js",
+      "ecommerce-backend/backend/controllers/productController.js",
+      "ecommerce-backend/backend/controllers/storeBuilderController.js",
+      "ecommerce-backend/backend/controllers/superAdminController.js",
+      "ecommerce-backend/backend/controllers/supportController.js",
+      "ecommerce-backend/backend/migrations/001-indexes.json",
+      "ecommerce-backend/backend/migrations/002-checkout.json",
+      "ecommerce-backend/backend/migrations/schema.js",
+      "ecommerce-backend/backend/models/AnalyticsEvent.js",
+      "ecommerce-backend/backend/models/CatalogImport.js",
+      "ecommerce-backend/backend/models/CatalogOperation.js",
+      "ecommerce-backend/backend/models/CustomerEmailRecipient.js",
+      "ecommerce-backend/backend/models/Job.js",
+      "ecommerce-backend/backend/models/Shop.js",
+      "ecommerce-backend/backend/models/SupportStaffInvitation.js",
+      "ecommerce-backend/backend/models/UpgradeIntent.js",
+      "ecommerce-backend/backend/models/VendorPlan.js",
+      "ecommerce-backend/backend/package.json",
+      "ecommerce-backend/backend/scripts/migrate-schema.js",
+      "ecommerce-backend/backend/scripts/prepare-notification-indexes.js",
+      "ecommerce-backend/backend/scripts/sync-subscription-plans.js",
+      "ecommerce-backend/backend/services/customerEmailCampaignService.js",
+      "ecommerce-backend/backend/services/products/productSubmissionService.js",
+      "ecommerce-backend/backend/services/products/scheduledProductService.js",
+      "ecommerce-backend/backend/tests/database-indexes/check-indexes.cjs",
+      "ecommerce-backend/backend/tests/integration/job-retention.integration.test.js",
+      "ecommerce-backend/backend/tests/integration/schema-legacy.integration.test.js",
+      "ecommerce-backend/backend/tests/integration/schema-migration.integration.test.js",
+      "ecommerce-backend/backend/workers/index.js"
+    ],
     "regressionTests": {
       "required": "New DB, absent legacy index, duplicate fixture and simultaneous app boots all have defined outcomes.",
-      "files": []
+      "files": [
+        "ecommerce-backend/backend/tests/database-indexes/check-indexes.cjs",
+        "ecommerce-backend/backend/tests/integration/job-retention.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/schema-legacy.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/schema-migration.integration.test.js"
+      ]
     },
     "testExecutionEvidence": [
-      "No issue-specific runtime result claimed in this batch. Refer to sourceEvidence and the required regression."
+      "No issue-specific runtime result claimed in this batch. Refer to sourceEvidence and the required regression.",
+      "Batch 2 · 78/78 passing in indexes 1-74, mongo 92-93,149-150. See batch-02/verification-results.json."
     ],
-    "independentReviewStatus": "OPEN",
+    "independentReviewStatus": "IN_PROGRESS",
     "originalEffortDays": 3,
     "overlappingIds": [
       "EA-13"
@@ -5863,7 +6426,64 @@
     "proposedAcceptance": "Ordinary startup never alters persistent schema and migration failures preserve prior protections.",
     "implementationFilesTouchedInBatch": [
       "ecommerce-backend/backend/app.js"
-    ]
+    ],
+    "batch02": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "rootCause": "Schema migration is embedded in each process boot.",
+      "change": "Move DDL into a locked, resumable, additive migrator and require read-only startup checks.",
+      "changedFiles": [
+        "ecommerce-backend/backend/app.js",
+        "ecommerce-backend/backend/config/db.js",
+        "ecommerce-backend/backend/controllers/productController.js",
+        "ecommerce-backend/backend/controllers/storeBuilderController.js",
+        "ecommerce-backend/backend/controllers/superAdminController.js",
+        "ecommerce-backend/backend/controllers/supportController.js",
+        "ecommerce-backend/backend/migrations/001-indexes.json",
+        "ecommerce-backend/backend/migrations/002-checkout.json",
+        "ecommerce-backend/backend/migrations/schema.js",
+        "ecommerce-backend/backend/models/AnalyticsEvent.js",
+        "ecommerce-backend/backend/models/CatalogImport.js",
+        "ecommerce-backend/backend/models/CatalogOperation.js",
+        "ecommerce-backend/backend/models/CustomerEmailRecipient.js",
+        "ecommerce-backend/backend/models/Job.js",
+        "ecommerce-backend/backend/models/Shop.js",
+        "ecommerce-backend/backend/models/SupportStaffInvitation.js",
+        "ecommerce-backend/backend/models/UpgradeIntent.js",
+        "ecommerce-backend/backend/models/VendorPlan.js",
+        "ecommerce-backend/backend/package.json",
+        "ecommerce-backend/backend/scripts/migrate-schema.js",
+        "ecommerce-backend/backend/scripts/prepare-notification-indexes.js",
+        "ecommerce-backend/backend/scripts/sync-subscription-plans.js",
+        "ecommerce-backend/backend/services/customerEmailCampaignService.js",
+        "ecommerce-backend/backend/services/products/productSubmissionService.js",
+        "ecommerce-backend/backend/services/products/scheduledProductService.js",
+        "ecommerce-backend/backend/tests/database-indexes/check-indexes.cjs",
+        "ecommerce-backend/backend/tests/integration/job-retention.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/schema-legacy.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/schema-migration.integration.test.js",
+        "ecommerce-backend/backend/workers/index.js"
+      ],
+      "migration": "Use the cumulative 002-checkout migration after preflight. A retained global constraint or historical collision blocks cutover. No automatic drops.",
+      "regressionTests": [
+        "ecommerce-backend/backend/tests/database-indexes/check-indexes.cjs",
+        "ecommerce-backend/backend/tests/integration/job-retention.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/schema-legacy.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/schema-migration.integration.test.js"
+      ],
+      "execution": {
+        "indexes": "1-74",
+        "mongo": "92-93,149-150"
+      },
+      "actualResults": "78/78 passing in indexes 1-74, mongo 92-93,149-150",
+      "reviewEvidence": [
+        "docs/remediation/batch-02/01-DATABASE-CONSTRAINT-REMEDIATION.md",
+        "docs/remediation/batch-02/02-MIGRATION-REHEARSAL.md"
+      ],
+      "independentReview": "Source and regression cross-review recorded in the linked reports. Formal acceptance is outstanding.",
+      "remainingRisk": "Rehearse a restored historical dataset and restricted production credentials."
+    },
+    "reviewNotes": "Batch 2 · Move DDL into a locked, resumable, additive migrator and require read-only startup checks. Rehearse a restored historical dataset and restricted production credentials. See docs/remediation/batch-02/01-DATABASE-CONSTRAINT-REMEDIATION.md, docs/remediation/batch-02/02-MIGRATION-REHEARSAL.md."
   },
   {
     "id": "EA-15",
@@ -6745,7 +7365,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "V · Testing and production operations",
     "rootCause": "No uniform parser or application error contract.",
@@ -6781,25 +7401,47 @@
     "remainingRisks": [
       "Misleading incident alerts and client retries.",
       "Messages may disclose diagnostic details. No sensitive production response observed.",
-      "Additional failure-path coverage only. The new test demonstrates related HTTP error behavior. No broad recovery fix applied."
+      "Additional failure-path coverage only. The new test demonstrates related HTTP error behavior. No broad recovery fix applied.",
+      "Only tested public surfaces and central fallbacks are covered. Review other direct error paths."
     ],
     "runtimeCheck": "Unit-test the middleware with synthetic parser error objects and a fresh response double.",
     "modifiedFiles": [
-      "ecommerce-backend/backend/tests/integration/checkout-recovery.integration.test.js"
+      "ecommerce-backend/backend/tests/integration/checkout-recovery.integration.test.js",
+      "ecommerce-backend/backend/app.js",
+      "ecommerce-backend/backend/controllers/checkoutOtpController.js",
+      "ecommerce-backend/backend/controllers/orderController.js",
+      "ecommerce-backend/backend/controllers/publicController.js",
+      "ecommerce-backend/backend/middlewares/auth.js",
+      "ecommerce-backend/backend/middlewares/csrf.js",
+      "ecommerce-backend/backend/middlewares/error.js",
+      "ecommerce-backend/backend/middlewares/otpRateLimiter.js",
+      "ecommerce-backend/backend/middlewares/requestContext.js",
+      "ecommerce-backend/backend/middlewares/tenant.js",
+      "ecommerce-backend/backend/services/logger.js",
+      "ecommerce-backend/backend/services/orderPrivacyService.js",
+      "ecommerce-backend/backend/services/orders/orderAccessService.js",
+      "ecommerce-backend/backend/services/orders/orderQueryService.js",
+      "ecommerce-backend/backend/tests/integration/order-privacy.integration.test.js",
+      "ecommerce-backend/backend/tests/order-privacy.test.js",
+      "ecommerce-backend/backend/tests/security-hardening.test.js"
     ],
     "regressionTests": {
       "required": "Malformed JSON, oversize body, validation, conflict and unknown fault return the documented codes and no internals.",
       "files": [
-        "ecommerce-backend/backend/tests/integration/checkout-recovery.integration.test.js"
+        "ecommerce-backend/backend/tests/integration/checkout-recovery.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/order-privacy.integration.test.js",
+        "ecommerce-backend/backend/tests/order-privacy.test.js",
+        "ecommerce-backend/backend/tests/security-hardening.test.js"
       ]
     },
     "testExecutionEvidence": [
       "mongo #48 FAIL · guest checkout rolls back a late failure, preserves proof for retry and redacts storage details",
       "mongo #49 FAIL · guest checkout recovers a lost commit acknowledgement without repeating effects or leaking driver errors",
       "mongo #51 FAIL · authenticated checkout rolls back a late failure, preserves proof for retry and redacts storage details",
-      "mongo #52 FAIL · authenticated checkout recovers a lost commit acknowledgement without repeating effects or leaking driver errors"
+      "mongo #52 FAIL · authenticated checkout recovers a lost commit acknowledgement without repeating effects or leaking driver errors",
+      "Batch 2 · 3/3 passing in mongo 97, backend 148-149. See batch-02/verification-results.json."
     ],
-    "independentReviewStatus": "OPEN",
+    "independentReviewStatus": "IN_PROGRESS",
     "originalEffortDays": 2,
     "overlappingIds": [
       "CO-04",
@@ -6810,7 +7452,50 @@
     "proposedAcceptance": "Invalid JSON and oversized payloads return safe 400 and 413 envelopes with request ID.",
     "implementationFilesTouchedInBatch": [
       "ecommerce-backend/backend/app.js"
-    ]
+    ],
+    "batch02": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "rootCause": "No uniform parser or application error contract.",
+      "change": "Handle malformed JSON and oversized bodies with stable status, error code and correlation ID.",
+      "changedFiles": [
+        "ecommerce-backend/backend/app.js",
+        "ecommerce-backend/backend/controllers/checkoutOtpController.js",
+        "ecommerce-backend/backend/controllers/orderController.js",
+        "ecommerce-backend/backend/controllers/publicController.js",
+        "ecommerce-backend/backend/middlewares/auth.js",
+        "ecommerce-backend/backend/middlewares/csrf.js",
+        "ecommerce-backend/backend/middlewares/error.js",
+        "ecommerce-backend/backend/middlewares/otpRateLimiter.js",
+        "ecommerce-backend/backend/middlewares/requestContext.js",
+        "ecommerce-backend/backend/middlewares/tenant.js",
+        "ecommerce-backend/backend/services/logger.js",
+        "ecommerce-backend/backend/services/orderPrivacyService.js",
+        "ecommerce-backend/backend/services/orders/orderAccessService.js",
+        "ecommerce-backend/backend/services/orders/orderQueryService.js",
+        "ecommerce-backend/backend/tests/integration/order-privacy.integration.test.js",
+        "ecommerce-backend/backend/tests/order-privacy.test.js",
+        "ecommerce-backend/backend/tests/security-hardening.test.js"
+      ],
+      "migration": "No persistent data migration.",
+      "regressionTests": [
+        "ecommerce-backend/backend/tests/integration/checkout-recovery.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/order-privacy.integration.test.js",
+        "ecommerce-backend/backend/tests/order-privacy.test.js",
+        "ecommerce-backend/backend/tests/security-hardening.test.js"
+      ],
+      "execution": {
+        "mongo": "97",
+        "backend": "148-149"
+      },
+      "actualResults": "3/3 passing in mongo 97, backend 148-149",
+      "reviewEvidence": [
+        "docs/remediation/batch-02/customer-response-evidence.md"
+      ],
+      "independentReview": "Source and regression cross-review recorded in the linked reports. Formal acceptance is outstanding.",
+      "remainingRisk": "Only tested public surfaces and central fallbacks are covered. Review other direct error paths."
+    },
+    "reviewNotes": "Batch 2 · Handle malformed JSON and oversized bodies with stable status, error code and correlation ID. Only tested public surfaces and central fallbacks are covered. Review other direct error paths. See docs/remediation/batch-02/customer-response-evidence.md."
   },
   {
     "id": "EA-27",
@@ -7197,7 +7882,8 @@
     "remainingRisks": [
       "Browser journeys, hosted CI and branch protection are unverified.",
       "Index failures and nine original database failures persist. Six newly exercised HTTP error cases fail.",
-      "Node-level egress denial was exercised locally. OS namespace isolation is CI-only and has not been executed."
+      "Node-level egress denial was exercised locally. OS namespace isolation is CI-only and has not been executed.",
+      "Hosted execution, Linux isolation, browser sandbox and branch enforcement remain unverified."
     ],
     "runtimeCheck": "Compare the workflow steps with the test directory inventory and the local results.",
     "modifiedFiles": [
@@ -7225,14 +7911,42 @@
       "scripts/verification/google-fonts.cjs",
       "scripts/verification/local-only.cjs",
       "ecommerce-backend/backend/tests/database-indexes/check-indexes.cjs",
-      "ecommerce-backend/backend/tests/integration/checkout-recovery.integration.test.js"
+      "ecommerce-backend/backend/tests/integration/checkout-recovery.integration.test.js",
+      "ecommerce-admin/tests/billing.browser.cjs",
+      "ecommerce-admin/tests/catalog-workspace.browser.cjs",
+      "ecommerce-admin/tests/checkout-recovery.browser.cjs",
+      "ecommerce-admin/tests/helpers/browserFrontend.cjs",
+      "ecommerce-admin/tests/helpers/isolatedBrowser.cjs",
+      "ecommerce-admin/tests/product-draft-photos.browser.cjs",
+      "ecommerce-admin/tests/store-editor.browser.cjs",
+      "ecommerce-admin/tests/super-admin-registration.browser.cjs",
+      "ecommerce-backend/backend/scripts/runCheckoutElection.cjs",
+      "ecommerce-backend/backend/tests/checkout-election-guard.test.js",
+      "ecommerce-backend/backend/tests/database-indexes/checkout-election.cjs",
+      "scripts/verification/browser/package-lock.json",
+      "scripts/verification/browser/package.json"
     ],
     "regressionTests": {
       "required": "A deliberately failing fixture blocks merge. Gates cannot access real services or clean non-ephemeral data.",
       "files": [
         "ecommerce-backend/backend/tests/isolated-mongo-guard.test.js",
         "ecommerce-backend/backend/tests/database-indexes/check-indexes.cjs",
-        "ecommerce-backend/backend/tests/integration/checkout-recovery.integration.test.js"
+        "ecommerce-backend/backend/tests/integration/checkout-recovery.integration.test.js",
+        "ecommerce-admin/tests/billing.browser.cjs",
+        "ecommerce-admin/tests/catalog-workspace.browser.cjs",
+        "ecommerce-admin/tests/checkout-recovery.browser.cjs",
+        "ecommerce-admin/tests/helpers/browserFrontend.cjs",
+        "ecommerce-admin/tests/helpers/isolatedBrowser.cjs",
+        "ecommerce-admin/tests/product-activity.browser.cjs",
+        "ecommerce-admin/tests/product-draft-photos.browser.cjs",
+        "ecommerce-admin/tests/product-editor.browser.cjs",
+        "ecommerce-admin/tests/product-publishing.browser.cjs",
+        "ecommerce-admin/tests/reporting-shipping.browser.cjs",
+        "ecommerce-admin/tests/store-editor.browser.cjs",
+        "ecommerce-admin/tests/super-admin-registration.browser.cjs",
+        "ecommerce-backend/backend/tests/checkout-election-guard.test.js",
+        "ecommerce-backend/backend/tests/database-indexes/checkout-election.cjs",
+        "ecommerce-backend/backend/tests/helpers/ownedMongo.cjs"
       ]
     },
     "testExecutionEvidence": [
@@ -7241,11 +7955,12 @@
       "backend #112 PASS · all MongoDB and browser suites go through the ownership gate before fixture or browser startup",
       "backend #113 PASS · cleanup proof rejects a different process, database path, listener, membership, primary or missing marker",
       "backend #114 PASS · preload disables dotenv, stray sockets, vendor transports, worker entry and unmanaged Mongoose connections",
-      "After admin 63/63, backend 837/837, MongoDB 117/132, index 67/73. Both lints and local verification builds passed."
+      "After admin 63/63, backend 837/837, MongoDB 117/132, index 67/73. Both lints and local verification builds passed.",
+      "Batch 2 · 264/264 passing in backend 72,117-122, browser 1-10, indexes 1-74, mongo 1-172, election 1. See batch-02/verification-results.json."
     ],
     "independentReviewStatus": "IN_PROGRESS",
     "originalEffortDays": 6,
-    "reviewNotes": "A second agent reviewed the guarded replica launcher and transport boundaries. Formal release review remains open.",
+    "reviewNotes": "A second agent reviewed the guarded replica launcher and transport boundaries. Formal release review remains open. Batch 2 · Add offline verification, browser and election gates. Check actual deployment build alongside Webpack. Hosted execution, Linux isolation, browser sandbox and branch enforcement remain unverified. See docs/remediation/batch-02/07-CI-AND-BUILD-VERIFICATION.md, docs/remediation/batch-02/06-BROWSER-VERIFICATION.md, docs/remediation/batch-02/03-CHECKOUT-RECOVERY-IMPLEMENTATION.md.",
     "overlappingIds": [
       "EA-08",
       "EA-15",
@@ -7258,7 +7973,76 @@
       ".github/workflows/ci.yml",
       "ecommerce-backend/backend/package.json",
       "ecommerce-admin/package.json"
-    ]
+    ],
+    "batch02": {
+      "previousStatus": "IN_PROGRESS",
+      "currentStatus": "IN_PROGRESS",
+      "rootCause": "The launch suite is separate from the required workflow.",
+      "change": "Add offline verification, browser and election gates. Check actual deployment build alongside Webpack.",
+      "changedFiles": [
+        ".github/workflows/ci.yml",
+        "docs/testing.md",
+        "ecommerce-admin/tests/billing.browser.cjs",
+        "ecommerce-admin/tests/catalog-workspace.browser.cjs",
+        "ecommerce-admin/tests/checkout-recovery.browser.cjs",
+        "ecommerce-admin/tests/helpers/browserFrontend.cjs",
+        "ecommerce-admin/tests/helpers/isolatedBrowser.cjs",
+        "ecommerce-admin/tests/product-activity.browser.cjs",
+        "ecommerce-admin/tests/product-draft-photos.browser.cjs",
+        "ecommerce-admin/tests/product-editor.browser.cjs",
+        "ecommerce-admin/tests/product-publishing.browser.cjs",
+        "ecommerce-admin/tests/reporting-shipping.browser.cjs",
+        "ecommerce-admin/tests/store-editor.browser.cjs",
+        "ecommerce-admin/tests/super-admin-registration.browser.cjs",
+        "ecommerce-backend/backend/scripts/runCheckoutElection.cjs",
+        "ecommerce-backend/backend/scripts/runIsolatedMongo.cjs",
+        "ecommerce-backend/backend/tests/checkout-election-guard.test.js",
+        "ecommerce-backend/backend/tests/database-indexes/checkout-election.cjs",
+        "ecommerce-backend/backend/tests/helpers/ownedMongo.cjs",
+        "ecommerce-backend/backend/tests/isolated-mongo-guard.test.js",
+        "scripts/verification/browser/package-lock.json",
+        "scripts/verification/browser/package.json",
+        "scripts/verification/build-offline.sh",
+        "scripts/verification/check.cjs",
+        "scripts/verification/google-fonts.cjs"
+      ],
+      "migration": "No persistent data migration.",
+      "regressionTests": [
+        "ecommerce-backend/backend/tests/isolated-mongo-guard.test.js",
+        "ecommerce-backend/backend/tests/database-indexes/check-indexes.cjs",
+        "ecommerce-backend/backend/tests/integration/checkout-recovery.integration.test.js",
+        "ecommerce-admin/tests/billing.browser.cjs",
+        "ecommerce-admin/tests/catalog-workspace.browser.cjs",
+        "ecommerce-admin/tests/checkout-recovery.browser.cjs",
+        "ecommerce-admin/tests/helpers/browserFrontend.cjs",
+        "ecommerce-admin/tests/helpers/isolatedBrowser.cjs",
+        "ecommerce-admin/tests/product-activity.browser.cjs",
+        "ecommerce-admin/tests/product-draft-photos.browser.cjs",
+        "ecommerce-admin/tests/product-editor.browser.cjs",
+        "ecommerce-admin/tests/product-publishing.browser.cjs",
+        "ecommerce-admin/tests/reporting-shipping.browser.cjs",
+        "ecommerce-admin/tests/store-editor.browser.cjs",
+        "ecommerce-admin/tests/super-admin-registration.browser.cjs",
+        "ecommerce-backend/backend/tests/checkout-election-guard.test.js",
+        "ecommerce-backend/backend/tests/database-indexes/checkout-election.cjs",
+        "ecommerce-backend/backend/tests/helpers/ownedMongo.cjs"
+      ],
+      "execution": {
+        "backend": "72,117-122",
+        "browser": "1-10",
+        "indexes": "1-74",
+        "mongo": "1-172",
+        "election": "1"
+      },
+      "actualResults": "264/264 passing in backend 72,117-122, browser 1-10, indexes 1-74, mongo 1-172, election 1",
+      "reviewEvidence": [
+        "docs/remediation/batch-02/07-CI-AND-BUILD-VERIFICATION.md",
+        "docs/remediation/batch-02/06-BROWSER-VERIFICATION.md",
+        "docs/remediation/batch-02/03-CHECKOUT-RECOVERY-IMPLEMENTATION.md"
+      ],
+      "independentReview": "Source and regression cross-review recorded in the linked reports. Formal acceptance is outstanding.",
+      "remainingRisk": "Hosted execution, Linux isolation, browser sandbox and branch enforcement remain unverified."
+    }
   },
   {
     "id": "EA-32",
@@ -7302,24 +8086,30 @@
     "migrationReview": "No bulk data change expected. Preserve saved values and distinguish unavailable, empty and pending states. Review previously advertised payment methods.",
     "regressionRisks": "Blind failures, accidental egress, missing workers, load amplification and misleading measurements.",
     "remainingRisks": [
-      "Automatic polling still requires a browser journey."
+      "Automatic polling still requires a browser journey.",
+      "Formal product sign-off remains outstanding."
     ],
     "runtimeCheck": "Run the local admin node test command in report 10.",
     "modifiedFiles": [
-      "ecommerce-admin/src/utils/productActivity.js"
+      "ecommerce-admin/src/utils/productActivity.js",
+      "ecommerce-admin/tests/helpers/isolatedBrowser.cjs",
+      "ecommerce-admin/tests/product-activity.browser.cjs"
     ],
     "regressionTests": {
       "required": "The exact failing scenario passes with pending, timed-out, success and failure states covered.",
       "files": [
-        "ecommerce-admin/tests/product-activity.test.mjs"
+        "ecommerce-admin/tests/product-activity.test.mjs",
+        "ecommerce-admin/tests/helpers/isolatedBrowser.cjs",
+        "ecommerce-admin/tests/product-activity.browser.cjs"
       ]
     },
     "testExecutionEvidence": [
       "Before admin #13 FAIL",
       "admin #13 PASS · uncertain outcomes never read as confirmed failure or success",
-      "Original assertion preserved."
+      "Original assertion preserved.",
+      "Batch 2 · 2/2 passing in admin 13, browser 4. See batch-02/verification-results.json."
     ],
-    "independentReviewStatus": "OPEN",
+    "independentReviewStatus": "IN_PROGRESS",
     "originalEffortDays": 1,
     "overlappingIds": [
       "FE-08",
@@ -7333,7 +8123,35 @@
     "proposedAcceptance": "In-progress state is distinct from success and failure and the suite confirms it.",
     "implementationFilesTouchedInBatch": [
       "ecommerce-admin/src/utils/productActivity.js"
-    ]
+    ],
+    "batch02": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "rootCause": "Copy and behavior assertions drifted.",
+      "change": "Assert processing copy, background confirmation and absence of a resubmission.",
+      "changedFiles": [
+        "ecommerce-admin/tests/helpers/isolatedBrowser.cjs",
+        "ecommerce-admin/tests/product-activity.browser.cjs"
+      ],
+      "migration": "No persistent data migration.",
+      "regressionTests": [
+        "ecommerce-admin/tests/product-activity.test.mjs",
+        "ecommerce-admin/tests/helpers/isolatedBrowser.cjs",
+        "ecommerce-admin/tests/product-activity.browser.cjs"
+      ],
+      "execution": {
+        "admin": "13",
+        "browser": "4"
+      },
+      "actualResults": "2/2 passing in admin 13, browser 4",
+      "reviewEvidence": [
+        "docs/remediation/batch-02/00-BATCH-01-INDEPENDENT-REVIEW.md",
+        "docs/remediation/batch-02/06-BROWSER-VERIFICATION.md"
+      ],
+      "independentReview": "Source and regression cross-review recorded in the linked reports. Formal acceptance is outstanding.",
+      "remainingRisk": "Formal product sign-off remains outstanding."
+    },
+    "reviewNotes": "Batch 2 · Assert processing copy, background confirmation and absence of a resubmission. Formal product sign-off remains outstanding. See docs/remediation/batch-02/00-BATCH-01-INDEPENDENT-REVIEW.md, docs/remediation/batch-02/06-BROWSER-VERIFICATION.md."
   },
   {
     "id": "EA-33",
@@ -9821,7 +10639,7 @@
     "originalReleaseGate": true,
     "validationStatus": "BLOCKED",
     "classification": "REQUIRES_RUNTIME_VERIFICATION",
-    "implementationStatus": "BLOCKED",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "C · Commerce and checkout",
     "rootCause": "Optional browser persistence executes in the critical success path without an independent failure boundary.",
@@ -9866,18 +10684,35 @@
     "regressionRisks": "Wrong totals, double reservations, inconsistent variants and replay of another intent.",
     "remainingRisks": [
       "Conflicting feedback risks a duplicate shopping attempt. No duplicate persisted order was demonstrated.",
-      "No direct security impact established by this UX review."
+      "No direct security impact established by this UX review.",
+      "A reload with storage disabled can lose references. Confirm cookies on deployed custom origins."
     ],
     "runtimeCheck": "Force storage failures around accepted checkout and check visible feedback, reload and cart state.",
-    "modifiedFiles": [],
+    "modifiedFiles": [
+      "ecommerce-admin/tests/checkout-recovery.browser.cjs",
+      "ecommerce-backend/backend/services/checkout/checkoutExecution.js",
+      "ecommerce-backend/backend/services/checkout/checkoutIdentity.js",
+      "ecommerce-backend/backend/tests/checkout-ui-recovery.test.js",
+      "ecommerce-backend/backend/tests/storefront-release-hardening.test.js",
+      "ecommerce-storefront/src/app/[subdomain]/checkout/checkoutRecovery.mjs",
+      "ecommerce-storefront/src/app/[subdomain]/checkout/components/CheckoutRecovery.jsx",
+      "ecommerce-storefront/src/app/[subdomain]/checkout/hooks/useCheckoutCoupon.js",
+      "ecommerce-storefront/src/app/[subdomain]/checkout/page.jsx",
+      "ecommerce-storefront/src/context/CartContext.jsx"
+    ],
     "regressionTests": {
       "required": "Inject read, quota and cleanup exceptions separately. Assert one confirmed state, empty in-memory cart and no order failure toast.",
-      "files": []
+      "files": [
+        "ecommerce-admin/tests/checkout-recovery.browser.cjs",
+        "ecommerce-backend/backend/tests/checkout-ui-recovery.test.js",
+        "ecommerce-backend/backend/tests/storefront-release-hardening.test.js"
+      ]
     },
     "testExecutionEvidence": [
-      "No issue-specific runtime result claimed in this batch. Refer to sourceEvidence and the required regression."
+      "No issue-specific runtime result claimed in this batch. Refer to sourceEvidence and the required regression.",
+      "Batch 2 · 7/7 passing in backend 73-78, browser 3. See batch-02/verification-results.json."
     ],
-    "independentReviewStatus": "OPEN",
+    "independentReviewStatus": "IN_PROGRESS",
     "originalEffortDays": 2,
     "overlappingIds": [
       "CO-04",
@@ -9886,7 +10721,43 @@
       "EA-26"
     ],
     "proposedAcceptance": "A successful order should always clear in-memory cart state and show one confirmation even when storage is unavailable.",
-    "implementationFilesTouchedInBatch": []
+    "implementationFilesTouchedInBatch": [],
+    "batch02": {
+      "previousStatus": "BLOCKED",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "rootCause": "Optional browser persistence executes in the critical success path without an independent failure boundary.",
+      "change": "Separate confirmation from optional browser effects and require explicit status recovery. Intake runtime classification is retained for traceability.",
+      "changedFiles": [
+        "ecommerce-admin/tests/checkout-recovery.browser.cjs",
+        "ecommerce-backend/backend/services/checkout/checkoutExecution.js",
+        "ecommerce-backend/backend/services/checkout/checkoutIdentity.js",
+        "ecommerce-backend/backend/tests/checkout-ui-recovery.test.js",
+        "ecommerce-backend/backend/tests/storefront-release-hardening.test.js",
+        "ecommerce-storefront/src/app/[subdomain]/checkout/checkoutRecovery.mjs",
+        "ecommerce-storefront/src/app/[subdomain]/checkout/components/CheckoutRecovery.jsx",
+        "ecommerce-storefront/src/app/[subdomain]/checkout/hooks/useCheckoutCoupon.js",
+        "ecommerce-storefront/src/app/[subdomain]/checkout/page.jsx",
+        "ecommerce-storefront/src/context/CartContext.jsx"
+      ],
+      "migration": "Apply cumulative 002-checkout before traffic. Retain legacy orders without inferring authority or backfilling receipts.",
+      "regressionTests": [
+        "ecommerce-admin/tests/checkout-recovery.browser.cjs",
+        "ecommerce-backend/backend/tests/checkout-ui-recovery.test.js",
+        "ecommerce-backend/backend/tests/storefront-release-hardening.test.js"
+      ],
+      "execution": {
+        "backend": "73-78",
+        "browser": "3"
+      },
+      "actualResults": "7/7 passing in backend 73-78, browser 3",
+      "reviewEvidence": [
+        "docs/remediation/batch-02/04-IDENTITY-AND-PRIVACY-REVIEW.md",
+        "docs/remediation/batch-02/06-BROWSER-VERIFICATION.md"
+      ],
+      "independentReview": "Source and regression cross-review recorded in the linked reports. Formal acceptance is outstanding.",
+      "remainingRisk": "A reload with storage disabled can lose references. Confirm cookies on deployed custom origins."
+    },
+    "reviewNotes": "Batch 2 · Separate confirmation from optional browser effects and require explicit status recovery. Intake runtime classification is retained for traceability. A reload with storage disabled can lose references. Confirm cookies on deployed custom origins. See docs/remediation/batch-02/04-IDENTITY-AND-PRIVACY-REVIEW.md, docs/remediation/batch-02/06-BROWSER-VERIFICATION.md."
   },
   {
     "id": "FE-25",
@@ -11745,7 +12616,8 @@
     },
     "testExecutionEvidence": [
       "backend #154 PASS · PL-10 mutation gate checks all platform roles, linked account and explicit recent authentication",
-      "mongo #69 PASS · PL-10 every platform role and both PATCH routes enforce capability, fresh proof and unchanged state on denial"
+      "mongo #69 PASS · PL-10 every platform role and both PATCH routes enforce capability, fresh proof and unchanged state on denial",
+      "Batch 2 · 1/1 passing in mongo 101. See batch-02/verification-results.json."
     ],
     "independentReviewStatus": "IN_PROGRESS",
     "originalEffortDays": 2,
@@ -11763,7 +12635,28 @@
       "ecommerce-backend/backend/middlewares/auth.js",
       "ecommerce-backend/backend/routes/superAdminRoutes.js",
       "ecommerce-backend/backend/controllers/superAdminController.js"
-    ]
+    ],
+    "batch02": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "rootCause": "Permission checks sit on individual routes while multiple routes invoke a shared privileged operation.",
+      "change": "Independent Batch 1 review and regression rerun. No expansion of the original control.",
+      "changedFiles": [],
+      "migration": "Audit old grants, restrictions and action history. Policy guards themselves require no bulk rewrite. Reconcile outstanding obligations before removing access.",
+      "regressionTests": [
+        "ecommerce-backend/backend/tests/platform-plan-policy.test.js",
+        "ecommerce-backend/backend/tests/integration/platform-plan.integration.test.js",
+        "ecommerce-backend/backend/tests/security-hardening.test.js"
+      ],
+      "execution": {
+        "mongo": "101"
+      },
+      "actualResults": "1/1 passing in mongo 101",
+      "reviewEvidence": [
+        "docs/remediation/batch-02/00-BATCH-01-INDEPENDENT-REVIEW.md"
+      ],
+      "remainingRisk": "Review missing-subscription creation and stale platform claims before release."
+    }
   },
   {
     "id": "PL-11",
@@ -12618,7 +13511,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "W · Worker durability and external integrations",
     "rootCause": "Promise rejection occurs after leaving the guarded scope.",
@@ -12674,18 +13567,31 @@
     "regressionRisks": "Duplicate provider charges or messages, dropped work, starvation and stale dispatch.",
     "remainingRisks": [
       "Retrying callers see misleading failure or leave related records incomplete.",
-      "Reliability issue. No duplicate persisted job is inferred."
+      "Reliability issue. No duplicate persisted job is inferred.",
+      "Verify legacy key compatibility before any cutover. Historical jobs remain untouched."
     ],
     "runtimeCheck": "Use a fake Job.create returning a rejected promise with a duplicate-key code and compare the catch branch to a synchronous throw.",
-    "modifiedFiles": [],
+    "modifiedFiles": [
+      "ecommerce-backend/backend/migrations/001-indexes.json",
+      "ecommerce-backend/backend/models/Job.js",
+      "ecommerce-backend/backend/services/jobQueueService.js",
+      "ecommerce-backend/backend/tests/integration/job-retention.integration.test.js",
+      "ecommerce-backend/backend/tests/integration/registration-welcome.integration.test.js",
+      "ecommerce-backend/backend/tests/registration-notifications.test.js"
+    ],
     "regressionTests": {
       "required": "Run simultaneous equivalent enqueues, conflicting input, different shops and an aborted transactional insert with a fake repository.",
-      "files": []
+      "files": [
+        "ecommerce-backend/backend/tests/integration/job-retention.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/registration-welcome.integration.test.js",
+        "ecommerce-backend/backend/tests/registration-notifications.test.js"
+      ]
     },
     "testExecutionEvidence": [
-      "No issue-specific runtime result claimed in this batch. Refer to sourceEvidence and the required regression."
+      "No issue-specific runtime result claimed in this batch. Refer to sourceEvidence and the required regression.",
+      "Batch 2 · 8/8 passing in mongo 90-91,134-138, indexes 26. See batch-02/verification-results.json."
     ],
-    "independentReviewStatus": "OPEN",
+    "independentReviewStatus": "IN_PROGRESS",
     "originalEffortDays": 1,
     "overlappingIds": [
       "CO-33",
@@ -12700,7 +13606,39 @@
     "proposedAcceptance": "The same idempotent enqueue returns the original compatible job or a defined conflict.",
     "implementationFilesTouchedInBatch": [
       "ecommerce-backend/backend/controllers/courierController.js"
-    ]
+    ],
+    "batch02": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "rootCause": "Promise rejection occurs after leaving the guarded scope.",
+      "change": "Scope unique enqueue intent and compatible duplicate recovery by owner, queue and job name.",
+      "changedFiles": [
+        "ecommerce-backend/backend/migrations/001-indexes.json",
+        "ecommerce-backend/backend/models/Job.js",
+        "ecommerce-backend/backend/services/jobQueueService.js",
+        "ecommerce-backend/backend/tests/integration/job-retention.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/registration-welcome.integration.test.js",
+        "ecommerce-backend/backend/tests/registration-notifications.test.js"
+      ],
+      "migration": "Use the cumulative 002-checkout migration after preflight. A retained global constraint or historical collision blocks cutover. No automatic drops.",
+      "regressionTests": [
+        "ecommerce-backend/backend/tests/integration/job-retention.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/registration-welcome.integration.test.js",
+        "ecommerce-backend/backend/tests/registration-notifications.test.js"
+      ],
+      "execution": {
+        "mongo": "90-91,134-138",
+        "indexes": "26"
+      },
+      "actualResults": "8/8 passing in mongo 90-91,134-138, indexes 26",
+      "reviewEvidence": [
+        "docs/remediation/batch-02/job-and-retention.md",
+        "docs/remediation/batch-02/02-MIGRATION-REHEARSAL.md"
+      ],
+      "independentReview": "Source and regression cross-review recorded in the linked reports. Formal acceptance is outstanding.",
+      "remainingRisk": "Verify legacy key compatibility before any cutover. Historical jobs remain untouched."
+    },
+    "reviewNotes": "Batch 2 · Scope unique enqueue intent and compatible duplicate recovery by owner, queue and job name. Verify legacy key compatibility before any cutover. Historical jobs remain untouched. See docs/remediation/batch-02/job-and-retention.md, docs/remediation/batch-02/02-MIGRATION-REHEARSAL.md."
   },
   {
     "id": "PL-21",
@@ -13260,7 +14198,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "IN_PROGRESS",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "W · Worker durability and external integrations",
     "rootCause": "Product quota and cost control are separate concerns. The application limits concurrent requests and per-operation work but has no cumulative attempt or token budget.",
@@ -13332,22 +14270,35 @@
     "regressionRisks": "Duplicate provider charges or messages, dropped work, starvation and stale dispatch.",
     "remainingRisks": [
       "Merchant activity can create costs beyond the unit plan. Actual charge magnitude is unknown.",
-      "Resource-consumption risk across a shared provider account."
+      "Resource-consumption risk across a shared provider account.",
+      "No cumulative monetary cap, kill switch or reconciliation of unknown charges."
     ],
     "runtimeCheck": "With a mock adapter, count attempts and reported tokens across weak output, fallback, timeout and success. Compare these with consumed units.",
-    "modifiedFiles": [],
+    "modifiedFiles": [
+      "ecommerce-backend/backend/models/AiGenerationRequest.js",
+      "ecommerce-backend/backend/services/ai/aiGenerationPolicyService.js",
+      "ecommerce-backend/backend/services/ai/openaiProviderAdapter.js",
+      "ecommerce-backend/backend/services/products/productContentAiService.js",
+      "ecommerce-backend/backend/tests/ai-provider-adapter.test.js",
+      "ecommerce-backend/backend/tests/integration/ai-attempt-budget.integration.test.js",
+      "ecommerce-backend/backend/tests/product-content-ai.test.js"
+    ],
     "regressionTests": {
       "required": "Exercise unknown usage, tool calls, retries, concurrency, multiple replicas and a budget cut-off while checkout remains available.",
       "files": [
-        "ecommerce-backend/backend/tests/integration/ai-http.integration.test.js"
+        "ecommerce-backend/backend/tests/integration/ai-http.integration.test.js",
+        "ecommerce-backend/backend/tests/ai-provider-adapter.test.js",
+        "ecommerce-backend/backend/tests/integration/ai-attempt-budget.integration.test.js",
+        "ecommerce-backend/backend/tests/product-content-ai.test.js"
       ]
     },
     "testExecutionEvidence": [
       "mongo #17 FAIL · HTTP AI authorization, tenant ownership, image safety and fixed Growth evidence boundaries",
       "mongo #18 FAIL · legacy description route uses OpenAI, replays once and health excludes previous-provider activity",
-      "Two mocked calls were observed against one expected. Provider cost was not measured."
+      "Two mocked calls were observed against one expected. Provider cost was not measured.",
+      "Batch 2 · 16/16 passing in mongo 1-14,21-22. See batch-02/verification-results.json."
     ],
-    "independentReviewStatus": "OPEN",
+    "independentReviewStatus": "IN_PROGRESS",
     "originalEffortDays": 3,
     "overlappingIds": [
       "PL-25",
@@ -13355,7 +14306,39 @@
       "PL-29"
     ],
     "proposedAcceptance": "Cap variable provider exposure independently of merchant-visible success credits.",
-    "implementationFilesTouchedInBatch": []
+    "implementationFilesTouchedInBatch": [],
+    "batch02": {
+      "previousStatus": "OPEN",
+      "currentStatus": "IN_PROGRESS",
+      "rootCause": "Product quota and cost control are separate concerns. The application limits concurrent requests and per-operation work but has no cumulative attempt or token budget.",
+      "change": "Authorize explicit research, draft and permitted repair with separate recorded output and tool budgets.",
+      "changedFiles": [
+        "ecommerce-backend/backend/models/AiGenerationRequest.js",
+        "ecommerce-backend/backend/services/ai/aiGenerationPolicyService.js",
+        "ecommerce-backend/backend/services/ai/openaiProviderAdapter.js",
+        "ecommerce-backend/backend/services/products/productContentAiService.js",
+        "ecommerce-backend/backend/tests/ai-provider-adapter.test.js",
+        "ecommerce-backend/backend/tests/integration/ai-attempt-budget.integration.test.js",
+        "ecommerce-backend/backend/tests/product-content-ai.test.js"
+      ],
+      "migration": "New operation documents contain phase budgets. Preserve unresolved attempts and never auto-replay legacy records.",
+      "regressionTests": [
+        "ecommerce-backend/backend/tests/integration/ai-http.integration.test.js",
+        "ecommerce-backend/backend/tests/ai-provider-adapter.test.js",
+        "ecommerce-backend/backend/tests/integration/ai-attempt-budget.integration.test.js",
+        "ecommerce-backend/backend/tests/product-content-ai.test.js"
+      ],
+      "execution": {
+        "mongo": "1-14,21-22"
+      },
+      "actualResults": "16/16 passing in mongo 1-14,21-22",
+      "reviewEvidence": [
+        "docs/remediation/batch-02/registration-and-ai.md"
+      ],
+      "independentReview": "Source and regression cross-review recorded in the linked reports. Formal acceptance is outstanding.",
+      "remainingRisk": "No cumulative monetary cap, kill switch or reconciliation of unknown charges."
+    },
+    "reviewNotes": "Batch 2 · Authorize explicit research, draft and permitted repair with separate recorded output and tool budgets. No cumulative monetary cap, kill switch or reconciliation of unknown charges. See docs/remediation/batch-02/registration-and-ai.md."
   },
   {
     "id": "PL-28",

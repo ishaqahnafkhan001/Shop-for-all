@@ -1,6 +1,25 @@
 # Production remediation tracker · 12 December 2026
 
-**Current decision — hold launch.** The authorized implementation batch ends here. The checkpoint is `bd9f52e` on `codex/production-remediation`. The application baseline is `4eec48a`. The audit remains unchanged. No business data was read or repaired and no production service was called.
+## Batch 2 · Release BLOCKED
+
+[Implementation summary](batch-02/09-BATCH-02-SUMMARY.md) · [Issue register](10-ISSUE-STATUS.json) · [Local evidence](batch-02/verification-results.json) · [Release gates](08-RELEASE-GATES.md)
+
+The audit intake remains 153 findings, 138 validated, 15 originally requiring runtime verification and 108 original launch flags. The new batch02 entries record status changes, previous status, paths, regression references, migration impact, independent review evidence and residual risks. Historical testExecutionEvidence entries refer to Batch 1 unless explicitly labeled Batch 2. FE-24 now has local browser evidence while its intake classification remains preserved.
+
+| Implementation status | Count | Current scope |
+|---|---:|---|
+| OPEN | 120 | Other implementation work remains outstanding. |
+| BLOCKED | 14 | Runtime evidence or separate approval still needed. |
+| IN_PROGRESS | 3 | CO-39 has cart and retry bounds. PL-27 has per-operation budgets. EA-31 has local gates and unobserved hosted CI. |
+| CONTAINED | 1 | CO-05 remains COD only with historical holds. |
+| FIXED_PENDING_REVIEW | 15 | CO-01, CO-02, CO-03, CO-04, CO-41, CO-44, EA-04, EA-08, EA-13, EA-14, EA-26, EA-32, FE-24, PL-10 and PL-20. |
+| VERIFIED | 0 | No formal acceptance or authorization to release. |
+
+All 15 original integration failures passed on disposable replicas. Separate gates passed for 74 models, the three-member post-commit election and ten browser journeys. The next separately authorized batch should address recovery operations, historical rehearsal and COD evidence and dispatch safety. No wider architecture change has begun.
+
+## Batch 1 historical snapshot
+
+**Batch 1 decision — hold launch.** The authorized implementation batch ends here. The checkpoint is `bd9f52e` on `codex/production-remediation`. The application baseline is `4eec48a`. The audit remains unchanged. No business data was read or repaired and no production service was called.
 
 | Deliverable | Evidence |
 |---|---|
@@ -30,4 +49,4 @@ The ledger is a JSON array keyed logically by unique `id`. Intake classification
 
 Modified paths name the direct work for each ID. Overlap-only items refer to the primary change. A regression file or an existing pass does not amount to issue closure. Cases in `testExecutionEvidence` refer to the named suite in [verification results](verification-results.json). Unexercised findings say so explicitly. IN_PROGRESS in the review column records partial source review with formal approval pending. A future VERIFIED transition requires a scoped change, passing evidence, migration or no-migration rationale, independent review with identity and revision, and recorded residual risk.
 
-The next requested authorization should cover database constraints, checkout recovery, public projections and reproducible integration/browser verification. Estimate 23–38 engineering days for that batch. No broader service rewrite, rollout or data repair was undertaken.
+The Batch 1 recommendation was to address database constraints, checkout recovery, public projections and integration/browser verification. Batch 2 above records the resulting work. No broader service rewrite, rollout or data repair was undertaken.

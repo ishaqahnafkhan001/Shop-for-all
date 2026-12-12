@@ -1,5 +1,22 @@
 # Release gates
 
+## Batch 2 decision · 12 December 2026
+
+**BLOCKED.** No production cutover, deployment, historical migration, provider reconciliation or branch protection change is authorized by these results. All 108 original pre-launch flags remain in the register. Zero findings have formal VERIFIED status.
+
+| Gate | Batch 2 evidence | Outstanding clearance |
+|---|---|---|
+| Tenant and platform authorization | All 13 original P0 integration cases passed. Two independent agents reviewed Batch 1. | Obtain final approval on the candidate. Address legacy sessions, stale references and subscription creation outside the mutation transaction. |
+| Database | All 74 models matched the live fixture catalog. Empty and incompatible legacy rehearsals, interruption and concurrent bootstrap checks passed. | Prove restore, dry run, retention and historical uniqueness on an approved scrubbed restore. Review any legacy global constraint before retirement. |
+| Checkout and privacy | All six recovery failures corrected locally. A three-member test confirmed recovery after an actual primary change. The browser observed one purchase after acknowledgement loss. | Resolve orphan pending attempts, long quorum loss, contact retention, cross-origin cookies, capacity and operational log review. |
+| Settlement and fulfillment | New orders remain COD only. Workers and refunds require evidence. | CO-05 stays CONTAINED. Verify collections, reconcile immutable history and implement exclusive dispatch and uncertain outcome handling. |
+| Registration, AI and publishing | Five welcome cases, five HTTP enrollment tests, both failing AI cases and both failing Builder cases passed. Starter editing and publish passed in a browser. | Decide cumulative AI spend caps and reconcile unknown usage. Resolve draft concurrency, plan changes, media ownership and worker durability. |
+| CI and runtime | 852/852 backend, 63/63 admin, 172/172 integration, 10/10 browser. Both lints, Admin Vite, storefront Webpack and default Turbopack passed locally. | Observe hosted Linux runs, network namespace enforcement, browser sandbox, required branch checks and deployment settings. Demonstrate monitoring, restore and supervised workers. |
+
+See [the Batch 2 summary](batch-02/09-BATCH-02-SUMMARY.md), [test evidence](batch-02/verification-results.json) and [remaining blockers](batch-02/08-REMAINING-BLOCKERS.md). The following snapshot records the original Batch 1 decision.
+
+## Batch 1 historical evidence
+
 **Decision on 12 December 2026 — BLOCKED.** The original 108 pre-launch flags remain under review. No closure has been counted from a patch alone. A failed test, missing migration proof or open financial control cannot be waived by a passing build.
 
 | Control and accountable owner | Current evidence | Required clearance |
