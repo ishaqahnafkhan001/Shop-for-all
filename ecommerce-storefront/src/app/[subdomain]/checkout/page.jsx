@@ -36,7 +36,7 @@ import {
     recoverOrder, requestCheckout, restoreAttempt,
 } from "./checkoutRecovery.mjs";
 
-const getCheckoutIdempotencyKey = () =>
+const newCheckoutKey = () =>
     `checkout-${globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`}`;
 
 const maskCheckoutPhone = (value = "") => {
@@ -331,7 +331,8 @@ export default function CheckoutPage({ params }) {
         }
     };
 
-    const executePlaceOrder = async ({ verificationToken } = {}) => {
+    const executePlaceOrder = async ({ verificationToken, issuedKey } = {}) => {
+        const getCheckoutIdempotencyKey = () => issuedKey || phoneOtp.idempotencyKey || newCheckoutKey();
         if (placingOrderRef.current || !validateCheckoutIntent()) return;
         const phoneVerificationToken = verificationToken || phoneOtp.phoneVerificationToken;
         if (!phoneVerificationToken) {
@@ -435,7 +436,7 @@ export default function CheckoutPage({ params }) {
                 setOtpModalState("otp_input");
                 return;
             }
-            await executePlaceOrder({ verificationToken: token });
+            await executePlaceOrder({ verificationToken: token, issuedKey: result.idempotencyKey });
         } finally {
             otpActionRef.current = false;
         }

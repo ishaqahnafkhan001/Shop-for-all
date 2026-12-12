@@ -10,7 +10,7 @@ const {
 const { BILLING_NOTIFICATION_QUEUE, processBillingNotificationJob } = require('../services/billing/billingNotificationService');
 const { processShopEventJob } = require('../services/shopEventNotificationService');
 const { ORDER_RECEIPT_QUEUE, processOrderReceiptJob } = require('../services/orders/orderEmailService');
-const { processCourierJob } = require('../services/courierJobService');
+const { processCourierJob, holdQueued } = require('../services/courierJobService');
 const { processCustomerEmailCampaignJob, recoverStaleCampaignQueueing } = require('../services/customerEmailCampaignService');
 const { reconcileResendCampaignRecipients, reconcileResendWelcomeDeliveries } = require('../services/mail/campaignReconciliationService');
 const { processMarketingConsentJob } = require('../services/marketing/marketingConsentJobService');
@@ -93,6 +93,7 @@ const QUEUE_FEATURES = Object.freeze({
 
 const ENTITLEMENT_INDEPENDENT_QUEUES = new Set([
     'support',
+    'courier', // The shipment worker checks current operational access inside the handoff transaction.
     BILLING_NOTIFICATION_QUEUE,
     ORDER_RECEIPT_QUEUE,
     REGISTRATION_NOTIFICATION_QUEUE
@@ -123,7 +124,7 @@ const processNextJob = async () => {
             return true;
         }
 
-        await assertJobEntitlementStillValid({
+        if (job.queue !== 'courier') await assertJobEntitlementStillValid({
             job,
             feature: requiredFeature,
             allowInactive: ENTITLEMENT_INDEPENDENT_QUEUES.has(job.queue),
@@ -132,6 +133,8 @@ const processNextJob = async () => {
                 : job.entitlementVersion
         });
         const result = await handler(job);
+        if (result?.busy) return true;
+        if (job.queue === 'courier' && result?.blocked) await holdQueued(job);
         if (result?.cancelled) {
             await cancelJob(job, result.reason || 'Cancelled by handler');
             return true;
@@ -177,6 +180,13 @@ const run = async () => {
                 if (counts.scanned) logger.info('checkout_reconciliation', counts);
             } catch {
                 logger.warn('checkout_reconciliation_unavailable');
+            }
+            try {
+                const { recoverExpiredSubmissions } = require('../services/courierJobService');
+                const held = await recoverExpiredSubmissions();
+                if (held) logger.warn('shipment_interventions', { held });
+            } catch {
+                logger.warn('shipment_recovery_unavailable');
             }
         }
         if (Date.now() >= nextProductAssetCleanupAt) {

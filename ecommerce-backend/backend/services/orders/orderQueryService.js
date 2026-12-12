@@ -125,6 +125,7 @@ const getShopOrdersPage = async ({ shopId, page = 1, limit = 25, filters = {} })
                 'payment.paidAt',
                 'payment.transactionId',
                 'shipping',
+                'shipmentState',
                 'shippingProvider',
                 'courierShipment',
                 'status',

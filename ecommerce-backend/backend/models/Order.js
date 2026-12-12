@@ -375,6 +375,8 @@ const orderSchema = new Schema({
         }
     },
 
+    shipmentVersion: { type: Number, default: 0, min: 0, validate: Number.isSafeInteger },
+    shipmentState: { type: String, default: 'not_dispatched' },
     financeRevision: { type: Number, default: 0, min: 0, validate: Number.isSafeInteger },
     acceptedPricing: { type: Schema.Types.Mixed, immutable: true },
 

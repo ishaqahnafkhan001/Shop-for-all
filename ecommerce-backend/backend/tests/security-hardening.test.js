@@ -687,7 +687,8 @@ test('mongo-backed queue, worker, and analytics rollups are available', () => {
     assert.match(productMetric, /conversionRate/);
     assert.match(shopMetric, /deliveredRevenue/);
     assert.match(shopNotifications, /enqueueJob/);
-    assert.match(orderController, /Pathao sync queued/);
+    assert.match(orderController, /dispatch\(req, res, 'pathao'/);
+    assert.match(read('services/orders/shipmentIntent.js'), /Shipment queued/);
 });
 
 test('ci workflow and test docs exist', () => {
@@ -904,15 +905,19 @@ test('confirmed order status email is sent through status update endpoint once',
     assert.match(controller, /statusChanged && notifyCustomer/);
     assert.match(controller, /notifyCustomerOrderStatus/);
     assert.match(controller, /customerNotified/);
-    assert.match(controller, /Pathao sync is already queued[\s\S]*data:\s*order/);
-    assert.match(controller, /wantsRetry/);
-    assert.match(controller, /requeueJobs\(\{[\s\S]*name:\s*'pathao\.sync_order'/);
+    const dispatch = read('services/orders/shipmentIntent.js');
+    assert.match(controller, /dispatch\(req, res, 'pathao'/);
+    assert.match(dispatch, /Shipment already queued/);
+    assert.match(dispatch, /enqueueJob[\s\S]*'pathao\.sync_order'[\s\S]*session/);
+    assert.doesNotMatch(dispatch, /requeueJobs/);
     assert.match(emailService, /Your order has been confirmed/);
     assert.match(emailService, /sendMail/);
     assert.match(orderList, /notifyCustomer:\s*true/);
     assert.match(orderList, /!updatedOrder\?\._id/);
     assert.match(orderList, /getCourierStatus/);
-    assert.match(orderList, /courierQueued \? \([\s\S]*?onClick=\{\(\) => handleRetryCourierQueue\(row\)\}/);
+    assert.doesNotMatch(orderList, /handleRetryCourierQueue/);
+    assert.match(orderList, /onShipmentConflict/);
+    assert.match(orderList, /courierStatus.status === 'confirmed_failed'/);
     assert.match(orderList, /courierFailed \? 'Retry courier' : 'Create parcel'/);
     assert.match(orderList, /emailSubject:\s*emailData\?\.subject/);
     assert.doesNotMatch(orderList, /\/admin\/orders\/send-email/);
@@ -947,10 +952,13 @@ test('redx courier integration is provider-based, masked, queued, and phone safe
     assert.match(adminRoutes, /\/orders\/:id\/courier/);
     assert.match(adminRoutes, /requirePermission\('shipping'\)/);
     assert.match(adminRoutes, /requirePermission\('orders'\)/);
-    assert.match(courierController, /Order\.findOne\(\{\s*_id:\s*id,\s*shop_id:\s*req\.tenantId/);
-    assert.match(courierController, /enqueueJob\(\{[\s\S]*name:\s*'courier\.create_parcel'/);
+    const dispatch = read('services/orders/shipmentIntent.js');
+    assert.match(courierController, /dispatch\(req, res, 'redx'/);
+    assert.match(dispatch, /Order\.findOne\(\{ _id: orderId, shop_id: shopId, isDeleted: false/);
+    assert.match(dispatch, /enqueueJob[\s\S]*'courier\.create_parcel'[\s\S]*session/);
     assert.match(courierController, /retry:\s*Joi\.boolean/);
-    assert.match(courierController, /requeueJobs\(\{[\s\S]*name:\s*'courier\.create_parcel'/);
+    assert.doesNotMatch(courierController, /requeueJobs/);
+    assert.match(dispatch, /prior.state !== 'confirmed_failed' \|\| !prior.failureEvidence/);
     assert.match(courierConfig, /encryptSecret/);
     assert.match(courierConfig, /maskedToken/);
     assert.match(courierJob, /processRedxCreateParcelJob/);
@@ -1024,7 +1032,7 @@ test('storefront conversion UX keeps recommendations tenant-scoped and checkout 
     assert.ok(detail.indexOf('RELATED_MARKER') < detail.indexOf('REVIEWS_MARKER'));
     assert.match(checkoutPage, /CheckoutOtpModal/);
     assert.match(checkoutPage, /setOtpModalOpen\(true\)/);
-    assert.match(checkoutPage, /executePlaceOrder\(\{\s*verificationToken:\s*token\s*\}\)/);
+    assert.match(checkoutPage, /executePlaceOrder\(\{\s*verificationToken:\s*token,\s*issuedKey:\s*result\.idempotencyKey\s*\}\)/);
     assert.match(checkoutPage, /<\/CheckoutPageShell>\s*<CheckoutOtpModal/);
     assert.match(checkoutPage, /phoneVerificationToken,\s*idempotencyKey:\s*getCheckoutIdempotencyKey\(\),/);
     assert.doesNotMatch(checkoutPage, /Please verify your phone number before placing the order/);

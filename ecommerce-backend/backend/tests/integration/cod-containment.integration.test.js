@@ -1,8 +1,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const axios = require('axios');
 const { Types } = require('mongoose');
-const { Order, Shop, Product, InventoryLog, User, addCheckoutProof, makeCheckoutPayload,
+const { Order, Product, InventoryLog, User, addCheckoutProof, makeCheckoutPayload,
     createLaunchSafetyContext } = require('../helpers/launchSafetyHarness');
 const finance = require('../helpers/refundFixture.cjs');
 const { collectedCod, pendingCod } = require('../helpers/codFixture');
@@ -11,11 +10,9 @@ const FinancialFact = require('../../models/FinancialFact');
 const ReturnRequest = require('../../models/ReturnRequest');
 const { claimNextJob, completeJob, cancelJob } = require('../../services/jobQueueService');
 const { processCourierJob } = require('../../services/courierJobService');
-const { encryptSecret } = require('../../utils/secretCrypto');
 
 const check = (response, status) => assert.equal(response.status, status, JSON.stringify(response.body));
-const redx = (cashCollectionAmount, retry = false) => ({ provider: 'redx', retry,
-    shipmentInput: { deliveryArea: 'Dhaka', deliveryAreaId: '11', cashCollectionAmount } });
+const { courierContext, redx } = require('../helpers/courierFixture.cjs');
 
 test('CO-05 both checkout routes reject unsupported methods before any writes or proof consumption', async t => {
     const ctx = await createLaunchSafetyContext(t);
@@ -67,50 +64,6 @@ test('CO-05 both checkout routes reject unsupported methods before any writes or
     assert.equal(after.stock, before.stock - 2);
     assert.equal(after.orders, before.orders + 2);
 });
-
-const courierContext = async t => {
-    const ctx = await createLaunchSafetyContext(t);
-    const { shopA } = ctx.data.shops, { orderA } = ctx.data.orders;
-    const vendor = ctx.vendorAClient();
-    const endpoint = '/api/admin/orders/' + orderA._id;
-    const scope = { _id: orderA._id, shop_id: shopA._id };
-    const setOrder = fields => Order.updateOne(scope, { $set: fields });
-    await Shop.updateOne({ _id: shopA._id }, { $set: {
-        pathaoStoreId: 42, 'couriers.redx.enabled': true, 'couriers.redx.status': 'Active',
-        'couriers.redx.pickupStoreId': '42', 'couriers.redx.tokenEncrypted': encryptSecret('synthetic'),
-        pathaoCredentials: { client_id: 'synthetic', client_secret: encryptSecret('fixture'),
-            username: 'synthetic', password: encryptSecret('fixture') }
-    } });
-    const calls = [];
-    const originalAdapter = axios.defaults.adapter;
-    const previousBase = process.env.REDX_BASE_URL;
-    process.env.REDX_BASE_URL = 'https://redx.invalid';
-    let onToken, onParcel;
-    axios.defaults.adapter = async config => {
-        if (config.url.endsWith('/issue-token')) {
-            calls.push('token');
-            if (onToken) await onToken();
-            return { data: { access_token: 'synthetic' } };
-        }
-        if (config.url.endsWith('/orders')) {
-            calls.push(['pathao', JSON.parse(config.data).amount_to_collect]);
-            return { data: { type: 'success', data: { consignment_id: 'synthetic-pathao' } } };
-        }
-        if (config.url.endsWith('/parcel')) {
-            calls.push(['redx', JSON.parse(config.data).cash_collection_amount]);
-            if (onParcel) await onParcel();
-            return { data: { tracking_id: 'synthetic-redx' } };
-        }
-        throw new Error('Unexpected test transport');
-    };
-    t.after(() => {
-        axios.defaults.adapter = originalAdapter;
-        if (previousBase === undefined) delete process.env.REDX_BASE_URL;
-        else process.env.REDX_BASE_URL = previousBase;
-    });
-    return { ctx, scope, vendor, endpoint, setOrder, calls,
-        duringToken: fn => { onToken = fn; }, duringParcel: fn => { onParcel = fn; } };
-};
 
 test('CO-05 merchant transitions, creation and retry cannot advance historical unpaid orders or alter collection', async t => {
     const { ctx, scope, vendor, endpoint, setOrder, calls } = await courierContext(t);
@@ -206,6 +159,21 @@ test('CO-05 verified collection allows zero on REDX without exposing the private
     const { ctx, setOrder, vendor, endpoint, calls } = await courierContext(t);
     await setOrder({ payment: collectedCod(128000) });
     check(await vendor.unsafePost(endpoint + '/courier', redx(1280)), 400);
+    // Even a previously populated private field must be attested by both
+    // reviewers before an exception can set zero cash on this shipment.
+    check(await vendor.unsafePost(endpoint + '/courier', redx(0)), 400);
+    const { financeActors, record } = require('../helpers/financeFixture.cjs');
+    const reviewers = await financeActors(ctx);
+    for (const conflict of [{ transactionId: 'other-source' }, { paidAt: new Date(0) }]) {
+        await setOrder({ payment: { ...collectedCod(128000), ...conflict } });
+        check(await record(reviewers, ctx.data.orders.orderA._id, {
+            amountPaisa: 128000, externalReference: 'synthetic-collection'
+        }), 409);
+    }
+    await setOrder({ payment: collectedCod(128000) });
+    check(await record(reviewers, ctx.data.orders.orderA._id, {
+        amountPaisa: 128000, externalReference: 'synthetic-collection'
+    }), 200);
     const queued = await vendor.unsafePost(endpoint + '/courier', redx(0));
     check(queued, 202);
     assert.equal(queued.body.data.payment.verifiedCollection, undefined);

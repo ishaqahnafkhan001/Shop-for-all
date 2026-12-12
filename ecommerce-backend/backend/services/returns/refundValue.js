@@ -25,12 +25,45 @@ function unitValue(shares, item, offset = 0) {
     return add(...units.slice(offset, offset + item.quantity));
 }
 
-function estimate(order, item) {
-    // Historical orders may open a support return, but no verified payable
-    // amount can be inferred from their mutable prices.
-    if (!order.acceptedPricing) return 0;
-    return toTaka(unitValue(unitShares(accepted(order)), item));
+// A receipt has one physical disposition per variant, even when checkout
+// retained multiple priced lines. Never collapse the financial snapshot.
+function variantQuantities(items) {
+    const result = new Map();
+    for (const item of items) {
+        if (!Number.isSafeInteger(item.quantity) || item.quantity < 1) hold();
+        const id = key(item);
+        result.set(id, add(result.get(id) || 0, item.quantity));
+    }
+    return result;
 }
+
+function buildReturnItems(order, submitted = []) {
+    if (!Array.isArray(submitted)) hold();
+    const available = variantQuantities(order.items);
+    const requested = new Map();
+    const financial = order.acceptedPricing ? unitShares(accepted(order)) : null;
+    for (const row of submitted.length ? submitted : order.items) {
+        const productId = row?.productId?._id || row?.productId;
+        const matches = order.items.filter(line =>
+            String(line.productId?._id || line.productId) === String(productId) &&
+            (row.variantId == null || String(line.variantId) === String(row.variantId)));
+        if (!matches.length || new Set(matches.map(key)).size !== 1) hold();
+        const original = matches[0];
+        const id = key(original);
+        const quantity = typeof row.quantity === 'string' && /^[1-9]\d*$/.test(row.quantity)
+            ? Number(row.quantity) : row.quantity;
+        if (!Number.isSafeInteger(quantity) || quantity < 1) hold();
+        const units = add(requested.get(id)?.quantity || 0, quantity);
+        if (units > available.get(id)) hold();
+        requested.set(id, { productId: original.productId?._id || original.productId,
+            variantId: original.variantId, title: original.title, sku: original.sku || '', quantity: units });
+    }
+    // An old order without a snapshot may still open a support request.
+    return Array.from(requested.values(), item => ({
+        ...item, refundAmount: financial ? toTaka(unitValue(financial, item)) : 0
+    }));
+}
+
 const total = items => toTaka(add(...items.map(item => parseTaka(item.refundAmount))));
 
 function setReceiptAmounts(order, request, previous) {
@@ -49,4 +82,4 @@ function setReceiptAmounts(order, request, previous) {
     request.refund.status = 'Pending';
 }
 
-module.exports = { estimate, total, hold, unitShares, unitValue, key, setReceiptAmounts };
+module.exports = { buildReturnItems, variantQuantities, total, hold, unitShares, unitValue, key, setReceiptAmounts };

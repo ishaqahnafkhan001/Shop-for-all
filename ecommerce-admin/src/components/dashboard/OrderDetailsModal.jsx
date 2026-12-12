@@ -5,6 +5,7 @@ import {
     Mail, Phone, Hash, ClipboardList, RotateCcw, AlertCircle
 } from 'lucide-react';
 import API from '../../api/api.js';
+import { shipmentControls, shipmentReviewNotice } from '../../utils/shipmentControls';
 
 const formatMoney = (value) => `৳ ${Number(value || 0).toLocaleString('en-BD')}`;
 const formatDateTime = (value) => (
@@ -50,7 +51,7 @@ const SectionCard = ({ icon: Icon, title, children, className = '' }) => (
     </div>
 );
 
-const OrderDetailsModal = ({ order, onClose }) => {
+const OrderDetailsModal = ({ order, onClose, onCancelOrder, cancelling }) => {
     const [courierDetails, setCourierDetails] = useState(null);
     const [courierLoading, setCourierLoading] = useState(false);
     const [courierError, setCourierError] = useState('');
@@ -68,7 +69,9 @@ const OrderDetailsModal = ({ order, onClose }) => {
         if (e.target === e.currentTarget) onClose();
     };
 
+    const shipment = shipmentControls(order);
     const hasCourierDetails = Boolean(
+        shipment.label ||
         order.shipping?.courier ||
         order.shipping?.trackingId ||
         order.shipping?.shippedAt ||
@@ -84,8 +87,7 @@ const OrderDetailsModal = ({ order, onClose }) => {
     const timeline = Array.isArray(order.timeline) ? order.timeline : [];
     const courierProvider = order.courierShipment?.provider || order.shippingProvider || (order.isPathaoSynced ? 'pathao' : '');
     const courierTrackingId = order.courierShipment?.trackingId || order.shipping?.trackingId || order.pathaoConsignmentId;
-    const courierStatus = order.courierShipment?.status || order.pathaoSyncStatus || (order.isPathaoSynced ? 'synced' : 'not_queued');
-    const courierErrorMessage = order.courierShipment?.lastError || order.pathaoLastError || '';
+    const courierStatus = shipment.label || 'Not dispatched';
     const courierLabel = courierProvider === 'redx' ? 'RedX' : courierProvider === 'pathao' ? 'Pathao' : order.shipping?.courier;
 
     const loadCourierDetails = async (type) => {
@@ -203,7 +205,7 @@ const OrderDetailsModal = ({ order, onClose }) => {
                                 <DetailRow label="Consignment" value={order.pathaoConsignmentId} mono />
                                 <DetailRow label="Shipped at" value={formatDateTime(order.shipping?.shippedAt)} />
                                 <DetailRow label="Delivered at" value={formatDateTime(order.shipping?.deliveredAt)} />
-                                {courierProvider === 'redx' && courierTrackingId && (
+                                {courierProvider === 'redx' && courierTrackingId && shipment.accepted && (
                                     <div className="flex gap-2 md:col-span-2 xl:col-span-4">
                                         <button onClick={() => loadCourierDetails('track')} disabled={courierLoading} className="rounded-lg border border-indigo-200 px-3 py-2 text-xs font-bold text-indigo-700 hover:bg-indigo-50 disabled:opacity-50">
                                             Track RedX parcel
@@ -245,13 +247,34 @@ const OrderDetailsModal = ({ order, onClose }) => {
                                         </div>
                                     </div>
                                 )}
-                                {courierErrorMessage && (
+                                {shipment.review && (
                                     <div className="md:col-span-2 xl:col-span-4 rounded-xl border border-red-100 bg-red-50 p-3 text-sm font-semibold text-red-700">
-                                        Courier error: {courierErrorMessage}
+                                        {shipmentReviewNotice}
                                     </div>
                                 )}
                             </div>
                         </SectionCard>
+                    )}
+
+                    {onCancelOrder && shipment.canCancel && (
+                        <details className="rounded-xl border border-rose-200 bg-white p-4">
+                            <summary className="cursor-pointer text-sm font-bold text-rose-800">Cancel order</summary>
+                            <form className="mt-3 space-y-3 text-sm" onSubmit={event => {
+                                event.preventDefault();
+                                const reason = event.currentTarget.elements.reason.value.trim();
+                                if (reason && !cancelling) onCancelOrder(order._id, reason);
+                            }}>
+                                <p>Cancellation stops unsubmitted courier work and restores eligible stock. This action cannot be undone.</p>
+                                <label className="block font-bold">Cancellation reason
+                                    <input className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 p-2 font-normal"
+                                        name="reason" maxLength={160} required pattern={'.*\\S.*'} />
+                                </label>
+                                <button type="submit" disabled={cancelling}
+                                    className="min-h-11 rounded-lg bg-rose-700 px-4 font-bold text-white disabled:opacity-50">
+                                    {cancelling ? 'Checking shipment…' : 'Confirm cancellation'}
+                                </button>
+                            </form>
+                        </details>
                     )}
 
                     {/* Order Items & Financials Layout */}

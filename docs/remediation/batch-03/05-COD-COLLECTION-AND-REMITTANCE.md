@@ -38,3 +38,9 @@ Reproduce with the guarded cod-finance, finance-refund, financial-ledger, cod-co
 ## Local 3B checkpoint
 
 All eight finance integration cases passed, including rollback after inserting an approval. Nine refund cases, three accepted-price scenarios and both finance and reporting browser journeys passed in targeted runs. The isolated index gate initialized 75 models with 426 required secondary indexes. The admin run passed 65 cases. These overlap the final candidate suite in 09. One intermediate update guard blocked legitimate fulfillment pipelines. It now permits only set and addFields stages that leave accepted pricing intact. The joined regression suite and rebuild are release gates.
+
+## 3C review follow-up
+
+The normal collection rule above requires delivery. One compatibility path applies to a prior private COD payment record already marked Paid, with an intact versioned accepted snapshot and full matching amount. The existing payment must have a valid private reference and verification timestamp within the order lifetime, no competing transaction ID and a consistent paid date if present. Before first dispatch, both finance actors must independently attest the same evidence against that exact original reference. Neither the old field by itself nor a courier reference can establish collection. Only a full verified balance can reduce a positive shipment to zero. No endpoint marks a historical order Paid or manufactures missing data. The offline screen still flags these cases for human review.
+
+A repeated product and variant can occur on several accepted lines with different net shares. Return selection and physical receipt now combine original quantities for that variant and consume deterministic unit shares in accepted order. A partial receipt does not imply the entire order has returned. Historic ambiguous requests remain under review. These changes and the corrected stale-reservation fixture were checked in the closing candidate.

@@ -84,6 +84,7 @@ exports.verifyCheckoutOtp = async (req, res) => {
             success: true,
             message: 'Phone verified',
             maskedPhone: result.maskedPhone,
+            idempotencyKey: require('../services/checkout/checkoutClosure').issue(req, res),
             phoneVerificationToken: result.verificationToken,
             expiresAt: result.expiresAt
         });

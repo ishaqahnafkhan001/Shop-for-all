@@ -2,7 +2,7 @@
 
 const Entry = require('../../models/FinanceEntry');
 const { accepted } = require('./accepted');
-const { snapshotHash, authenticate } = require('./evidence');
+const { snapshotHash, authenticate, fingerprint } = require('./evidence');
 const { fault } = require('./authority');
 
 function review() { throw fault('FINANCE_REVIEW_REQUIRED', 409); }
@@ -27,6 +27,8 @@ async function facts(order, session) {
         if (!p || row.event !== 'approval' || !p._id.equals(row.proposalId) ||
             p.actorId.equals(row.actorId) || p.userId.equals(row.userId) || p.kind !== row.kind ||
             p.amountPaisa !== row.amountPaisa || !p.referenceHash || !p.evidenceHash) review();
+        if (row.kind === 'collection' && order.payment.status === 'Paid' &&
+            p.referenceHash !== fingerprint('manual-reference', order.payment.verifiedCollection?.reference?.toUpperCase())) review();
         open.delete(row.operationId);
         if (row.kind === 'reversal') {
             if (!active.delete(row.reverses)) review();

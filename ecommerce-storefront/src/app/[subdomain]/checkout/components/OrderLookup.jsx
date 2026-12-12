@@ -97,6 +97,11 @@ export function OrderLookup({ subdomain, attempt, initial, onBack, onResolved })
                                 <p className="text-sm">Cookies must be enabled for verification. Never share the code with anyone.</p>
                             </form>
                         )}
+                        {attempt && !held && result.state === "denied" && (
+                            <button type="button" disabled={loading} className="sf-btn w-full border" onClick={() => check("close")}>
+                                Stop this request if checkout never started
+                            </button>
+                        )}
                         <button type="button" disabled={loading} className="sf-btn w-full border" onClick={() => check("lookup")}>
                             Check again
                         </button>

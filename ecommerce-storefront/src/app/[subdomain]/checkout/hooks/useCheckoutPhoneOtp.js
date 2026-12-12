@@ -113,7 +113,7 @@ export function useCheckoutPhoneOtp({ subdomain, resetKey, phone = "" }) {
             });
             if (!current(key)) return null;
             if (!data.phoneVerificationToken || timestamp(data.expiresAt) <= Date.now()) throw new Error("Missing verification proof");
-            setProof({key, token: data.phoneVerificationToken, expiresAt: timestamp(data.expiresAt)});
+            setProof({key, token: data.phoneVerificationToken, idempotencyKey: data.idempotencyKey, expiresAt: timestamp(data.expiresAt)});
             setNow(Date.now());
             const message = data.message || "Phone verified";
             setFeedback({key, error: "", message});
@@ -136,6 +136,7 @@ export function useCheckoutPhoneOtp({ subdomain, resetKey, phone = "" }) {
         otp: code.key === bindingKey ? code.value : "",
         setOtp: updateOtp,
         maskedPhone: delivery.key === bindingKey ? delivery.maskedPhone : "",
+        idempotencyKey: verified ? proof.idempotencyKey : "",
         phoneVerificationToken: verified ? proof.token : "",
         verified, sending, verifying, sendOtp, verifyOtp, codeSent, expired, cooldownSeconds,
         error: feedback.key === bindingKey ? feedback.error : "",

@@ -29,6 +29,7 @@ const nextConfig = {
   },
   webpack: (config) => {
     config.resolve.alias['lucide-react'] = fromStorefrontNodeModules('lucide-react')
+    config.resolve.alias['@scaleup/storefront-theme/money'] = fromStorefrontNodeModules('@scaleup/storefront-theme/money.cjs')
     config.resolve.alias['@scaleup/storefront-theme'] = fromStorefrontNodeModules('@scaleup/storefront-theme')
     return config
   },

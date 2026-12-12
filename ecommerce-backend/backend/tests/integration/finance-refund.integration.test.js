@@ -111,12 +111,12 @@ test('a new reservation fences a prior proposal, without enabling a merchant ref
     const row = await receive();
     const body = proposal({ version: 2, kind: 'refund', amountPaisa: 1049, returnId: String(row._id) });
     assert.equal((await actors.maker.unsafePost(base + '/orders/' + orderId + '/proposals', body)).status, 201);
-    const opened = await vendor.unsafePost('/api/admin/returns', {
-        orderId, reason: 'Further inspection', items: [{ productId: row.items[0].productId,
-            variantId: row.items[0].variantId, quantity: 1, refundAmount: 0 }]
+    const opened = await ReturnRequest.create({
+        shop_id: row.shop_id, order_id: orderId, customer_id: row.customer_id,
+        status: 'Requested', reason: 'Further inspection', items: row.items.map(item => item.toObject()),
+        refund: { amount: 10.49 }, proof: { images: [{ url: 'https://example.invalid/synthetic-proof' }] }
     });
-    assert.equal(opened.status, 201);
-    const endpoint = '/api/admin/returns/' + opened.body.data._id;
+    const endpoint = '/api/admin/returns/' + opened._id;
     assert.equal((await vendor.unsafePatch(endpoint + '/status', { status: 'Approved' })).status, 200);
     const approval = await actors.checker.unsafePost(base + '/proposals/' + body.operationId + '/approve',
         { version: 3, evidence: body.evidence, reason: 'Synthetic version change check' });

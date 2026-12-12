@@ -1,8 +1,9 @@
 const logger = require('../services/logger');
 const { executeCheckout, rejectCheckout, fault } = require('../services/checkout/checkoutExecution');
 const { checkAuthenticatedBuyer, buildCheckoutIdentity } = require('../services/checkout/checkoutIdentity');
+const { beforeCancellation, restoreCancelledOrderInventory, shippingTransition } = require('../services/orders/shipmentSafety');
 const { ensureDeliveryFact } = require('../services/orders/financialFactService');
-const { assertFulfillment, shipmentAmount, totalPaisa } = require('../services/orders/codPolicy');
+const { assertFulfillment, totalPaisa } = require('../services/orders/codPolicy');
 const { snapshotCouponDiscounts } = require('../services/orders/reportingMetrics');
 const { getOrderShippingRate } = require('../services/orders/shippingRateService');
 const reportingCache = require('../services/cacheService');
@@ -16,7 +17,7 @@ const { logAudit } = require('../services/auditLogService');
 const { decrementVariantStockAtomically } = require('../services/inventoryStockService');
 const ConsentLog = require('../models/ConsentLog');
 const { recordCheckoutMarketingConsent } = require('../services/marketing/marketingPreferenceService');
-const { enqueueJob, requeueJobs } = require('../services/jobQueueService');
+const { dispatch } = require('../services/orders/shipmentIntent');
 const {
     sanitizeOrderDetailForCustomer,
     sanitizeOrdersForCustomer
@@ -53,138 +54,7 @@ const { getShopPlanAccess } = require('../services/billing/planAccessService');
 
 
 
-exports.syncOrderToPathao = async (req, res) => {
-    try {
-        const { id } = req.params;
-        const wantsRetry = req.body?.retry === true || req.body?.force === true;
-
-        // 1. Identify the Vendor Shop
-        const shopId = req.tenantId;
-        const shop = await Shop.findById(shopId);
-
-        if (!shop) return res.status(404).json({ success: false, error: 'Shop not found' });
-
-        if (!shop.pathaoStoreId) {
-            return res.status(400).json({
-                success: false,
-                error: 'Please set up your Pathao Store Location in your Shipping Settings first.'
-            });
-        }
-
-        // 2. Fetch the specific Order
-        const order = await Order.findOne({ _id: id, shop_id: shopId, isDeleted: false }).select('+payment.verifiedCollection');
-        if (!order) return res.status(404).json({ success: false, error: 'Order not found' });
-        if (order.courierShipment?.trackingId && order.courierShipment?.provider !== 'pathao') {
-            return res.status(400).json({ success: false, error: 'Order already has an active courier shipment' });
-        }
-        if (order.isPathaoSynced) return res.status(400).json({ success: false, error: 'Order already synced to Pathao' });
-        const existingPathaoStatus = order.pathaoSyncStatus || (
-            order.courierShipment?.provider === 'pathao' ? order.courierShipment?.status : ''
-        );
-
-        const jobPayload = {
-            orderId: order._id,
-            request: {
-                recipient_name: req.body.recipient_name,
-                recipient_phone: req.body.recipient_phone,
-                recipient_address: req.body.recipient_address,
-                item_weight: req.body.item_weight,
-                amount_to_collect: shipmentAmount(order, req.body.amount_to_collect),
-                special_instruction: req.body.special_instruction
-            }
-        };
-
-        if (['queued', 'syncing'].includes(existingPathaoStatus)) {
-            if (!wantsRetry) {
-                return res.status(202).json({
-                    success: true,
-                    status: existingPathaoStatus,
-                    data: order,
-                    message: 'Pathao sync is already queued'
-                });
-            }
-
-            if (existingPathaoStatus === 'syncing') {
-                return res.status(409).json({
-                    success: false,
-                    status: 'syncing',
-                    data: order,
-                    error: 'Pathao sync is currently running. Please wait a moment before retrying.'
-                });
-            }
-
-            const requeueResult = await requeueJobs({
-                queue: 'courier',
-                name: 'pathao.sync_order',
-                shop_id: shopId,
-                'payload.orderId': { $in: [order._id, String(order._id)] },
-                status: { $in: ['queued', 'failed', 'dead'] }
-            });
-            const matchedJobs = requeueResult?.matchedCount ?? requeueResult?.n ?? 0;
-            let job = null;
-            if (!matchedJobs) {
-                job = await enqueueJob({
-                    queue: 'courier',
-                    name: 'pathao.sync_order',
-                    shop_id: shopId,
-                    payload: jobPayload
-                });
-            }
-
-            order.pathaoSyncStatus = 'queued';
-            order.pathaoLastError = '';
-            order.shippingProvider = 'pathao';
-            order.courierShipment = {
-                provider: 'pathao',
-                trackingId: order.pathaoConsignmentId || '',
-                status: 'queued',
-                lastError: '',
-                lastSyncedAt: new Date()
-            };
-            await order.save();
-
-            return res.status(202).json({
-                success: true,
-                status: 'queued',
-                jobId: job?._id,
-                data: order,
-                message: 'Pathao sync retry queued'
-            });
-        }
-
-        const job = await enqueueJob({
-            queue: 'courier',
-            name: 'pathao.sync_order',
-            shop_id: shopId,
-            payload: jobPayload
-        });
-
-        order.pathaoSyncStatus = 'queued';
-        order.pathaoLastError = '';
-        order.shippingProvider = 'pathao';
-        order.courierShipment = {
-            provider: 'pathao',
-            trackingId: order.pathaoConsignmentId || '',
-            status: 'queued',
-            lastError: '',
-            lastSyncedAt: new Date()
-        };
-        await order.save();
-
-        return res.status(202).json({
-            success: true,
-            status: 'queued',
-            jobId: job?._id,
-            data: order,
-            message: 'Pathao sync queued'
-        });
-
-    } catch (err) {
-        logger.error('order_courier_queue_failed', { requestId: req.id, error: err });
-        res.status(err.statusCode || 500).json({ success: false, requestId: req.id,
-            error: err.statusCode && err.statusCode < 500 ? err.message : 'Could not queue the shipment.' });
-    }
-};
+exports.syncOrderToPathao = (req, res) => dispatch(req, res, 'pathao', req.body || {});
 
 const customerSessionRequired = (req, res) => res.status(403).json({
     success: false, code: 'CUSTOMER_AUTH_REQUIRED', requestId: req.id,
@@ -435,87 +305,41 @@ exports.createOrder = async (req, res) => {
 
 
 
-/**
- * @desc    Cancel an order and restore stock
- * @route   DELETE /api/orders/:id
- * @access  Private (Customer / Admin)
- */
+// PATCH /api/admin/orders/:id/cancel. The customer path additionally
+// requires an action-specific proof and is limited to Pending orders.
 exports.cancelOrder = async (req, res) => {
-    const session = await mongoose.startSession();
-    session.startTransaction();
-
+    const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
+    if (!reason || reason.length > 160 || !mongoose.isObjectIdOrHexString(req.params.id)) {
+        return res.status(400).json({ success: false, code: 'INVALID_CANCELLATION', requestId: req.id });
+    }
+    const shopId = req.tenantId;
     try {
-        const orderId = req.params.id;
-        const shopId = req.tenantId;
-
-        const order = await Order.findOne({
-            _id: orderId,
-            shop_id: shopId,
-            isDeleted: false
-        }).session(session);
-
-        if (!order) throw new Error("Order not found");
-        if (order.status === 'Cancelled') throw new Error("Order is already cancelled");
-        if (order.shipping?.deliveredAt || ['Shipped', 'Delivered', 'Returned'].includes(order.status)) {
-            throw new Error("Cannot cancel an order that has already been shipped or delivered");
-        }
-
-        const logs = [];
-
-        // ✅ Restore stock for each item
-        for (const item of order.items) {
-            const product = await Product.findOne({
-                _id: item.productId,
-                shop_id: shopId,
-            }).session(session);
-
-            if (!product) throw new Error(`Product not found while restoring stock: ${item.productId}`);
-
-            const variant = product.variants.id(item.variantId);
-            if (!variant) throw new Error(`Variant not found while restoring stock: ${item.variantId}`);
-
-            const beforeStock = variant.stock;
-            variant.stock += item.quantity;
-            await product.save({ session });
-
-            logs.push({
-                shop_id: shopId,
-                productId: product._id,
-                variantId: variant._id,
-                change: item.quantity,
-                type: 'CANCEL',
-                referenceId: order._id,
-                beforeStock,
-                afterStock: variant.stock,
-                user: req.user._id,
-                note: 'Order cancelled — stock restored'
-            });
-        }
-
-        // ✅ Batch insert logs
-        if (logs.length > 0) {
-            await InventoryLog.insertMany(logs, { session });
-        }
-
-        // ✅ Update order status
-        order.status = 'Cancelled';
-        await order.save({ session });
-
-        await session.commitTransaction();
-        await reportingCache.delPattern(`admin:dashboard-overview:${req.tenantId}:*`);
-
-        await enqueueLowStockAlertsForLogs(logs);
-
-        res.status(200).json({
-            success: true,
-            message: 'Order cancelled and stock restored'
-        });
-
-    } catch (err) {
-        await session.abortTransaction();
-        res.status(400).json({ success: false, error: err.message });
-    } finally {
-        session.endSession();
+        const logs = await mongoose.connection.transaction(async session => {
+            const order = await Order.findOne({ _id: req.params.id, shop_id: shopId, isDeleted: false })
+                .select('+payment.verifiedCollection').session(session).lean();
+            if (!order) throw Object.assign(new Error('Order not found'), { statusCode: 404 });
+            await beforeCancellation(order, session);
+            const cancelledAt = new Date();
+            const result = await Order.updateOne({ _id: order._id, shop_id: shopId, isDeleted: false,
+                status: order.status, shipmentVersion: order.shipmentVersion }, {
+                $set: { status: 'Cancelled', shipmentState: 'cancelled',
+                    cancellation: { cancelledBy: 'vendor', reason, cancelledAt } },
+                $push: { timeline: { type: 'order.cancelled', actorType: 'vendor', reason,
+                    message: 'Merchant cancelled before courier handoff.', createdAt: cancelledAt } }
+            }, { session });
+            if (result.modifiedCount !== 1) throw Object.assign(new Error('Conflict'), { statusCode: 409 });
+            return restoreCancelledOrderInventory({ order, shopId, userId: req.user._id, session });
+        }, { readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' }, timeoutMS: 12000 });
+        await Promise.allSettled([reportingCache.delPattern('admin:dashboard-overview:' + shopId + ':*'),
+            enqueueLowStockAlertsForLogs(logs), logAudit({ req, shop_id: shopId, action: 'order.cancelled_by_vendor',
+                entityType: 'Order', entityId: req.params.id, after: { status: 'Cancelled' } })]);
+        return res.status(200).json({ success: true, message: 'Order cancelled and stock restored' });
+    } catch (error) {
+        const status = [404, 409].includes(error.statusCode) ? error.statusCode : 503;
+        const code = status === 404 ? 'ORDER_NOT_FOUND' : status === 503 ? 'ORDER_CANCEL_UNAVAILABLE' :
+            error.code === 'SHIPMENT_REVIEW_REQUIRED' ? error.code : 'ORDER_CANCEL_NOT_ALLOWED';
+        return res.status(status).json({ success: false, code, requestId: req.id,
+            error: 'Check the current order and shipment before continuing.' });
     }
 };
 
@@ -590,7 +414,7 @@ exports.updateOrderStatus = async (req, res) => {
                 throw Object.assign(new Error('Completed or cancelled orders cannot return to fulfillment. Use the dedicated return workflow for delivered items.'), { statusCode: 400 });
             }
             assertFulfillment(previousOrder, status);
-            const update = buildStatusUpdate(status);
+            const update = { ...buildStatusUpdate(status), ...await shippingTransition(previousOrder, status, session) };
             if (update['shipping.deliveredAt']) update['shipping.deliveredAt'] = { $ifNull: ['$shipping.deliveredAt', update['shipping.deliveredAt']] };
             order = await Order.findOneAndUpdate({ _id: req.params.id, shop_id: shopId, isDeleted: false },
                 [{ $set: update }], { new: true, updatePipeline: true, session });

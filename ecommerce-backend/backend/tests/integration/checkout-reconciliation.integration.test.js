@@ -50,7 +50,7 @@ for (const [index, point] of ['prepared', 'commit', 'acknowledgement'].entries()
         const [{ lsid }] = await Promise.race([started, exited]);
         assert.match(lsid, /^[a-f0-9]{32}$/);
         const { UUID } = require('mongoose').mongo;
-        if (point === 'prepared') await db.admin().command({ killSessions: [{ id: new UUID(lsid) }] });
+        if (point !== 'acknowledgement') await db.admin().command({ killSessions: [{ id: new UUID(lsid) }] });
         const a = await Attempt.findOne({ shop_id: shop._id }).lean();
         assert.equal(a.phase, index === 0 ? 'prepared' : 'committing');
         assert.equal((await sweep()).scanned, 0);

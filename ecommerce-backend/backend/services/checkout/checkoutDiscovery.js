@@ -19,6 +19,9 @@ const scope = req => {
 };
 
 async function discover(req, res, phone) {
+    if (!phone && req.body?.closeIfUnstarted === true) {
+        return require('./checkoutClosure').closeUnstarted(req, scope(req));
+    }
     const shop = req.tenantId;
     const filters = { shop_id: shop, createdAt: { $gte: new Date(Date.now() - 86400000) }, ...scope(req) };
     if (phone) {

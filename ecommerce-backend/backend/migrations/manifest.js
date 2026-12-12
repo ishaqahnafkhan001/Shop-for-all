@@ -18,7 +18,8 @@ const releases = [
     ['001-indexes', require('./001-indexes.json'), '12e2784849df3a37570d36015831ee1c5ff33ac401c1e17b2731ac6d6ef9f050'],
     ['002-checkout', require('./002-checkout.json'), '92a76065603b39b820d683c1e70cd2ad4b3163d40f19a47b4127686ff7f9ebd3'],
     ['003-recovery', require('./003-recovery.json'), '65f4fcf710f920f859c2c30f838080de4305b142a7854f92896f91b02ae85e51'],
-    ['004-finance', require('./004-finance.json'), 'bd284375be14eaceb266be63ad31bd104eca7f555c484a505ce9ed433ebf63b6']
+    ['004-finance', require('./004-finance.json'), 'bd284375be14eaceb266be63ad31bd104eca7f555c484a505ce9ed433ebf63b6'],
+    ['005-shipment', require('./005-shipment.json'), '8e4f893f91398c859b8d48e1c82f653670ab4e1a726472b27c3b9914ad72bc33']
 ];
 
 function compile(entries) {

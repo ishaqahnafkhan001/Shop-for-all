@@ -44,14 +44,30 @@ async function load(orderId, session) {
     const order = await Order.findOne({ _id: orderId, isDeleted: false })
         .select('+payment.verifiedCollection').session(session || null).lean();
     if (!order) throw fault('FINANCE_ORDER_MISSING', 404);
-    if (order.payment?.method !== 'COD' || order.payment.status !== 'Pending' ||
-        order.payment.verifiedCollection || order.payment.paidAt || order.payment.transactionId ||
-        !integer(order.financeRevision)) review();
+    if (order.payment?.method !== 'COD' || !integer(order.financeRevision)) review();
+    if (order.payment.status === 'Paid') {
+        // Prior private COD evidence may only be independently attested. No
+        // application command creates this legacy field or marks a row paid.
+        const evidence = order.payment.verifiedCollection;
+        if (order.payment.transactionId || (order.payment.paidAt != null &&
+            (!(order.payment.paidAt instanceof Date) || !(+order.payment.paidAt >= +order.createdAt &&
+                +order.payment.paidAt <= +evidence?.verifiedAt))) ||
+            !evidence || !valid(evidence.reference, /^[a-zA-Z0-9_.:-]{6,100}$/) ||
+            evidence.amountPaisa !== order.payment.codLiabilityPaisa || evidence.amountPaisa <= 0 ||
+            !(evidence.verifiedAt instanceof Date) || !(+evidence.verifiedAt >= +order.createdAt && +evidence.verifiedAt <= Date.now())) review();
+    } else if (order.payment.status !== 'Pending' || order.payment.verifiedCollection ||
+        order.payment.paidAt || order.payment.transactionId) review();
     try { accepted(order); } catch { review(); }
     return order;
 }
 
 async function eligible(row, state, order, session) {
+    if (row.kind === 'collection' && order.payment.status === 'Paid') {
+        if (state.collectedPaisa !== 0 || row.amountPaisa !== state.totalPaisa ||
+            !['Pending', 'Confirmed', 'Processing', 'Delivered', 'Returned'].includes(order.status) ||
+            order.shipmentVersion || order.shipping?.trackingId || order.courierShipment?.trackingId) return false;
+        return true;
+    }
     if (row.amountPaisa === 0 || !['Delivered', 'Returned'].includes(order.status) ||
         !order.deliveryFactId || !await FinancialFact.exists({ _id: order.deliveryFactId,
             shop_id: order.shop_id, order_id: order._id, kind: 'delivery' }).session(session)) return false;
@@ -114,7 +130,10 @@ async function write(req, session) {
         row.evidenceHash = evidenceHash;
         if (await Entry.exists({ $or: [{ referenceHash: row.referenceHash }, { evidenceHash }] }).session(session)) conflict();
     }
-    if ((p && p.evidenceHash !== evidenceHash) || !await eligible(row, state, order, session)) row.event = 'hold';
+    const priorMismatch = order.payment.status === 'Paid' && row.kind === 'collection' &&
+        (p || row).referenceHash !== fingerprint('manual-reference', order.payment.verifiedCollection.reference.toUpperCase());
+    if (priorMismatch || (p && p.evidenceHash !== evidenceHash) ||
+        !await eligible(row, state, order, session)) row.event = 'hold';
 
     const update = await Order.updateOne({ _id: order._id, shop_id: order.shop_id, isDeleted: false,
         financeRevision: body.version, status: order.status }, { $inc: { financeRevision: 1 } }, { session });

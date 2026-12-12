@@ -58,6 +58,7 @@ const {
 // Order Controllers
 const {
     getShopOrders,
+    cancelOrder,
     updateOrderStatus,
     getDashboardStats,
     getDashboardOverview,
@@ -1028,6 +1029,16 @@ router.get(
     authorize('VendorAdmin', 'VendorStaff'),
     requirePermission('orders'),
     getShopOrders
+);
+
+router.patch(
+    '/orders/:id/cancel',
+    protect,
+    authorize('VendorAdmin', 'VendorStaff'),
+    requirePermission('orders'),
+    blockBillingSuspendedShop,
+    blockVerificationSuspendedShop,
+    cancelOrder
 );
 
 router.patch(

@@ -47,41 +47,6 @@ const assertUnsettled = request => {
     }
 };
 
-const buildReturnItems = (order, submittedItems = []) => {
-    const requested = Array.isArray(submittedItems) && submittedItems.length > 0
-        ? submittedItems
-        : order.items.map(item => ({
-            productId: item.productId,
-            variantId: item.variantId,
-            quantity: item.quantity
-        }));
-
-    return requested.map(requestedItem => {
-        const orderItem = order.items.find(item => (
-            String(item.productId) === String(requestedItem.productId) &&
-            (!requestedItem.variantId || String(item.variantId) === String(requestedItem.variantId))
-        ));
-
-        if (!orderItem) {
-            throw new Error('Return item does not belong to this order.');
-        }
-
-        const quantity = Number(requestedItem.quantity);
-        if (!Number.isInteger(quantity) || quantity < 1 || quantity > orderItem.quantity) {
-            throw new Error(`Invalid return quantity for ${orderItem.title}.`);
-        }
-
-        return {
-            productId: orderItem.productId,
-            variantId: orderItem.variantId,
-            title: orderItem.title,
-            sku: orderItem.sku || '',
-            quantity,
-            refundAmount: refundValue.estimate(order, { productId: orderItem.productId, variantId: orderItem.variantId, quantity })
-        };
-    });
-};
-
 exports.getReturns = async (req, res) => {
     try {
         const shopId = req.tenantId;
@@ -181,7 +146,7 @@ exports.createReturn = async (req, res) => {
             return res.status(404).json({ success: false, error: 'Order not found' });
         }
 
-        const returnItems = buildReturnItems(order, items);
+        const returnItems = refundValue.buildReturnItems(order, items);
         const refundAmount = refundValue.total(returnItems);
 
         const request = await ReturnRequest.create({

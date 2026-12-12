@@ -17,6 +17,7 @@ const PathaoSyncModal = ({
                              onClose,
                              order,
                              onSyncSuccess,
+                             onShipmentConflict,
                              onJustConfirm,
                              onConfirmBeforeSync,
                              courierSettings
@@ -140,6 +141,7 @@ const PathaoSyncModal = ({
     };
 
     const handleSyncPathao = async () => {
+        if (loading) return;
         if (!hasConfiguredCourier || (provider === 'pathao' && !pathaoConfigured) || (provider === 'redx' && !redxConfigured)) {
             toast.error('Enable and configure the selected courier in Shipping Settings first');
             return;
@@ -185,7 +187,13 @@ const PathaoSyncModal = ({
             onSyncSuccess(data.data || null);
             onClose();
         } catch (error) {
-            toast.error(error.response?.data?.error || 'Failed to create courier shipment');
+            const status = error.response?.status;
+            if (!status || status === 409 || status >= 500 || status === 408) {
+                onShipmentConflict(order._id, error.response?.data?.code);
+                onClose();
+                return;
+            }
+            toast.error('The courier request could not be queued. Review the details and order eligibility.');
         } finally {
             setLoading(false);
         }
@@ -589,7 +597,7 @@ const PathaoSyncModal = ({
                                 : <PackageCheck size={17} aria-hidden="true" />}
                             {loading
                                 ? 'Creating shipment…'
-                                : `Confirm & send to ${provider === 'redx' ? 'RedX' : 'Pathao'}`}
+                                : `Queue parcel with ${provider === 'redx' ? 'RedX' : 'Pathao'}`}
                         </button>
                     </div>
                 </footer>

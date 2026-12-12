@@ -170,87 +170,7 @@ const buildReturnEligibility = ({ order, returnRequest }) => {
     };
 };
 
-const restoreCancelledOrderInventory = async ({ order, shopId, userId = null, session }) => {
-    const logs = [];
-
-    for (const item of order.items || []) {
-        const product = await Product.findOne({
-            _id: item.productId,
-            shop_id: shopId,
-            isDeleted: false
-        }).session(session);
-
-        if (!product) {
-            throw new Error(`Product not found while restoring stock: ${item.title}`);
-        }
-
-        const variant = product.variants.id(item.variantId);
-        if (!variant) {
-            throw new Error(`Variant not found while restoring stock: ${item.title}`);
-        }
-
-        const quantity = Number(item.quantity) || 0;
-        const beforeStock = Number(variant.stock || 0);
-        variant.stock = beforeStock + quantity;
-        if (variant.inventory) variant.inventory.stock = variant.stock;
-
-        await product.save({ session });
-
-        logs.push({
-            shop_id: shopId,
-            productId: product._id,
-            variantId: variant._id,
-            change: quantity,
-            type: 'CANCEL',
-            referenceId: order._id,
-            beforeStock,
-            afterStock: variant.stock,
-            user: userId,
-            note: 'Customer cancelled pending order — stock restored'
-        });
-    }
-
-    if (logs.length > 0) {
-        await InventoryLog.insertMany(logs, { session });
-    }
-
-    return logs;
-};
-
-const buildReturnItemsFromOrder = (order, submittedItems = []) => {
-    const requested = Array.isArray(submittedItems) && submittedItems.length > 0
-        ? submittedItems
-        : order.items.map(item => ({
-            productId: item.productId,
-            variantId: item.variantId,
-            quantity: item.quantity
-        }));
-
-    return requested.map(requestedItem => {
-        const orderItem = order.items.find(item => (
-            String(item.productId?._id || item.productId) === String(requestedItem.productId) &&
-            (!requestedItem.variantId || String(item.variantId) === String(requestedItem.variantId))
-        ));
-
-        if (!orderItem) {
-            throw new Error('Return item does not belong to this order.');
-        }
-
-        const quantity = Number(requestedItem.quantity);
-        if (!Number.isInteger(quantity) || quantity < 1 || quantity > Number(orderItem.quantity || 0)) {
-            throw new Error(`Invalid return quantity for ${orderItem.title}.`);
-        }
-
-        return {
-            productId: orderItem.productId?._id || orderItem.productId,
-            variantId: orderItem.variantId,
-            title: orderItem.title,
-            sku: orderItem.sku || '',
-            quantity,
-            refundAmount: refundValue.estimate(order, { productId: orderItem.productId, variantId: orderItem.variantId, quantity })
-        };
-    });
-};
+const { beforeCancellation, restoreCancelledOrderInventory } = require('../services/orders/shipmentSafety');
 
 exports.createPublicOrder = async (req, res) => {
     const { error } = guestPaymentSchema.validate(req.body);
@@ -878,7 +798,7 @@ exports.trackPublicOrder = async (req, res) => {
 
 exports.cancelTrackedOrder = async (req, res) => {
     const session = await mongoose.startSession();
-    session.startTransaction();
+    session.startTransaction({ readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' }, maxCommitTimeMS: 4000 });
 
     try {
         const orderLookup = String(req.params.orderId || '').trim().replace(/^#/, '');
@@ -896,7 +816,7 @@ exports.cancelTrackedOrder = async (req, res) => {
             return orderError(req, res, 400, 'CANCELLATION_REASON_REQUIRED', 'Cancellation reason is required.');
         }
 
-        const order = await Order.findOne(buildPublicOrderQuery(orderLookup, shopId)).session(session);
+        const order = await Order.findOne(buildPublicOrderQuery(orderLookup, shopId)).select('+payment.verifiedCollection').session(session).lean();
 
         if (!order) {
             await session.abortTransaction();
@@ -924,17 +844,20 @@ exports.cancelTrackedOrder = async (req, res) => {
             });
         }
 
+        await beforeCancellation(order, session);
         const cancelledAt = new Date();
         const updatedOrder = await Order.findOneAndUpdate(
             {
                 _id: order._id,
                 shop_id: shopId,
                 isDeleted: false,
-                status: 'Pending'
+                status: 'Pending',
+                shipmentVersion: order.shipmentVersion
             },
             {
                 $set: {
                     status: 'Cancelled',
+                    shipmentState: 'cancelled',
                     cancellation: {
                         cancelledBy: 'customer',
                         reason,
@@ -973,9 +896,8 @@ exports.cancelTrackedOrder = async (req, res) => {
         });
 
         await session.commitTransaction();
-        await reportingCache.delPattern(`admin:dashboard-overview:${shopId}:*`);
-
-        await Promise.all([
+        await Promise.allSettled([
+            reportingCache.delPattern('admin:dashboard-overview:' + shopId + ':*'),
             enqueueLowStockAlertsForLogs(restoredLogs),
             createNotification({
                 shop_id: shopId,
@@ -1001,13 +923,9 @@ exports.cancelTrackedOrder = async (req, res) => {
             })
         ]);
 
-        const refundMessage = order.payment?.status === 'Paid'
-            ? ' Your order was cancelled. Refund processing may take time.'
-            : '';
-
         return res.status(200).json({
             success: true,
-            message: `Order cancelled successfully.${refundMessage}`,
+            message: 'Order cancelled successfully.',
             data: {
                 orderId: order._id,
                 status: 'Cancelled',
@@ -1017,7 +935,11 @@ exports.cancelTrackedOrder = async (req, res) => {
         });
     } catch (err) {
         if (session.inTransaction()) await session.abortTransaction();
-        return orderError(req, res, 500, 'ORDER_CANCEL_UNAVAILABLE', 'Could not confirm cancellation. Please check your order.');
+        if (err.statusCode === 409 || err.code === 112) {
+            return orderError(req, res, 409, err.code === 'SHIPMENT_REVIEW_REQUIRED' ? err.code : 'ORDER_CANCEL_NOT_ALLOWED',
+                'Check the current order and shipment before continuing.');
+        }
+        return orderError(req, res, 503, 'ORDER_CANCEL_UNAVAILABLE', 'Could not confirm cancellation. Please check your order.');
     } finally {
         session.endSession();
     }
@@ -1074,7 +996,7 @@ exports.createTrackedReturnRequest = async (req, res) => {
 
         let returnItems, proof;
         try {
-            returnItems = buildReturnItemsFromOrder(order, parseMaybeJson(req.body.items, req.body.items));
+            returnItems = refundValue.buildReturnItems(order, parseMaybeJson(req.body.items, req.body.items));
             proof = buildProofFromFiles(req.files || {});
         } catch {
             return orderError(req, res, 400, 'INVALID_RETURN', 'Check return items, quantities and proof images.');

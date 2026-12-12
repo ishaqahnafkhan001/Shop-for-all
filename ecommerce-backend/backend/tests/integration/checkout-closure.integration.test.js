@@ -1,0 +1,52 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { randomUUID } = require('node:crypto');
+const { createLaunchSafetyContext, Order, makeCheckoutPayload } = require('../helpers/launchSafetyHarness');
+const { sms } = require('../helpers/isolatedAcceptance.cjs');
+const Attempt = require('../../models/CheckoutAttempt');
+
+async function setup(t) {
+    const ctx = await createLaunchSafetyContext(t);
+    const client = ctx.client();
+    const root = '/api/storefront/launchshopa/checkout';
+    const payload = makeCheckoutPayload(ctx.data.products.productA);
+    const checkoutSessionId = randomUUID();
+    const challenge = { phone: payload.customer.phone, items: payload.items, checkoutSessionId };
+    assert.equal((await client.unsafePost(root + '/send-otp', challenge)).status, 200);
+    const result = await client.unsafePost(root + '/verify-otp', { ...challenge, otp: sms.lastCode });
+    assert.equal(result.status, 200);
+    const { idempotencyKey, phoneVerificationToken } = result.body;
+    assert.match(idempotencyKey, /^checkout-[a-f0-9-]{36}$/);
+    const refs = { idempotencyKey, checkoutSessionId };
+    const close = (overrides = {}, actor = client) => actor.unsafePost(root + '/recovery',
+        { ...refs, closeIfUnstarted: true, ...overrides });
+    const submit = () => client.unsafePost('/api/public/orders', { ...payload, ...refs, phoneVerificationToken });
+    return { ctx, client, root, refs, close, submit };
+}
+
+test('exact OTP-issued closure fences a delayed POST when the original never reached reservation', async t => {
+    const { ctx, client, root, refs, close, submit } = await setup(t);
+    assert.equal((await client.unsafePost(root + '/recovery', refs)).status, 403);
+    assert.equal((await close({}, ctx.client())).status, 403);
+    assert.equal((await close({ idempotencyKey: 'checkout-' + randomUUID() })).status, 403);
+    assert.equal((await close({ checkoutSessionId: randomUUID() })).status, 403);
+    assert.equal(await Attempt.countDocuments(), 0);
+    assert.equal((await close()).body.code, 'CHECKOUT_NOT_PLACED');
+    assert.equal((await close()).body.code, 'CHECKOUT_NOT_PLACED');
+    assert.equal((await submit()).status, 403);
+    assert.equal(await Order.countDocuments({ checkoutIdempotencyKey: refs.idempotencyKey }), 0);
+    assert.equal(await Attempt.countDocuments({ reviewReason: 'closed_before_reservation' }), 1);
+});
+
+test('closure cannot supersede a real reservation or disclose a receipt', async t => {
+    const { refs, close, submit } = await setup(t);
+    assert.equal((await submit()).status, 201);
+    const denied = await close();
+    assert.equal(denied.status, 403);
+    assert.equal(denied.body.orderId, undefined);
+    assert.equal((await submit()).status, 200);
+    assert.equal(await Order.countDocuments({ checkoutIdempotencyKey: refs.idempotencyKey }), 1);
+    assert.equal(await Attempt.countDocuments({ state: 'confirmed' }), 1);
+});

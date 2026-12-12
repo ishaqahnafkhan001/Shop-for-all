@@ -117,6 +117,7 @@ export async function recoverOrder(api, subdomain, { attempt, action = "lookup",
         if (!identifier(idempotencyKey) || !identifier(checkoutSessionId)) return { state: "unavailable" };
         body = { idempotencyKey, checkoutSessionId };
     }
+    if (action === "close" && attempt) body.closeIfUnstarted = true;
     if (action === "send") {
         url += "/send-otp";
         body = { phone };
