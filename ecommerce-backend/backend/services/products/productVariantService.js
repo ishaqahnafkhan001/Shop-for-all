@@ -1,4 +1,5 @@
 const { establishedDimensions, matchesDimensions } = require('@scaleup/storefront-theme/variant-dimensions');
+const { consistentBalance, reviewRequired } = require('../inventoryQuantity');
 const {
     expandMatrix,
     makeVariantKey,
@@ -73,7 +74,10 @@ const updateProductPricing = (product, pricing) => {
 };
 
 const normalizeIncomingVariant = (variant) => {
-    const stock = Number(variant.inventory?.stock ?? variant.stock ?? 0);
+    if (variant.inventory?.stock != null && variant.stock != null && Number(variant.stock) !== Number(variant.inventory.stock)) {
+        throw new Error('The two initial stock quantities must match.');
+    }
+    const stock = Number(variant.stock ?? variant.inventory?.stock ?? 0);
     const status = variant.status || (variant.isActive === false ? 'draft' : 'active');
 
     return {
@@ -126,6 +130,7 @@ const snapshotVariantStock = (product) => {
 };
 
 const applyVariantOperations = ({ product, value, canRemoveStock = false }) => {
+    if (!product.isNew && product.variants.some(v => !consistentBalance(v))) throw reviewRequired();
     const oldVariants = product.variants.map(variant => plain(variant));
     const dimensions = establishedDimensions(oldVariants);
     const assertRemoval = remaining => {
@@ -257,13 +262,15 @@ const buildStockAdjustmentLogs = ({ product, oldStockById, shopId, userId }) => 
     const currentIds = new Set(product.variants.map(v => String(v._id)));
     const removed = [...oldStockById].filter(([id, stock]) => !currentIds.has(id) && stock > 0).map(([id, stock]) => ({
         shop_id: shopId, productId: product._id, variantId: id, change: -stock, type: 'MANUAL', referenceId: product._id,
-        beforeStock: stock, afterStock: 0, user: userId, note: 'Product update — variant removed'
+        beforeStock: stock, afterStock: 0, user: userId, note: 'Product update — variant removed',
+        reason: 'variant_removed', idempotencyKey: `variant:removed:${product._id}:${id}`
     }));
     return product.variants.reduce((logs, variant) => {
         const oldStock = oldStockById.get(variant._id.toString()) ?? 0;
         const diff = variant.stock - oldStock;
 
         if (diff !== 0) {
+            if (oldStockById.has(String(variant._id))) throw reviewRequired();
             logs.push({
                 shop_id: shopId,
                 productId: product._id,
@@ -274,7 +281,8 @@ const buildStockAdjustmentLogs = ({ product, oldStockById, shopId, userId }) => 
                 beforeStock: oldStock,
                 afterStock: variant.stock,
                 user: userId,
-                note: 'Product update — manual stock change'
+                note: 'Product update — variant opening stock',
+                reason: 'variant_opening', idempotencyKey: `variant:opening:${product._id}:${variant._id}`
             });
         }
 

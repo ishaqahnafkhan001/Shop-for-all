@@ -119,7 +119,8 @@ const SuperAdminOperations = () => {
         try {
             await API.post(pendingAction.endpoint, {
                 reason: reason.trim(),
-                expectedVersion: pendingAction.version
+                expectedVersion: pendingAction.version,
+                operationId: pendingAction.operationId, scope: pendingAction.scope
             });
             toast.success(pendingAction.successMessage);
             setPendingAction(null);
@@ -307,13 +308,15 @@ const SuperAdminOperations = () => {
                     <div className="space-y-2 text-xs text-slate-500">
                         <p>Scheduled: {formatDate(item.scheduledAt)}</p>
                         <p>Next retry: {formatDate(item.nextRetryAt)}</p>
-                        {['failed', 'cancelled'].includes(item.status) &&
+                        {item.summary?.stage && <p>{item.summary.stage} · {item.summary.processed} records processed</p>}
+                        {item.status === 'failed' &&
                         hasPlatformPermission(user, 'platform.reconciliation.retry') && (
                             <button
                                 type="button"
                                 onClick={() => openAction({
                                     endpoint: `/super-admin/reconciliations/${item.subscriptionId}/retry`,
                                     version: item.version,
+                                    operationId: item.operationId, scope: item.summary?.stage ? 'work' : 'intent',
                                     title: 'Retry reconciliation',
                                     warning: 'This queues reconciliation for the worker. It does not execute tenant mutations inside this request.',
                                     label: 'Queue retry',
@@ -432,6 +435,16 @@ const SuperAdminOperations = () => {
                 </button>
             </header>
 
+            {mode === 'reconciliations' && (
+                <label className="block text-sm font-semibold">
+                    Show
+                    <select className="ml-3 rounded-lg border p-2" value={filters.scope || 'intent'}
+                        onChange={e => setFilters({ ...filters, scope: e.target.value, page: 1 })}>
+                        <option value="intent">Scheduled changes</option>
+                        <option value="work">Plan reconciliation progress</option>
+                    </select>
+                </label>
+            )}
             <SectionCard title={config.title} icon={Icon} actions={renderFilters()}>
                 {loading && listEmpty ? (
                     <div className="px-5 py-12 text-center text-sm text-slate-500">Loading {config.title.toLowerCase()}...</div>

@@ -11,7 +11,6 @@ const {
     getStaffCapacity
 } = require('../services/staff/staffCapacityService');
 const { buildPagination } = require('../utils/pagination');
-const { reserveQuota, releaseQuotaSafely } = require('../services/billing/planQuotaReservationService');
 const { getShopPlanAccess, buildLimitError } = require('../services/billing/planAccessService');
 const { SUBSCRIPTION_EVENTS, emitSubscriptionEvent } = require('../services/billing/subscriptionEvents');
 
@@ -140,7 +139,6 @@ exports.getStaffSummary = async (req, res) => {
 };
 
 const updateShopUser = async (req, res) => {
-    let quotaReservation = null;
     let session;
     try {
         const removing = req.method === 'DELETE';
@@ -238,34 +236,6 @@ const updateShopUser = async (req, res) => {
                     });
                     return res.status(403).json(payload);
                 }
-                try {
-                    quotaReservation = await reserveQuota({
-                        shopId: req.user.shopId,
-                        resource: 'staff',
-                        requested: 1,
-                        limit: capacity.staffLimit,
-                        getCommittedUsage: () => User.countDocuments({
-                            shop_id: req.user.shopId,
-                            role: 'VendorStaff',
-                            status: 'Active'
-                        })
-                    });
-                } catch (error) {
-                    if (error.code !== 'PLAN_LIMIT_REACHED') throw error;
-                    const context = await getShopPlanAccess(req.user.shopId);
-                    const payload = await buildLimitError(context, 'staffAccounts', error.usage, capacity.staffLimit);
-                    payload.legacyCode = 'STAFF_LIMIT_REACHED';
-                    payload.remainingStaffSlots = 0;
-                    await emitSubscriptionEvent(SUBSCRIPTION_EVENTS.QUOTA_REACHED, {
-                        req,
-                        shopId: req.user.shopId,
-                        subscriptionId: context.subscription?._id,
-                        planKey: context.planKey,
-                        affectedResources: ['staff'],
-                        metadata: { resource: 'staff', usage: payload.usage, notifyVendor: false }
-                    });
-                    return res.status(403).json(payload);
-                }
             }
             if (req.body.status === 'Active') {
                 const active = await Account.findOneAndUpdate({ _id: user.account_id, status: 'Active', platformRole: 'None' },
@@ -353,7 +323,6 @@ const updateShopUser = async (req, res) => {
     } finally {
         if (session?.inTransaction()) await session.abortTransaction();
         await session?.endSession();
-        releaseQuotaSafely(quotaReservation);
     }
 };
 

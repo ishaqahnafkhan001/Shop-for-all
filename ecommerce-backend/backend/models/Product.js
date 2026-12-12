@@ -1,4 +1,5 @@
 const { displayPrice, parseTaka, discountedPrice } = require('../services/finance/money');
+const { consistentBalance, reviewRequired } = require('../services/inventoryQuantity');
 const mongoose = require('mongoose');
 const { Schema } = mongoose;
 
@@ -196,6 +197,18 @@ const productSchema = new Schema({
 
 // Reject new malformed prices. A stock or metadata update must not reprice a legacy item.
 productSchema.pre('validate', function () {
+    // CSV preview, bulk edits and normal saves must all reject a missing or
+    // invalid historical reservation before a document save can default it.
+    if (this.variants) {
+        const ids = new Set();
+        let total = 0;
+        for (const variant of this.variants) {
+            const id = String(variant._id);
+            total += variant.stock;
+            if (!variant._id || ids.has(id) || !consistentBalance(variant) || !Number.isSafeInteger(total)) throw reviewRequired();
+            ids.add(id);
+        }
+    }
     if (!this.isNew && !this.isModified('pricing') &&
         !this.modifiedPaths().some(key => /^variants\.\d+\.(pricing|priceOverride)(\.|$)/.test(key))) return;
     if (this.pricing?.sellingPrice == null) return;
@@ -259,7 +272,8 @@ productSchema.pre('save', async function () {
         this.publicationStatus = 'published';
         this.publishAt = null;
         if (!this.publishedAt) this.publishedAt = now;
-        this.isActive = true;
+        // Hidden published products stay hidden during unrelated metadata saves.
+        if (this.isNew || this.isModified('status') || this.isModified('publicationStatus')) this.isActive = true;
         this.schedulePlanBlockedAt = null;
         this.schedulePlanBlockedReason = '';
     } else {
@@ -297,9 +311,7 @@ productSchema.pre('save', async function () {
             }
         }
 
-        if (this.variants.some(v => v.stock < 0 || v.inventory?.stock < 0 || v.inventory?.reservedStock < 0)) {
-            throw new Error("Stock cannot be negative");
-        }
+        if (this.variants.some(v => !consistentBalance(v))) throw reviewRequired();
     }
 
     this.features = normalizeContentRows(this.features, { sellingPoints: true });

@@ -10,7 +10,6 @@ const ShopMembership = require('../../models/ShopMembership');
 const StaffInvitation = require('../../models/StaffInvitation');
 const { createMembershipArtifacts, normalizeEmail } = require('../identityService');
 const { mac, candidates } = require('../identity/keys');
-const { reserveQuota, releaseQuota } = require('../billing/planQuotaReservationService');
 const { getStaffCapacity, sanitizeStaffPermissions } = require('./staffCapacityService');
 const { logAudit } = require('../auditLogService');
 const mail = require('../mail/mailService');
@@ -160,7 +159,6 @@ async function requireSeat(shopId, session) {
 }
 
 async function acceptStaff(req, res) {
-    let reservation;
     try {
         if (accept.validate(req.body).error) throw new InvitationError(400, 'Invalid invitation details.');
         const { token, password } = req.body;
@@ -168,10 +166,6 @@ async function acceptStaff(req, res) {
         if (!preview) throw new InvitationError();
         const hash = await credentials(preview, password);
         const shopId = preview.shop_id;
-        const capacity = await requireSeat(shopId);
-        reservation = await reserveQuota({ shopId, resource: 'staff', limit: capacity.staffLimit,
-            getCommittedUsage: () => User.countDocuments({ shop_id: shopId, role: 'VendorStaff', status: 'Active' }) });
-
         const user = await transaction(async session => {
             const invite = await StaffInvitation.findOneAndUpdate({ _id: preview._id,
                 ...pending('staff-invite', token), email: preview.email, shop_id: shopId,
@@ -208,10 +202,7 @@ async function acceptStaff(req, res) {
         });
         return res.status(201).json({ success: true, user: { id: user._id, role: user.role } });
     } catch (error) { return respond(res, error); }
-    finally {
-        // The reservation also has a bounded expiry if cleanup is unavailable.
-        await releaseQuota(reservation).catch(() => {});
-    }
+
 }
 
 module.exports = { issueStaff, inspectStaff, acceptStaff, requireSeat, currentInviter, deliver, pending,

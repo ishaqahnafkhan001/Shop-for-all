@@ -14,7 +14,11 @@ test('import validates numbers, headers, identity and statuses without coercing 
 
 test('summary updates preserve variant inventory and reject silent price corrections', () => {
     const product = { slug: 'shirt', pricing: { buyingPrice: 50, sellingPrice: 100 }, variants: [{ stock: 9, sku: 'shirt-blue' }], images: ['existing.png'], seo: {}, description: 'Original' };
-    const row = prepareImportRow({ id: 'a'.repeat(24), title: 'New name', totalStock: '999', sellingPrice: '120' }, 'update');
+    const original = { id: 'a'.repeat(24), title: 'New name', totalStock: '999', sellingPrice: '120' };
+    assert.throws(() => applyImportRow(product, prepareImportRow(original, 'update'), 'update'), /totalStock is read-only/);
+    assert.equal(product.variants[0].stock, 9);
+    assert.equal(product.pricing.sellingPrice, 100);
+    const row = prepareImportRow({ ...original, totalStock: '9' }, 'update');
     applyImportRow(product, row, 'update');
     assert.equal(product.variants[0].stock, 9);
     assert.equal(product.description, 'Original');

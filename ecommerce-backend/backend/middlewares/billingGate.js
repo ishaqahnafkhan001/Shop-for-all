@@ -7,7 +7,7 @@ const { getStaffCapacity } = require('../services/staff/staffCapacityService');
 const { getEffectivePlanRef } = require('../services/shops/featureAccessService');
 const { resolveSubscriptionAccess } = require('../services/billing/subscriptionAccessResolver');
 const { getShopPlanAccess, buildLimitError } = require('../services/billing/planAccessService');
-const { reserveQuota, releaseQuotaSafely } = require('../services/billing/planQuotaReservationService');
+const { reserveQuota } = require('../services/billing/planQuotaReservationService');
 const { SUBSCRIPTION_EVENTS, emitSubscriptionEvent } = require('../services/billing/subscriptionEvents');
 
 const billingDenied = (res, message = 'Your subscription is not active.') => res.status(403).json({
@@ -54,7 +54,7 @@ const getBillingContext = async (req) => {
     const shopId = getShopId(req);
     if (!shopId) throw new Error('Shop context is required');
 
-    const shop = await Shop.findById(shopId).select('plan approvalStatus isActive suspensionReason verification');
+    const shop = await Shop.findById(shopId).select('plan approvalStatus isActive suspensionReason restrictions verification');
     if (!shop) throw new Error('Shop not found');
 
     const subscription = await ensureSubscriptionExists(shop);
@@ -98,9 +98,8 @@ const requireProductLimit = (getRequestedCount = () => 1) => async (req, res, ne
         const requestedCount = Math.max(1, Number(getRequestedCount(req)) || 1);
         if (limit === null) return next();
 
-        let reservation;
         try {
-            reservation = await reserveQuota({
+            await reserveQuota({
                 shopId,
                 resource: 'products',
                 requested: requestedCount,
@@ -118,13 +117,7 @@ const requireProductLimit = (getRequestedCount = () => 1) => async (req, res, ne
             return res.status(403).json(payload);
         }
 
-        if (res.destroyed) {
-            await releaseQuotaSafely(reservation);
-            return;
-        }
-        req.planQuotaReservation = reservation;
-        res.once('finish', () => releaseQuotaSafely(reservation));
-        res.once('close', () => releaseQuotaSafely(reservation));
+        if (res.destroyed) return;
         emitUsageChangedAfterSuccess(req, res, context, 'product_created', 'products');
 
         return next();
@@ -147,10 +140,9 @@ const requireStaffLimit = async (req, res, next) => {
         const capacity = await getStaffCapacity(shopId);
         const context = await getShopPlanAccess(shopId);
         req.planAccess = req.planAccess || context;
-        let reservation = null;
         if (capacity.canAddStaff) {
             try {
-                reservation = await reserveQuota({
+                await reserveQuota({
                     shopId,
                     resource: 'staff',
                     requested: 1,
@@ -174,9 +166,6 @@ const requireStaffLimit = async (req, res, next) => {
             return res.status(403).json(payload);
         }
 
-        req.planQuotaReservation = reservation;
-        res.once('finish', () => releaseQuotaSafely(reservation));
-        res.once('close', () => releaseQuotaSafely(reservation));
         emitUsageChangedAfterSuccess(req, res, context, 'staff_added', 'staff');
 
         return next();

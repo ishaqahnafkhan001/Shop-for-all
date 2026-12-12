@@ -1,63 +1,89 @@
-const crypto = require('crypto');
-const PlanQuotaReservation = require('../../models/PlanQuotaReservation');
+'use strict';
 
-const RESERVATION_TTL_MS = 5 * 60 * 1000;
+const Subscription = require('../../models/Subscription');
+const Shop = require('../../models/Shop');
+const Product = require('../../models/Product');
+const VendorPlan = require('../../models/VendorPlan');
+const { mergePlan } = require('./billingPlanService');
+const { resolveSubscriptionAccess } = require('./subscriptionAccessResolver');
+const { getUniqueProductImageSources } = require('../products/productMediaService');
 
-const reserveQuota = async ({ shopId, resource, requested = 1, limit, getCommittedUsage }) => {
-    if (limit === null) return null;
-    const amount = Math.max(1, Math.floor(Number(requested) || 1));
+function limitError(resource, usage, limit) {
+    return Object.assign(new Error('The ' + resource + ' limit for this plan has been reached.'),
+        { statusCode: 403, code: 'PLAN_LIMIT_REACHED', usage, limit });
+}
 
-    for (let attempt = 0; attempt < 5; attempt += 1) {
-        const now = new Date();
-        await PlanQuotaReservation.deleteMany({ expiresAt: { $lte: now } });
-        const [committed, reserved] = await Promise.all([
-            getCommittedUsage(),
-            PlanQuotaReservation.countDocuments({ shopId, resource, expiresAt: { $gt: now } })
-        ]);
-
-        if (committed + reserved + amount > Number(limit)) {
-            const error = new Error(`The ${resource} limit for this plan has been reached.`);
-            error.code = 'PLAN_LIMIT_REACHED';
-            error.usage = committed;
-            error.limit = Number(limit);
-            throw error;
-        }
-
-        const operationId = crypto.randomUUID();
-        const expiresAt = new Date(now.getTime() + RESERVATION_TTL_MS);
-        const documents = Array.from({ length: amount }, (_, index) => ({
-            shopId,
-            resource,
-            slot: committed + reserved + index + 1,
-            operationId,
-            expiresAt
-        }));
-
-        try {
-            await PlanQuotaReservation.insertMany(documents, { ordered: true });
-            return { operationId, shopId, resource };
-        } catch (error) {
-            await PlanQuotaReservation.deleteMany({ operationId });
-            if (error?.code !== 11000 || attempt === 4) throw error;
-        }
+// A cheap advisory preflight for the upload/UX path. No seat or slot is
+// allocated here. Only a MongoDB transaction can acquire capacity.
+async function reserveQuota({ resource, requested = 1, limit, getCommittedUsage }) {
+    if (limit === null) return;
+    const usage = await getCommittedUsage();
+    if (!Number.isSafeInteger(requested) || requested < 1 || usage + requested > Number(limit)) {
+        throw limitError(resource, usage, limit);
     }
+}
 
-    throw new Error('Unable to reserve plan capacity. Please retry.');
-};
+const unavailable = () => Object.assign(new Error('Plan eligibility changed. Please review and retry.'),
+    { statusCode: 409, code: 'PLAN_REVIEW_REQUIRED' });
 
-const releaseQuota = async (reservation) => {
-    if (!reservation?.operationId) return;
-    await PlanQuotaReservation.deleteMany({ operationId: reservation.operationId });
-};
+async function lockCapacity(shopId, session) {
+    if (!session?.inTransaction()) throw unavailable();
+    const opts = { session, timestamps: false, returnDocument: 'after' };
+    const subscription = await Subscription.findOneAndUpdate({ shopId }, { $inc: { capacityRevision: 1 } }, opts).lean();
+    const shop = await Shop.findOneAndUpdate({ _id: shopId }, { $inc: { __v: 1 } }, opts)
+        .select('shopName approvalStatus isActive plan featureFlags restrictions verification suspensionReason').lean();
+    if (!shop?.isActive || shop.approvalStatus !== 'Approved' || !subscription ||
+        !resolveSubscriptionAccess({ subscription, shop }).isOperational) throw unavailable();
+    const plan = await VendorPlan.findOneAndUpdate({
+        _id: subscription.planId, slug: subscription.activePlanSlug
+    }, { $inc: { salesRevision: 1 } }, opts).lean();
+    if (!plan) throw unavailable();
+    return { plan: mergePlan(plan), shop, subscription };
+}
 
-const releaseQuotaSafely = (reservation) => {
-    if (!reservation) return;
-    releaseQuota(reservation).catch(() => {});
-};
+const committed = shopId => ({ shop_id: shopId, isDeleted: { $ne: true }, status: { $ne: 'Archived' } });
+const counted = row => !!row && !row.isDeleted && row.status !== 'Archived';
 
-module.exports = {
-    RESERVATION_TTL_MS,
-    reserveQuota,
-    releaseQuota,
-    releaseQuotaSafely
-};
+// Count the net change relative to persisted preimages. Call before the
+// affected document writes. Retrying an aborted transaction starts afresh.
+// Reconciliation exclusively owns plan-archived listings until its last page.
+async function admitProducts({ shopId, session, rows, preview = false }) {
+    if (!rows.length) return;
+    if (!session?.inTransaction() || rows.some(r => String(r.shop_id) !== String(shopId))) throw unavailable();
+    const ids = rows.filter(r => !r.isNew).map(r => r._id);
+    const old = ids.length ? await Product.find({ shop_id: shopId, _id: { $in: ids } })
+        .select('images videos coverMediaId variants.image status isDeleted planArchive').session(session).lean() : [];
+    if (old.length !== ids.length) throw unavailable();
+    const previous = new Map(old.map(p => [String(p._id), p]));
+    let delta = 0;
+    const media = [];
+    for (const product of rows) {
+        if (product.status === 'Archived' && product.publicationStatus === 'scheduled') throw unavailable();
+        const before = previous.get(String(product._id));
+        if (before?.planArchive?.active && counted(product)) throw unavailable();
+        delta += Number(counted(product)) - Number(counted(before));
+        const prior = new Set(before ? getUniqueProductImageSources(before) : []);
+        const sources = getUniqueProductImageSources(product);
+        if (sources.some(item => !prior.has(item))) media.push(sources.length);
+    }
+    if (delta <= 0 && !media.length) return;
+    let plan, subscription;
+    if (preview) {
+        subscription = await Subscription.findOne({ shopId }).session(session).lean();
+        const record = subscription && await VendorPlan.findOne({ _id: subscription.planId,
+            slug: subscription.activePlanSlug }).session(session).lean();
+        if (!record) throw unavailable();
+        plan = mergePlan(record);
+    } else ({ plan, subscription } = await lockCapacity(shopId, session));
+    const { productCount, imagesPerProduct } = plan.limits;
+    if (media.some(n => imagesPerProduct !== null && n > imagesPerProduct)) {
+        throw limitError('images', Math.max(...media), imagesPerProduct);
+    }
+    if (delta <= 0) return;
+    if (['pending', 'running', 'failed'].includes(subscription.planWork?.status)) throw unavailable();
+    if (productCount === null) return;
+    const used = await Product.countDocuments(committed(shopId)).session(session);
+    if (!Number.isSafeInteger(productCount) || used + delta > productCount) throw limitError('products', used, productCount);
+}
+
+module.exports = { reserveQuota, admitProducts, lockCapacity, committed };

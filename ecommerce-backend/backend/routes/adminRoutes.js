@@ -28,8 +28,7 @@ const { SUBSCRIPTION_EVENTS, emitSubscriptionEvent } = require('../services/bill
 const Product = require('../models/Product');
 const { claimProductSubmission, getProductSubmission, interruptedUploadMessage, recordInterruptedProductUpload } = require('../services/products/productSubmissionService');
 const {
-    reserveQuota,
-    releaseQuotaSafely
+    reserveQuota
 } = require('../services/billing/planQuotaReservationService');
 const { getUniqueProductImageSources } = require('../services/products/productMediaService');
 const { checkPhotoScope, listDraftPhotos, replayDraftPhoto, stageDraftPhoto } = require('../services/products/productDraftPhotos');
@@ -268,9 +267,8 @@ const reserveProductImageCapacity = async (req, res, next) => {
         });
         const requested = uploadedSources.length;
 
-        let reservation;
         try {
-            reservation = await reserveQuota({
+            await reserveQuota({
                 shopId: req.tenantId,
                 resource: `images:${req.params.id}`,
                 requested,
@@ -292,9 +290,6 @@ const reserveProductImageCapacity = async (req, res, next) => {
             return res.status(403).json(payload);
         }
 
-        req.planImageQuotaReservation = reservation;
-        res.once('finish', () => releaseQuotaSafely(reservation));
-        res.once('close', () => releaseQuotaSafely(reservation));
         return next();
     } catch (error) {
         await cleanupUploadedProductMedia(req);
@@ -937,6 +932,7 @@ router.post(
         try {
             const previous = typeof req.body?.operationId === 'string' && await require('../models/CatalogImport').exists({ shop_id: req.tenantId, operationId: req.body.operationId });
             if (previous || req.body?.mode === 'update' || req.body?.dryRun === true) return next();
+            if (req.body?.products?.some?.(row => row?.status === 'Archived')) return next();
             return requireProductLimit((request) => Array.isArray(request.body?.products) ? request.body.products.length : 1)(req, res, next);
         } catch (error) { next(error); }
     },

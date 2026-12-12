@@ -163,7 +163,7 @@ const getShopFeatureFlags = async (shopOrId) => {
     const shop = isShopRecord(shopOrId)
         ? shopOrId
         : await Shop.findById(shopOrId)
-            .select('isActive approvalStatus suspensionReason plan featureFlags')
+            .select('isActive approvalStatus suspensionReason restrictions verification plan featureFlags')
             .lean();
 
     const statuses = await getShopFeatureStatuses(shop || shopOrId);
