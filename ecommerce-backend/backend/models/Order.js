@@ -349,6 +349,20 @@ const orderSchema = new Schema({
         index: true
     },
 
+    // Legacy records have no checkout identity and confer no mailbox authority.
+    checkoutIdentity: {
+        type: new Schema({
+            mode: { type: String, enum: ['guest', 'account'], required: true },
+            accountId: { type: Schema.Types.ObjectId, ref: 'Account' },
+            membershipId: { type: Schema.Types.ObjectId, ref: 'ShopMembership' },
+            mailboxDigest: String,
+            guestContactDigest: String
+        }, { _id: false }),
+        select: false,
+        immutable: true,
+        transform: () => undefined
+    },
+
     items: {
         type: [orderItemSchema],
         required: true,

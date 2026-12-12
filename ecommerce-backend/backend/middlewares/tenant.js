@@ -15,6 +15,7 @@ const {
 
 const unavailableResponse = (res, extra = {}) => res.status(423).json({
     success: false,
+    requestId: res.req?.id,
     code: 'STORE_UNAVAILABLE',
     error: 'This store is temporarily unavailable.',
     ...extra
@@ -141,11 +142,11 @@ exports.resolveTenant = async (req, res, next) => {
         const requestedTenant = getRequestedTenant(req);
 
         if (!requestedTenant) {
-            return res.status(400).json({ error: "Subdomain is required to fetch store data." });
+            return res.status(400).json({ success: false, code: 'STORE_REQUIRED', requestId: req.id, error: "Subdomain is required to fetch store data." });
         }
 
         if (requestedTenant.invalid) {
-            return res.status(404).json({ error: "Store not found." });
+            return res.status(404).json({ success: false, code: 'STORE_NOT_FOUND', requestId: req.id, error: "Store not found." });
         }
 
         const { key: tenantKey, query, tenantType } = requestedTenant;
@@ -159,7 +160,7 @@ exports.resolveTenant = async (req, res, next) => {
         }
 
         if (!shop) {
-            return res.status(404).json({ error: "Store not found." });
+            return res.status(404).json({ success: false, code: 'STORE_NOT_FOUND', requestId: req.id, error: "Store not found." });
         }
 
         const blocked = await attachActiveTenant({ req, res, shop, cacheKey, tenantType });
@@ -167,8 +168,7 @@ exports.resolveTenant = async (req, res, next) => {
 
         next();
     } catch (err) {
-        console.error("Tenant Resolution Error:", err);
-        res.status(500).json({ error: "Server error resolving store data." });
+        res.status(500).json({ success: false, code: 'STORE_RESOLUTION_FAILED', requestId: req.id, error: "Server error resolving store data." });
     }
 };
 

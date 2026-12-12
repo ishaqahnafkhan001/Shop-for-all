@@ -661,7 +661,13 @@ function sourceFunction(relative, name, context) {
   }
   throw Error('Missing actual function ' + name);
 }
-for (const audience of ['guest', 'customer']) for (const [override, expected] of [[undefined, 1080], [null, 1080], [0, 0], [200, 180]]) test(audience + ' actual order controller ignores client prices; override ' + override, async () => {
+for (const audience of ['guest', 'customer']) for (const [override, expected] of [[undefined, 1080], [null, 1080], [0, 0], [200, 180]]) test(audience + ' actual order controller ignores client prices; override ' + override, async t => {
+    const originalSecret = process.env.JWT_SECRET;
+    process.env.JWT_SECRET = require('node:crypto').randomBytes(32).toString('hex');
+    t.after(() => {
+        if (originalSecret == null) delete process.env.JWT_SECRET;
+        else process.env.JWT_SECRET = originalSecret;
+    });
   const shopId = 'ccccccccccccccccccccccc1';
   const product = fixture(override);
   product.isActive = true;
@@ -684,7 +690,8 @@ for (const audience of ['guest', 'customer']) for (const [override, expected] of
       committed = true;
     },
     async abortTransaction() {},
-    endSession() {}
+    inTransaction: () => !committed,
+    async endSession() {}
   };
   const query = value => ({
     session: async () => value,
@@ -731,6 +738,7 @@ for (const audience of ['guest', 'customer']) for (const [override, expected] of
     },
     consumeCheckoutPhoneProof: async () => {
       proofConsumed = true;
+      return { proofUntil: new Date(Date.now() + 10000) };
     },
     decrementVariantStockAtomically: async () => {
       assert.equal(proofConsumed, true);
@@ -744,6 +752,19 @@ for (const audience of ['guest', 'customer']) for (const [override, expected] of
     enqueueLowStockAlertsForLogs: async () => {},
     reportingCache: { delPattern: async () => {} },
     notifyNewOrder() {},
+    ...require('../services/checkout/checkoutExecution'),
+    ...require('../services/checkout/checkoutIdentity'),
+    executeCheckout: require('../services/checkout/checkoutExecution').execution({
+      start: async () => session,
+      find: async () => null,
+      notify: async ({ session: tx }) => assert.equal(tx, session),
+      reserve: async (id, order) => assert.equal(order._id, 'eeeeeeeeeeeeeeeeeeeeeee1'),
+      confirm: async () => {},
+      checkBuyer: async () => user
+    }).run,
+    checkAuthenticatedBuyer: async () => user,
+    createGuestCustomer: async () => user,
+    buildCheckoutIdentity: () => ({ mode: audience === 'guest' ? 'guest' : 'account' }),
     notifyOrderCreated() {},
     logAudit: async () => {},
     sanitizeOrderForCustomer: o => o,
@@ -1062,6 +1083,7 @@ for (const audience of ['guest', 'customer']) test(audience + ' checkout: verifi
     };
     if (url.endsWith('/orders')) return new Promise(resolve => {
       finishOrder = () => resolve({
+        status: 201,
         data: {
           orderId: 'order-id'
         }

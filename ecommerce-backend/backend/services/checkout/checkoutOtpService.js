@@ -153,6 +153,7 @@ const consumeCheckoutPhoneProof = async ({ shopId, phone, checkoutSessionId, ite
 
     return {
         phone: normalizedPhone,
+        proofUntil: result.proofUntil,
         cartHash
     };
 };

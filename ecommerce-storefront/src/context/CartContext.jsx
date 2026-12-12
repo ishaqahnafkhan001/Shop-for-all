@@ -20,10 +20,15 @@ export const CartProvider = ({ children, subdomain }) => {
     // Load cart from LocalStorage on first render
     useEffect(() => {
         let cancelled = false;
-        const savedCart = localStorage.getItem(storageKey);
+        let savedCart;
+        try {
+            savedCart = localStorage.getItem(storageKey);
+        } catch {
+            // Keep this cart in memory. Never overwrite storage we couldn't read.
+        }
         queueMicrotask(() => {
             if (cancelled) return;
-            setLoadedKey(storageKey);
+            setLoadedKey(savedCart === undefined ? "" : storageKey);
             let items = [];
             if (savedCart) {
                 try {
@@ -43,7 +48,11 @@ export const CartProvider = ({ children, subdomain }) => {
     // Save cart to LocalStorage whenever it changes
     useEffect(() => {
         if (loadedKey === storageKey && cartState.key === storageKey) {
-            localStorage.setItem(storageKey, JSON.stringify(cartItems));
+            try {
+                localStorage.setItem(storageKey, JSON.stringify(cartItems));
+            } catch {
+                // A quota or permission change must not interrupt checkout.
+            }
         }
     }, [cartItems, loadedKey, storageKey, cartState.key]);
 

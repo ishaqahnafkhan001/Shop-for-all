@@ -107,11 +107,18 @@ const userSchema = new mongoose.Schema({
         default: false
     },
     emailVerifiedAt: Date,
+    // Guest order owners are isolated per purchase and never login accounts.
+    checkoutGuest: { type: Boolean, immutable: true },
+    guestMarketingEmail: {
+        type: String, lowercase: true, trim: true, select: false,
+        transform: () => undefined
+    },
     marketingEmail: {
         consentedAt: { type: Date, default: null },
         consentSource: { type: String, trim: true, maxlength: 80, default: '' },
         pendingAt: { type: Date, default: null },
         pendingOrderId: { type: mongoose.Schema.Types.ObjectId, ref: 'Order', default: null },
+        pendingIntentId: { type: mongoose.Schema.Types.ObjectId },
         unsubscribedAt: { type: Date, default: null },
         suppressedAt: { type: Date, default: null },
         suppressionReason: { type: String, trim: true, maxlength: 80, default: '' }

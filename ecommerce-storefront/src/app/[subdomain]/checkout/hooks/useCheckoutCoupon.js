@@ -13,7 +13,12 @@ export function useCheckoutCoupon({ cartItems, customerEmail, subdomain, subtota
     const [promotionMessage, setPromotionMessage] = useState(null);
 
     useEffect(() => {
-        const pendingCode = sessionStorage.getItem("shopforall_pending_promo");
+        let pendingCode;
+        try {
+            pendingCode = sessionStorage.getItem("shopforall_pending_promo");
+        } catch {
+            return;
+        }
 
         if (pendingCode) {
             queueMicrotask(() => {

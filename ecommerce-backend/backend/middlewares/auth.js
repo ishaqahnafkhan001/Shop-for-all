@@ -138,13 +138,13 @@ exports.protect = async (req, res, next) => {
 
         // 3. Block if no token
         if (!token) {
-            return res.status(401).json({ error: "Not authorized. Please login again." });
+            return res.status(401).json({ success: false, code: 'AUTH_REQUIRED', requestId: req.id, error: "Not authorized. Please login again." });
         }
 
         // 🛡️ Safety check to prevent catastrophic crashes if .env is missing
         if (!process.env.JWT_SECRET) {
             console.error("CRITICAL ERROR: JWT_SECRET is not defined in environment variables.");
-            return res.status(500).json({ error: "Internal server error." });
+            return res.status(500).json({ success: false, code: 'INTERNAL_ERROR', requestId: req.id, error: "Internal server error." });
         }
 
         // 4. Verify & Decode
@@ -158,7 +158,7 @@ exports.protect = async (req, res, next) => {
             ? "Your session has expired. Please log in again."
             : "Invalid token. Please log in again.";
 
-        return res.status(401).json({ error: message });
+        return res.status(401).json({ success: false, code: 'SESSION_INVALID', requestId: req.id, error: message });
     }
 };
 

@@ -1,19 +1,19 @@
+const { executeCheckout, rejectCheckout, fault } = require('../services/checkout/checkoutExecution');
+const { normalizeGuestContact, createGuestCustomer, buildCheckoutIdentity } = require('../services/checkout/checkoutIdentity');
 const reportingCache = require('../services/cacheService');
 const { guestPaymentSchema } = require('../validations/orderValidation');
 const { paisa, totalPaisa } = require('../services/orders/codPolicy');
 const { snapshotCouponDiscounts, orderAmounts, money } = require('../services/orders/reportingMetrics');
 const Shop = require('../models/Shop'); // Or wherever your Shop model is
 const Product = require('../models/Product');
-const bcrypt = require('bcryptjs');
 
 const mongoose = require('mongoose');
 const Order = require('../models/Order');
 const InventoryLog = require('../models/InventoryLog');
-const User = require('../models/User'); // We need this to create Guest customers
+
 const Promotion = require('../models/Promotion');
 const ReturnRequest = require('../models/ReturnRequest');
 const { evaluatePromotion } = require('../services/promotionService');
-const { notifyNewOrder } = require('../services/shopEventNotificationService');
 const { enqueueOrderReceipt } = require('../services/orders/orderEmailService');
 const { decrementVariantStockAtomically } = require('../services/inventoryStockService');
 const {
@@ -33,13 +33,13 @@ const {
     sanitizePublicProduct
 } = require('../services/publicProductSerializer');
 const {
-    sanitizeOrderForCustomer
+    TRACKING_FIELDS, RETURN_FIELDS, sanitizeTrackedOrder
 } = require('../services/orderPrivacyService');
 const {
     normalizeCustomDomain,
     buildVerifiedCustomDomainQuery
 } = require('../utils/domainUtils');
-const { normalizeBDPhone, maskPhone } = require('../utils/phoneUtils');
+const { normalizeBDPhone } = require('../utils/phoneUtils');
 const { buildPublicShopVerification } = require('../services/verification/vendorVerificationStatusService');
 const {
     parseMaybeJson,
@@ -110,11 +110,16 @@ const getPublicOrderByLookup = (orderLookup, shopId) => (
     Order.findOne(buildPublicOrderQuery(orderLookup, shopId))
 );
 
-const getAccessTokenErrorResponse = (res, err) => res.status(err.statusCode || 401).json({
-    success: false,
-    code: err.code || 'ORDER_ACCESS_REQUIRED',
-    error: err.message || 'Please verify your phone number to access this order.'
+const orderError = (req, res, status, code, error) => res.status(status).json({
+    success: false, code, error, requestId: req.id
 });
+
+const getAccessTokenErrorResponse = (req, res) => orderError(req, res, 401,
+    'ORDER_ACCESS_REQUIRED', 'Please verify your phone number to access this order.');
+const orderNotFound = (req, res) => orderError(req, res, 404,
+    'ORDER_NOT_FOUND', 'Order not found. Please check your ID and phone number.');
+const invalidOrderId = (req, res) => orderError(req, res, 400,
+    'INVALID_ORDER_ID', 'Invalid order ID format.');
 
 const getOrderAccessActions = () => [
     ORDER_ACCESS_ACTIONS.track,
@@ -126,36 +131,6 @@ const getReturnWindowEndsAt = (order) => {
     const deliveredAt = order?.shipping?.deliveredAt || order?.updatedAt || order?.createdAt;
     if (!deliveredAt) return null;
     return new Date(new Date(deliveredAt).getTime() + RETURN_WINDOW_MS);
-};
-
-const summarizeReturnRequest = (request) => {
-    if (!request) return null;
-
-    return {
-        exists: true,
-        id: request._id,
-        status: request.status,
-        reason: request.reason,
-        customerNote: request.customerNote || '',
-        refund: {
-            status: request.refund?.status || 'Pending',
-            amount: request.refund?.amount || 0
-        },
-        proof: {
-            images: (request.proof?.images || []).map(image => ({
-                url: image.url,
-                originalName: image.originalName || ''
-            })).filter(image => image.url),
-            ...(request.proof?.video?.url ? {
-                video: {
-                    url: request.proof.video.url,
-                    originalName: request.proof.video.originalName || ''
-                }
-            } : {})
-        },
-        createdAt: request.createdAt,
-        updatedAt: request.updatedAt
-    };
 };
 
 const buildReturnEligibility = ({ order, returnRequest }) => {
@@ -277,67 +252,25 @@ const buildReturnItemsFromOrder = (order, submittedItems = []) => {
 
 exports.createPublicOrder = async (req, res) => {
     const { error } = guestPaymentSchema.validate(req.body);
-    if (error) return res.status(400).json({ success: false, error: error.details[0].message });
-    const session = await mongoose.startSession();
-    session.startTransaction();
-
+    const { subdomain, customer, shippingAddress, shippingZone, shipping, items, promotionCode,
+        source, consent, checkoutSessionId, phoneVerificationToken } = req.body || {};
+    if (error || typeof subdomain !== 'string' || !subdomain.trim() ||
+        typeof customer?.fullName !== 'string' || !customer.fullName.trim() ||
+        typeof customer.email !== 'string' || !customer.email.trim() ||
+        consent?.checkoutPolicyAccepted !== true || (promotionCode != null && typeof promotionCode !== 'string')) {
+        return rejectCheckout(req, res, fault('INVALID_CHECKOUT'));
+    }
+    let resolvedShop, normalizedCustomerPhone;
     try {
-        const {
-            subdomain,
-            customer,
-            shippingAddress,
-            shippingZone,
-            shipping,
-            items,
-            promotionCode,
-            source,
-            consent,
-            checkoutSessionId,
-            phoneVerificationToken,
-            idempotencyKey
-        } = req.body;
-
-        // =========================
-        // BASIC VALIDATION
-        // =========================
-        if (!subdomain) {
-            throw new Error('Subdomain is required');
-        }
-
-        if (!customer?.email || !customer?.fullName || !customer?.phone) {
-            throw new Error('Customer fullName, email and phone are required');
-        }
-
-        const normalizedCustomerPhone = normalizeBDPhone(customer.phone);
-        if (!normalizedCustomerPhone) {
-            throw new Error('Enter a valid Bangladesh mobile number.');
-        }
-
-        if (!Array.isArray(items) || items.length === 0) {
-            throw new Error('Order must contain at least one item');
-        }
-
-        if (consent?.checkoutPolicyAccepted !== true) {
-            throw new Error('Policy consent is required before checkout.');
-        }
-
-        // =========================
-        // SHOP CHECK
-        // =========================
+        normalizedCustomerPhone = normalizeGuestContact({ customer, shipping, shippingAddress });
+        resolvedShop = await getPublicShopBySubdomain(subdomain);
+    } catch (err) { return rejectCheckout(req, res, err); }
+    return executeCheckout({ req, res, guest: true, shopId: resolvedShop?._id, place: async (session, checkoutIdempotencyKey) => {
         const shop = await getPublicShopBySubdomain(subdomain, session);
-
-        if (!shop) {
-            throw new Error('Shop not found');
-        }
-
-        const checkoutIdempotencyKey = String(idempotencyKey || req.get('idempotency-key') || '').trim().slice(0, 120);
-
-        // =========================
-        // SHIPPING NORMALIZATION
-        // =========================
+        if (!shop || String(resolvedShop._id) !== String(shop._id)) throw fault('INVALID_CHECKOUT');
         const requestedZone = shipping?.zone || shippingZone;
 
-        let normalizedAddress = shipping?.address;
+        let normalizedAddress = shipping?.address && { ...shipping.address };
 
         if (!normalizedAddress && shippingAddress && typeof shippingAddress === 'object') {
             normalizedAddress = {
@@ -377,42 +310,13 @@ exports.createPublicOrder = async (req, res) => {
             !normalizedAddress?.addressLine ||
             !normalizedAddress?.city
         ) {
-            throw new Error(
-                'Shipping address is incomplete. fullName, phone, addressLine and city are required.'
-            );
-        }
-
-        let orderCustomer = await User.findOne({
-            email: customer.email,
-            shop_id: shop._id,
-            role: 'Customer'
-        }).session(session);
-
-        if (checkoutIdempotencyKey && orderCustomer) {
-            const existingOrder = await Order.findOne({
-                shop_id: shop._id,
-                customer: orderCustomer._id,
-                checkoutIdempotencyKey,
-                isDeleted: false
-            }).session(session);
-
-            if (existingOrder) {
-                await session.abortTransaction();
-                return res.status(200).json({
-                    success: true,
-                    idempotent: true,
-                    message: 'Order already placed successfully',
-                    orderId: existingOrder._id,
-                    total: existingOrder.pricing?.total || 0,
-                    order: sanitizeOrderForCustomer(existingOrder)
-                });
-            }
+            throw fault('INVALID_CHECKOUT');
         }
 
         const deliveryRate = await getOrderShippingRate({ shopId: shop._id, district: normalizedAddress.city, legacyZone: requestedZone, token: shipping?.quoteToken, session });
         const normalizedShippingCost = deliveryRate.originalCharge;
 
-        await consumeCheckoutPhoneProof({
+        const proof = await consumeCheckoutPhoneProof({
             shopId: shop._id,
             phone: normalizedCustomerPhone,
             checkoutSessionId,
@@ -421,31 +325,11 @@ exports.createPublicOrder = async (req, res) => {
             session
         });
 
-        // =========================
-        // CUSTOMER / GUEST USER
-        // =========================
-        if (!orderCustomer) {
-            const rawPassword = 'GuestUser_' + Math.random().toString(36).slice(-8);
-            const salt = await bcrypt.genSalt(10);
-            const hashedPassword = await bcrypt.hash(rawPassword, salt);
+        const orderCustomer = await createGuestCustomer({
+            shopId: shop._id, customer, phone: normalizedCustomerPhone, session,
+            marketingOptIn: consent.marketingEmailOptIn === true
+        });
 
-            const [newUser] = await User.create([{
-                shop_id: shop._id,
-                fullName: customer.fullName,
-                email: customer.email,
-                phone: normalizedCustomerPhone,
-                role: 'Customer',
-                password: hashedPassword
-            }], { session });
-
-            orderCustomer = newUser;
-        }
-
-        if (orderCustomer.status === 'Suspended') {
-            throw new Error('This customer account is suspended.');
-        }
-
-        // =========================
         // SECURE ITEM PROCESSING
         // =========================
         const itemsWithSecurePrices = [];
@@ -459,11 +343,11 @@ exports.createPublicOrder = async (req, res) => {
             const quantity = Number(item.quantity);
 
             if (!productId) {
-                throw new Error('Each item must include product or productId');
+                throw fault('INVALID_CHECKOUT');
             }
 
             if (!Number.isFinite(quantity) || quantity <= 0) {
-                throw new Error('Each item must include a valid quantity');
+                throw fault('INVALID_CHECKOUT');
             }
 
             const product = await Product.findOne({
@@ -473,26 +357,27 @@ exports.createPublicOrder = async (req, res) => {
             }).session(session);
 
             if (!product) {
-                throw new Error('Product not found.');
+                throw fault('INVALID_CHECKOUT');
             }
 
             if (!product.isActive || product.status !== 'Published') {
-                throw new Error(`Product "${product.title}" is not available.`);
+                throw fault('INVALID_CHECKOUT');
             }
 
-            const variant = item.variantId
-                ? product.variants.id(item.variantId)
+            const requestedVariant = item.variantId ?? item.selectedVariant?._id;
+            const variant = requestedVariant
+                ? product.variants.id(requestedVariant)
                 : product.variants.find(v => v.isActive && v.stock >= quantity)
                 || product.variants.find(v => v.stock >= quantity)
                 || product.variants.find(v => v.isActive)
                 || product.variants[0];
 
             if (!variant) {
-                throw new Error(`Variant not found for ${product.title}`);
+                throw fault('INVALID_CHECKOUT');
             }
 
-            if (!variant.isActive) {
-                throw new Error(`Selected variant for ${product.title} is not available.`);
+            if (!variant.isActive || variant.status !== 'active') {
+                throw fault('INVALID_CHECKOUT');
             }
 
             const stockUpdate = await decrementVariantStockAtomically({
@@ -528,11 +413,11 @@ exports.createPublicOrder = async (req, res) => {
             const itemTotal = unitPrice * quantity;
 
             if (!Number.isFinite(unitPrice) || !Number.isFinite(itemTotal)) {
-                throw new Error(`Invalid pricing data for ${product.title}`);
+                throw fault('INVALID_CHECKOUT');
             }
 
             if (!Number.isFinite(buyingPrice)) {
-                throw new Error(`Invalid buying price for ${product.title}`);
+                throw fault('INVALID_CHECKOUT');
             }
 
             itemsWithSecurePrices.push({
@@ -573,7 +458,7 @@ exports.createPublicOrder = async (req, res) => {
         }
 
         if (!Number.isFinite(calculatedSubtotal)) {
-            throw new Error('Unable to calculate subtotal for this order');
+            throw fault('INVALID_CHECKOUT');
         }
 
         // =========================
@@ -593,12 +478,12 @@ exports.createPublicOrder = async (req, res) => {
                 subtotal: calculatedSubtotal,
                 items: promotionItems,
                 customerId: orderCustomer._id,
-                customerEmail: customer.email,
+                guestPhone: normalizedCustomerPhone,
                 session
             });
 
             if (!promotionResult.valid) {
-                throw new Error(promotionResult.error || 'Coupon is not valid');
+                throw fault('INVALID_PROMOTION');
             }
 
             discountAmount = promotionResult.discountAmount || 0;
@@ -629,6 +514,7 @@ exports.createPublicOrder = async (req, res) => {
         const [newOrder] = await Order.create([{
             shop_id: shop._id,
             customer: orderCustomer._id,
+            checkoutIdentity: buildCheckoutIdentity(orderCustomer),
             items: snapshotCouponDiscounts(itemsWithSecurePrices, discountAmount, eligibleProductIds),
             pricing: {
                 subtotal: calculatedSubtotal,
@@ -697,49 +583,19 @@ exports.createPublicOrder = async (req, res) => {
             await InventoryLog.insertMany(logsWithRef, { session });
         }
 
-        await session.commitTransaction();
-        await reportingCache.delPattern(`admin:dashboard-overview:${shop._id}:*`);
-
-        await enqueueLowStockAlertsForLogs(logsWithRef);
-
-        notifyNewOrder({
-            shop_id: shop._id,
-            order: newOrder,
-            customer: orderCustomer
-        });
-
-        logAudit({
-            req,
-            shop_id: shop._id,
-            action: 'order.created_after_phone_verification',
-            entityType: 'Order',
-            entityId: newOrder._id,
-            entityLabel: `Order #${String(newOrder._id).slice(-6).toUpperCase()}`,
-            severity: 'info'
-        }).catch(() => {});
-
-        return res.status(201).json({
-            success: true,
-            message: 'Order placed successfully',
-            orderId: newOrder._id,
-            total: totalAmount,
-            order: sanitizeOrderForCustomer(newOrder)
-        });
-
-    } catch (err) {
-        await session.abortTransaction();
-
-        console.error('Public Order Creation Error:', err);
-
-        return res.status(err.statusCode || 400).json({
-            success: false,
-            error: err.message || 'Server error while placing order.',
-            ...(err.code ? { code: err.code } : {})
-        });
-
-    } finally {
-        session.endSession();
-    }
+        return {
+            order: newOrder, proofUntil: proof.proofUntil,
+            afterCommit: [
+                () => reportingCache.delPattern('admin:dashboard-overview:' + shop._id + ':*'),
+                () => enqueueLowStockAlertsForLogs(logsWithRef),
+                () => logAudit({
+                    req, shop_id: shop._id, action: 'order.created_after_phone_verification',
+                    entityType: 'Order', entityId: newOrder._id,
+                    entityLabel: 'Order #' + String(newOrder._id).slice(-6).toUpperCase(), severity: 'info'
+                })
+            ]
+        };
+    } });
 };
 exports.getPublicShopDetails = async (req, res) => {
     try {
@@ -887,23 +743,23 @@ exports.getPublicProduct = async (req, res) => {
 exports.sendTrackedOrderAccessOtp = async (req, res) => {
     try {
         const orderLookup = String(req.params.orderId || '').trim().replace(/^#/, '');
-        const phone = String(req.body.phone || req.query.phone || '').trim();
+        const phone = String(req.body?.phone || '').trim();
         const shopId = req.tenantId;
 
         if (!orderLookup || !/^[0-9a-fA-F]{6,24}$/.test(orderLookup)) {
-            return res.status(400).json({ success: false, error: 'Invalid Order ID format.' });
+            return invalidOrderId(req, res);
         }
 
         if (!phone) {
-            return res.status(400).json({ success: false, error: 'Delivery phone number is required.' });
+            return orderError(req, res, 400, 'PHONE_REQUIRED', 'Delivery phone number is required.');
         }
 
         const order = await getPublicOrderByLookup(orderLookup, shopId)
-            .select('_id shop_id shipping status')
+            .select('_id shop_id shipping.address.phone')
             .lean();
 
         if (!order) {
-            return res.status(404).json({ success: false, error: 'Order not found. Please check your ID and phone number.' });
+            return orderNotFound(req, res);
         }
 
         const result = await sendPublicOrderAccessOtp({
@@ -917,8 +773,9 @@ exports.sendTrackedOrderAccessOtp = async (req, res) => {
         if (result.success === false) {
             return res.status(429).json({
                 success: false,
-                code: result.code,
-                error: result.error,
+                requestId: req.id,
+                code: 'OTP_RESEND_COOLDOWN',
+                error: 'Please wait before requesting another verification code.',
                 retryAfterSeconds: result.retryAfterSeconds
             });
         }
@@ -931,34 +788,33 @@ exports.sendTrackedOrderAccessOtp = async (req, res) => {
             expiresAt: result.expiresAt
         });
     } catch (err) {
-        return res.status(err.statusCode || 500).json({
-            success: false,
-            error: err.statusCode ? err.message : 'Could not send order access code.'
-        });
+        if (err.statusCode === 404) return orderNotFound(req, res);
+        return orderError(req, res, err.statusCode === 502 ? 502 : 500,
+            'ORDER_ACCESS_SEND_FAILED', 'Could not send order access code.');
     }
 };
 
 exports.verifyTrackedOrderAccessOtp = async (req, res) => {
     try {
         const orderLookup = String(req.params.orderId || '').trim().replace(/^#/, '');
-        const phone = String(req.body.phone || req.query.phone || '').trim();
-        const otp = String(req.body.otp || '').trim();
+        const phone = String(req.body?.phone || '').trim();
+        const otp = String(req.body?.otp || '').trim();
         const shopId = req.tenantId;
 
         if (!orderLookup || !/^[0-9a-fA-F]{6,24}$/.test(orderLookup)) {
-            return res.status(400).json({ success: false, error: 'Invalid Order ID format.' });
+            return invalidOrderId(req, res);
         }
 
         if (!phone || !otp) {
-            return res.status(400).json({ success: false, error: 'Phone number and verification code are required.' });
+            return orderError(req, res, 400, 'INVALID_OTP', 'Phone number and verification code are required.');
         }
 
         const order = await getPublicOrderByLookup(orderLookup, shopId)
-            .select('_id shop_id shipping status')
+            .select('_id shop_id shipping.address.phone')
             .lean();
 
         if (!order) {
-            return res.status(404).json({ success: false, error: 'Order not found. Please check your ID and phone number.' });
+            return orderNotFound(req, res);
         }
 
         const result = await verifyPublicOrderAccessOtp({
@@ -969,6 +825,7 @@ exports.verifyTrackedOrderAccessOtp = async (req, res) => {
             allowedActions: getOrderAccessActions()
         });
 
+        res.set('Cache-Control', 'private, no-store');
         return res.status(200).json({
             success: true,
             accessToken: result.accessToken,
@@ -976,12 +833,11 @@ exports.verifyTrackedOrderAccessOtp = async (req, res) => {
             allowedActions: result.allowedActions
         });
     } catch (err) {
-        const status = err.statusCode || (err.code === 'INVALID_OTP' ? 400 : 500);
-        return res.status(status).json({
-            success: false,
-            code: err.code || 'ORDER_ACCESS_VERIFY_FAILED',
-            error: err.message || 'Could not verify order access code.'
-        });
+        if (err.statusCode === 404) return orderNotFound(req, res);
+        if (err.code === 'INVALID_OTP') {
+            return orderError(req, res, 400, 'INVALID_OTP', 'Invalid or expired verification code.');
+        }
+        return orderError(req, res, 500, 'ORDER_ACCESS_VERIFY_FAILED', 'Could not verify order access code.');
     }
 };
 
@@ -991,13 +847,13 @@ exports.trackPublicOrder = async (req, res) => {
         let shopId = req.tenantId;
 
         if (!orderLookup || !/^[0-9a-fA-F]{6,24}$/.test(orderLookup)) {
-            return res.status(400).json({ error: "Invalid Order ID format." });
+            return invalidOrderId(req, res);
         }
 
         if (!shopId) {
             const shop = await getPublicShopBySubdomain(req.query.subdomain);
             if (!shop) {
-                return res.status(400).json({ error: "Valid shop subdomain is required." });
+                return orderError(req, res, 400, 'STORE_REQUIRED', 'Valid shop subdomain is required.');
             }
             shopId = shop._id;
         }
@@ -1005,13 +861,11 @@ exports.trackPublicOrder = async (req, res) => {
         const orderQuery = buildPublicOrderQuery(orderLookup, shopId);
 
         const order = await Order.findOne(orderQuery)
-            // Optional: Populating product titles/images makes the tracking page look better!
-            .populate('items.productId', 'title images category')
-            .select('items pricing promotion payment shipping status cancellation timeline createdAt updatedAt')
+            .select(TRACKING_FIELDS)
             .lean();
 
         if (!order) {
-            return res.status(404).json({ error: "Order not found. Please check your ID." });
+            return orderNotFound(req, res);
         }
 
         try {
@@ -1021,71 +875,39 @@ exports.trackPublicOrder = async (req, res) => {
                 action: ORDER_ACCESS_ACTIONS.track
             });
         } catch (err) {
-            return getAccessTokenErrorResponse(res, err);
+            return getAccessTokenErrorResponse(req, res);
         }
+
+        await Order.populate(order, {
+            path: 'items.productId',
+            match: { shop_id: shopId, isActive: true, isDeleted: false, status: 'Published' },
+            select: '_id images',
+            options: { lean: true },
+            transform: (product, id) => product || id
+        });
 
         const [returnRequest, activeReturnRequest] = await Promise.all([
             ReturnRequest.findOne({
                 shop_id: shopId,
                 order_id: order._id,
+                customer_id: order.customer,
                 isDeleted: false
-            }).sort({ createdAt: -1 }).lean(),
+            }).select(RETURN_FIELDS).sort({ createdAt: -1 }).lean(),
             ReturnRequest.findOne({
                 shop_id: shopId,
                 order_id: order._id,
+                customer_id: order.customer,
                 status: { $in: ACTIVE_RETURN_STATUSES },
                 isDeleted: false
-            }).sort({ createdAt: -1 }).lean()
+            }).select('status').sort({ createdAt: -1 }).lean()
         ]);
 
         const returnEligibility = buildReturnEligibility({ order, returnRequest: activeReturnRequest });
 
-        res.status(200).json({
-            _id: order._id,
-            status: order.status,
-            createdAt: order.createdAt,
-            updatedAt: order.updatedAt,
-            paymentMethod: order.payment?.method || '',
-            paymentStatus: order.payment?.status || 'Pending',
-            paymentTransactionId: order.payment?.transactionId || '',
-            paidAt: order.payment?.paidAt || null,
-            customerName: order.shipping?.address?.fullName || '',
-            items: (order.items || []).map(item => {
-                const clean = item && typeof item === 'object' ? { ...item } : item;
-                if (clean && typeof clean === 'object') delete clean.buyingPrice;
-                return clean;
-            }),
-            shippingAddress: order.shipping?.address
-                ? {
-                    fullName: order.shipping.address.fullName || '',
-                    phone: maskPhone(order.shipping.address.phone || ''),
-                    addressLine: order.shipping.address.addressLine || '',
-                    city: order.shipping.address.city || ''
-                }
-                : null,
-            shippingZone: order.shipping?.zone,
-            shippingCost: order.pricing?.shipping || order.shipping?.cost || 0,
-            shippingCourier: order.shipping?.courier || '',
-            shippingTrackingId: order.shipping?.trackingId || '',
-            shippedAt: order.shipping?.shippedAt || null,
-            deliveredAt: order.shipping?.deliveredAt || null,
-            subtotal: order.pricing?.subtotal || 0,
-            discount: order.pricing?.discount || 0,
-            tax: order.pricing?.tax || 0,
-            totalAmount: order.pricing?.total || 0,
-            promotion: order.promotion || null,
-            cancellation: order.cancellation || null,
-            timeline: order.timeline || [],
-            canCancel: order.status === 'Pending',
-            cancelUnavailableReason: order.status === 'Pending'
-                ? null
-                : 'This order can only be cancelled while it is pending.',
-            returnRequest: summarizeReturnRequest(returnRequest),
-            returnEligibility
-        });
+        res.set('Cache-Control', 'private, no-store');
+        return res.status(200).json(sanitizeTrackedOrder(order, returnRequest, returnEligibility));
     } catch (err) {
-        console.error("Tracking Error:", err);
-        res.status(500).json({ error: "Server error while tracking order." });
+        return orderError(req, res, 500, 'ORDER_TRACKING_UNAVAILABLE', 'Could not load this order.');
     }
 };
 
@@ -1101,19 +923,19 @@ exports.cancelTrackedOrder = async (req, res) => {
 
         if (!orderLookup || !/^[0-9a-fA-F]{6,24}$/.test(orderLookup)) {
             await session.abortTransaction();
-            return res.status(400).json({ success: false, error: 'Invalid Order ID format.' });
+            return invalidOrderId(req, res);
         }
 
         if (!reason) {
             await session.abortTransaction();
-            return res.status(400).json({ success: false, error: 'Cancellation reason is required.' });
+            return orderError(req, res, 400, 'CANCELLATION_REASON_REQUIRED', 'Cancellation reason is required.');
         }
 
         const order = await Order.findOne(buildPublicOrderQuery(orderLookup, shopId)).session(session);
 
         if (!order) {
             await session.abortTransaction();
-            return res.status(404).json({ success: false, error: 'Order not found.' });
+            return orderNotFound(req, res);
         }
 
         try {
@@ -1124,7 +946,7 @@ exports.cancelTrackedOrder = async (req, res) => {
             });
         } catch (err) {
             await session.abortTransaction();
-            return getAccessTokenErrorResponse(res, err);
+            return getAccessTokenErrorResponse(req, res);
         }
 
         if (order.status !== 'Pending') {
@@ -1132,7 +954,8 @@ exports.cancelTrackedOrder = async (req, res) => {
             return res.status(400).json({
                 success: false,
                 code: 'ORDER_CANCEL_NOT_ALLOWED',
-                message: 'This order can only be cancelled while it is pending.'
+                requestId: req.id,
+                error: 'This order can only be cancelled while it is pending.'
             });
         }
 
@@ -1172,7 +995,8 @@ exports.cancelTrackedOrder = async (req, res) => {
             return res.status(400).json({
                 success: false,
                 code: 'ORDER_CANCEL_NOT_ALLOWED',
-                message: 'This order can only be cancelled while it is pending.'
+                requestId: req.id,
+                error: 'This order can only be cancelled while it is pending.'
             });
         }
 
@@ -1227,12 +1051,8 @@ exports.cancelTrackedOrder = async (req, res) => {
             }
         });
     } catch (err) {
-        await session.abortTransaction();
-        console.error('Cancel tracked order error:', err);
-        return res.status(500).json({
-            success: false,
-            error: err.message || 'Failed to cancel order.'
-        });
+        if (session.inTransaction()) await session.abortTransaction();
+        return orderError(req, res, 500, 'ORDER_CANCEL_UNAVAILABLE', 'Could not confirm cancellation. Please check your order.');
     } finally {
         session.endSession();
     }
@@ -1246,17 +1066,17 @@ exports.createTrackedReturnRequest = async (req, res) => {
         const shopId = req.tenantId;
 
         if (!orderLookup || !/^[0-9a-fA-F]{6,24}$/.test(orderLookup)) {
-            return res.status(400).json({ success: false, error: 'Invalid Order ID format.' });
+            return invalidOrderId(req, res);
         }
 
         if (!reason) {
-            return res.status(400).json({ success: false, error: 'Return reason is required.' });
+            return orderError(req, res, 400, 'RETURN_REASON_REQUIRED', 'Return reason is required.');
         }
 
         const order = await Order.findOne(buildPublicOrderQuery(orderLookup, shopId)).lean();
 
         if (!order) {
-            return res.status(404).json({ success: false, error: 'Order not found.' });
+            return orderNotFound(req, res);
         }
 
         try {
@@ -1266,27 +1086,34 @@ exports.createTrackedReturnRequest = async (req, res) => {
                 action: ORDER_ACCESS_ACTIONS.return
             });
         } catch (err) {
-            return getAccessTokenErrorResponse(res, err);
+            return getAccessTokenErrorResponse(req, res);
         }
 
         const activeReturnRequest = await ReturnRequest.findOne({
             shop_id: shopId,
             order_id: order._id,
+            customer_id: order.customer,
             status: { $in: ACTIVE_RETURN_STATUSES },
             isDeleted: false
-        }).sort({ createdAt: -1 }).lean();
+        }).select('status').sort({ createdAt: -1 }).lean();
 
         const eligibility = buildReturnEligibility({ order, returnRequest: activeReturnRequest });
         if (!eligibility.canRequestReturn) {
             return res.status(400).json({
                 success: false,
                 code: 'RETURN_NOT_ALLOWED',
-                message: eligibility.reason || 'Return request is not available for this order.'
+                requestId: req.id,
+                error: eligibility.reason || 'Return request is not available for this order.'
             });
         }
 
-        const returnItems = buildReturnItemsFromOrder(order, parseMaybeJson(req.body.items, req.body.items));
-        const proof = buildProofFromFiles(req.files || {});
+        let returnItems, proof;
+        try {
+            returnItems = buildReturnItemsFromOrder(order, parseMaybeJson(req.body.items, req.body.items));
+            proof = buildProofFromFiles(req.files || {});
+        } catch {
+            return orderError(req, res, 400, 'INVALID_RETURN', 'Check return items, quantities and proof images.');
+        }
         const refundAmount = money(returnItems.reduce((sum, item) => sum + paisa(item.refundAmount), 0));
 
         const request = await ReturnRequest.create({
@@ -1337,10 +1164,6 @@ exports.createTrackedReturnRequest = async (req, res) => {
             }
         });
     } catch (err) {
-        console.error('Create tracked return request error:', err);
-        return res.status(400).json({
-            success: false,
-            error: err.message || 'Failed to submit return request.'
-        });
+        return orderError(req, res, 500, 'RETURN_UNAVAILABLE', 'Could not confirm return request. Please check your order.');
     }
 };

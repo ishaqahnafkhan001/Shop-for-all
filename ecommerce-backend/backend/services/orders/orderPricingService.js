@@ -67,7 +67,7 @@ const applyPromotionToTotals = async ({
     });
 
     if (!promotionResult.valid) {
-        throw new Error(promotionResult.error || 'Coupon is not valid');
+        throw Object.assign(new Error('Coupon is not valid'), { code: 'INVALID_PROMOTION' });
     }
 
     const discountAmount = promotionResult.discountAmount;

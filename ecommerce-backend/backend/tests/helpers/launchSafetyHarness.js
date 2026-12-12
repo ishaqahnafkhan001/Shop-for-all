@@ -662,6 +662,7 @@ module.exports = {
     User,
     addCheckoutProof,
     createProduct,
+    createIdentity,
     createLaunchSafetyContext,
     makeCheckoutPayload,
     setShopPlan

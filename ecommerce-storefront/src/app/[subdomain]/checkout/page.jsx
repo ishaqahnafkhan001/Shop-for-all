@@ -29,6 +29,14 @@ import { useCheckoutPhoneOtp } from "./hooks/useCheckoutPhoneOtp";
 import { useCheckoutTotals } from "./hooks/useCheckoutTotals";
 
 import { useDeliveryQuote } from "./hooks/useDeliveryQuote";
+import { CheckoutRecovery } from "./components/CheckoutRecovery";
+import {
+    bestEffort, canRetry, checkoutCartKey, createAttempt, forgetAttempt, rememberAttempt,
+    requestCheckout, restoreAttempt,
+} from "./checkoutRecovery.mjs";
+
+const getCheckoutIdempotencyKey = () =>
+    `checkout-${globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`}`;
 
 const maskCheckoutPhone = (value = "") => {
     const digits = String(value).replace(/\D/g, "");
@@ -45,14 +53,14 @@ export default function CheckoutPage({ params }) {
         updateQuantity,
         removeFromCart,
     } = useCart();
-    const { user } = useAuth();
+    const { user, loading: authLoading } = useAuth();
     const { theme } = useStorefrontTheme();
     const presentationVariant = getStorefrontPresentationVariant(theme);
 
     const checkoutTrackedRef = useRef("");
     const otpActionRef = useRef(false);
     const placingOrderRef = useRef(false);
-    const checkoutIdempotencyRef = useRef({ resetKey: "", key: "" });
+    const latestCheckout = useRef(null);
     const customerId = user?.role === "Customer" ? (user._id || user.id) : null;
     const policies = useMemo(() => theme.policies || {}, [theme.policies]);
     const visiblePolicies = useMemo(() => (
@@ -66,8 +74,9 @@ export default function CheckoutPage({ params }) {
     const checkoutBranding = useMemo(() => theme.checkoutBranding || {}, [theme.checkoutBranding]);
 
     const [loading, setLoading] = useState(false);
-    const [isSuccess, setIsSuccess] = useState(false);
-    const [orderId, setOrderId] = useState(null);
+    const [receipt, setReceipt] = useState(null);
+    const [recovery, setRecovery] = useState(null);
+    const [attemptNumber, setAttemptNumber] = useState(0);
     const [policyAccepted, setPolicyAccepted] = useState(false);
     const [marketingEmailOptIn, setMarketingEmailOptIn] = useState(false);
     const [otpModalOpen, setOtpModalOpen] = useState(false);
@@ -79,6 +88,21 @@ export default function CheckoutPage({ params }) {
     const cartItems = useMemo(() => storedCartItems.map(item => (
         refreshCartItemPrice(item, productsDetails[item._id])
     )), [storedCartItems, productsDetails]);
+    const cartKey = useMemo(() => checkoutCartKey(storedCartItems), [storedCartItems]);
+    const pending = recovery?.subdomain === subdomain ? recovery : null;
+    useEffect(() => {
+        latestCheckout.current = { subdomain, customerId, cartKey };
+        return () => { latestCheckout.current = null; };
+    }, [subdomain, customerId, cartKey]);
+
+    useEffect(() => {
+        let cancelled = false;
+        const saved = restoreAttempt(subdomain);
+        if (saved) queueMicrotask(() => {
+            if (!cancelled) setRecovery({ ...saved, subdomain, state: "pending", saved: true });
+        });
+        return () => { cancelled = true; };
+    }, [subdomain]);
     const cartTotal = cartItems.reduce((sum, item) => sum + getCartItemPrice(item) * item.quantity, 0);
     const {
         promotionCode,
@@ -108,16 +132,14 @@ export default function CheckoutPage({ params }) {
     useEffect(() => {
         if (cartItems.length === 0) return;
 
-        const checkoutKey = cartItems
-            .map((item) => `${item._id}:${item.variantId || item.selectedVariant?._id || "default"}:${item.quantity}`)
-            .join("|");
+        const checkoutKey = `${subdomain}:${cartKey}`;
 
         if (checkoutTrackedRef.current === checkoutKey) return;
         checkoutTrackedRef.current = checkoutKey;
 
         cartItems.forEach((item) => {
             const unitPrice = getCartItemPrice(item);
-            trackStorefrontEvent({
+            bestEffort(() => trackStorefrontEvent({
                 subdomain,
                 eventType: "begin_checkout",
                 customer_id: customerId,
@@ -128,9 +150,9 @@ export default function CheckoutPage({ params }) {
                     productTitle: item.title,
                     quantity: item.quantity,
                 },
-            });
+            }));
         });
-    }, [cartItems, customerId, subdomain]);
+    }, [cartItems, cartKey, customerId, subdomain]);
 
     const resolveCartVariantId = (item) => {
         if (item.variantId || item.selectedVariant?._id) {
@@ -157,26 +179,9 @@ export default function CheckoutPage({ params }) {
         };
     });
 
-    const checkoutResetKey = useMemo(() => (
-        [
-            formData.phone,
-            formData.city,
-            cartItems.map((item) => `${item._id}:${item.variantId || item.selectedVariant?._id || "default"}:${item.quantity}`).join("|"),
-        ].join("::")
-    ), [cartItems, formData.city, formData.phone]);
+    const checkoutResetKey = [attemptNumber, customerId, formData.phone, formData.city, cartKey].join("::");
 
     const phoneOtp = useCheckoutPhoneOtp({ subdomain, resetKey: checkoutResetKey, phone: formData.phone });
-
-    const getCheckoutIdempotencyKey = () => {
-        if (checkoutIdempotencyRef.current.resetKey !== checkoutResetKey || !checkoutIdempotencyRef.current.key) {
-            const randomPart = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-            checkoutIdempotencyRef.current = {
-                resetKey: checkoutResetKey,
-                key: `checkout-${randomPart}`
-            };
-        }
-        return checkoutIdempotencyRef.current.key;
-    };
 
     const sendPhoneOtp = () => {
         try {
@@ -203,6 +208,7 @@ export default function CheckoutPage({ params }) {
     };
 
     const validateCheckoutIntent = () => {
+        if (authLoading || pending || (receipt?.subdomain === subdomain && receipt.customerId === customerId)) return false;
         if (cartItems.length === 0) {
             toast.error("Your cart is empty");
             return false;
@@ -229,152 +235,136 @@ export default function CheckoutPage({ params }) {
         });
     }, [checkoutResetKey]);
 
-    const executePlaceOrder = async ({ verificationToken } = {}) => {
-        if (!validateCheckoutIntent()) return false;
-        const phoneVerificationToken = verificationToken || phoneOtp.phoneVerificationToken;
+    const resetAttempt = () => {
+        forgetAttempt(subdomain);
+        setRecovery(null);
+        setAttemptNumber(number => number + 1);
+    };
 
-        if (!phoneVerificationToken) {
-            setOtpModalOpen(true);
-            setOtpModalState("idle_confirm_send");
-            return false;
-        }
-
-        if (placingOrderRef.current) return false;
+    const runCheckout = async (attempt, checkingStatus) => {
+        if (placingOrderRef.current || authLoading || attempt.subdomain !== subdomain) return;
         placingOrderRef.current = true;
+        setLoading(true);
         setOtpModalError("");
         if (otpModalOpen) setOtpModalState("placing_order");
 
-        setLoading(true);
-
         try {
-            let savedOrderData;
-
-            if (user?.role === "Customer") {
-                const secureItems = buildCheckoutItems();
-                const securePayload = {
-                    items: secureItems,
-                    shipping: {
-                        zone: delivery.quote.zone,
-                        quoteToken: delivery.quote.token,
-                        address: {
-                            fullName: formData.fullName,
-                            phone: formData.phone,
-                            addressLine: formData.address,
-                            city: formData.city,
-                        },
-                    },
-                    payment: {
-                        method: "COD",
-                    },
-                    promotionCode: promotionPreview?.code || promotionCode,
-                    source: "storefront",
-                    consent: {
-                        checkoutPolicyAccepted: true,
-                        marketingEmailOptIn,
-                        version: "checkout_policy_v1",
-                    },
-                    checkoutSessionId: phoneOtp.checkoutSessionId,
-                    phoneVerificationToken,
-                    idempotencyKey: getCheckoutIdempotencyKey(),
-                };
-
-                const response = await API.post(
-                    `/storefront/${subdomain}/orders`,
-                    securePayload
-                );
-
-                savedOrderData = {
-                    _id: response.data.orderId,
-                };
-            } else {
-                const secureItems = buildCheckoutItems();
-                const guestPayload = {
-                    subdomain,
-                    customer: {
-                        fullName: formData.fullName,
-                        email: formData.email,
-                        phone: formData.phone,
-                    },
-                    shipping: {
-                        zone: delivery.quote.zone, quoteToken: delivery.quote.token,
-                        address: { fullName: formData.fullName, phone: formData.phone, addressLine: formData.address, city: formData.city },
-                    },
-                    items: cartItems.map((item, index) => ({
-                        product: item._id,
-                        variantId: secureItems[index]?.variantId,
-                        quantity: item.quantity,
-                        price:
-                            getCartItemPrice(item),
-                    })),
-                    shippingCost,
-                    totalAmount,
-                    promotionCode: promotionPreview?.code || promotionCode,
-                    source: "storefront",
-                    consent: {
-                        checkoutPolicyAccepted: true,
-                        marketingEmailOptIn,
-                        version: "checkout_policy_v1",
-                    },
-                    checkoutSessionId: phoneOtp.checkoutSessionId,
-                    phoneVerificationToken,
-                    idempotencyKey: getCheckoutIdempotencyKey(),
-                };
-
-                const response = await API.post(
-                    "/public/orders",
-                    guestPayload
-                );
-
-                savedOrderData = {
-                    _id: response.data.orderId || response.data.order?._id || response.data._id,
-                };
+            const result = await requestCheckout(API, subdomain, attempt, checkingStatus);
+            const latest = latestCheckout.current;
+            if (latest?.subdomain !== subdomain) return;
+            setOtpModalOpen(false);
+            if (latest.customerId !== customerId) {
+                setRecovery({ ...attempt, state: "signIn", original: null });
+                return;
             }
 
-            cartItems.forEach((item) => {
-                const unitPrice =
-                    getCartItemPrice(item);
+            if (result.state === "stock" || result.state === "review") {
+                resetAttempt();
+                if (result.refreshQuote) delivery.refresh();
+                toast.error(result.state === "stock"
+                    ? "There isn’t enough stock. Review your cart quantities before ordering."
+                    : result.message);
+                return;
+            }
+            if (result.state !== "confirmed") {
+                setRecovery({ ...attempt, state: result.state });
+                return;
+            }
 
-                trackStorefrontEvent({
+            // Record success first. Cleanup and telemetry are independent of
+            // the API outcome and cannot send the customer down a retry path.
+            setReceipt({ subdomain, customerId, orderId: result.orderId });
+            setRecovery(null);
+            forgetAttempt(subdomain);
+            if (latest.cartKey === attempt.cartKey) {
+                bestEffort(() => sessionStorage.removeItem("shopforall_pending_promo"));
+                bestEffort(clearCart);
+            }
+            bestEffort(() => toast.success("Order confirmed"));
+            if (!result.replay) {
+                cartItems.forEach(item => bestEffort(() => trackStorefrontEvent({
                     subdomain,
                     eventType: "order_placed",
                     customer_id: customerId,
                     product_id: item._id,
                     variant_id: item.variantId || item.selectedVariant?._id,
-                    order_id: savedOrderData._id,
-                    value: unitPrice * item.quantity,
+                    order_id: result.orderId,
+                    value: getCartItemPrice(item) * item.quantity,
                     metadata: {
                         productTitle: item.title,
                         quantity: item.quantity,
                         orderTotal: totalAmount,
                         paymentMethod: "COD",
                     },
-                });
-            });
-
-            setOrderId(savedOrderData._id);
-            setIsSuccess(true);
-            sessionStorage.removeItem("shopforall_pending_promo");
-            clearCart();
-            toast.success("Order placed successfully");
-            return true;
-        } catch (error) {
-            console.error("Checkout order placement failed:", error);
-
-            const message =
-                error.response?.data?.error ||
-                error.response?.data?.message ||
-                error.message ||
-                "Failed to place order";
-
-            if (/delivery quote|delivery charge/i.test(message)) delivery.refresh();
-            setOtpModalError(message);
-            if (otpModalOpen) setOtpModalState("error");
-            toast.error(message);
-            return false;
+                })));
+            }
         } finally {
             placingOrderRef.current = false;
             setLoading(false);
         }
+    };
+
+    const executePlaceOrder = async ({ verificationToken } = {}) => {
+        if (placingOrderRef.current || !validateCheckoutIntent()) return;
+        const phoneVerificationToken = verificationToken || phoneOtp.phoneVerificationToken;
+        if (!phoneVerificationToken) {
+            setOtpModalOpen(true);
+            setOtpModalState("idle_confirm_send");
+            return;
+        }
+
+        let attempt;
+        try {
+            const secureItems = buildCheckoutItems();
+            const authenticated = user?.role === "Customer";
+            const payload = {
+                shipping: {
+                    zone: delivery.quote.zone,
+                    quoteToken: delivery.quote.token,
+                    address: {
+                        fullName: formData.fullName,
+                        phone: formData.phone,
+                        addressLine: formData.address,
+                        city: formData.city,
+                    },
+                },
+                promotionCode: promotionPreview?.code || promotionCode,
+                source: "storefront",
+                consent: {
+                    checkoutPolicyAccepted: true,
+                    marketingEmailOptIn,
+                    version: "checkout_policy_v1",
+                },
+                checkoutSessionId: phoneOtp.checkoutSessionId,
+                phoneVerificationToken,
+                idempotencyKey: getCheckoutIdempotencyKey(),
+                ...(authenticated ? {
+                    items: secureItems,
+                    payment: { method: "COD" },
+                } : {
+                    subdomain,
+                    customer: { fullName: formData.fullName, email: formData.email, phone: formData.phone },
+                    items: cartItems.map((item, index) => ({
+                        product: item._id,
+                        variantId: secureItems[index].variantId,
+                        quantity: item.quantity,
+                        price: getCartItemPrice(item),
+                    })),
+                    shippingCost,
+                    totalAmount,
+                }),
+            };
+            const url = authenticated ? `/storefront/${subdomain}/orders` : "/public/orders";
+            attempt = createAttempt({ url, payload, cartKey, customerId });
+        } catch {
+            setOtpModalOpen(false);
+            toast.error("Review the products in your cart before ordering.");
+            return;
+        }
+
+        // Write before the POST: a tab reload can interrupt the acknowledgement.
+        const saved = rememberAttempt(subdomain, attempt);
+        await runCheckout({ ...attempt, subdomain, saved }, false);
     };
 
     const handlePlaceOrder = async (event) => {
@@ -424,8 +414,22 @@ export default function CheckoutPage({ params }) {
         }
     };
 
-    if (isSuccess) {
-        return <CheckoutSuccessState orderId={orderId} />;
+    if (receipt?.subdomain === subdomain && receipt.customerId === customerId) {
+        return <CheckoutSuccessState orderId={receipt.orderId} />;
+    }
+
+    if (pending) {
+        const retry = canRetry(pending, customerId, cartKey) && phoneOtp.verified;
+        return (
+            <CheckoutRecovery
+                state={pending.state}
+                saved={pending.saved}
+                loading={loading || authLoading}
+                onCheck={() => runCheckout(pending, true)}
+                onRetry={retry ? () => runCheckout(pending, false) : null}
+                onReset={resetAttempt}
+            />
+        );
     }
 
     if (cartItems.length === 0) {

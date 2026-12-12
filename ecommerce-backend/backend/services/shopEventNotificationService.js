@@ -106,6 +106,12 @@ const sendCustomerRegisteredNotificationNow = async ({ shop_id, customer }) => {
     });
 };
 
+const enqueueNewOrder = ({ shop_id, order, session }) => enqueueJob({
+    queue: 'notifications', name: 'shop.new_order', shop_id,
+    payload: { orderId: order._id, customerId: order.customer },
+    idempotencyKey: 'shop.new_order:' + order._id, session
+});
+
 const notifyNewOrder = ({ shop_id, order, customer }) => {
     runSafely('new order notification', async () => {
         try {
@@ -158,10 +164,11 @@ const processShopEventJob = async (job) => {
         if (!order) throw new Error('Order not found for notification job');
 
         const customer = order.customer
-            ? await User.findOne({ _id: order.customer, shop_id: job.shop_id }).select('fullName email').lean()
+            ? await User.findOne({ _id: order.customer, shop_id: job.shop_id }).select('fullName email checkoutGuest').lean()
             : job.payload?.customerSnapshot || {};
 
         await assertJobEntitlementStillValid({ job });
+        if (customer?.checkoutGuest) customer.email = '';
         await sendNewOrderNotificationNow({ shop_id: job.shop_id, order, customer: customer || job.payload?.customerSnapshot });
         return;
     }
@@ -183,6 +190,7 @@ const processShopEventJob = async (job) => {
 };
 
 module.exports = {
+    enqueueNewOrder,
     notifyNewOrder,
     notifyCustomerRegistered,
     processShopEventJob

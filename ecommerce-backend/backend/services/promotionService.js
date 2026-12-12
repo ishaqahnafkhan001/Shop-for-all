@@ -1,5 +1,5 @@
 const Promotion = require('../models/Promotion');
-const User = require('../models/User');
+const { guestContactDigest } = require('./checkout/checkoutIdentity');
 const Order = require('../models/Order');
 const { hasFeature } = require('./shops/featureAccessService');
 
@@ -91,31 +91,19 @@ const itemMatchesPromotion = (item, promotion) => {
 const countPreviousCustomerUses = async ({
                                              shopId,
                                              customerId,
-                                             customerEmail,
+                                             guestPhone,
                                              code,
                                              session
                                          }) => {
-    let customer = customerId;
-
-    if (!customer && customerEmail) {
-        const user = await User.findOne({
-            email: String(customerEmail).trim().toLowerCase(),
-            shop_id: shopId
-        })
-            .select('_id')
-            .session(session || null)
-            .lean();
-
-        customer = user?._id;
-    }
-
-    if (!customer) {
-        return 0;
-    }
-
+    // A preview cannot establish an actor by providing somebody else's email.
+    // Guest checkout supplies only the canonical contact proven in this transaction.
+    if (!guestPhone && !customerId) return 0;
+    const actor = guestPhone
+        ? { 'checkoutIdentity.mode': 'guest', 'checkoutIdentity.guestContactDigest': guestContactDigest(shopId, guestPhone) }
+        : { customer: customerId };
     return Order.countDocuments({
         shop_id: shopId,
-        customer,
+        ...actor,
         'promotion.code': normalizeCode(code)
     }).session(session || null);
 };
@@ -126,7 +114,7 @@ exports.evaluatePromotion = async ({
                                        subtotal,
                                        items = [],
                                        customerId,
-                                       customerEmail,
+                                       guestPhone,
                                        session
                                    }) => {
     const cleanCode = normalizeCode(code);
@@ -189,7 +177,7 @@ exports.evaluatePromotion = async ({
     const previousUses = await countPreviousCustomerUses({
         shopId,
         customerId,
-        customerEmail,
+        guestPhone,
         code: promotion.code,
         session
     });

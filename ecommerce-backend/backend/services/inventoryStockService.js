@@ -9,16 +9,6 @@ class OutOfStockError extends Error {
     }
 }
 
-const isWriteConflict = (err) => {
-    const labels = typeof err?.hasErrorLabel === 'function'
-        ? ['TransientTransactionError', 'UnknownTransactionCommitResult'].filter(label => err.hasErrorLabel(label))
-        : Array.from(err?.errorLabels || []);
-
-    return err?.code === 112 ||
-        labels.includes('TransientTransactionError') ||
-        /writeconflict|write conflict/i.test(String(err?.message || ''));
-};
-
 const toNumberQuantity = (quantity) => {
     const numericQuantity = Number(quantity);
     if (!Number.isInteger(numericQuantity) || numericQuantity < 1) {
@@ -72,46 +62,38 @@ const decrementVariantStockAtomically = async ({
 
     const afterStock = beforeStock - numericQuantity;
 
-    try {
-        const result = await ProductModel.updateOne(
-            {
-                _id: product._id,
-                shop_id: shopId,
-                isDeleted: false,
-                variants: {
-                    $elemMatch: {
-                        _id: variant._id,
-                        stock: { $gte: numericQuantity }
-                    }
+    const result = await ProductModel.updateOne(
+        {
+            _id: product._id,
+            shop_id: shopId,
+            isDeleted: false,
+            variants: {
+                $elemMatch: {
+                    _id: variant._id,
+                    stock: { $gte: numericQuantity }
                 }
-            },
-            {
-                $inc: { 'variants.$.stock': -numericQuantity },
-                $set: { 'variants.$.inventory.stock': afterStock }
-            },
-            { session }
-        );
+            }
+        },
+        {
+            $inc: { 'variants.$.stock': -numericQuantity },
+            $set: { 'variants.$.inventory.stock': afterStock }
+        },
+        { session }
+    );
 
-        const modifiedCount = result?.modifiedCount ?? result?.nModified ?? 0;
-        const matchedCount = result?.matchedCount ?? result?.n ?? 0;
+    const modifiedCount = result?.modifiedCount ?? result?.nModified ?? 0;
+    const matchedCount = result?.matchedCount ?? result?.n ?? 0;
 
-        if (modifiedCount !== 1 || matchedCount !== 1) {
-            throw new OutOfStockError(buildOutOfStockMessage({ product, variant, quantity: numericQuantity }));
-        }
-
-        return {
-            variant,
-            quantity: numericQuantity,
-            beforeStock,
-            afterStock
-        };
-    } catch (err) {
-        if (err instanceof OutOfStockError) throw err;
-        if (isWriteConflict(err)) {
-            throw new OutOfStockError(buildOutOfStockMessage({ product, variant, quantity: numericQuantity }));
-        }
-        throw err;
+    if (modifiedCount !== 1 || matchedCount !== 1) {
+        throw new OutOfStockError(buildOutOfStockMessage({ product, variant, quantity: numericQuantity }));
     }
+
+    return {
+        variant,
+        quantity: numericQuantity,
+        beforeStock,
+        afterStock
+    };
 };
 
 module.exports = {

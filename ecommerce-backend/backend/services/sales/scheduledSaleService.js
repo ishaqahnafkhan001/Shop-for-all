@@ -487,18 +487,9 @@ const getActiveSalePopups = async ({ shopId, now = new Date(), limit = 3 } = {})
 
 const getScheduledSaleLinePrice = async ({ shopId, product, variant, session }) => {
     if (!(await hasFeature(shopId, 'scheduledSales'))) return null;
-    const [sales, collectionMembership] = await Promise.all([
-        getActiveScheduledSales({
-            shopId,
-            productIds: [product._id],
-            session
-        }),
-        getCollectionMembershipForProducts({
-            shopId,
-            productIds: [product._id],
-            session
-        })
-    ]);
+    const scope = { shopId, productIds: [product._id], session };
+    const sales = await getActiveScheduledSales(scope);
+    const collectionMembership = await getCollectionMembershipForProducts(scope);
     const best = getBestSaleForProduct({ product, sales, variant, collectionMembership });
     return best ? {
         unitPrice: best.salePrice,

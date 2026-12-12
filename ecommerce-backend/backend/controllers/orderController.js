@@ -1,3 +1,5 @@
+const { executeCheckout, rejectCheckout, fault } = require('../services/checkout/checkoutExecution');
+const { checkAuthenticatedBuyer, buildCheckoutIdentity } = require('../services/checkout/checkoutIdentity');
 const { ensureDeliveryFact } = require('../services/orders/financialFactService');
 const { assertFulfillment, shipmentAmount, totalPaisa } = require('../services/orders/codPolicy');
 const { snapshotCouponDiscounts } = require('../services/orders/reportingMetrics');
@@ -5,7 +7,6 @@ const { getOrderShippingRate } = require('../services/orders/shippingRateService
 const reportingCache = require('../services/cacheService');
 const Order = require('../models/Order');
 const Product = require('../models/Product');
-const User = require('../models/User');
 const mongoose = require('mongoose');
 const { createOrderSchema, updateOrderStatusSchema } = require('../validations/orderValidation');
 const InventoryLog = require('../models/InventoryLog');
@@ -16,7 +17,7 @@ const ConsentLog = require('../models/ConsentLog');
 const { recordCheckoutMarketingConsent } = require('../services/marketing/marketingPreferenceService');
 const { enqueueJob, requeueJobs } = require('../services/jobQueueService');
 const {
-    sanitizeOrderForCustomer,
+    sanitizeOrderDetailForCustomer,
     sanitizeOrdersForCustomer
 } = require('../services/orderPrivacyService');
 const {
@@ -34,7 +35,6 @@ const {
     shouldBlockStatusUpdateForStockRestoration
 } = require('../services/orders/orderStatusService');
 const {
-    notifyOrderCreated,
     notifyCustomerOrderStatus,
     enqueueOrderReceipt
 } = require('../services/orders/orderEmailService');
@@ -184,13 +184,18 @@ exports.syncOrderToPathao = async (req, res) => {
     }
 };
 
+const customerSessionRequired = (req, res) => res.status(403).json({
+    success: false, code: 'CUSTOMER_AUTH_REQUIRED', requestId: req.id,
+    error: 'Please sign in as a customer to access your orders.'
+});
+
 exports.getMyOrders = async (req, res) => {
     try {
-        // req.user._id comes from your JWT auth middleware
-        const customerId = req.user._id;
+        res.set('Cache-Control', 'private, no-store');
+        const buyer = await checkAuthenticatedBuyer({ shopId: req.tenantId, user: req.user });
 
         const orders = await getCustomerOrders({
-            customerId,
+            customerId: buyer._id,
             shopId: req.tenantId
         });
 
@@ -200,9 +205,11 @@ exports.getMyOrders = async (req, res) => {
             data: sanitizeOrdersForCustomer(orders)
         });
     } catch (error) {
-        console.error("Error fetching customer orders:", error);
+        if (error.code === 'CHECKOUT_AUTH_EXPIRED') return customerSessionRequired(req, res);
         res.status(500).json({
             success: false,
+            code: 'ORDER_HISTORY_UNAVAILABLE',
+            requestId: req.id,
             error: 'Could not fetch orders at this time.'
         });
     }
@@ -213,80 +220,54 @@ exports.getMyOrders = async (req, res) => {
 // @access  Private (Customer only)
 exports.getOrderById = async (req, res) => {
     try {
+        res.set('Cache-Control', 'private, no-store');
         const orderId = req.params.orderId;
-        const customerId = req.user._id;
+        const buyer = await checkAuthenticatedBuyer({ shopId: req.tenantId, user: req.user });
+        if (!mongoose.isObjectIdOrHexString(orderId)) {
+            return res.status(400).json({ success: false, code: 'INVALID_ORDER_ID', requestId: req.id, error: 'Invalid order ID.' });
+        }
 
         const order = await getCustomerOrderById({
             orderId,
-            customerId,
+            customerId: buyer._id,
             shopId: req.tenantId
         });
 
         if (!order) {
             return res.status(404).json({
                 success: false,
+                code: 'ORDER_NOT_FOUND',
+                requestId: req.id,
                 error: 'Order not found'
             });
         }
 
         res.status(200).json({
             success: true,
-            data: sanitizeOrderForCustomer(order)
+            data: sanitizeOrderDetailForCustomer(order)
         });
     } catch (error) {
-        console.error("Error fetching single order:", error);
+        if (error.code === 'CHECKOUT_AUTH_EXPIRED') return customerSessionRequired(req, res);
         res.status(500).json({
             success: false,
+            code: 'ORDER_DETAIL_UNAVAILABLE',
+            requestId: req.id,
             error: 'Could not fetch order details.'
         });
     }
 };
 
 exports.createOrder = async (req, res) => {
-    const session = await mongoose.startSession();
-    session.startTransaction();
-
-    try {
-        const { error, value } = createOrderSchema.validate(req.body);
-        if (error) {
-            await session.abortTransaction();
-            return res.status(400).json({ success: false, error: error.details[0].message });
-        }
-        const { items, shipping, payment, promotionCode, source, consent, checkoutSessionId, phoneVerificationToken } = value;
-        const checkoutIdempotencyKey = String(value.idempotencyKey || req.get('idempotency-key') || '').trim().slice(0, 120);
-        const shopId = req.tenantId;
-        const userId = req.user?._id;
-
-        if (!userId) throw new Error("Authentication failed. Please log in again.");
-
-        // ✅ Customer existence + status check
-        const customer = await User.findById(userId).select('status fullName email phone').session(session);
-        if (!customer) throw new Error("Customer not found");
-        if (customer.status === 'Suspended') throw new Error("Your account is suspended.");
-
-        if (checkoutIdempotencyKey) {
-            const existingOrder = await Order.findOne({
-                shop_id: shopId,
-                customer: userId,
-                checkoutIdempotencyKey,
-                isDeleted: false
-            }).session(session);
-
-            if (existingOrder) {
-                await session.abortTransaction();
-                return res.status(200).json({
-                    success: true,
-                    idempotent: true,
-                    message: 'Order already placed successfully',
-                    orderId: existingOrder._id,
-                    total: existingOrder.pricing?.total || 0
-                });
-            }
-        }
-
+    const { error, value } = createOrderSchema.validate(req.body);
+    if (error || !value) return rejectCheckout(req, res, fault('INVALID_CHECKOUT'));
+    const { items, shipping, payment, promotionCode, source, consent, checkoutSessionId, phoneVerificationToken } = value;
+    const shopId = req.tenantId;
+    const userId = req.user?._id;
+    return executeCheckout({ req, res, shopId, guest: false, place: async (session, checkoutIdempotencyKey) => {
+        const customer = await checkAuthenticatedBuyer({ shopId, user: req.user, session });
         const deliveryRate = await getOrderShippingRate({ shopId, district: shipping.address.city, legacyZone: shipping.zone, token: shipping.quoteToken, session });
 
-        await consumeCheckoutPhoneProof({
+        const proof = await consumeCheckoutPhoneProof({
             shopId,
             phone: shipping.address.phone,
             checkoutSessionId,
@@ -308,15 +289,15 @@ exports.createOrder = async (req, res) => {
                 isDeleted: false
             }).session(session);
 
-            if (!product) throw new Error(`Product not found: ${item.productId}`);
+            if (!product) throw fault('INVALID_CHECKOUT');
             if (!product.isActive || product.status !== 'Published') {
-                throw new Error(`Product "${product.title}" is not available.`);
+                throw fault('INVALID_CHECKOUT');
             }
 
             const variant = product.variants.id(item.variantId);
-            if (!variant) throw new Error(`Variant not found for product: ${product.title}`);
+            if (!variant) throw fault('INVALID_CHECKOUT');
             if (!variant.isActive || variant.status !== 'active') {
-                throw new Error(`Selected variant for ${product.title} is not available.`);
+                throw fault('INVALID_CHECKOUT');
             }
 
             const stockUpdate = await decrementVariantStockAtomically({
@@ -380,6 +361,7 @@ exports.createOrder = async (req, res) => {
         const [order] = await Order.create([{
             shop_id: shopId,
             customer: userId,
+            checkoutIdentity: buildCheckoutIdentity(customer),
             items: snapshotCouponDiscounts(orderItems, discountAmount, promotionTotals.eligibleProductIds),
             pricing: {
                 subtotal,
@@ -429,45 +411,21 @@ exports.createOrder = async (req, res) => {
         }));
         await InventoryLog.insertMany(logsWithRef, { session });
 
-        await session.commitTransaction();
-        await reportingCache.delPattern(`admin:dashboard-overview:${req.tenantId}:*`);
-
-        await enqueueLowStockAlertsForLogs(logsWithRef);
-
-        notifyOrderCreated({
-            shop_id: shopId,
-            order,
-            customer
-        });
-
-        logAudit({
-            req,
-            shop_id: shopId,
-            action: 'order.created_after_phone_verification',
-            entityType: 'Order',
-            entityId: order._id,
-            entityLabel: `Order #${String(order._id).slice(-6).toUpperCase()}`,
-            severity: 'info'
-        }).catch(() => {});
-
-        res.status(201).json({
-            success: true,
-            message: 'Order placed successfully',
-            orderId: order._id,
-            total: totalAmount
-        });
-
-    } catch (err) {
-        await session.abortTransaction();
-        res.status(err.statusCode || 400).json({
-            success: false,
-            error: err.message,
-            ...(err.code ? { code: err.code } : {})
-        });
-    } finally {
-        session.endSession();
-    }
+        return {
+            order: order, proofUntil: proof.proofUntil,
+            afterCommit: [
+                () => reportingCache.delPattern('admin:dashboard-overview:' + shopId + ':*'),
+                () => enqueueLowStockAlertsForLogs(logsWithRef),
+                () => logAudit({
+                    req, shop_id: shopId, action: 'order.created_after_phone_verification',
+                    entityType: 'Order', entityId: order._id,
+                    entityLabel: 'Order #' + String(order._id).slice(-6).toUpperCase(), severity: 'info'
+                })
+            ]
+        };
+    } });
 };
+
 
 
 /**

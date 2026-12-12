@@ -58,7 +58,9 @@ const createOrderAccessToken = ({
 };
 
 const verifyOrderAccessToken = (token, { shopId, orderId, requiredAction } = {}) => {
-    const [encodedPayload, signature] = String(token || '').split('.');
+    const parts = String(token || '').split('.');
+    if (parts.length !== 2) return { valid: false, reason: 'invalid' };
+    const [encodedPayload, signature] = parts;
     if (!encodedPayload || !signature || !safeEqual(signature, signPayload(encodedPayload))) {
         return { valid: false, reason: 'invalid' };
     }
@@ -74,7 +76,7 @@ const verifyOrderAccessToken = (token, { shopId, orderId, requiredAction } = {})
         payload?.purpose !== TOKEN_PURPOSE ||
         payload?.shopId !== String(shopId) ||
         payload?.orderId !== String(orderId) ||
-        Number(payload?.exp || 0) < Date.now()
+        !Number.isSafeInteger(payload?.exp) || payload.exp <= Date.now()
     ) {
         return { valid: false, reason: 'expired_or_scope' };
     }
@@ -89,7 +91,9 @@ const verifyOrderAccessToken = (token, { shopId, orderId, requiredAction } = {})
 const getOrderAccessTokenFromRequest = (req) => {
     const authHeader = String(req.headers.authorization || '');
     if (authHeader.toLowerCase().startsWith('bearer ')) return authHeader.slice(7).trim();
-    return String(req.headers['x-order-access-token'] || req.body?.accessToken || req.query?.accessToken || '');
+    // A URL is never an authentication channel, even if a legacy client
+    // includes the token there. The storefront already sends this header.
+    return String(req.headers['x-order-access-token'] || req.body?.accessToken || '');
 };
 
 const exactOrderPhoneMatches = (savedPhone, submittedPhone) => {

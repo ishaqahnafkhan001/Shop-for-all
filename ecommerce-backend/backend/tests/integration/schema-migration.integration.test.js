@@ -20,6 +20,14 @@ test('EA-14 empty replica, interrupted writer, contested lock, resumption and si
     assert.deepEqual(await db.listCollections().toArray(), before);
     await assert.rejects(verifyRuntime(db), { code: 'SCHEMA_REVIEW_REQUIRED' });
     const records = db.collection('_schemaMigrations');
+    const previous = { _id: '001-indexes' };
+    await records.insertOne({ ...previous, checksum: 'unexpected', state: 'verified' });
+    await assert.rejects(migrate(db), { code: 'MANIFEST_CHANGED' });
+    const checksum = require('node:crypto').createHash('sha256')
+        .update(JSON.stringify(require('../../migrations/001-indexes.json'))).digest('hex');
+    await records.updateOne(previous, { $set: { checksum, state: 'building' } });
+    await assert.rejects(migrate(db, { apply: true }), { code: 'PRIOR_MIGRATION_INCOMPLETE' });
+    await records.updateOne(previous, { $set: { state: 'verified' } });
     await assert.rejects(migrate(db, { apply: true, afterCreate: async () => {
         await assert.rejects(migrate(db, { apply: true }), { code: 'MIGRATION_LOCKED' });
         throw new Error('Simulated interruption');

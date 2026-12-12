@@ -35,7 +35,9 @@ test('public order tracking requires tenant and phone verification', () => {
     assert.doesNotMatch(accessService, /endsWith/);
     assert.match(routes, /access\/send-otp/);
     assert.match(routes, /access\/verify-otp/);
-    assert.match(block, /\.select\('items pricing promotion payment shipping status cancellation timeline createdAt updatedAt'\)/);
+    assert.match(block, /\.select\(TRACKING_FIELDS\)/);
+    assert.match(block, /sanitizeTrackedOrder\(order, returnRequest, returnEligibility\)/);
+    assert.match(block, /customer_id:\s*order\.customer/);
     assert.match(block, /returnEligibility/);
     assert.match(block, /returnRequest/);
 });
@@ -74,13 +76,23 @@ test('customer-facing product and order responses hide vendor cost fields', () =
     assert.match(productSerializer, /delete clean\.inventory/);
     assert.match(productSerializer, /delete clean\.tax/);
     assert.doesNotMatch(productSerializer, /buyingPrice/);
-    assert.match(orderSerializer, /delete clean\.buyingPrice/);
+    assert.doesNotMatch(orderSerializer, /buyingPrice/);
     assert.match(storeController, /sanitizePublicProduct\(pricedProduct\)/);
     assert.match(storeController, /sanitizePublicProducts\(pricedProducts\)/);
-    assert.match(publicController, /sanitizeOrderForCustomer\(newOrder\)/);
-    assert.match(publicController, /delete clean\.buyingPrice/);
+    const checkout = read('services/checkout/checkoutExecution.js');
+    assert.match(publicController, /executeCheckout\(/);
+    assert.match(checkout, /sanitizeOrderForCustomer\(newOrder\)/);
+    assert.match(publicController, /sanitizeTrackedOrder\(order, returnRequest, returnEligibility\)/);
+    const { sanitizeOrderForCustomer, sanitizeTrackedOrder } = require('../services/orderPrivacyService');
+    const order = { items: [{ title: 'Public', price: 100, buyingPrice: 29, internalCost: 12 }] };
+    for (const view of [sanitizeOrderForCustomer(order), sanitizeTrackedOrder(order, null, {})]) {
+        assert.equal(view.items[0].price, 100);
+        assert.equal(view.items[0].buyingPrice, undefined);
+        assert.equal(view.items[0].internalCost, undefined);
+    }
     assert.match(orderController, /sanitizeOrdersForCustomer\(orders\)/);
-    assert.match(orderController, /sanitizeOrderForCustomer\(order\)/);
+    assert.match(orderController, /sanitizeOrderDetailForCustomer\(order\)/);
+    assert.match(orderSerializer, /const receipt = sanitizeOrderForCustomer\(order\)/);
 });
 
 test('store builder theme save sanitizes scriptable URLs', async () => {
@@ -621,7 +633,8 @@ test('privacy consent, analytics retention, and data requests are wired', () => 
     assert.match(consentModel, /checkout_policy/);
     assert.match(dataRequestModel, /REQUEST_TYPES/);
     assert.match(orderController, /ConsentLog\.create/);
-    assert.match(publicController, /Policy consent is required before checkout/);
+    assert.match(publicController, /consent\?\.checkoutPolicyAccepted !== true/);
+    assert.match(publicController, /ConsentLog\.create/);
     assert.match(storefrontRoutes, /'\/:subdomain\/privacy\/data-requests'[\s\S]*protect[\s\S]*createCustomerDataRequest/);
     assert.match(adminRoutes, /'\/privacy\/data-requests'[\s\S]*getAdminDataRequests/);
     assert.match(checkout, /policyAccepted/);
@@ -793,7 +806,8 @@ test('return proof upload is required for new admin and tracked returns', () => 
     assert.match(storefrontRoutes, /returnProofUpload[\s\S]*createTrackedReturnRequest/);
     assert.match(returnController, /buildProofFromFiles\(req\.files \|\| \{\}\)/);
     assert.match(publicController, /buildProofFromFiles\(req\.files \|\| \{\}\)/);
-    assert.match(publicController, /proof:\s*\{/);
+    assert.match(publicController, /ReturnRequest\.create\(\{[\s\S]*?\bproof,/);
+    assert.doesNotMatch(read('services/orderPrivacyService.js'), /request\.proof/);
     assert.match(adminReturns, /proofImages/);
     assert.match(adminReturns, /multipart\/form-data/);
     assert.match(trackPage, /returnProofImages/);

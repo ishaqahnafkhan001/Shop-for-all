@@ -3,7 +3,11 @@ const test = require('node:test');
 const Shop = require('../models/Shop');
 const Order = require('../models/Order');
 const User = require('../models/User');
+const Account = require('../models/Account');
+const ShopMembership = require('../models/ShopMembership');
+const { checkAuthenticatedBuyer, buildCheckoutIdentity } = require('../services/checkout/checkoutIdentity');
 const { baseTemplate } = require('../services/mail/templates/baseTemplate');
+const { sendMail } = require('../services/mail/mailService');
 const {
     ORDER_RECEIPT_QUEUE, ORDER_RECEIPT_JOB, formatOrderDetails,
     enqueueOrderReceipt, processOrderReceiptJob, notifyCustomerOrderStatus
@@ -22,7 +26,32 @@ const order = {
     shipping: { zone: 'Inside Dhaka', address: { addressLine: 'Road 1', city: 'Dhaka' } }
 };
 
-test('placement and confirmation emails show order snapshots, never internal buying price', async () => {
+const mockVerifiedRecipient = async t => {
+    const queries = {};
+    const customer = new User({
+        ...order.customer, shop_id: shopId, account_id: '507f1f77bcf86cd799439014',
+        membership_id: '507f1f77bcf86cd799439015'
+    });
+    const leanQuery = result => ({ select: () => ({ session: () => ({ lean: async () => result }) }) });
+    t.mock.method(User, 'findOne', query => {
+        queries.customer = query;
+        return { select: () => ({ session: async () => customer }) };
+    });
+    t.mock.method(Account, 'findOne', () => leanQuery({ email: customer.email, emailVerified: true }));
+    t.mock.method(ShopMembership, 'findOne', () => leanQuery({ _id: customer.membership_id }));
+    const buyer = await checkAuthenticatedBuyer({ shopId, user: {
+        role: 'Customer', _id: customerId, shopId, accountId: customer.account_id, membershipId: customer.membership_id
+    } });
+    const checkoutIdentity = buildCheckoutIdentity(buyer);
+    t.mock.method(Order, 'findOne', query => {
+        queries.order = query;
+        return { select: () => ({ lean: async () => ({ ...order, customer: customerId, checkoutIdentity }) }) };
+    });
+    return queries;
+};
+
+test('placement and confirmation emails show order snapshots, never internal buying price', async t => {
+    await mockVerifiedRecipient(t);
     const original = Shop.findById;
     Shop.findById = () => ({ select: () => ({ lean: async () => ({ shopName: 'ADI' }) }) });
     const sent = [];
@@ -53,6 +82,12 @@ test('placement and confirmation emails show order snapshots, never internal buy
     assert.match(formatOrderDetails(order), /Payment: COD/);
 });
 
+test('mail service refuses placeholder recipients before transport selection', async t => {
+    const transport = t.mock.method(require('nodemailer'), 'createTransport', () => assert.fail('Unexpected transport.'));
+    await assert.rejects(sendMail({ to: 'opaque@checkout.invalid' }), { code: 'MAILBOX_UNAVAILABLE' });
+    assert.equal(transport.mock.callCount(), 0);
+});
+
 test('receipt is a separate durable job in the checkout transaction', async () => {
     const session = { marker: 'checkout-transaction' };
     let scheduled;
@@ -70,16 +105,11 @@ test('receipt is a separate durable job in the checkout transaction', async () =
     }), null);
 });
 
-test('receipt processor fetches the order and customer within the job tenant', async () => {
-    const originals = { orderFind: Order.findOne, userFind: User.findOne };
-    const queries = {};
-    Order.findOne = query => { queries.order = query; return { lean: async () => ({ ...order, customer: customerId }) }; };
-    User.findOne = query => { queries.customer = query; return { select: () => ({ lean: async () => order.customer }) }; };
+test('receipt processor fetches the order and customer within the job tenant', async t => {
+    const queries = await mockVerifiedRecipient(t);
     let sent;
-    try {
-        await processOrderReceiptJob({ name: ORDER_RECEIPT_JOB, shop_id: shopId,
-            payload: { orderId: order._id, customerId } }, async input => { sent = input; });
-    } finally { Order.findOne = originals.orderFind; User.findOne = originals.userFind; }
+    await processOrderReceiptJob({ name: ORDER_RECEIPT_JOB, shop_id: shopId,
+        payload: { orderId: order._id, customerId } }, async input => { sent = input; });
     assert.equal(queries.order.shop_id, shopId);
     assert.equal(queries.order.customer, customerId);
     assert.equal(queries.customer.shop_id, shopId);
@@ -94,8 +124,9 @@ test('both checkout paths enqueue the receipt before commit and worker handles i
     const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
     for (const file of ['controllers/orderController.js', 'controllers/publicController.js']) {
         const source = read(file);
-        assert.ok(source.indexOf('await enqueueOrderReceipt(') < source.indexOf('await session.commitTransaction();',
-            source.indexOf('await enqueueOrderReceipt(')));
+        assert.match(source, /executeCheckout\(\{[\s\S]*?place: async \(session,[\s\S]*?await enqueueOrderReceipt\(\{[^}]*session[^}]*\}\);[\s\S]*?afterCommit:/);
+        const runner = read('services/checkout/checkoutExecution.js');
+        assert.match(runner, /await place\(session,[\s\S]*?await store.notify\([\s\S]*?await session.commitTransaction\(\);/);
     }
     const worker = read('workers/index.js');
     assert.match(worker, /\[ORDER_RECEIPT_QUEUE\]: processOrderReceiptJob/);

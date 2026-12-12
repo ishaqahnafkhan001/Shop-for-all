@@ -58,7 +58,8 @@ const generalLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
     max: isProduction ? 1000 : 5000,
     standardHeaders: true,
-    legacyHeaders: false
+    legacyHeaders: false,
+    message: req => ({ success: false, code: 'RATE_LIMITED', requestId: req.id, error: 'Too many requests. Please try again later.' })
 });
 
 const authLimiter = rateLimit({
@@ -79,7 +80,7 @@ const publicWriteLimiter = rateLimit({
     max: isProduction ? 60 : 600,
     standardHeaders: true,
     legacyHeaders: false,
-    message: { error: 'Too many requests. Please try again later.' }
+    message: req => ({ success: false, code: 'RATE_LIMITED', requestId: req.id, error: 'Too many requests. Please try again later.' })
 });
 
 const sanitizeMongoOperators = (value) => {
@@ -188,6 +189,10 @@ app.get('/', (req, res) => {
     res.send('API is running successfully...');
 });
 
+// Express defaults to echoing the URL on unmatched routes, including path tokens.
+app.use((req, res) => res.status(404).json({
+    success: false, code: 'ROUTE_NOT_FOUND', requestId: req.id, error: 'Route not found.'
+}));
 app.use(errorHandler);
 
 const PORT = process.env.PORT || 5000;

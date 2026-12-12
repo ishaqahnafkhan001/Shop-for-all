@@ -4,8 +4,9 @@ const { randomUUID, createHash } = require('node:crypto');
 const { isDeepStrictEqual } = require('node:util');
 const { PLAN_ORDER } = require('../config/subscriptionPlans');
 const { parseCustomDomainAssignment } = require('../utils/domainUtils');
-const manifest = require('./001-indexes.json');
-const VERSION = '001-indexes';
+const original = require('./001-indexes.json');
+const manifest = { ...original, ...require('./002-checkout.json') };
+const VERSION = '002-checkout';
 const checksum = createHash('sha256').update(JSON.stringify(manifest)).digest('hex');
 const indexName = ([key, options]) => options.name || Object.entries(key).flat().join('_');
 const lockName = 'schema-writer';
@@ -103,8 +104,16 @@ async function inspect(db, { preflight = false, now = new Date() } = {}) {
     return { version: VERSION, checksum, missing, blocked, retained };
 }
 
+async function checkPrevious(records) {
+    const old = await records.findOne({ _id: '001-indexes' });
+    if (!old) return;
+    if (old.checksum !== createHash('sha256').update(JSON.stringify(original)).digest('hex')) throw fail('MANIFEST_CHANGED');
+    if (old.state !== 'verified') throw fail('PRIOR_MIGRATION_INCOMPLETE');
+}
+
 async function verifyRuntime(db) {
     const records = db.collection('_schemaMigrations');
+    await checkPrevious(records);
     const state = await records.findOne({ _id: VERSION });
     if ((state && (state.checksum !== checksum || state.state !== 'verified'))
         || await records.findOne({ _id: lockName })) throw fail('SCHEMA_REVIEW_REQUIRED');
@@ -121,6 +130,7 @@ async function migrate(db, { apply = false, afterCreate } = {}) {
         throw fail('WRITABLE_APPLICATION_REPLICA_REQUIRED');
     }
     const records = db.collection('_schemaMigrations', { writeConcern: { w: 'majority' } });
+    await checkPrevious(records);
     const prior = await records.findOne({ _id: VERSION });
     if (prior && prior.checksum !== checksum) throw fail('MANIFEST_CHANGED');
     if (!apply) return inspect(db, { preflight: true });

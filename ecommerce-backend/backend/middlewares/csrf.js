@@ -97,6 +97,8 @@ const csrfProtection = (req, res, next) => {
     ) {
         return res.status(403).json({
             success: false,
+            requestId: req.id,
+            code: 'INVALID_CSRF',
             error: 'Invalid CSRF token'
         });
     }

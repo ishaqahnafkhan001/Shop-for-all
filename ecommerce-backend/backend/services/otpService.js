@@ -275,7 +275,7 @@ const consumeVerifiedOtpProof = async ({
         { session }
     );
     if (!consumed.modifiedCount) return { success: false, error: INVALID_OTP_RESPONSE, code: 'INVALID_OTP' };
-    return { success: true };
+    return { success: true, proofUntil: record.verificationTokenExpiresAt };
 };
 
 module.exports = {

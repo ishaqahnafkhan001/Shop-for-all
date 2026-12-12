@@ -14,11 +14,12 @@ const otpRateLimiter = rateLimit({
     standardHeaders: true,
     legacyHeaders: false,
     keyGenerator: (req) => `${ipKeyGenerator(req.ip)}:${String(getIdentifier(req)).trim().toLowerCase()}`,
-    message: {
+    message: req => ({
         success: false,
+        requestId: req.id,
         code: 'OTP_RATE_LIMITED',
         error: 'Too many verification attempts. Please try again later.'
-    }
+    })
 });
 
 module.exports = {

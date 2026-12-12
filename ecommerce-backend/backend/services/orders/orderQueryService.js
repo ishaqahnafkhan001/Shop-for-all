@@ -1,5 +1,6 @@
 const Order = require('../../models/Order');
 const User = require('../../models/User');
+const { HISTORY_FIELDS, DETAIL_FIELDS } = require('../orderPrivacyService');
 const { buildPagination } = require('../../utils/pagination');
 const {
     normalizePage,
@@ -12,16 +13,18 @@ const {
 const getCustomerOrders = async ({ customerId, shopId }) => (
     Order.find({
         customer: customerId,
-        shop_id: shopId
-    }).sort({ createdAt: -1 })
+        shop_id: shopId,
+        isDeleted: { $ne: true }
+    }).select(HISTORY_FIELDS).sort({ createdAt: -1 }).lean()
 );
 
 const getCustomerOrderById = async ({ orderId, customerId, shopId }) => (
     Order.findOne({
         _id: orderId,
         customer: customerId,
-        shop_id: shopId
-    })
+        shop_id: shopId,
+        isDeleted: { $ne: true }
+    }).select(DETAIL_FIELDS).lean()
 );
 
 const STATUS_VALUES = new Set(['Pending', 'Confirmed', 'Processing', 'Shipped', 'Delivered', 'Cancelled', 'Returned']);

@@ -78,7 +78,7 @@ const publicOrderLookupLimiter = rateLimit({
     max: process.env.NODE_ENV === 'production' ? 30 : 300,
     standardHeaders: true,
     legacyHeaders: false,
-    message: { success: false, error: 'Too many order access attempts. Please try again later.' }
+    message: req => ({ success: false, code: 'ORDER_RATE_LIMITED', requestId: req.id, error: 'Too many order access attempts. Please try again later.' })
 });
 
 const publicOrderActionLimiter = rateLimit({
@@ -86,7 +86,7 @@ const publicOrderActionLimiter = rateLimit({
     max: process.env.NODE_ENV === 'production' ? 20 : 200,
     standardHeaders: true,
     legacyHeaders: false,
-    message: { success: false, error: 'Too many order actions. Please try again later.' }
+    message: req => ({ success: false, code: 'ORDER_RATE_LIMITED', requestId: req.id, error: 'Too many order actions. Please try again later.' })
 });
 
 // ======================================================
@@ -199,6 +199,13 @@ router.post(
     resolveTenant,
     otpRateLimiter,
     verifyCheckoutOtp
+);
+
+router.post(
+    '/:subdomain/checkout/status',
+    resolveTenant,
+    (req, res, next) => req.cookies?.token || req.headers.authorization ? protect(req, res, next) : next(),
+    require('../services/checkout/checkoutExecution').checkoutStatus
 );
 
 router.post(

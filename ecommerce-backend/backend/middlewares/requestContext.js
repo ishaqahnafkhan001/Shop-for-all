@@ -1,14 +1,9 @@
 const crypto = require('crypto');
 const logger = require('../services/logger');
 
-const getSafeUser = (req) => ({
-    userId: req.user?._id || req.user?.id || req.user?.accountId || null,
-    role: req.user?.role || null,
-    shopId: req.tenantId || req.user?.shop_id || req.user?.shopId || null
-});
-
 exports.requestContext = (req, res, next) => {
-    req.id = req.headers['x-request-id'] || crypto.randomUUID();
+    // An inbound ID is untrusted and could itself contain a credential.
+    req.id = crypto.randomUUID();
     res.setHeader('x-request-id', req.id);
 
     const startedAt = Date.now();
@@ -18,10 +13,9 @@ exports.requestContext = (req, res, next) => {
         logger[level]('http_request', {
             requestId: req.id,
             method: req.method,
-            path: req.originalUrl || req.url,
+            route: typeof req.route?.path === 'string' ? req.route.path : '[unmatched]',
             status: res.statusCode,
-            durationMs,
-            ...getSafeUser(req)
+            durationMs
         });
     });
 
