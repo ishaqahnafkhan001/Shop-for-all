@@ -1,0 +1,68 @@
+{
+  "orders": [
+    [
+      {
+        "shop_id": 1,
+        "checkoutIdentity.guestContactDigest": 1,
+        "promotion.code": 1
+      },
+      {}
+    ],
+    [
+      {
+        "shop_id": 1,
+        "promotion.code": 1,
+        "customer": 1
+      },
+      {}
+    ],
+    [
+      {
+        "shop_id": 1,
+        "checkoutIdentity.accountId": 1,
+        "promotion.code": 1
+      },
+      {}
+    ]
+  ],
+  "financialfacts": [
+    [
+      {
+        "shop_id": 1,
+        "order_id": 1,
+        "kind": 1
+      },
+      {}
+    ],
+    [
+      {
+        "kind": 1,
+        "occurredAt": 1
+      },
+      {}
+    ],
+    [
+      {
+        "payment_id": 1,
+        "kind": 1
+      },
+      {
+        "partialFilterExpression": {
+          "payment_id": {
+            "$type": "objectId"
+          }
+        }
+      }
+    ]
+  ],
+  "financeentries": [
+    [
+      {
+        "shop_id": 1,
+        "event": 1,
+        "recordedAt": 1
+      },
+      {}
+    ]
+  ]
+}

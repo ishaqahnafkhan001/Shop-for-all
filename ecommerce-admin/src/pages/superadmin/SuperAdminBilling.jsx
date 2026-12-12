@@ -394,7 +394,7 @@ const SuperAdminBilling = () => {
         { label: 'Past due shops', value: summary.pastDueShops || 0, icon: ShieldAlert, tone: 'amber' },
         { label: 'Pending payments', value: summary.pendingManualPayments || 0, icon: CreditCard, tone: 'indigo' },
         { label: 'Billing suspended', value: summary.suspendedForBilling || 0, icon: AlertTriangle, tone: 'rose' },
-        { label: 'Net payments collected', value: money(summary.netCollected ?? summary.revenueThisMonth ?? 0), icon: Banknote, tone: 'emerald' },
+        { label: 'Net payments collected', value: summary.netCollected == null ? 'Review required' : money(summary.netCollected), icon: Banknote, tone: 'emerald' },
         { label: 'Paid invoices this month', value: summary.paidInvoicesThisMonth || 0, icon: FileText, tone: 'slate' }
     ];
 
@@ -582,6 +582,7 @@ const SuperAdminBilling = () => {
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                {summary.incomplete && <p role="status" className="col-span-full text-sm text-amber-900">Receipt coverage is incomplete. Only dated subscription facts are included. Verify historical payments and refunds before using these totals.</p>}
                 {overviewCards.map(card => {
                     const Icon = card.icon;
                     return (
@@ -895,10 +896,10 @@ const SuperAdminBilling = () => {
             )}
 
             {activeTab === 'Revenue by Plan' && (
-                <SectionCard title="Revenue by Plan" icon={TrendingUp}>
+                <SectionCard title="Recorded gross receipts by plan" icon={TrendingUp}>
                     <div className="grid gap-4 p-5 md:grid-cols-3">
                         {(overview.revenueByPlan || []).length === 0 ? (
-                            <div className="md:col-span-3"><EmptyState message="No paid invoice revenue this month yet." /></div>
+                            <div className="md:col-span-3"><EmptyState message="No dated subscription receipts this month." /></div>
                         ) : overview.revenueByPlan.map(item => (
                             <div key={`${item._id?.plan}-${item._id?.cycle}`} className="rounded-2xl border border-slate-200 bg-slate-50 p-5">
                                 <p className="text-xs font-bold uppercase tracking-wide text-slate-400">{item._id?.plan || 'Unknown'} · {item._id?.cycle || 'monthly'}</p>

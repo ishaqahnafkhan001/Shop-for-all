@@ -111,6 +111,7 @@ function validateCaps(snapshot, reservations) {
 async function checkRefund({ order, returnId, amountPaisa, session, collectedPaisa,
     shippingPaisa = 0, taxPaisa = 0, expectedRefundRevision }) {
     requireTx(session);
+    if (order.financeCorrectionHold) hold();
     const request = await ReturnRequest.findOne({ ...scope(order), _id: returnId, isDeleted: false }).session(session);
     if (!request) hold();
     const snapshot = await receipt(order, request, session);
@@ -134,7 +135,7 @@ async function completeRefund(args) {
     if (!operationId || !actorId || !Number.isSafeInteger(expectedRefundRevision)) hold();
     const { request, proposal, refundRevision } = await checkRefund(args);
     const changed = await Order.updateOne({ _id: order._id, shop_id: order.shop_id, refundRevision,
-        status: order.status, isDeleted: false }, { $inc: { refundRevision: 1 } }, { session });
+        financeCorrectionHold: { $ne: true }, status: order.status, isDeleted: false }, { $inc: { refundRevision: 1 } }, { session });
     if (changed.modifiedCount !== 1) hold();
     request.status = 'Refunded';
     request.updatedBy = actorId;
@@ -148,6 +149,10 @@ async function assertClosable(request, session) {
     if (request.status === 'Rejected' && !request.receivedAt && !request.inventoryRestoredAt &&
         !request.refund?.refundedAt && !request.refund?.financialFactId && request.refund?.status !== 'Refunded') return;
     if (request.status === 'Refunded' && request.refund?.status === 'Refunded' && request.refund.financialFactId) {
+        // Closure and a correction approval must not both commit from a stale review.
+        const changed = await Order.updateOne({ _id: request.order_id, shop_id: request.shop_id,
+            financeCorrectionHold: { $ne: true } }, { $inc: { refundRevision: 1 } }, { session });
+        if (changed.matchedCount !== 1) throw Object.assign(new Error('Finance review required.'), { statusCode: 409 });
         const fact = await FinancialFact.findOne({ _id: request.refund.financialFactId, shop_id: request.shop_id,
             order_id: request.order_id, kind: 'refund', return_id: request._id }).session(session).lean();
         if (fact?.snapshot.operationId && isDeepStrictEqual(components(fact.snapshot), components(request)) &&

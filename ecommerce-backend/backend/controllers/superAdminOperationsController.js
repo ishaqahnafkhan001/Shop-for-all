@@ -613,30 +613,25 @@ exports.revokePlatformSessions = async (req, res) => {
 exports.getPlatformReports = async (req, res) => {
     try {
         const now = new Date();
-        const days = Math.min(365, Math.max(1, Number(req.query.days) || 30));
-        const from = new Date(now.getTime() - days * 24 * 60 * 60 * 1000);
+        const days = Number(req.query.days ?? 30);
+        if (!Number.isInteger(days) || days < 1 || days > 365)
+            return res.status(400).json({ success: false, error: 'Choose a period of 1 to 365 days.' });
+        const { dayKey } = require('../services/orders/reportingMetrics');
+        const from = new Date(+new Date(dayKey(now) + 'T00:00:00+06:00') - (days - 1) * 86400000);
         const [
             shopsCreated,
-            orders,
-            orderRevenue,
+            bookings,
             approvedPayments,
             invoices,
             subscriptionsByPlan,
             subscriptionsByStatus
         ] = await Promise.all([
             Shop.countDocuments({ createdAt: { $gte: from, $lt: now } }),
-            Order.countDocuments({ createdAt: { $gte: from, $lt: now } }),
-            Order.aggregate([
-                { $match: { createdAt: { $gte: from, $lt: now } } },
-                { $group: { _id: null, amount: { $sum: '$pricing.total' } } }
-            ]),
-            PaymentTransaction.aggregate([
-                { $match: { status: { $in: ['approved', 'verified'] }, verifiedAt: { $gte: from, $lt: now } } },
-                { $group: { _id: null, amount: { $sum: '$amount' }, count: { $sum: 1 } } }
-            ]),
+            require('../services/orders/salesReportService').platformBookings(from, now),
+            require('../services/billing/subscriptionReceipts').monthlyReport(from, now),
             Invoice.aggregate([
                 { $match: { createdAt: { $gte: from, $lt: now } } },
-                { $group: { _id: '$status', count: { $sum: 1 }, amount: { $sum: '$amount' } } }
+                { $group: { _id: '$status', count: { $sum: 1 } } }
             ]),
             Subscription.aggregate([{ $group: { _id: '$activePlanSlug', count: { $sum: 1 } } }]),
             Subscription.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }])
@@ -644,17 +639,18 @@ exports.getPlatformReports = async (req, res) => {
         res.json({
             success: true,
             data: {
-                reportingWindow: { from, to: now, days },
+                reportingWindow: { from, to: now, days, timezone: 'Asia/Dhaka' },
                 shopsCreated,
-                orders,
-                orderRevenue: Number(orderRevenue[0]?.amount) || 0,
+                orders: bookings.orders,
+                bookedOrderValue: bookings.amount,
+                bookingIncomplete: bookings.bookingIncomplete,
                 approvedPayments: {
-                    count: Number(approvedPayments[0]?.count) || 0,
-                    amount: Number(approvedPayments[0]?.amount) || 0
+                    count: approvedPayments.paidInvoiceCount,
+                    amount: approvedPayments.netCollected,
+                    incomplete: approvedPayments.incomplete
                 },
                 invoices: Object.fromEntries(invoices.map(row => [row._id || 'unknown', {
-                    count: row.count,
-                    amount: row.amount
+                    count: row.count
                 }])),
                 subscriptionsByPlan: Object.fromEntries(
                     subscriptionsByPlan.map(row => [row._id || 'unknown', row.count])

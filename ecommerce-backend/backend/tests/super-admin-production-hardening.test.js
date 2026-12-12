@@ -263,7 +263,15 @@ test('platform overview uses a bounded reporting window with supporting indexes'
     const paymentModel = read('models/PaymentTransaction.js');
 
     assert.match(controller, /reportFrom/);
-    assert.match(controller, /\$match:\s*\{\s*createdAt:\s*\{\s*\$gte:\s*reportFrom,\s*\$lt:\s*reportTo/);
+    const reports = read('services/orders/salesReportService.js');
+    const receipts = read('services/billing/subscriptionReceipts.js');
+    assert.match(controller, /platformBookings\(reportFrom, reportTo\)/);
+    assert.match(controller, /monthlyReport\(reportFrom, reportTo\)/);
+    assert.match(reports, /bookingsFor\(null, \{ \$gte: from, \$lt: to \}, session\)/);
+    assert.match(reports, /Order\.find\(\{[^\n]*createdAt: dateMatch \}\)\.session\(session\)/);
+    assert.match(reports, /\.select\('shop_id acceptedPricing'\)\.limit\(MAX_ROWS \+ 1\)/);
+    assert.match(receipts, /occurredAt: range/);
+    assert.doesNotMatch(controller, /\$sum:\s*'\$pricing\.total'/);
     assert.match(controller, /reportingWindow:\s*\{/);
     assert.match(orderModel, /orderSchema\.index\(\{\s*createdAt:\s*-1\s*\}\)/);
     assert.match(invoiceModel, /invoiceSchema\.index\(\{\s*status:\s*1,\s*paidAt:\s*1\s*\}\)/);

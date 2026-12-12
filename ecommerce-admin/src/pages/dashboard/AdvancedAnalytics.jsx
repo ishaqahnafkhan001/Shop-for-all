@@ -90,7 +90,7 @@ const AdvancedAnalytics = () => {
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
                 <Stat title="Net product sales" value={`BDT ${(summary.revenue || 0).toLocaleString()}`} icon={TrendingUp} tone="emerald" />
                 <Stat title="Product gross profit" value={summary.profit === null ? "Unavailable" : `BDT ${(summary.profit || 0).toLocaleString()}`} icon={BarChart3} />
-                <Stat title="Average delivered product order" value={`BDT ${Math.round(summary.averageOrderValue || 0).toLocaleString()}`} icon={ShoppingCart} tone="amber" />
+                <Stat title="Average delivered product order" value={summary.averageOrderValue == null ? 'No exact average' : `BDT ${summary.averageOrderValue.toLocaleString()}`} icon={ShoppingCart} tone="amber" />
                 <Stat title="Abandoned Carts" value="Not measured" icon={AlertTriangle} tone="rose" />
                 <Stat title="Returning Customers" value={summary.returningCustomers || 0} icon={Repeat} />
                 <Stat title="Registered customers · Current" value={summary.totalCustomers || 0} icon={Repeat} tone="emerald" />
@@ -125,6 +125,16 @@ const AdvancedAnalytics = () => {
                         ['Completed delivery refunds', summary.shippingRefunds], ['Completed tax refunds', summary.taxRefunds],
                     ].map(([label, amount]) => <div key={label}><dt className="text-sm text-slate-500">{label}</dt><dd className="font-semibold">BDT {Number(amount || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}</dd></div>)}
                 </dl>
+                <dl className="mt-4 grid gap-4 border-t pt-3 sm:grid-cols-3">
+                    {[
+                        ['Booked order value', summary.bookedPaisa],
+                        ['Product claims received', summary.receivedClaimsPaisa],
+                        ['Verified collection flow', summary.collectionPaisa],
+                        ['Verified remittance flow', summary.remittancePaisa]
+                    ].map(([label, amount]) => <div key={label}><dt className="text-sm text-slate-500">{label}</dt>
+                        <dd className="font-semibold">{amount == null ? 'Unavailable' : 'BDT ' + (amount / 100).toLocaleString()}</dd></div>)}
+                </dl>
+                <p className="mt-3 text-xs text-slate-500">Bookings include accepted orders later cancelled. Claims show the product value recorded at receipt, before settlement. Collections and payouts follow their evidence dates and include reversals.</p>
                 <p className="mt-3 text-xs text-slate-500">Delivery charges and tax are separate from product sales. Completed delivery and tax refunds are shown separately. Courier expenses are not yet measured.</p>
             </section>
 

@@ -2,35 +2,29 @@
 const exact = require('../finance/money');
 const VERSION = 'commerce-v2';
 const ACTIVE_ORDER_STATUSES = ['Pending', 'Confirmed', 'Processing', 'Shipped'];
-const minor = value => Math.round(Number(value || 0) * 100);
-const money = value => value / 100;
-
-// Largest-remainder allocation keeps the total exact, including small discounts.
-const allocate = (amount, weights) => {
-    const total = weights.reduce((sum, value) => sum + Math.max(0, value), 0);
-    if (!total) return weights.map(() => 0);
-    const shares = weights.map((weight, index) => {
-        const exact = amount * Math.max(0, weight) / total;
-        return { index, value: Math.floor(exact), remainder: exact - Math.floor(exact) };
-    });
-    let remaining = amount - shares.reduce((sum, share) => sum + share.value, 0);
-    for (const share of [...shares].sort((a, b) => b.remainder - a.remainder || a.index - b.index)) {
-        if (remaining-- > 0) share.value++;
-    }
-    return shares.map(share => share.value);
-};
-
+const minor = value => exact.parseTaka(value ?? 0);
+const money = value => value < 0 ? -exact.toTaka(-value) : exact.toTaka(value);
+const allocate = exact.allocate;
 const orderAmounts = order => {
     const items = order.items || [];
-    const gross = items.map(item => minor(item.total ?? Number(item.price || 0) * Number(item.quantity || 0)));
-    const discount = Math.min(gross.reduce((a, b) => a + b, 0), Math.max(0, minor(order.pricing?.discount)));
-    const recorded = items.every(item => Number.isFinite(item.couponDiscount)) && items.reduce((sum, item) => sum + minor(item.couponDiscount), 0) === discount;
+    if (!items.length || items.length > 500 || items.some(item => !item.productId || !(item.quantity > 0))) {
+        throw new exact.CollectionHold('Invalid historical lines');
+    }
+    const gross = items.map(item => {
+        exact.paisa(item.quantity);
+        const total = item.total != null ? exact.parseTaka(item.total) : exact.multiply(exact.parseTaka(item.price), item.quantity);
+        if (item.price != null && exact.multiply(exact.parseTaka(item.price), item.quantity) !== total) throw new exact.CollectionHold();
+        return total;
+    });
+    const discount = minor(order.pricing?.discount);
+    const recorded = items.every(item => item.couponDiscount != null);
     const allocations = recorded ? items.map(item => minor(item.couponDiscount)) : allocate(discount, gross);
+    if (exact.add(...allocations) !== discount || allocations.some((amount, i) => amount > gross[i])) throw new exact.CollectionHold();
     return items.map((item, index) => ({
         productId: String(item.productId?._id || item.productId), variantId: String(item.variantId || ''), title: item.title,
-        quantity: Number(item.quantity || 0), gross: gross[index], discount: allocations[index],
-        net: gross[index] - allocations[index], cost: minor(Number(item.buyingPrice || 0) * Number(item.quantity || 0)),
-        costKnown: item.buyingPrice !== null && item.buyingPrice !== undefined
+        quantity: item.quantity, gross: gross[index], discount: allocations[index],
+        net: gross[index] - allocations[index], cost: exact.multiply(minor(item.buyingPrice), item.quantity),
+        costKnown: item.buyingPrice != null, unitCost: item.buyingPrice == null ? null : minor(item.buyingPrice)
     }));
 };
 

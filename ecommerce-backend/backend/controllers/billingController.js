@@ -88,7 +88,7 @@ const safeSearchRegex = (value) => {
 };
 
 const getReportingMonthRange = (now = new Date()) => {
-    const offsetMinutes = Number(process.env.REPORTING_TIMEZONE_OFFSET_MINUTES || 360);
+    const offsetMinutes = 360; // Asia/Dhaka, shared with commerce and rollup boundaries.
     const offsetMs = offsetMinutes * 60 * 1000;
     const shifted = new Date(now.getTime() + offsetMs);
     const monthStart = new Date(Date.UTC(
@@ -766,56 +766,15 @@ exports.getSuperAdminBillingOverview = async (req, res) => {
         const { monthStart, nextMonthStart, offsetMinutes } = getReportingMonthRange();
         const soon = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000);
 
-        const [subscriptions, invoices, payments, revenueByPlan, monthlyCollected, monthlyRefunds] = await Promise.all([
+        const [subscriptions, invoices, payments, receipts] = await Promise.all([
             Subscription.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
-            Invoice.aggregate([{ $group: { _id: '$status', count: { $sum: 1 }, amount: { $sum: '$amount' } } }]),
-            PaymentTransaction.aggregate([{ $group: { _id: '$status', count: { $sum: 1 }, amount: { $sum: '$amount' } } }]),
-            Invoice.aggregate([
-                { $match: { status: 'paid', paidAt: { $gte: monthStart, $lt: nextMonthStart } } },
-                {
-                    $lookup: {
-                        from: 'vendorplans',
-                        localField: 'planId',
-                        foreignField: '_id',
-                        as: 'plan'
-                    }
-                },
-                { $unwind: { path: '$plan', preserveNullAndEmptyArrays: true } },
-                {
-                    $group: {
-                        _id: { plan: { $ifNull: ['$plan.name', 'Unknown'] }, cycle: '$billingCycle' },
-                        amount: { $sum: '$amount' },
-                        count: { $sum: 1 }
-                    }
-                },
-                { $sort: { '_id.plan': 1, '_id.cycle': 1 } }
-            ]),
-            Invoice.aggregate([
-                { $match: { status: 'paid', paidAt: { $gte: monthStart, $lt: nextMonthStart } } },
-                {
-                    $group: {
-                        _id: null,
-                        grossCollected: { $sum: '$amount' },
-                        paidInvoiceCount: { $sum: 1 }
-                    }
-                }
-            ]),
-            PaymentTransaction.aggregate([
-                {
-                    $match: {
-                        status: 'refunded',
-                        updatedAt: { $gte: monthStart, $lt: nextMonthStart }
-                    }
-                },
-                { $group: { _id: null, refunds: { $sum: '$amount' } } }
-            ])
+            Invoice.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
+            PaymentTransaction.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
+            require('../services/billing/subscriptionReceipts').monthlyReport(monthStart, new Date(Math.min(Date.now(), +nextMonthStart)))
         ]);
-
         const subCount = Object.fromEntries(subscriptions.map(item => [item._id, item.count]));
         const paymentCount = Object.fromEntries(payments.map(item => [item._id, item.count]));
-        const grossCollected = Number(monthlyCollected[0]?.grossCollected) || 0;
-        const refunds = Number(monthlyRefunds[0]?.refunds) || 0;
-        const paidInvoiceCount = Number(monthlyCollected[0]?.paidInvoiceCount) || 0;
+        const { grossCollected, refunds, paidInvoiceCount, revenueByPlan, incomplete, netCollected } = receipts;
         const [trialsEndingSoon, billingSuspended, pendingApprovalSubscriptions] = await Promise.all([
             Subscription.countDocuments({ status: 'trialing', trialEndsAt: { $lte: soon, $gte: new Date() } }),
             Subscription.countDocuments({ status: 'suspended' }),
@@ -841,11 +800,11 @@ exports.getSuperAdminBillingOverview = async (req, res) => {
                     pastDueShops: (subCount.past_due || 0) + (subCount.grace || 0),
                     pendingManualPayments: paymentCount.pending || 0,
                     suspendedForBilling: billingSuspended,
-                    revenueThisMonth: grossCollected - refunds,
+                    revenueThisMonth: netCollected, incomplete,
                     paidInvoicesThisMonth: paidInvoiceCount,
                     grossCollected,
                     refunds,
-                    netCollected: grossCollected - refunds
+                    netCollected
                 },
                 revenueByPlan,
                 reportingPeriod: {

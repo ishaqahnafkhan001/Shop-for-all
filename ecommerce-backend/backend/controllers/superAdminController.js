@@ -411,7 +411,7 @@ exports.getPlatformOverview = async (req, res) => {
     try {
         const reader = shopReader(req.user.role);
         const reportTo = new Date();
-        const reportFrom = new Date(reportTo.getTime() - (30 * 24 * 60 * 60 * 1000));
+        const reportFrom = require('../services/orders/reportingMetrics').reportInterval({}, reportTo).from;
         const [
             shopCount,
             activeShopCount,
@@ -433,33 +433,12 @@ exports.getPlatformOverview = async (req, res) => {
             Shop.countDocuments({ $or: [{ isActive: false }, { approvalStatus: 'Suspended' }] }),
             User.countDocuments({ role: 'Customer' }),
             Order.estimatedDocumentCount(),
-            Order.aggregate([
-                {
-                    $match: {
-                        createdAt: { $gte: reportFrom, $lt: reportTo }
-                    }
-                },
-                {
-                    $group: {
-                        _id: null,
-                        orders: { $sum: 1 },
-                        revenue: { $sum: '$pricing.total' }
-                    }
-                }
-            ]),
+            require('../services/orders/salesReportService').platformBookings(reportFrom, reportTo),
             Order.countDocuments({ 'payment.status': 'Failed' }),
             getPriorityAlerts(),
             Subscription.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
             Subscription.aggregate([{ $group: { _id: '$activePlanSlug', count: { $sum: 1 } } }]),
-            PaymentTransaction.aggregate([
-                {
-                    $match: {
-                        status: { $in: ['approved', 'verified'] },
-                        verifiedAt: { $gte: reportFrom, $lt: reportTo }
-                    }
-                },
-                { $group: { _id: null, count: { $sum: 1 }, amount: { $sum: '$amount' } } }
-            ]),
+            reader.billing ? require('../services/billing/subscriptionReceipts').monthlyReport(reportFrom, reportTo) : undefined,
             getVerificationSummaryCounts(),
             Job.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
             PlatformAuditLog.find()
@@ -478,13 +457,14 @@ exports.getPlatformOverview = async (req, res) => {
                 suspendedShops: suspendedShopCount,
                 customers: customerCount,
                 orders: orderCount,
-                reportingWindowOrders: orderStats[0]?.orders || 0,
-                platformRevenue: orderStats[0]?.revenue || 0,
-                grossMerchandiseValue: orderStats[0]?.revenue || 0,
-                subscriptionRevenue: reader.billing ? Number(paymentStats[0]?.amount) || 0 : undefined,
-                approvedPayments: reader.billing ? Number(paymentStats[0]?.count) || 0 : undefined,
+                reportingWindowOrders: orderStats.orders,
+                bookedOrderValue: orderStats.amount,
+                bookingIncomplete: orderStats.bookingIncomplete,
+                subscriptionRevenue: reader.billing ? paymentStats.netCollected : undefined,
+                approvedPayments: reader.billing ? paymentStats.paidInvoiceCount : undefined,
                 reportingWindow: {
-                    type: 'rolling_days',
+                    type: 'calendar_days',
+                    timezone: 'Asia/Dhaka',
                     days: 30,
                     from: reportFrom,
                     to: reportTo

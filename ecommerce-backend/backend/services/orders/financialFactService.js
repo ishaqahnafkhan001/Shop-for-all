@@ -38,9 +38,10 @@ const recordRestockFact = async ({ order, request, session }) => {
     const delivery = await ensureDeliveryFact(order, session);
     const lines = orderAmounts(delivery.snapshot);
     const items = request.items.filter(item => item.restockQuantity > 0).map(item => {
-        const original = lines.find(line => line.productId === String(item.productId) && line.variantId === String(item.variantId || ''));
+        const originals = lines.filter(line => line.productId === String(item.productId) && line.variantId === String(item.variantId || ''));
         return { productId: item.productId, variantId: item.variantId, title: item.title,
-            quantity: item.restockQuantity, buyingPrice: original?.costKnown ? money(original.cost) / original.quantity : null };
+            quantity: item.restockQuantity, buyingPrice: originals.length && originals.every(line => line.costKnown && line.unitCost === originals[0].unitCost)
+                ? money(originals[0].unitCost) : null };
     });
     const fact = await append({ shopId: order.shop_id, orderId: order._id, returnId: request._id,
         kind: 'restock', occurredAt: request.receivedAt, snapshot: { items, receivedItems: request.items.map(item => ({ productId: item.productId, variantId: item.variantId, quantity: item.quantity, restockQuantity: item.restockQuantity, refundAmount: item.refundAmount })), source: delivery.snapshot.source }, session });

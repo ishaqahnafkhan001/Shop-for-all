@@ -8,7 +8,8 @@ const labels = {
     collection: 'Customer collection',
     remittance: 'Merchant payout',
     refund: 'Completed refund',
-    reversal: 'Reversal'
+    reversal: 'Reversal',
+    correction: 'Correct a delivery or refund fact'
 };
 const input = 'mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base font-normal text-slate-950';
 const button = 'min-h-11 rounded-lg bg-indigo-700 px-4 text-sm font-bold text-white hover:bg-indigo-800 disabled:opacity-50';
@@ -69,7 +70,7 @@ function EvidenceForm({ proposal, onRecord }) {
         }
         const payload = { reason: fields.reason.trim(), evidence: fields.evidence.trim() };
         if (!proposal) {
-            const amountPaisa = parseFinanceAmount(fields.amount);
+            const amountPaisa = kind === 'correction' && /^0(?:\.0{1,2})?$/.test(fields.amount) ? 0 : parseFinanceAmount(fields.amount);
             if (amountPaisa === null) {
                 setInvalid('Enter a positive BDT amount with up to two decimal places.');
                 return;
@@ -126,6 +127,10 @@ function EvidenceForm({ proposal, onRecord }) {
                             </label>
                         </>
                     )}
+                    {kind === 'correction' && <label>Original fact ID
+                        <input className={input} name="reverses" required pattern="[0-9a-f]{24}" />
+                        <span className="text-xs">Full value only. Approval puts the order on hold for review. No inventory or money moves.</span>
+                    </label>}
                     {kind === 'reversal' && (
                         <label>Original operation ID
                             <input className={input} name="reverses" required minLength={36} maxLength={36} />
@@ -219,6 +224,10 @@ export default function CodReconciliation() {
                         ))}
                     </dl>
                 </SectionCard>
+                {record.recordedFacts?.length > 0 && <SectionCard title="Recorded facts">
+                    <ul className="space-y-2 p-4 text-sm">{record.recordedFacts.map(fact =>
+                        <li key={fact._id}>{fact.kind} <code className="break-all">{fact._id}</code></li>)}</ul>
+                </SectionCard>}
                 {record.approved?.length > 0 && (
                     <SectionCard title="Approved records"><Records entries={record.approved} /></SectionCard>
                 )}

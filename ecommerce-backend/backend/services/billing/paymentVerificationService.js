@@ -170,6 +170,7 @@ const verifyManualPayment = async ({ paymentId, req = null, adminNote = '' }) =>
                 paidAt: verifiedAt,
                 session
             });
+            await require('./subscriptionReceipts').recordReceipt({ payment: currentPayment, invoice: paidInvoice, session });
             const subscription = await activateSubscription({
                 subscription: term, purchasedPlan,
                 subscriptionId: paidInvoice.subscriptionId,

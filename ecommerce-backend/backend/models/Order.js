@@ -381,6 +381,7 @@ const orderSchema = new Schema({
 
     shipmentVersion: { type: Number, default: 0, min: 0, validate: Number.isSafeInteger },
     shipmentState: { type: String, default: 'not_dispatched' },
+    financeCorrectionHold: { type: Boolean, default: false },
     financeRevision: { type: Number, default: 0, min: 0, validate: Number.isSafeInteger },
     acceptedAgreement: { type: Schema.Types.Mixed, immutable: true, select: false, transform: () => undefined },
     acceptedPricing: { type: Schema.Types.Mixed, immutable: true },
@@ -532,6 +533,9 @@ const orderSchema = new Schema({
  * 🚀 Indexes
  */
 orderSchema.index({ shop_id: 1, createdAt: -1 });
+orderSchema.index({ shop_id: 1, 'checkoutIdentity.guestContactDigest': 1, 'promotion.code': 1 });
+orderSchema.index({ shop_id: 1, 'promotion.code': 1, customer: 1 });
+orderSchema.index({ shop_id: 1, 'checkoutIdentity.accountId': 1, 'promotion.code': 1 });
 orderSchema.index({ createdAt: -1 });
 orderSchema.index({ shop_id: 1, status: 1 });
 orderSchema.index({ customer: 1, createdAt: -1 });

@@ -155,7 +155,8 @@ const classifyProduct = (metrics) => {
     };
 };
 
-const getProductMetrics = async ({ shopId, from, to, productId = null }) => {
+const { productPlacements, shopPlacements } = require('../services/orders/placementCounts');
+const getProductMetrics = async ({ shopId, from, to, productId = null, report: existing }) => {
     const shopObjectId = asObjectId(shopId);
     const [events, report, catalog, placed] = await Promise.all([
         AnalyticsEvent.aggregate([
@@ -165,20 +166,14 @@ const getProductMetrics = async ({ shopId, from, to, productId = null }) => {
                 addToCarts: { $sum: { $cond: [{ $eq: ['$eventType', 'add_to_cart'] }, 1, 0] } },
                 checkouts: { $sum: { $cond: [{ $eq: ['$eventType', 'begin_checkout'] }, 1, 0] } }
             } }
-        ]),
-        getSalesReport({ tenantId: shopId, from, to }),
+        ]).limit(10001).option({ maxTimeMS: 6000 }),
+        existing || getSalesReport({ tenantId: shopId, from, to, productId }),
         Product.find({ shop_id: shopObjectId, isDeleted: false, ...(productId ? { _id: productId } : {}) })
-            .select('title slug category images pricing averageRating numReviews variants.stock isActive status').lean(),
-        // Count each accepted order once per product even when it contains multiple variants.
-        Order.aggregate([
-            { $match: { shop_id: shopObjectId, isDeleted: false, createdAt: { $gte: from, $lt: to },
-                ...(productId && { 'items.productId': asObjectId(productId) }) } },
-            { $unwind: '$items' },
-            ...(productId ? [{ $match: { 'items.productId': asObjectId(productId) } }] : []),
-            { $group: { _id: { product: '$items.productId', order: '$_id' } } },
-            { $group: { _id: '$_id.product', orders: { $sum: 1 } } }
-        ])
+            .select('title slug category images pricing averageRating numReviews variants.stock isActive status').sort({ _id: 1 }).limit(10001).maxTimeMS(5000).lean(),
+        productPlacements(shopObjectId, from, to, productId && asObjectId(productId))
     ]);
+    if ([placed, events, catalog].some(rows => rows.length > 10000))
+        throw Object.assign(new Error('Choose a product or a shorter reporting period.'), { statusCode: 422 });
     const placements = new Map(placed.map(row => [String(row._id), row.orders]));
     const eventMap = new Map(events.map(row => [String(row._id), row]));
     const salesMap = new Map(report.products.filter(row => !productId || row._id === String(productId)).map(row => [row._id, row]));
@@ -230,14 +225,14 @@ exports.getGrowthOverview = async (req, res) => {
             }
         ]);
 
-        const products = await getProductMetrics({ shopId, from, to });
+        const report = await getSalesReport({ tenantId: shopId, from, to });
+        const products = await getProductMetrics({ shopId, from, to, report });
         const bestProduct = products.find(item => !item.product.archived && item.deliveredOrders > 0 && item.revenue > 0) || null;
         const needsAttention = products.find(item => ['fix_before_ads', 'checkout_problem'].includes(item.label)) || null;
-        const totalDeliveredRevenue = products.reduce((sum, item) => sum + (Number(item.revenue) || 0), 0);
         const totals = {
             ...(summary || { views: 0, addToCarts: 0, checkouts: 0, orders: 0 }),
-            orders: await Order.countDocuments({ shop_id: shopId, isDeleted: false, createdAt: { $gte: from, $lt: to } }),
-            revenue: totalDeliveredRevenue
+            orders: await shopPlacements(shopId, from, to),
+            revenue: report.summary.revenue, dataWarnings: report.meta.warnings
         };
 
         res.status(200).json({
@@ -290,7 +285,9 @@ exports.getGrowthProductDetail = async (req, res) => {
             return res.status(404).json({ success: false, error: 'Product not found' });
         }
 
+        const productReport = await getSalesReport({ tenantId: req.tenantId, from, to, productId: req.params.productId });
         const [metrics] = await getProductMetrics({
+            report: productReport,
             shopId: req.tenantId,
             from, to,
             productId: req.params.productId
@@ -319,7 +316,6 @@ exports.getGrowthProductDetail = async (req, res) => {
             },
             { $sort: { '_id.year': 1, '_id.month': 1, '_id.day': 1 } }
         ]);
-        const productReport = await getSalesReport({ tenantId: req.tenantId, from, to, productId: req.params.productId });
         const dailyOrders = await Order.aggregate([
             { $match: { shop_id: asObjectId(req.tenantId), isDeleted: false,
                 'items.productId': asObjectId(req.params.productId), createdAt: { $gte: from, $lt: to } } },

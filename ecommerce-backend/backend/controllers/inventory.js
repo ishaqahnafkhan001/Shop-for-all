@@ -3,7 +3,8 @@ const InventoryLog = require('../models/InventoryLog');
 const InventoryMutation = require('../models/InventoryMutation');
 const Product = require('../models/Product');
 const cache = require('../services/cacheService');
-const Order = require('../models/Order');
+const { businessPeriod, topProductsFor, getLowStockRows, getRevenueAnalyticsData } = require('../services/orders/orderAnalyticsService');
+const { getSalesReport } = require('../services/orders/salesReportService');
 const { enqueueLowStockAlertFromStockChange } = require('../services/inventoryLowStockAlertService');
 const { stockSnapshot, stockCondition, reviewRequired, assertAggregateAfterCredit } = require('../services/inventoryQuantity');
 
@@ -112,14 +113,15 @@ exports.getStockMovement = async (req, res) => {
     try {
         const shopId = new mongoose.Types.ObjectId(req.tenantId);
 
+        const { from, to } = businessPeriod(req.query);
         const data = await InventoryLog.aggregate([
-            { $match: { shop_id: shopId } },
+            { $match: { shop_id: shopId, createdAt: { $gte: from, $lt: to } } },
             {
                 $group: {
                     _id: {
                         // FIX: $dateToString produces zero-padded "2025-01-05" instead of
                         // $concat/$toString which produced un-padded "2025-1-5", breaking sort
-                        date: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt' } }
+                        date: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt', timezone: 'Asia/Dhaka' } }
                     },
                     stockIn: {
                         $sum: { $cond: [{ $gt: ['$change', 0] }, '$change', 0] }
@@ -144,7 +146,7 @@ exports.getStockMovement = async (req, res) => {
 
     } catch (err) {
         console.error("Stock movement error:", err);
-        res.status(500).json({ success: false, error: "Failed to fetch stock movement" });
+        res.status(err.statusCode || 500).json({ success: false, error: "Failed to fetch stock movement" });
     }
 };
 
@@ -156,113 +158,25 @@ exports.getStockMovement = async (req, res) => {
  */
 exports.getTopProducts = async (req, res) => {
     try {
-        const shopId = new mongoose.Types.ObjectId(req.tenantId);
-
-        const topProducts = await InventoryLog.aggregate([
-            {
-                $match: {
-                    shop_id: shopId,
-                    type: 'ORDER',
-                    change: { $lt: 0 }
-                }
-            },
-            {
-                $group: {
-                    _id: '$productId',
-                    totalSold: {
-                        $sum: { $multiply: ['$change', -1] }
-                    }
-                }
-            },
-            { $sort: { totalSold: -1 } },
-            { $limit: 10 },
-            {
-                $lookup: {
-                    from: 'products',
-                    let: { productId: '$_id' },
-                    pipeline: [
-                        {
-                            $match: {
-                                shop_id: shopId,
-                                $expr: { $eq: ['$_id', '$productId'] }
-                            }
-                        },
-                        {
-                            $project: {
-                                title: 1,
-                                pricing: 1, // <-- FIX 1: Project the entire pricing object (or 'pricing.sellingPrice': 1)
-                                thumbnail: 1,
-                                sellingPrice: 1 // Just in case it's saved at the root level instead
-                            }
-                        }
-                    ],
-                    as: 'product'
-                }
-            },
-            {
-                $unwind: {
-                    path: '$product',
-                    preserveNullAndEmptyArrays: true
-                }
-            },
-            {
-                $project: {
-                    _id: 0,
-                    productId: '$_id',
-                    title: { $ifNull: ['$product.title', 'Unknown Product'] },
-                    // <-- FIX 2: Map to the correct nested field, with fallbacks
-                    price: {
-                        $ifNull: [
-                            '$product.pricing.sellingPrice',
-                            { $ifNull: ['$product.sellingPrice', 0] }
-                        ]
-                    },
-                    thumbnail: '$product.thumbnail',
-                    totalSold: 1
-                }
-            }
-        ]);
-
-        return res.status(200).json({
-            success: true,
-            count: topProducts.length,
-            data: topProducts
-        });
-
-    } catch (error) {
-        console.error("getTopProducts error:", error);
-        return res.status(500).json({
-            success: false,
-            error: "Failed to fetch top products"
-        });
+        const report = await getSalesReport({ tenantId: req.tenantId, ...businessPeriod(req.query) });
+        const data = topProductsFor(report);
+        return res.json({ success: true, count: data.length, data, meta: report.meta });
+    } catch (err) {
+        return res.status(err.statusCode || 500).json({ success: false, error: 'Could not load delivered product rankings.' });
     }
 };
 
-/**
- * @desc    Products with stock at or below threshold
- * @route   GET /api/admin/inventory/low-stock?threshold=5
- * @access  Private (Admin)
- */
 exports.getLowStock = async (req, res) => {
     try {
-        const shopId = req.tenantId;
-        // FIX: Math.max(0, ...) prevents a negative threshold from matching all products
-        const threshold = Math.max(0, Number(req.query.threshold) || 5);
-
-        const products = await Product.find({
-            shop_id: shopId,
-            isDeleted: false,
-            'variants.stock': { $lte: threshold }
-        }).select('title variants');
-
-        res.status(200).json({ success: true, data: products });
-
-    } catch (err) {
-        console.error("Low stock error:", err);
-        res.status(500).json({ success: false, error: "Failed to fetch low stock products" });
+        const raw = req.query.threshold;
+        if (raw !== undefined && (typeof raw !== 'string' || !/^\d+$/.test(raw) || !Number.isSafeInteger(Number(raw))))
+            return res.status(400).json({ success: false, error: 'Choose a nonnegative integer threshold.' });
+        const data = await getLowStockRows(req.tenantId, raw === undefined ? undefined : Number(raw));
+        return res.json({ success: true, data, basis: 'variant stock', limit: 15 });
+    } catch {
+        return res.status(500).json({ success: false, error: 'Failed to fetch low stock products.' });
     }
 };
-
 
 /**
  * @desc    Manual stock adjustments grouped by product
@@ -273,8 +187,9 @@ exports.getStockAdjustments = async (req, res) => {
     try {
         const shopId = new mongoose.Types.ObjectId(req.tenantId);
 
+        const { from, to } = businessPeriod(req.query);
         const data = await InventoryLog.aggregate([
-            { $match: { shop_id: shopId, type: 'MANUAL' } },
+            { $match: { shop_id: shopId, type: 'MANUAL', createdAt: { $gte: from, $lt: to } } },
             {
                 $group: {
                     _id: '$productId',
@@ -305,7 +220,7 @@ exports.getStockAdjustments = async (req, res) => {
 
     } catch (err) {
         console.error("Stock adjustments error:", err);
-        res.status(500).json({ success: false, error: "Failed to fetch stock adjustments" });
+        res.status(err.statusCode || 500).json({ success: false, error: "Failed to fetch stock adjustments" });
     }
 };
 
@@ -317,26 +232,9 @@ exports.getStockAdjustments = async (req, res) => {
  */
 exports.getRevenueOverview = async (req, res) => {
     try {
-        const shopId = new mongoose.Types.ObjectId(req.tenantId);
-
-        const data = await Order.aggregate([
-            { $match: { shop_id: shopId, status: { $ne: 'Cancelled' } } },
-            {
-                $group: {
-                    _id: null,
-                    totalRevenue: { $sum: '$pricing.total' },
-                    totalOrders: { $sum: 1 }
-                }
-            }
-        ]);
-
-        res.status(200).json({
-            success: true,
-            data: data[0] || { totalRevenue: 0, totalOrders: 0 }
-        });
-
+        const { overview, meta } = await getRevenueAnalyticsData({ ...req.query, tenantId: req.tenantId });
+        return res.json({ success: true, data: { totalOrders: overview.totalOrders, totalRevenue: overview.totalRevenue }, meta });
     } catch (err) {
-        console.error("Revenue overview error:", err);
-        res.status(500).json({ success: false, error: "Failed to fetch revenue overview" });
+        return res.status(err.statusCode || 500).json({ success: false, error: 'Failed to fetch revenue overview.' });
     }
 };

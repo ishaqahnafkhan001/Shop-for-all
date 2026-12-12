@@ -26,14 +26,14 @@ function validate(body, approving) {
         fields.push('operationId', 'kind', 'currency', 'amountPaisa', 'externalReference');
         if (!valid(body.operationId, uuid) || body.currency !== 'BDT' || !integer(body.amountPaisa) ||
             !valid(body.externalReference, /^[a-zA-Z0-9_.:-]{6,100}$/) ||
-            !['collection', 'remittance', 'refund', 'reversal'].includes(body.kind)) invalid();
+            !['collection', 'remittance', 'refund', 'reversal', 'correction'].includes(body.kind)) invalid();
         if (body.kind === 'refund') {
             fields.push('returnId', 'shippingPaisa', 'taxPaisa');
             if (!valid(body.returnId, oid) || !integer(body.shippingPaisa ?? 0) || !integer(body.taxPaisa ?? 0)) invalid();
         }
-        if (body.kind === 'reversal') {
+        if (['reversal', 'correction'].includes(body.kind)) {
             fields.push('reverses');
-            if (!valid(body.reverses, uuid)) invalid();
+            if (!valid(body.reverses, body.kind === 'correction' ? oid : uuid)) invalid();
         }
     }
     if (Object.keys(body).some(field => !fields.includes(field))) invalid();
@@ -133,21 +133,28 @@ async function write(req, session) {
     }
     const priorMismatch = order.payment.status === 'Paid' && row.kind === 'collection' &&
         (p || row).referenceHash !== fingerprint('manual-reference', order.payment.verifiedCollection.reference.toUpperCase());
+    const correcting = row.kind === 'correction';
+    const target = correcting && await require('./corrections').targetFor(row, order, state, session);
     if (priorMismatch || (p && p.evidenceHash !== evidenceHash) ||
-        !await eligible(row, state, order, session)) row.event = 'hold';
+        !(correcting ? target : await eligible(row, state, order, session))) row.event = 'hold';
 
     if (row.event === 'approval' && await require('./verification').verify({
         proposalId: String(p._id), operationId, checkerId: actor.accountId, shopId: String(order.shop_id),
         orderId: String(order._id), snapshotHash: row.snapshotHash, evidenceHash, amountPaisa: row.amountPaisa,
-        currency: row.currency, kind: row.kind
+        currency: row.currency, kind: row.kind, reverses: row.reverses, refundRevision: row.refundRevision
     }) !== true) throw fault('FINANCE_VERIFICATION_UNAVAILABLE', 503);
 
+    const applyCorrection = correcting && row.event === 'approval';
     const update = await Order.updateOne({ _id: order._id, shop_id: order.shop_id, isDeleted: false,
-        financeRevision: body.version, status: order.status }, { $inc: { financeRevision: 1 } }, { session });
+        financeRevision: body.version, status: order.status,
+        ...(correcting && { refundRevision: row.refundRevision, financeCorrectionHold: { $ne: true } }) },
+    { $inc: { financeRevision: 1, ...(applyCorrection && { refundRevision: 1 }) },
+        ...(applyCorrection && { $set: { financeCorrectionHold: true } }) }, { session });
     if (update.matchedCount !== 1) conflict();
     const entry = new Entry({ ...row, sealed: seal(row, { evidence: body.evidence,
         reason: body.reason, externalReference: body.externalReference }) });
     await entry.save({ session });
+    if (applyCorrection) await require('./corrections').append(row, target, session);
     if (row.event === 'approval' && row.kind === 'refund') {
         await require('../returns/financeRefund').completeRefund({ ...row, order, session,
             collectedPaisa: state.collectedPaisa, actorId: actor.userId, evidenceId: p._id, expectedRefundRevision: row.refundRevision });
@@ -175,7 +182,7 @@ const record = route(async (req, res) => {
         readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' }, timeoutMS: 12000
     });
     if (row.event === 'hold') review();
-    if (row.event === 'approval' && row.kind === 'refund') {
+    if (row.event === 'approval' && ['refund', 'correction'].includes(row.kind)) {
         await require('../cacheService').delPattern('admin:dashboard-overview:' + row.shop_id + ':*').catch(() => {});
     }
     return res.status(row.event === 'approval' ? 200 : 201).json({ success: true,
@@ -184,6 +191,9 @@ const record = route(async (req, res) => {
 const get = route(async (req, res) => {
     await authorize(principal(req));
     const order = await load(req.params.orderId);
-    return res.json({ success: true, data: await facts(order) });
+    const state = await facts(order);
+    const targets = await FinancialFact.find({ shop_id: order.shop_id, order_id: order._id,
+        kind: { $in: ['delivery', 'refund'] } }).select('_id kind').limit(1001).lean();
+    return res.json({ success: true, data: { ...state, recordedFacts: targets } });
 });
 module.exports = { record, get };

@@ -442,12 +442,7 @@ exports.getDashboardOverview = async (req, res) => {
  */
 exports.getRevenueAnalytics = async (req, res) => {
     try {
-        const { month, year } = req.query;
-        const analytics = await getRevenueAnalyticsData({
-            tenantId: req.tenantId,
-            month,
-            year
-        });
+        const analytics = await getRevenueAnalyticsData({ ...req.query, tenantId: req.tenantId });
 
         return res.status(200).json({
             success: true,
@@ -456,7 +451,7 @@ exports.getRevenueAnalytics = async (req, res) => {
 
     } catch (err) {
         console.error("Revenue analytics error:", err);
-        return res.status(500).json({
+        return res.status(err.statusCode || 500).json({
             success: false,
             error: "Failed to fetch revenue analytics"
         });

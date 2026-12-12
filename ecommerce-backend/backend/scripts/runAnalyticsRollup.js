@@ -1,197 +1,105 @@
-require('dotenv').config();
+'use strict';
 
 const mongoose = require('mongoose');
-const connectDB = require('../config/db');
+const Shop = require('../models/Shop');
+const Product = require('../models/Product');
 const AnalyticsEvent = require('../models/AnalyticsEvent');
-const Order = require('../models/Order');
 const ProductDailyMetric = require('../models/ProductDailyMetric');
 const ShopDailyMetric = require('../models/ShopDailyMetric');
-const logger = require('../services/logger');
-
-const startOfDay = (date) => {
-    const value = new Date(date);
-    value.setUTCHours(0, 0, 0, 0);
-    return value;
+const { dayKey, VERSION } = require('../services/orders/reportingMetrics');
+const { readSales } = require('../services/orders/salesReportService');
+const { productPlacements, shopPlacements } = require('../services/orders/placementCounts');
+const DAY = 86400000;
+const cap = rows => {
+    if (rows.length > 10000) throw Error('Rollup volume requires review.');
+    return rows;
 };
+const rate = (part, total) => total ? Math.round(10000 * part / total) / 100 : 0;
 
-const addDays = (date, days) => new Date(date.getTime() + (days * 24 * 60 * 60 * 1000));
-
-const getRollupDate = () => {
-    if (process.env.ROLLUP_DATE) return startOfDay(new Date(process.env.ROLLUP_DATE));
-    return startOfDay(addDays(new Date(), -1));
-};
-
-const safeRate = (part, total) => (total > 0 ? Number(((part / total) * 100).toFixed(2)) : 0);
-
-const aggregateEvents = async (start, end) => AnalyticsEvent.aggregate([
-    {
-        $match: {
-            createdAt: { $gte: start, $lt: end }
-        }
-    },
-    {
-        $group: {
-            _id: {
-                shop_id: '$shop_id',
-                product_id: '$product_id'
-            },
+async function buildDay(shop_id, from, to, session) {
+    const report = await readSales({ tenantId: shop_id, from, to }, session);
+    const events = cap(await AnalyticsEvent.aggregate([
+        { $match: { shop_id, createdAt: { $gte: from, $lt: to }, origin: 'storefront-v1',
+            eventType: { $in: ['product_view', 'add_to_cart', 'begin_checkout'] } } },
+        { $group: { _id: '$product_id',
             views: { $sum: { $cond: [{ $eq: ['$eventType', 'product_view'] }, 1, 0] } },
             addToCarts: { $sum: { $cond: [{ $eq: ['$eventType', 'add_to_cart'] }, 1, 0] } },
-            checkouts: { $sum: { $cond: [{ $eq: ['$eventType', 'begin_checkout'] }, 1, 0] } },
-            orderEvents: { $sum: { $cond: [{ $eq: ['$eventType', 'order_placed'] }, 1, 0] } }
-        }
-    }
-]);
-
-const aggregateOrders = async (start, end) => Order.aggregate([
-    {
-        $match: {
-            createdAt: { $gte: start, $lt: end },
-            isDeleted: false
-        }
-    },
-    { $unwind: '$items' },
-    {
-        $group: {
-            _id: {
-                shop_id: '$shop_id',
-                product_id: '$items.productId'
-            },
-            orders: { $sum: 1 },
-            deliveredOrders: { $sum: { $cond: [{ $eq: ['$status', 'Delivered'] }, 1, 0] } },
-            revenue: { $sum: '$items.total' },
-            deliveredRevenue: { $sum: { $cond: [{ $eq: ['$status', 'Delivered'] }, '$items.total', 0] } }
-        }
-    }
-]);
-
-const keyFor = ({ shop_id, product_id }) => `${shop_id || 'shop'}:${product_id || 'none'}`;
-
-const rollupDay = async (date = getRollupDate()) => {
-    const start = startOfDay(date);
-    const end = addDays(start, 1);
-    const rolledUpAt = new Date();
-    const [events, orders] = await Promise.all([
-        aggregateEvents(start, end),
-        aggregateOrders(start, end)
-    ]);
-
-    const productMetrics = new Map();
-    const shopMetrics = new Map();
-
-    const ensureProduct = (shop_id, product_id) => {
-        const key = keyFor({ shop_id, product_id });
-        if (!productMetrics.has(key)) {
-            productMetrics.set(key, {
-                shop_id,
-                product_id,
-                date: start,
-                views: 0,
-                addToCarts: 0,
-                checkouts: 0,
-                orders: 0,
-                deliveredOrders: 0,
-                revenue: 0,
-                deliveredRevenue: 0,
-                rolledUpAt
-            });
-        }
-        return productMetrics.get(key);
+            checkouts: { $sum: { $cond: [{ $eq: ['$eventType', 'begin_checkout'] }, 1, 0] } } } },
+        { $limit: 10001 }
+    ]).session(session).option({ maxTimeMS: 5000 }));
+    const products = new Map();
+    const blank = () => ({ shop_id, date: from, metricVersion: VERSION, incomplete: report.meta.incomplete,
+        views: 0, addToCarts: 0, checkouts: 0, orders: 0, deliveredOrders: 0,
+        netSalesPaisa: 0, revenue: 0, deliveredRevenue: 0, rolledUpAt: new Date() });
+    const ensure = id => {
+        const key = String(id);
+        if (!mongoose.isObjectIdOrHexString(key)) throw Error('Missing rollup product identity.');
+        if (!products.has(key)) products.set(key, { ...blank(), product_id: id });
+        return products.get(key);
     };
-
-    const ensureShop = (shop_id) => {
-        const key = String(shop_id);
-        if (!shopMetrics.has(key)) {
-            shopMetrics.set(key, {
-                shop_id,
-                date: start,
-                views: 0,
-                addToCarts: 0,
-                checkouts: 0,
-                orders: 0,
-                deliveredOrders: 0,
-                revenue: 0,
-                deliveredRevenue: 0,
-                rolledUpAt
-            });
-        }
-        return shopMetrics.get(key);
-    };
-
+    const shop = blank();
+    const known = new Set((await Product.find({ shop_id, _id: { $in: events.map(row => row._id).filter(Boolean) } })
+        .select('_id').session(session).maxTimeMS(5000).lean()).map(row => String(row._id)));
     for (const row of events) {
-        const shop_id = row._id.shop_id;
-        const product_id = row._id.product_id;
-        const shop = ensureShop(shop_id);
-        shop.views += row.views || 0;
-        shop.addToCarts += row.addToCarts || 0;
-        shop.checkouts += row.checkouts || 0;
-
-        if (product_id) {
-            const product = ensureProduct(shop_id, product_id);
-            product.views += row.views || 0;
-            product.addToCarts += row.addToCarts || 0;
-            product.checkouts += row.checkouts || 0;
+        if (row._id && !known.has(String(row._id))) continue;
+        for (const field of ['views', 'addToCarts', 'checkouts']) {
+            shop[field] += row[field];
+            if (row._id) ensure(row._id)[field] += row[field];
         }
     }
+    // Only server-side records contribute to placement and monetary fields.
+    shop.orders = await shopPlacements(shop_id, from, to, session);
+    for (const row of cap(await productPlacements(shop_id, from, to, null, session))) ensure(row._id).orders = row.orders;
+    const apply = (metric, row) => Object.assign(metric, { deliveredOrders: row.orders, netSalesPaisa: row.paisa.revenue,
+        revenue: row.revenue, deliveredRevenue: row.revenue });
+    apply(shop, report.summary);
+    for (const row of report.products) apply(ensure(row._id), row);
 
-    for (const row of orders) {
-        const shop_id = row._id.shop_id;
-        const product_id = row._id.product_id;
-        const shop = ensureShop(shop_id);
-        shop.orders += row.orders || 0;
-        shop.deliveredOrders += row.deliveredOrders || 0;
-        shop.revenue += row.revenue || 0;
-        shop.deliveredRevenue += row.deliveredRevenue || 0;
-
-        if (product_id) {
-            const product = ensureProduct(shop_id, product_id);
-            product.orders += row.orders || 0;
-            product.deliveredOrders += row.deliveredOrders || 0;
-            product.revenue += row.revenue || 0;
-            product.deliveredRevenue += row.deliveredRevenue || 0;
-        }
+    // A removed source may leave a stale total. Reset only our own prior rows.
+    const existing = cap(await ProductDailyMetric.find({ shop_id, date: from }).select('product_id metricVersion')
+        .limit(10001).maxTimeMS(5000).session(session).lean());
+    if (existing.some(row => row.metricVersion !== VERSION) ||
+        await ShopDailyMetric.exists({ shop_id, date: from, metricVersion: { $ne: VERSION } }).session(session))
+        throw Error('An incompatible rollup requires review.');
+    for (const row of existing) ensure(row.product_id);
+    if (products.size > 10000) throw Error('Rollup volume requires review.');
+    for (const row of [shop, ...products.values()]) {
+        row.conversionRate = rate(row.orders, row.views);
+        row.checkoutRate = rate(row.checkouts, row.views);
     }
-
-    for (const metric of productMetrics.values()) {
-        metric.conversionRate = safeRate(metric.orders, metric.views);
-        metric.checkoutRate = safeRate(metric.checkouts, metric.views);
-        await ProductDailyMetric.updateOne(
-            { shop_id: metric.shop_id, product_id: metric.product_id, date: start },
-            { $set: metric },
-            { upsert: true }
-        );
-    }
-
-    for (const metric of shopMetrics.values()) {
-        metric.conversionRate = safeRate(metric.orders, metric.views);
-        metric.checkoutRate = safeRate(metric.checkouts, metric.views);
-        await ShopDailyMetric.updateOne(
-            { shop_id: metric.shop_id, date: start },
-            { $set: metric },
-            { upsert: true }
-        );
-    }
-
-    return {
-        date: start.toISOString().slice(0, 10),
-        productMetrics: productMetrics.size,
-        shopMetrics: shopMetrics.size
-    };
-};
-
-if (require.main === module) {
-    connectDB()
-        .then(() => rollupDay())
-        .then((result) => {
-            logger.info('analytics_rollup_completed', result);
-            return mongoose.disconnect();
-        })
-        .then(() => process.exit(0))
-        .catch(async (error) => {
-            logger.error('analytics_rollup_failed', { error });
-            await mongoose.disconnect().catch(() => {});
-            process.exit(1);
-        });
+    return { shop, products };
 }
 
-module.exports = { rollupDay };
+async function rollupDay(date = new Date(Date.now() - DAY)) {
+    const key = dayKey(date);
+    const from = new Date(key + 'T00:00:00+06:00'), to = new Date(+from + DAY);
+    if (+from < Date.now() - AnalyticsEvent.RAW_RETENTION_DAYS * DAY || +from > Date.now())
+        throw Error('Rollup date exceeds the raw observation window.');
+    let productMetrics = 0, shopMetrics = 0;
+    const shops = Shop.find({}).sort({ _id: 1 }).select('_id').lean().cursor({ batchSize: 25 });
+    for await (const { _id: shop_id } of shops) {
+        productMetrics += await mongoose.connection.transaction(async session => {
+            const { shop, products } = await buildDay(shop_id, from, to, session);
+            for (const metric of products.values()) {
+                await ProductDailyMetric.updateOne({ shop_id, product_id: metric.product_id, date: from },
+                    { $set: metric }, { upsert: true, session });
+            }
+            await ShopDailyMetric.updateOne({ shop_id, date: from }, { $set: shop }, { upsert: true, session });
+            return products.size;
+        });
+        shopMetrics++;
+    }
+    return { date: key, productMetrics, shopMetrics };
+}
+
+if (require.main === module) {
+    require('dotenv').config();
+    const logger = require('../services/logger');
+    require('../config/db')()
+        .then(() => rollupDay(process.env.ROLLUP_DATE ? new Date(process.env.ROLLUP_DATE) : undefined))
+        .then(result => logger.info('analytics_rollup_completed', result))
+        .catch(() => { logger.error('analytics_rollup_failed'); process.exitCode = 1; })
+        .finally(() => mongoose.disconnect());
+}
+
+module.exports = { rollupDay, buildDay };

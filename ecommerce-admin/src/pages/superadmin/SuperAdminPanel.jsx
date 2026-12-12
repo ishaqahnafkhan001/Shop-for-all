@@ -153,8 +153,8 @@ const SuperAdminPanel = () => {
             <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
                 <MetricCard label="Total shops" value={overview.shops || 0} />
                 <MetricCard label="Active shops" value={overview.activeShops || 0} />
-                <MetricCard label="Order GMV" value={formatMoney(overview.grossMerchandiseValue)} help="Rolling 30 days" />
-                <MetricCard label="Subscription revenue" value={formatMoney(overview.subscriptionRevenue)} help="Approved in rolling 30 days" />
+                <MetricCard label="Booked order value" value={overview.bookedOrderValue == null ? "Review required" : formatMoney(overview.bookedOrderValue)} help="Last 30 Dhaka calendar days" />
+                <MetricCard label="Net subscription receipts" value={overview.subscriptionRevenue == null ? "Review required" : formatMoney(overview.subscriptionRevenue)} help="Receipts less refunds over 30 days" />
             </div>
 
             {workspaces.length > 0 && (

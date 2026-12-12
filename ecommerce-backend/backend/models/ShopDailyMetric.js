@@ -13,6 +13,9 @@ const shopDailyMetricSchema = new Schema({
         required: true,
         index: true
     },
+    metricVersion: String,
+    incomplete: Boolean,
+    netSalesPaisa: Number,
     views: { type: Number, default: 0 },
     addToCarts: { type: Number, default: 0 },
     checkouts: { type: Number, default: 0 },

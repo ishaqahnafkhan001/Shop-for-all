@@ -239,8 +239,8 @@ const SuperAdminPlatform = () => {
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <div className="rounded-xl bg-slate-50 p-4"><p className="text-xs font-bold uppercase text-slate-500">New shops</p><p className="mt-1 text-2xl font-black">{data?.shopsCreated || 0}</p></div>
                 <div className="rounded-xl bg-slate-50 p-4"><p className="text-xs font-bold uppercase text-slate-500">Orders</p><p className="mt-1 text-2xl font-black">{data?.orders || 0}</p></div>
-                <div className="rounded-xl bg-slate-50 p-4"><p className="text-xs font-bold uppercase text-slate-500">Order GMV</p><p className="mt-1 text-2xl font-black">{formatMoney(data?.orderRevenue)}</p></div>
-                <div className="rounded-xl bg-slate-50 p-4"><p className="text-xs font-bold uppercase text-slate-500">Subscription revenue</p><p className="mt-1 text-2xl font-black">{formatMoney(data?.approvedPayments?.amount)}</p></div>
+                <div className="rounded-xl bg-slate-50 p-4"><p className="text-xs font-bold uppercase text-slate-500">Booked order value</p><p className="mt-1 text-2xl font-black">{data?.bookedOrderValue == null ? "Review required" : formatMoney(data.bookedOrderValue)}</p></div>
+                <div className="rounded-xl bg-slate-50 p-4"><p className="text-xs font-bold uppercase text-slate-500">Net subscription receipts</p><p className="mt-1 text-2xl font-black">{data?.approvedPayments?.amount == null ? "Review required" : formatMoney(data.approvedPayments.amount)}</p></div>
             </div>
             <div className="grid gap-4 lg:grid-cols-2">
                 {[
