@@ -21,7 +21,7 @@ EA-13 and EA-14 remain pending independent acceptance. Batch 2 had fixed the uns
 | 002-checkout | 74 | 418 | `92a76065603b39b820d683c1e70cd2ad4b3163d40f19a47b4127686ff7f9ebd3` |
 | 003-recovery | 74 | 422 | `65f4fcf710f920f859c2c30f838080de4305b142a7854f92896f91b02ae85e51` |
 
-These counts apply to 3A. Later releases append immutable deltas. Use the latest shipped ID from `migrations/manifest.js` for a new apply. Pinned digests detect drift within a trusted release. They depend on independent review and control of both code and manifest files.
+The table above records 3A. The 3B release 004-finance extends the catalog to 75 collections and 426 indexes. The closing 005-shipment release extends it to 76 and 432. The full chain and digests are included in verification-results.json. Allow only insert and read access to immutable finance entries and financial facts for runtime roles. Keep stale legacy courier jobs quarantined throughout cutover. Use the latest shipped ID from `migrations/manifest.js` for a new apply. Pinned digests detect drift within a trusted release. They depend on independent review and control of both code and manifest files.
 
 ## Safety and compatibility
 

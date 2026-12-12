@@ -77,3 +77,16 @@ The successful cases check every key and returned order ID, ordered quantity and
 ## Remaining risks
 
 The concurrent test deliberately uses only two active buyers. The observed retries while stock was plentiful matter for availability. Wider concurrency, larger catalogs, replicated write latency, sustained customer traffic and production-shaped inventory alert traffic need separate testing against approved performance goals. Serial stock writes and post-commit per-line alert work still amplify the command count. A low peak pool occupancy in this experiment cannot establish deployment capacity.
+
+## Closing candidate repeat
+
+The same isolated driver on the final snapshot passed in 97.07 seconds. The environment was shared with regression tests. These two synthetic runs are not a controlled performance comparison. The complete repeat measurements are in the workloadRepeat field of verification-results.json.
+
+| Basket | Purchases | Commands | Purchase p50 / p95 / p99 in ms | Peak in-use connections | Peak process RSS in MiB |
+|---|---:|---:|---|---:|---:|
+| Single | 100 | 4,101 | 59.2 / 79.3 / 105.2 | 2 | 220.3 |
+| Maximum | 30 | 11,520 | 236.6 / 292.9 / 341.7 | 2 | 285.1 |
+| Sale and coupon | 30 | 11,730 | 266.7 / 392.5 / 400.1 | 2 | 257.4 |
+| Contended | 40 | 18,345 | 397.4 / 1,082.6 / 1,133.5 | 3 | 340.0 |
+
+The repeat completed 200 orders in 220 POSTs with 80 write conflicts, 60 internal retries and 20 same-key customer retries. All 12,350 measured line commands and 200 commits had driver limits. There were no observed same-session overlaps or pool checkout failures. Production traffic, working set size and service objectives remain untested.

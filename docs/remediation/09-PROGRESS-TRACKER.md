@@ -1,5 +1,22 @@
 # Production remediation tracker · 12 December 2026
 
+## Batch 3 · Release BLOCKED
+
+[Batch summary](batch-03/11-BATCH-03-SUMMARY.md) · [Evidence](batch-03/verification-results.json) · [Issue register](10-ISSUE-STATUS.json) · [Release blockers](batch-03/10-REMAINING-RELEASE-BLOCKERS.md)
+
+Checkpoints 36cce4b, 69fa51b and 4b7236a cover recovery, COD finance and dispatch. The original 153 findings, 108 release flags, severities, estimates and historical observations are unchanged. Each batch03 entry distinguishes current implementation, test scope, independent acceptance, migration, operational proof and remaining risk.
+
+| Current engineering status | Count | Movement |
+|---|---:|---|
+| OPEN | 111 | Nine findings advanced to implementation or review. |
+| BLOCKED | 14 | Existing blockers remain. |
+| IN_PROGRESS | 7 | CO-13, CO-14, CO-20 and PL-18 join the prior three. External handoff, recovery and complete monetary coverage require more work. |
+| CONTAINED | 1 | CO-05 remains COD only. |
+| FIXED_PENDING_REVIEW | 20 | CO-10, CO-11, CO-15, CO-17 and CO-45 join the prior fifteen on local evidence. |
+| VERIFIED | 0 | No formal independent sign-off. |
+
+The separately tracked defects in report 10 do not change the intake denominator. Earlier sections below are historical checkpoints.
+
 ## Batch 2 · Release BLOCKED
 
 [Implementation summary](batch-02/09-BATCH-02-SUMMARY.md) · [Issue register](10-ISSUE-STATUS.json) · [Local evidence](batch-02/verification-results.json) · [Release gates](08-RELEASE-GATES.md)

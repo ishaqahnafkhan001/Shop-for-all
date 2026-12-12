@@ -1,5 +1,15 @@
 # Release gates
 
+## Batch 3 decision · 12 December 2026
+
+**BLOCKED.** The [Batch 3 blockers](batch-03/10-REMAINING-RELEASE-BLOCKERS.md) and [local evidence](batch-03/09-REGRESSION-VERIFICATION.md) supersede earlier current-state assessments. Preserve all original 108 pre-launch flags and zero formal verifications.
+
+- Require a restricted-role scrubbed restore rehearsal for the cumulative 005-shipment catalog and data retention controls.
+- Require operational ownership of checkout holds, assisted recovery, key rotation, production load limits and unresolved reservations.
+- Require reviewed grants and private evidence custody, historical COD reconciliation, refund and correction procedures. CO-05 remains CONTAINED.
+- Require provider contracts and sandbox evidence before enabling shipment submission, automated lookup or settlement. Never replay old jobs or release an uncertain handoff on timeout.
+- Require final independent review, hosted CI and approval across all remaining launch risks. No external release action has been taken.
+
 ## Batch 2 decision · 12 December 2026
 
 **BLOCKED.** No production cutover, deployment, historical migration, provider reconciliation or branch protection change is authorized by these results. All 108 original pre-launch flags remain in the register. Zero findings have formal VERIFIED status.
