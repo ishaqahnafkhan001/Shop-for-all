@@ -39,10 +39,14 @@ const safeEnvironment = env => {
     return Object.freeze(owner);
 };
 
+// Only the isolated process-exit probes incur a cold driver startup while
+// their parent is already serving an HTTP fixture on the same replica.
+const crashProbe = process.argv[1] === path.join(__dirname, 'checkoutCrashChild.cjs');
 const createClient = (owner, database) => new mongoose.mongo.MongoClient(
     'mongodb://127.0.0.1:' + owner.port + '/' + database, {
-        directConnection: true, monitorCommands: process.argv[1] === path.join(__dirname, 'checkoutCrashChild.cjs'),
-        serverSelectionTimeoutMS: 5000, connectTimeoutMS: 1500,
+        directConnection: true, monitorCommands: crashProbe,
+        serverSelectionTimeoutMS: crashProbe ? 10000 : 5000,
+        connectTimeoutMS: crashProbe ? 5000 : 1500,
         retryWrites: false, ...(owner.processId ? { replicaSet: replica(owner) } : {})
     }
 );
