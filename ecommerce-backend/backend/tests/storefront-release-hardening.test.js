@@ -293,7 +293,9 @@ test('checkout refresh ignores late tenant response and unmounted completion', a
   }));
   view();
   tenant = 'tenant-b';
-  assert.deepEqual(view(), {});
+  const pendingView = view();
+  assert.equal(pendingView.pending, true);
+  assert.deepEqual(pendingView.products, {});
   pending[1].resolve({
     data: {
       data: [{
@@ -303,7 +305,7 @@ test('checkout refresh ignores late tenant response and unmounted completion', a
     }
   });
   await Promise.resolve();
-  assert.equal(view().p.sellingPrice, 0);
+  assert.equal(view().products.p.sellingPrice, 0);
   pending[0].resolve({
     data: {
       data: [{
@@ -313,7 +315,7 @@ test('checkout refresh ignores late tenant response and unmounted completion', a
     }
   });
   await Promise.resolve();
-  assert.equal(view().p.sellingPrice, 0);
+  assert.equal(view().products.p.sellingPrice, 0);
   runtime.unmount();
 });
 test('checkout totals and coupon payload keep zero with multiple items', async t => {
@@ -664,11 +666,17 @@ function sourceFunction(relative, name, context) {
 for (const audience of ['guest', 'customer']) for (const [override, expected] of [[undefined, 1080], [null, 1080], [0, 0], [200, 180]]) test(audience + ' actual order controller ignores client prices; override ' + override, async t => {
     const originalSecret = process.env.JWT_SECRET;
     const originalCheckoutKeys = process.env.SFA_CHECKOUT_KEYS;
+    const originalProof = process.env.SFA_PROOF_KEYS;
+    process.env.SFA_PROOF_KEYS = JSON.stringify({ active: 'proof', keys: {
+        proof: require('node:crypto').randomBytes(32).toString('hex')
+    } });
     process.env.SFA_CHECKOUT_KEYS = JSON.stringify({ active: 'fixture', keys: {
         fixture: require('node:crypto').randomBytes(32).toString('hex')
     } });
     process.env.JWT_SECRET = require('node:crypto').randomBytes(32).toString('hex');
     t.after(() => {
+        if (originalProof == null) delete process.env.SFA_PROOF_KEYS;
+        else process.env.SFA_PROOF_KEYS = originalProof;
         if (originalCheckoutKeys == null) delete process.env.SFA_CHECKOUT_KEYS;
         else process.env.SFA_CHECKOUT_KEYS = originalCheckoutKeys;
         if (originalSecret == null) delete process.env.JWT_SECRET;
@@ -679,6 +687,7 @@ for (const audience of ['guest', 'customer']) for (const [override, expected] of
   product.isActive = true;
   product.status = 'Published';
   product.shop_id = shopId;
+  product.variants[0].inventory = { reservedStock: 0 };
   product.variants.id = id => product.variants.find(v => v._id === id);
   const user = {
     _id: 'ddddddddddddddddddddddd1',
@@ -724,7 +733,7 @@ for (const audience of ['guest', 'customer']) for (const [override, expected] of
       if (id === '../services/billing/orderAccess') return { authorizeSale: async (tenant, tx) => {
         assert.equal(tenant, shopId);
         assert.equal(tx, session);
-        return { scheduledSales: true, fence: async () => assert.equal(committed, false) };
+        return { scheduledSales: true, assertCurrent: () => assert.equal(committed, false), fence: async () => assert.equal(committed, false) };
       } };
       assert.equal(id, '../services/checkout/checkoutCatalog');
       const catalog = { exports:{} };
@@ -808,6 +817,24 @@ for (const audience of ['guest', 'customer']) for (const [override, expected] of
     guestPaymentSchema: require('../validations/orderValidation').guestPaymentSchema,
     createOrderSchema: require('../validations/orderValidation').createOrderSchema
   };
+  const file = require.resolve('../services/checkout/agreement');
+  const commerce = { exports: {} };
+  const local = require('node:module').createRequire(file);
+  vm.runInNewContext(fs.readFileSync(file, 'utf8'), {
+    module: commerce, Buffer, require(name) {
+      if (name === '../billing/orderAccess' || name === './checkoutCatalog') return context.require('../services/' +
+        (name === './checkoutCatalog' ? 'checkout/checkoutCatalog' : 'billing/orderAccess'));
+      if (name === '../sales/scheduledSaleService') return context;
+      return local(name);
+    }
+  });
+  context.destination = commerce.exports.destination;
+  context.agreement = async args => {
+    const preview = await commerce.exports.agreement({ ...args, preview: true });
+    assert.equal(preview.totalPaisa, (expected * 2 + 80) * 100);
+    return commerce.exports.agreement({ ...args, body: { ...args.body, checkoutQuote: preview.token } });
+  };
+  context.redeemPromotion = async ({ promotionSnapshot }) => assert.equal(promotionSnapshot, null);
   const body = {
     subdomain: 'tenant-a',
     customer: {
@@ -1102,6 +1129,9 @@ for (const audience of ['guest', 'customer']) test(audience + ' checkout: verifi
         expiresAt: new Date(Date.now() + 600000).toISOString()
       }
     };
+    if (url.endsWith('/checkout/quote' + (audience === 'customer' ? '/account' : ''))) {
+      return { data: { quote: { token: 'agreed', totalPaisa: 8000, expiresAt: Date.now() + 60000 } } };
+    }
     if (url.endsWith('/orders')) return new Promise(resolve => {
       finishOrder = () => resolve({
         status: 201,
@@ -1159,11 +1189,15 @@ for (const audience of ['guest', 'customer']) test(audience + ' checkout: verifi
   const first = modal.props.onVerifyCode();
   const duplicate = modal.props.onVerifyCode();
   await duplicate;
-  await Promise.resolve();
-  await Promise.resolve();
-  await Promise.resolve();
+  await first;
+  assert.equal(requests.filter(r => r.url.includes('/checkout/quote')).length, 1);
+  assert.equal(requests.filter(r => r.url.endsWith('/orders')).length, 0);
+  const review = find(view(), n => n.props?.agreement?.quote?.token === 'agreed');
+  const confirmed = review.props.onConfirm();
+  await review.props.onConfirm();
   const orders = requests.filter(r => r.url.endsWith('/orders'));
   assert.equal(orders.length, 1);
+  assert.equal(orders[0].payload.checkoutQuote, 'agreed');
   assert.equal(orders[0].payload.phoneVerificationToken, 'mock-proof');
   assert.equal(orders[0].payload.shipping.quoteToken, 'fixture-quote');
   assert.equal(orders[0].payload.shipping.address.city, 'Dhaka');
@@ -1174,7 +1208,7 @@ for (const audience of ['guest', 'customer']) test(audience + ' checkout: verifi
   } else assert.equal(orders[0].payload.items[0].price, undefined);
   assert.equal(clears, 0);
   finishOrder();
-  await first;
+  await confirmed;
   assert.equal(clears, 1);
 });
 test('OTP responses from a previous tenant are ignored even with identical checkout reset keys', async t => {

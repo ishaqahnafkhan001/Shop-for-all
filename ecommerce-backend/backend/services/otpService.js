@@ -235,7 +235,7 @@ const consumeVerifiedOtpProof = async ({
     purpose,
     verificationToken,
     metadata = {},
-    session
+    session, readOnly = false
 }) => {
     const cleanIdentifier = normalizeIdentifier(identifier);
     const key = buildOtpKey({ purpose, channel, identifier: cleanIdentifier, metadata });
@@ -259,6 +259,7 @@ const consumeVerifiedOtpProof = async ({
         return { success: false, error: INVALID_OTP_RESPONSE, code: 'INVALID_OTP' };
     }
 
+    if (readOnly) return { success: true, proofUntil: record.verificationTokenExpiresAt };
     const consumed = await OTP.updateOne(
         {
             _id: record._id, key, consumedAt: null, usedAt: null,

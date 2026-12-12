@@ -34,7 +34,7 @@ function distribution(samples) {
 // driver command and include aborts and failed commands. Responses are never
 // retained. A second command on the same transaction session is a test failure.
 function observe(client) {
-    let active, inUse = 0, checkingOut = 0;
+    let active, quoteCommands = 0, inUse = 0, checkingOut = 0;
     const inflight = new Map();
     const busySessions = new Set();
     const transactions = new Map();
@@ -58,7 +58,7 @@ function observe(client) {
     client.on('connectionCheckedIn', () => { inUse--; });
 
     client.on('commandStarted', e => {
-        if (!active) return;
+        if (!active) { quoteCommands++; return; }
         active.commands++;
         const { command, commandName } = e;
         if (command.autocommit !== false) return;
@@ -114,11 +114,22 @@ function observe(client) {
         assert.equal(busySessions.size, 0);
     }
     return {
+        observeQuote(timings, counts) {
+            const initial = quoteCommands;
+            const start = performance.now();
+            return () => {
+                timings.push(performance.now() - start);
+                counts.push(quoteCommands - initial);
+            };
+        },
         start(stats) {
             checkIdle();
             active = stats;
         },
-        stop() {
+        async stop() {
+            // HTTP responses may arrive before unrelated pool check-in callbacks.
+            // Allow bounded drain, keeping observation active and all idle assertions.
+            for (let i = 0; i < 40 && (inUse || checkingOut); ++i) await delay(5);
             checkIdle();
             active = null;
         }
@@ -129,7 +140,7 @@ const initialStock = 100000;
 const single = [1];
 const maximum = [100, 16, ...Array(48).fill(8)];
 let contact = 0;
-async function prepare({ ctx, shop, catalog, quantities, promo, guest }) {
+async function prepare({ ctx, shop, catalog, quantities, promo, guest, observeQuote }) {
     const client = guest ? ctx.client() : ctx.customerAClient();
     const phone = String(1700000000 + ++contact).padStart(11, '0');
     const sample = makeCheckoutPayload(catalog[0]);
@@ -144,7 +155,7 @@ async function prepare({ ctx, shop, catalog, quantities, promo, guest }) {
         productId: catalog[i].product._id, variantId: catalog[i].variant._id, quantity
     }));
     const key = randomUUID();
-    const payload = await addCheckoutProof({ shop, payload: {
+    const payload = await addCheckoutProof({ shop, observeQuote, payload: {
         ...form, items, idempotencyKey: key, ...(promo ? { promotionCode: 'SAVEA' } : {})
     } });
     const route = guest ? '/api/public/orders' : '/api/storefront/launchshopa/orders';
@@ -229,7 +240,7 @@ async function negativeControls(work, t) {
         assert.equal(rejected.status, 400);
         assert.equal(rejected.body.code, 'CHECKOUT_LIMIT');
     }
-    // Promotion validation follows all 50 stock writes in both adapters.
+    // A rejected maximum cart must preserve every stock balance.
     const rejected = await request.submit({ promotionCode: 'NO_SUCH_COUPON' });
     assert.equal(rejected.status, 400);
     assert.equal(rejected.body.code, 'INVALID_PROMOTION');
@@ -261,7 +272,8 @@ async function negativeControls(work, t) {
 async function measure(work, { name, quantities, promo, width, waves }, t) {
     const { db, monitor, followups } = work;
     const expected = [];
-    const latency = [], eventual = [];
+    const latency = [], eventual = [], quotes = [], quoteCounts = [];
+    const observeQuote = () => monitor.observeQuote(quotes, quoteCounts);
     const serverMiB = async () => (await db.admin().command({ serverStatus: 1 })).mem.resident;
     const stats = {
         commands: 0, transactionCommands: 0, starts: 0, writeConflicts: 0, overlaps: 0,
@@ -281,7 +293,7 @@ async function measure(work, { name, quantities, promo, width, waves }, t) {
         const requests = [];
         for (let i = 0; i < width; i++) {
             const alternate = work.second && i >= width / 2;
-            requests.push(await prepare({ ...work, ...(alternate ? work.second : {}), quantities, promo, guest: alternate || i === 1 }));
+            requests.push(await prepare({ ...work, observeQuote, ...(alternate ? work.second : {}), quantities, promo, guest: alternate || i === 1 }));
         }
         assert.equal(followups.length, 0);
         sample();
@@ -312,7 +324,7 @@ async function measure(work, { name, quantities, promo, width, waves }, t) {
         } finally {
             clearInterval(interval);
             sample();
-            monitor.stop();
+            await monitor.stop();
         }
     }
     const residentEnd = await serverMiB();
@@ -337,6 +349,7 @@ async function measure(work, { name, quantities, promo, width, waves }, t) {
         await verifyEffects({ ...group, quantities, promo, expected: slice });
     }
     t.diagnostic('WORKLOAD ' + JSON.stringify({
+        ...(quotes.length ? { quoteMs: distribution(quotes), quoteCommands: distribution(quoteCounts), quotes: quotes.length } : {}),
         name, width, waves, orders: n, commands: stats.commands, transactionCommands: stats.transactionCommands,
         withMaxTime: stats.withMaxTime, commitBounded: stats.commitBounded, longestCommitLimit: stats.longestCommitLimit,
         lineCommands: stats.lineCommands, lineBounded: stats.lineBounded, longestLineLimit: stats.longestLineLimit,

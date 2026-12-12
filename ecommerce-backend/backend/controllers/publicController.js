@@ -2,8 +2,8 @@ const { executeCheckout, rejectCheckout, fault } = require('../services/checkout
 const { normalizeGuestContact, createGuestCustomer, buildCheckoutIdentity } = require('../services/checkout/checkoutIdentity');
 const reportingCache = require('../services/cacheService');
 const { guestPaymentSchema } = require('../validations/orderValidation');
-const { totalPaisa } = require('../services/orders/codPolicy');
-const { snapshotCouponDiscounts } = require('../services/orders/reportingMetrics');
+const { agreement, destination } = require('../services/checkout/agreement');
+const { redeemPromotion } = require('../services/promotionService');
 const Shop = require('../models/Shop'); // Or wherever your Shop model is
 const Product = require('../models/Product');
 
@@ -11,19 +11,15 @@ const mongoose = require('mongoose');
 const Order = require('../models/Order');
 const InventoryLog = require('../models/InventoryLog');
 
-const Promotion = require('../models/Promotion');
 const ReturnRequest = require('../models/ReturnRequest');
 const refundValue = require('../services/returns/refundValue');
-const { add, toTaka, buildOrderLineItem } = require('../services/orders/orderPricingService');
-const { evaluatePromotion } = require('../services/promotionService');
 const { enqueueOrderReceipt } = require('../services/orders/orderEmailService');
-const { decrementVariantStockAtomically, sellableStock } = require('../services/inventoryStockService');
+const { decrementVariantStockAtomically } = require('../services/inventoryStockService');
 const {
     enqueueLowStockAlertsForLogs
 } = require('../services/inventoryLowStockAlertService');
 const {
-    applyScheduledSalesToProducts,
-    getScheduledSaleLinePrice
+    applyScheduledSalesToProducts
 } = require('../services/sales/scheduledSaleService');
 const { consumeCheckoutPhoneProof } = require('../services/checkout/checkoutOtpService');
 const ConsentLog = require('../models/ConsentLog');
@@ -175,7 +171,7 @@ const { beforeCancellation, restoreCancelledOrderInventory } = require('../servi
 
 exports.createPublicOrder = async (req, res) => {
     const { error } = guestPaymentSchema.validate(req.body);
-    const { subdomain, customer, shippingAddress, shippingZone, shipping, items, promotionCode,
+    const { subdomain, customer, shippingAddress, shipping, items, promotionCode,
         source, consent, checkoutSessionId, phoneVerificationToken } = req.body || {};
     if (error || typeof subdomain !== 'string' || !subdomain.trim() ||
         typeof customer?.fullName !== 'string' || !customer.fullName.trim() ||
@@ -191,54 +187,10 @@ exports.createPublicOrder = async (req, res) => {
     return executeCheckout({ req, res, guest: true, shopId: resolvedShop?._id, place: async (session, checkoutIdempotencyKey, checkDeadline) => {
         const shop = await getPublicShopBySubdomain(subdomain, session);
         if (!shop || String(resolvedShop._id) !== String(shop._id)) throw fault('INVALID_CHECKOUT');
-        const requestedZone = shipping?.zone || shippingZone;
-
-        let normalizedAddress = shipping?.address && { ...shipping.address };
-
-        if (!normalizedAddress && shippingAddress && typeof shippingAddress === 'object') {
-            normalizedAddress = {
-                fullName: shippingAddress.fullName || customer.fullName,
-                phone: shippingAddress.phone || normalizedCustomerPhone,
-                addressLine: shippingAddress.addressLine || shippingAddress.address,
-                city: shippingAddress.city
-            };
-        }
-
-        if (!normalizedAddress && typeof shippingAddress === 'string') {
-            const parts = shippingAddress
-                .split(',')
-                .map(part => part.trim())
-                .filter(Boolean);
-
-            const city = parts.length > 1 ? parts[parts.length - 1] : '';
-            const addressLine = parts.length > 1
-                ? parts.slice(0, -1).join(', ')
-                : parts[0];
-
-            normalizedAddress = {
-                fullName: customer.fullName,
-                phone: normalizedCustomerPhone,
-                addressLine,
-                city
-            };
-        }
-
-        if (normalizedAddress?.phone) {
-            normalizedAddress.phone = normalizeBDPhone(normalizedAddress.phone) || normalizedAddress.phone;
-        }
-
-        if (
-            !normalizedAddress?.fullName ||
-            !normalizedAddress?.phone ||
-            !normalizedAddress?.addressLine ||
-            !normalizedAddress?.city
-        ) {
-            throw fault('INVALID_CHECKOUT');
-        }
-
-        const deliveryRate = await getOrderShippingRate({ shopId: shop._id, district: normalizedAddress.city, legacyZone: requestedZone, token: shipping?.quoteToken, session });
-        const normalizedShippingCost = deliveryRate.originalCharge;
-
+        const shopId = shop._id;
+        const normalizedAddress = destination(req.body, normalizedCustomerPhone);
+        const deliveryRate = await getOrderShippingRate({ shopId, district: normalizedAddress.city,
+            token: shipping?.quoteToken, session });
         const proof = await consumeCheckoutPhoneProof({
             shopId: shop._id,
             phone: normalizedCustomerPhone,
@@ -253,165 +205,33 @@ exports.createPublicOrder = async (req, res) => {
             marketingOptIn: consent.marketingEmailOptIn === true
         });
 
-        // SECURE ITEM PROCESSING
-        // =========================
-        const itemsWithSecurePrices = [];
-        const promotionItems = [];
+        const cart = await agreement({ body: req.body, shopId, session, customer: null, address: normalizedAddress,
+            deliveryRate, proofUntil: proof.proofUntil, checkDeadline });
+        const { byId, orderItems, pricing, promotion: promotionSnapshot, admission, assertCurrent } = cart;
         const logsToInsert = [];
-
-        let subtotalPaisa = 0;
-
-        const admission = await require('../services/billing/orderAccess').authorizeSale(shop._id, session, promotionCode);
-        const { byId, lines, saleContext } = await require('../services/checkout/checkoutCatalog').checkoutCatalog({
-            items, shopId: shop._id, session, checkDeadline
-        });
-        for (const { item, index, id } of lines) {
-            checkDeadline();
-            const productId = item.productId || item.product;
-            const quantity = Number(item.quantity);
-
-            if (!productId) {
-                throw fault('INVALID_CHECKOUT');
-            }
-
-            if (!Number.isFinite(quantity) || quantity <= 0) {
-                throw fault('INVALID_CHECKOUT');
-            }
-
+        for (const { item, index, id } of cart.lines) {
             const product = byId.get(id);
-
-            if (!product) {
-                throw fault('INVALID_CHECKOUT');
-            }
-
-            if (!product.isActive || product.status !== 'Published') {
-                throw fault('INVALID_CHECKOUT');
-            }
-
-            const requestedVariant = item.variantId ?? item.selectedVariant?._id;
-            const variant = requestedVariant
-                ? product.variants.id(requestedVariant)
-                : product.variants.find(v => sellableStock(v) >= quantity)
-                || product.variants.find(v => v.isActive)
-                || product.variants[0];
-
-            if (!variant) {
-                throw fault('INVALID_CHECKOUT');
-            }
-
-            if (!variant.isActive || variant.status !== 'active') {
-                throw fault('INVALID_CHECKOUT');
-            }
-
+            const variantId = orderItems[index].variantId;
             const stockUpdate = await decrementVariantStockAtomically({
-                timeoutMS: checkDeadline(),
-                product,
-                shopId: shop._id,
-                variantId: variant._id,
-                quantity,
-                session
+                timeoutMS: checkDeadline(), product, shopId, variantId, quantity: item.quantity, session
             });
-
-            const beforeStock = stockUpdate.beforeStock;
-
-            const scheduledSalePrice = admission.scheduledSales && await getScheduledSaleLinePrice({
-                admission, saleContext,
-                shopId: shop._id,
-                product,
-                variant,
-                session
-            });
-            const line = buildOrderLineItem({
-                product, variant, item, unitPriceOverride: scheduledSalePrice?.unitPrice,
-                scheduledSale: scheduledSalePrice?.scheduledSale
-            });
-            if (!Number.isFinite(line.orderItem.buyingPrice)) throw fault('INVALID_CHECKOUT');
-            itemsWithSecurePrices[index] = line.orderItem;
-            promotionItems[index] = line.promotionItem;
-            subtotalPaisa = add(subtotalPaisa, line.subtotalPaisa);
-
             logsToInsert[index] = {
-                shop_id: shop._id,
-                productId: product._id,
-                variantId: variant._id,
-                change: -quantity,
-                type: 'ORDER',
-                beforeStock,
-                afterStock: stockUpdate.afterStock,
-                user: orderCustomer._id,
-                note: 'Public Storefront Order'
+                shop_id: shopId, productId: product._id, variantId, change: -item.quantity, type: 'ORDER',
+                beforeStock: stockUpdate.beforeStock, afterStock: stockUpdate.afterStock, user: orderCustomer._id,
+                note: 'Order placed'
             };
         }
-
-        const calculatedSubtotal = toTaka(subtotalPaisa);
-
-        // =========================
-        // PROMOTION / COUPON
-        // =========================
-        let eligibleProductIds;
-        let discountAmount = 0;
-        let finalShippingCost = normalizedShippingCost;
-        let promotionSnapshot = null;
-
-        const cleanPromotionCode = promotionCode?.trim()?.toUpperCase();
-
-        if (cleanPromotionCode) {
-            const promotionResult = await evaluatePromotion({
-                shopId: shop._id,
-                code: cleanPromotionCode,
-                subtotal: calculatedSubtotal,
-                items: promotionItems,
-                customerId: orderCustomer._id,
-                guestPhone: normalizedCustomerPhone,
-                session
-            });
-
-            if (!promotionResult.valid) {
-                throw fault('INVALID_PROMOTION');
-            }
-
-            discountAmount = promotionResult.discountAmount;
-            eligibleProductIds = promotionResult.eligibleProductIds;
-
-            if (promotionResult.freeShipping) {
-                finalShippingCost = 0;
-            }
-
-            promotionSnapshot = {
-                code: promotionResult.promotion.code,
-                type: promotionResult.promotion.type,
-                discountAmount,
-                freeShipping: Boolean(promotionResult.freeShipping)
-            };
-        }
-
-        // =========================
-        // FINAL TOTAL
-        // =========================
-        const totalAmount = toTaka(totalPaisa({
-            subtotal: calculatedSubtotal, discount: discountAmount, shipping: finalShippingCost
-        }));
-
-        // =========================
-        // CREATE ORDER
-        // =========================
         const [newOrder] = await Order.create([{
-            shop_id: shop._id,
+            shop_id: shopId,
             customer: orderCustomer._id,
             checkoutIdentity: buildCheckoutIdentity(orderCustomer),
-            items: snapshotCouponDiscounts(itemsWithSecurePrices, discountAmount, eligibleProductIds),
-            pricing: {
-                subtotal: calculatedSubtotal,
-                discount: discountAmount,
-                shipping: finalShippingCost,
-                tax: 0,
-                total: totalAmount
-            },
+            acceptedAgreement: cart.accepted,
+            items: orderItems, pricing,
             promotion: promotionSnapshot,
             shipping: {
                 zone: deliveryRate.zone,
-                rateSnapshot: { ...deliveryRate, discount: deliveryRate.originalCharge - finalShippingCost, finalCharge: finalShippingCost },
-                cost: finalShippingCost,
+                rateSnapshot: { ...deliveryRate, discount: deliveryRate.originalCharge - pricing.shipping, finalCharge: pricing.shipping },
+                cost: pricing.shipping,
                 address: normalizedAddress
             },
             payment: {
@@ -441,24 +261,7 @@ exports.createPublicOrder = async (req, res) => {
         }
         await enqueueOrderReceipt({ shopId: shop._id, order: newOrder, customer: orderCustomer, session });
 
-        // =========================
-        // PROMOTION USAGE COUNT
-        // =========================
-        if (promotionSnapshot?.code) {
-            await Promotion.updateOne(
-                {
-                    shop_id: shop._id,
-                    code: promotionSnapshot.code
-                },
-                {
-                    $inc: { usageCount: 1 }
-                }
-            ).session(session);
-        }
-
-        // =========================
-        // INVENTORY LOGS
-        // =========================
+        await redeemPromotion({ shopId, promotionSnapshot, session });
         const logsWithRef = logsToInsert.map((log, index) => ({
             ...log,
             reason: 'order_accepted',
@@ -471,7 +274,7 @@ exports.createPublicOrder = async (req, res) => {
 
         await admission.fence();
         return {
-            order: newOrder, proofUntil: proof.proofUntil,
+            order: newOrder, proofUntil: proof.proofUntil, assertCurrent,
             afterCommit: [
                 () => reportingCache.delPattern('admin:dashboard-overview:' + shop._id + ':*'),
                 () => enqueueLowStockAlertsForLogs(logsWithRef, byId),

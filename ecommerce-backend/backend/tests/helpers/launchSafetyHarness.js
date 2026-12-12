@@ -539,6 +539,7 @@ const seedLaunchSafetyData = async () => {
     };
 };
 
+const checkoutContexts = new Map();
 const createLaunchSafetyContext = async (t) => {
     await connectTestDatabase();
     let server;
@@ -565,7 +566,9 @@ const createLaunchSafetyContext = async (t) => {
             superAdminClient: () => makeAuthedClient(data.identities.superAdmin)
         };
 
+        for (const shop of Object.values(data.shops)) checkoutContexts.set(String(shop._id), context);
         t.after(async () => {
+            for (const shop of Object.values(data.shops)) checkoutContexts.delete(String(shop._id));
             try {
                 await server.close();
                 await clearDatabase();
@@ -614,7 +617,7 @@ const makeCheckoutPayload = ({ product, variant, promotionCode, shippingCost = 0
     }
 });
 
-const addCheckoutProof = async ({ shop, payload, checkoutSessionId = `launch-${crypto.randomUUID()}` }) => {
+const addCheckoutProof = async ({ shop, payload, observeQuote, checkoutSessionId = `launch-${crypto.randomUUID()}` }) => {
     const phone = payload.shippingAddress?.phone || payload.shipping?.address?.phone || payload.customer?.phone;
     const otpResult = await createOtp({
         identifier: normalizeBDPhone(phone),
@@ -635,11 +638,26 @@ const addCheckoutProof = async ({ shop, payload, checkoutSessionId = `launch-${c
         otp: otpResult.otp
     });
 
-    return {
-        ...payload,
-        checkoutSessionId,
-        phoneVerificationToken: verified.verificationToken
-    };
+    const body = { ...payload, checkoutSessionId, phoneVerificationToken: verified.verificationToken };
+    // Exercise the real quote endpoint before submission. Invalid fixtures
+    // still go through the order route so its denial is tested independently.
+    const context = checkoutContexts.get(String(shop._id));
+    if (context) {
+        const guest = !!body.customer;
+        const client = guest ? context.client() : shop.subdomain === 'launchshopb'
+            ? context.customerBClient() : context.customerAClient();
+        const finish = observeQuote?.();
+        const response = await client.unsafePost('/api/storefront/' + shop.subdomain +
+            '/checkout/quote' + (guest ? '' : '/account'), body);
+        finish?.();
+        if (response.status === 200) {
+            assert.ok(response.body.quote?.token);
+            body.checkoutQuote = response.body.quote.token;
+        } else if (![400, 401, 403, 404, 409].includes(response.status)) {
+            throw Error('Quote failed ' + response.status + ' ' + response.body.code);
+        }
+    }
+    return body;
 };
 
 module.exports = {

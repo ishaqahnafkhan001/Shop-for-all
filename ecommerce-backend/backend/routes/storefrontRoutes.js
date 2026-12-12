@@ -198,6 +198,10 @@ router.post(
     verifyCheckoutOtp
 );
 
+const { quoteHandler } = require('../services/checkout/agreement');
+router.post('/:subdomain/checkout/quote', resolveTenant, quoteHandler(true));
+router.post('/:subdomain/checkout/quote/account', resolveTenant, protect, quoteHandler(false));
+
 const discovery = require('../services/checkout/checkoutDiscovery');
 router.post('/:subdomain/checkout/recovery/send-otp', resolveTenant, otpRateLimiter, discovery.send);
 router.post('/:subdomain/checkout/recovery/verify-otp', resolveTenant, otpRateLimiter, discovery.verify);

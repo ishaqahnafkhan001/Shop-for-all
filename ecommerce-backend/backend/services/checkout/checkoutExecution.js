@@ -36,6 +36,10 @@ const issueRecoveryCookie = (req, res, proof, expiresAt) => {
 };
 const fault = code => Object.assign(new Error(code), { code });
 const errors = {
+    QUOTE_CHANGED: [409, 'Prices or terms changed. Review the updated total and confirm again.'],
+    QUOTE_EXPIRED: [409, 'This quote expired. Refresh and confirm the latest total.'],
+    QUANTITY_CONFLICT: [409, 'Choose a valid quantity for the selected option.'],
+    PRODUCT_UNAVAILABLE: [409, 'An option is unavailable. Please review the cart.'],
     SUBSCRIPTION_INACTIVE: [403, 'This store is not accepting new orders.'],
     CHECKOUT_NOT_PLACED: [409, 'The previous purchase did not commit.'],
     CHECKOUT_CONTACT_INVALID: [400, 'Enter a valid checkout email.'],
@@ -58,7 +62,7 @@ function rejectCheckout(req, res, err) {
     const key = Object.hasOwn(errors, err?.code) ? err.code : 'CHECKOUT_RETRYABLE';
     const [status, error] = errors[key];
     return res.status(status).json({ success: false, code: key === 'OUT_OF_STOCK' ? 'INSUFFICIENT_STOCK' : key,
-        requestId: req.id, error });
+        requestId: req.id, error, ...(key === 'QUOTE_CHANGED' && err.quote ? { quote: err.quote } : {}) });
 }
 const pending = (req, res) => res.status(202).json({
     success: false, code: 'CHECKOUT_PENDING', requestId: req.id, message: 'Checking the original order. Do not place another order.'
@@ -218,10 +222,13 @@ function execution(store) {
                     await store.notify({ shop_id: shopId, order, session });
                     if (Date.now() >= deadline) throw fault('CHECKOUT_RETRYABLE');
                     if (!(proofUntil > new Date())) throw fault('CHECKOUT_AUTH_EXPIRED');
+                    result.assertCurrent?.();
                     reservation = order;
                     await store.reserve(id, order, proofUntil);
                     checkDeadline();
+                    result.assertCurrent?.();
                     await store.beginCommit(id, order);
+                    result.assertCurrent?.();
                     reserved = true;
                     // A commit may be retried on this session only. Never abort
                     // after crossing this boundary or start a second purchase.
@@ -285,4 +292,4 @@ function execution(store) {
 
 const checkout = execution(repository);
 module.exports = { executeCheckout: checkout.run, checkoutStatus: checkout.status,
-    execution, issueRecoveryCookie, rejectCheckout, fault, cookieName, identity, digest, pending };
+    validateCart, execution, issueRecoveryCookie, rejectCheckout, fault, cookieName, identity, digest, pending };

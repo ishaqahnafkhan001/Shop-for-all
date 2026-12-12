@@ -22,17 +22,9 @@ export function CheckoutEditor({ theme, shopName, uploadingLogo, onLogoUpload, s
                 <div className="flex items-start gap-3">
                     <span className="rounded-lg bg-white p-2 text-slate-600 shadow-sm"><CreditCard size={18} /></span>
                     <div>
-                        <p className="text-sm font-bold text-slate-900">Additional Payment Methods Coming Soon</p>
-                        <p className="mt-1 text-sm leading-5 text-slate-500">The theme stores a scalable payment settings object without changing the current checkout flow.</p>
+                        <p className="text-sm font-bold text-slate-900">Cash on delivery</p>
+                        <p className="mt-1 text-sm text-slate-600">Customers review the final amount before they confirm.</p>
                     </div>
-                </div>
-                <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
-                    {['stripe', 'sslcommerz', 'bkash', 'nagad', 'rocket', 'paypal'].map(provider => (
-                        <label key={provider} className="flex cursor-not-allowed items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold capitalize text-slate-500">
-                            {provider}
-                            <input type="checkbox" checked={Boolean(theme.paymentSettings?.providers?.[provider])} readOnly disabled className="h-4 w-4 rounded border-slate-300" />
-                        </label>
-                    ))}
                 </div>
             </div>
             <Suspense fallback={<div className="h-72 animate-pulse rounded-lg border border-slate-200 bg-slate-100" aria-label="Loading checkout preview" />}>

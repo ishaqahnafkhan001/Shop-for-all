@@ -122,7 +122,7 @@ export function ProductDetailsView({ product, currentVariant, displayStock, base
                     <div className="mx-auto grid max-w-xl gap-2 min-[390px]:grid-cols-[minmax(0,1fr)_auto] min-[390px]:items-center min-[390px]:gap-3">
                         <div className="min-w-0 flex-1">
                             <p className="line-clamp-1 text-sm font-black text-slate-950">{product.title}</p>
-                            <p className="text-base font-black text-[var(--sf-accent)]">৳ {displayFinalPrice}</p>
+                            <p className="text-base font-black text-[var(--sf-accent)]">{displayFinalPrice == null ? 'Price unavailable' : <>৳ {displayFinalPrice}</>}</p>
                         </div>
                         <div className="grid grid-cols-2 gap-2 min-[390px]:flex">
                             <button

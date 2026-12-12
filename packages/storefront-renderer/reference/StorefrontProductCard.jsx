@@ -38,10 +38,10 @@ export const ProductCard = memo(function ProductCard({
     previewDevice,
     presentationVariant,
 }) {
-    const price = getPrice(product);
+    const price = product.pricingHold ? null : getPrice(product);
     const originalPrice = product.compareAtPrice || product.pricing?.compareAtPrice || product.sellingPrice || product.pricing?.sellingPrice || price;
     void storewideDiscount;
-    const activeDiscount = originalPrice > price
+    const activeDiscount = price != null && originalPrice > price
         ? Math.round(((originalPrice - price) / originalPrice) * 100)
         : 0;
     const hasDiscount = activeDiscount > 0;
@@ -98,7 +98,7 @@ export const ProductCard = memo(function ProductCard({
         ? { backgroundColor: cardColors.addToCartBackground, color: cardColors.addToCartText, borderColor: cardColors.addToCartBackground }
         : { color: cardColors.addToCartBackground, borderColor: buttonStyle === "Ghost" ? "transparent" : cardColors.addToCartBackground, backgroundColor: buttonStyle === "Ghost" ? "transparent" : "#ffffff" };
     const sku = product.sku || product.variants?.[0]?.sku || (product._id ? `ID ${String(product._id).slice(-6)}` : "");
-    const isOutOfStock = stock <= 0;
+    const isOutOfStock = stock <= 0 || price == null;
     const imageFrameSpacing = imageRadiusClass === "rounded-none"
         ? ""
         : forceMobilePreview ? "m-2.5 mb-0" : "m-2.5 mb-0 sm:m-3 sm:mb-0";
@@ -193,7 +193,7 @@ export const ProductCard = memo(function ProductCard({
             <div className={`flex flex-1 flex-col ${cardContentClass} ${cardAlignment.textClass}`}>
                 <h3 className={`line-clamp-2 min-h-[2.25em] leading-snug ${titleSizeClass}`} style={{ fontWeight: productCard?.titleWeight || 800, color: cardColors.title }}>{product.title}</h3>
                 <div className="mt-2 min-w-0">
-                    <p className={`${priceSizeClass} font-black`} style={{ color: cardColors.price }}>{formatPrice(price)}</p>
+                    <p className={`${priceSizeClass} font-black`} style={{ color: cardColors.price }}>{price == null ? 'Price unavailable' : formatPrice(price)}</p>
                     {hasDiscount && originalPrice > price && (
                         <p className="text-[11px] font-semibold line-through sm:text-xs" style={{ color: cardColors.compareAtPrice }}>{formatPrice(originalPrice)}</p>
                     )}

@@ -47,16 +47,13 @@ const verifyQuote = (token, shopId, rate) => {
     try { quote = JSON.parse(Buffer.from(data, 'base64url').toString()); } catch { throw fail('Invalid delivery quote.'); }
     if (quote.shopId !== String(shopId) || quote.expiresAt < Date.now() || quote.configurationVersion !== rate.configurationVersion || quote.originalCharge !== rate.originalCharge || districtKey(quote.district) !== districtKey(rate.district) || quote.ruleId !== rate.ruleId) throw fail('Delivery charges changed or expired. Review the updated charge before ordering.');
 };
-const getOrderShippingRate = async ({ shopId, district, legacyZone, token, session }) => {
+const getOrderShippingRate = async ({ shopId, district, token, session }) => {
     const shop = await Shop.findById(shopId).select('deliveryRates').session(session || null).lean();
     if (!shop) throw fail('Store not found.');
     const settings = settingsFor(shop);
-    // Compatibility for existing clients only until a merchant configures its rates.
-    if (!token && !settings.configured && ['Inside Dhaka', 'Outside Dhaka'].includes(legacyZone)) {
-        return { ruleId: legacyZone === 'Inside Dhaka' ? 'inside' : 'outside', zone: legacyZone, originalCharge: legacyZone === 'Inside Dhaka' ? 80 : 120, configurationVersion: 0, currency: 'BDT', legacy: true };
-    }
+    // Legacy zone labels never select the charge, even on unconfigured shops.
     const rate = resolveRate(settings, district);
-    verifyQuote(token, shopId, rate);
+    if (token || settings.configured) verifyQuote(token, shopId, rate);
     return rate;
 };
 module.exports = { districts, districtKey, settingsFor, normalizeSettings, resolveRate, issueQuote, verifyQuote, getOrderShippingRate };

@@ -1,10 +1,11 @@
 const logger = require('../services/logger');
 const { executeCheckout, rejectCheckout, fault } = require('../services/checkout/checkoutExecution');
-const { checkAuthenticatedBuyer, buildCheckoutIdentity } = require('../services/checkout/checkoutIdentity');
+const { checkAuthenticatedBuyer, buildCheckoutIdentity, guestContactDigest } = require('../services/checkout/checkoutIdentity');
 const { beforeCancellation, restoreCancelledOrderInventory, shippingTransition } = require('../services/orders/shipmentSafety');
 const { ensureDeliveryFact } = require('../services/orders/financialFactService');
-const { assertFulfillment, totalPaisa } = require('../services/orders/codPolicy');
-const { snapshotCouponDiscounts } = require('../services/orders/reportingMetrics');
+const { assertFulfillment } = require('../services/orders/codPolicy');
+const { agreement, destination } = require('../services/checkout/agreement');
+const { redeemPromotion } = require('../services/promotionService');
 const { getOrderShippingRate } = require('../services/orders/shippingRateService');
 const reportingCache = require('../services/cacheService');
 const Order = require('../models/Order');
@@ -28,11 +29,6 @@ const {
     getShopOrdersPage
 } = require('../services/orders/orderQueryService');
 const {
-    buildOrderLineItem,
-    add, toTaka, applyPromotionToTotals,
-    incrementPromotionUsage
-} = require('../services/orders/orderPricingService');
-const {
     buildStatusUpdate,
     shouldBlockStatusUpdateForStockRestoration
 } = require('../services/orders/orderStatusService');
@@ -43,7 +39,7 @@ const {
 const {
     enqueueLowStockAlertsForLogs
 } = require('../services/inventoryLowStockAlertService');
-const { getScheduledSaleLinePrice } = require('../services/sales/scheduledSaleService');
+const { normalizeBDPhone } = require('../utils/phoneUtils');
 const {
     getDashboardStatsData,
     getDashboardOverviewResponse,
@@ -132,12 +128,13 @@ exports.getOrderById = async (req, res) => {
 exports.createOrder = async (req, res) => {
     const { error, value } = createOrderSchema.validate(req.body);
     if (error || !value) return rejectCheckout(req, res, fault('INVALID_CHECKOUT'));
-    const { items, shipping, payment, promotionCode, source, consent, checkoutSessionId, phoneVerificationToken } = value;
+    const { items, shipping, payment, source, consent, checkoutSessionId, phoneVerificationToken } = value;
     const shopId = req.tenantId;
     const userId = req.user?._id;
     return executeCheckout({ req, res, shopId, guest: false, place: async (session, checkoutIdempotencyKey, checkDeadline) => {
         const customer = await checkAuthenticatedBuyer({ shopId, user: req.user, session });
-        const deliveryRate = await getOrderShippingRate({ shopId, district: shipping.address.city, legacyZone: shipping.zone, token: shipping.quoteToken, session });
+        const normalizedAddress = destination(value, normalizeBDPhone(shipping.address.phone));
+        const deliveryRate = await getOrderShippingRate({ shopId, district: normalizedAddress.city, token: shipping.quoteToken, session });
 
         const proof = await consumeCheckoutPhoneProof({
             shopId,
@@ -148,103 +145,28 @@ exports.createOrder = async (req, res) => {
             session
         });
 
-        let subtotalPaisa = 0;
-        const orderItems = [];
-        const promotionItems = [];
+        const cart = await agreement({ body: value, shopId, session, customer: customer, address: normalizedAddress,
+            deliveryRate, proofUntil: proof.proofUntil, checkDeadline });
+        const { byId, orderItems, pricing, promotion: promotionSnapshot, admission, assertCurrent } = cart;
         const inventoryLogs = [];
-
-        // ✅ Process each item
-        const admission = await require('../services/billing/orderAccess').authorizeSale(shopId, session, promotionCode);
-        const { byId, lines, saleContext } = await require('../services/checkout/checkoutCatalog').checkoutCatalog({
-            items, shopId: shopId, session, checkDeadline
-        });
-        for (const { item, index, id } of lines) {
-            checkDeadline();
+        for (const { item, index, id } of cart.lines) {
             const product = byId.get(id);
-
-            if (!product) throw fault('INVALID_CHECKOUT');
-            if (!product.isActive || product.status !== 'Published') {
-                throw fault('INVALID_CHECKOUT');
-            }
-
-            const variant = product.variants.id(item.variantId);
-            if (!variant) throw fault('INVALID_CHECKOUT');
-            if (!variant.isActive || variant.status !== 'active') {
-                throw fault('INVALID_CHECKOUT');
-            }
-
+            const variantId = orderItems[index].variantId;
             const stockUpdate = await decrementVariantStockAtomically({
-                timeoutMS: checkDeadline(),
-                product,
-                shopId,
-                variantId: variant._id,
-                quantity: item.quantity,
-                session
+                timeoutMS: checkDeadline(), product, shopId, variantId, quantity: item.quantity, session
             });
-
-            const beforeStock = stockUpdate.beforeStock;
-            const afterStock = stockUpdate.afterStock;
-
-            const scheduledSalePrice = admission.scheduledSales && await getScheduledSaleLinePrice({
-                admission, saleContext,
-                shopId,
-                product,
-                variant,
-                session
-            });
-
-            const lineItem = buildOrderLineItem({
-                product,
-                variant,
-                item,
-                unitPriceOverride: scheduledSalePrice?.unitPrice,
-                scheduledSale: scheduledSalePrice?.scheduledSale || null
-            });
-            subtotalPaisa = add(subtotalPaisa, lineItem.subtotalPaisa);
-            promotionItems[index] = lineItem.promotionItem;
-            orderItems[index] = lineItem.orderItem;
-
-            // ✅ Stage inventory log (referenceId filled after order created)
             inventoryLogs[index] = {
-                shop_id: shopId,
-                productId: product._id,
-                variantId: variant._id,
-                change: -item.quantity,
-                type: 'ORDER',
-                referenceId: null,
-                beforeStock,
-                afterStock,
-                user: userId,
+                shop_id: shopId, productId: product._id, variantId, change: -item.quantity, type: 'ORDER',
+                beforeStock: stockUpdate.beforeStock, afterStock: stockUpdate.afterStock, user: userId,
                 note: 'Order placed'
             };
         }
-
-        const subtotal = toTaka(subtotalPaisa);
-        const promotionTotals = await applyPromotionToTotals({
-            shopId,
-            code: promotionCode,
-            subtotal,
-            items: promotionItems,
-            customerId: userId,
-            shippingCost: deliveryRate.originalCharge,
-            session
-        });
-        const { discountAmount, shippingCost, promotionSnapshot } = promotionTotals;
-
-        const totalAmount = toTaka(totalPaisa({ subtotal, discount: discountAmount, shipping: shippingCost }));
-
-        // ✅ Create order
         const [order] = await Order.create([{
             shop_id: shopId,
             customer: userId,
-            checkoutIdentity: buildCheckoutIdentity(customer),
-            items: snapshotCouponDiscounts(orderItems, discountAmount, promotionTotals.eligibleProductIds),
-            pricing: {
-                subtotal,
-                discount: discountAmount,
-                shipping: shippingCost,
-                total: totalAmount
-            },
+            checkoutIdentity: { ...buildCheckoutIdentity(customer), guestContactDigest: guestContactDigest(shopId, normalizedAddress.phone) },
+            acceptedAgreement: cart.accepted,
+            items: orderItems, pricing,
             promotion: promotionSnapshot,
             payment: {
                 method: payment.method,
@@ -252,9 +174,9 @@ exports.createOrder = async (req, res) => {
             },
             shipping: {
                 zone: deliveryRate.zone,
-                rateSnapshot: { ...deliveryRate, discount: deliveryRate.originalCharge - shippingCost, finalCharge: shippingCost },
-                cost: shippingCost,
-                address: shipping.address
+                rateSnapshot: { ...deliveryRate, discount: deliveryRate.originalCharge - pricing.shipping, finalCharge: pricing.shipping },
+                cost: pricing.shipping,
+                address: normalizedAddress
             },
             status: 'Pending',
             source: source || 'direct',
@@ -278,7 +200,7 @@ exports.createOrder = async (req, res) => {
         }
         await enqueueOrderReceipt({ shopId, order, customer, session });
 
-        await incrementPromotionUsage({ shopId, promotionSnapshot, session });
+        await redeemPromotion({ shopId, promotionSnapshot, session });
 
         // ✅ Link inventory logs to the new order
         const logsWithRef = inventoryLogs.map((log, index) => ({
@@ -291,7 +213,7 @@ exports.createOrder = async (req, res) => {
 
         await admission.fence();
         return {
-            order: order, proofUntil: proof.proofUntil,
+            order: order, proofUntil: proof.proofUntil, assertCurrent,
             afterCommit: [
                 () => reportingCache.delPattern('admin:dashboard-overview:' + shopId + ':*'),
                 () => enqueueLowStockAlertsForLogs(logsWithRef, byId),

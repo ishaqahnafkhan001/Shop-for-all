@@ -7,7 +7,7 @@ const storeReads = [
 ];
 const storeWrites = [
     'products/:id/reviews', 'checkout/send-otp', 'checkout/verify-otp', 'checkout/recovery/send-otp',
-    'checkout/recovery/verify-otp', 'checkout/recovery', 'checkout/status', 'orders',
+    'checkout/recovery/verify-otp', 'checkout/recovery', 'checkout/status', 'checkout/quote', 'checkout/quote/account', 'orders',
     'orders/:id/access/send-otp', 'orders/:id/access/verify-otp', 'orders/:id/cancel',
     'orders/:id/returns', 'privacy/data-requests'
 ];

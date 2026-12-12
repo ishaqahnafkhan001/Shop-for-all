@@ -66,6 +66,7 @@ export function useStorefrontProductActions({
     const { addToCart } = useCart();
     const [wishlistItems, setWishlistItems] = useState([]);
     const [variantPickerProduct, setVariantPickerProduct] = useState(null);
+    const [pickerIntent, setPickerIntent] = useState('buy_now');
     const [variantPickerLoading, setVariantPickerLoading] = useState(false);
 
     const wishlistKey = useMemo(() => getWishlistKey(subdomain), [subdomain]);
@@ -100,8 +101,12 @@ export function useStorefrontProductActions({
         toast.success(alreadySaved ? "Removed from wishlist" : "Added to wishlist");
     }, [persistWishlist, wishlistIds, wishlistItems]);
 
-    const addProductToCart = useCallback((product, options = {}) => {
+    const addSelected = useCallback((product, options = {}) => {
         const cartProduct = buildCartProduct(product, options.selectedVariant);
+        if (!cartProduct.variantId || options.selectedVariant?.pricingHold || cartProduct.stock < (options.quantity || 1)) {
+            toast.error('Choose an available option before adding this item.');
+            return null;
+        }
         addToCart(cartProduct, options.quantity || 1);
         onProductAdded?.(cartProduct, {
             location: options.location || "product_card",
@@ -114,65 +119,45 @@ export function useStorefrontProductActions({
         router.push("/checkout");
     }, [router]);
 
-    const buyNow = useCallback(async (product, options = {}) => {
-        const normalizedProduct = normalizeProduct(product) || product;
-        const stock = Number(normalizedProduct.stock ?? normalizedProduct.totalStock ?? 0);
-        if (stock <= 0) {
-            toast.error("This product is out of stock");
+    const choose = useCallback(async (product, options, intent) => {
+        if (variantPickerLoading) return;
+        let current = normalizeProduct(product);
+        if (!current || current.pricingHold) {
+            toast.error("Price unavailable. Please refresh this product.");
             return;
         }
-
-        const activeVariants = getAvailableVariants(normalizedProduct);
-        const hasVariantChoices = Number(normalizedProduct.variantCount || activeVariants.length || 0) > 1 && !normalizedProduct.selectedVariant;
-
-        const expectedVariantCount = Number(normalizedProduct.variantCount || activeVariants.length || 0);
-        const shouldLoadFullVariantSet = hasVariantChoices && (
-            activeVariants.length <= 1 ||
-            expectedVariantCount > activeVariants.length ||
-            !normalizedProduct.variantsLoaded
-        );
-
-        if (shouldLoadFullVariantSet) {
+        const selected = options.selectedVariant || current.selectedVariant;
+        setPickerIntent(intent);
+        if (!current.variantsLoaded || Number(current.variantCount) > current.variants.length) {
             setVariantPickerLoading(true);
             try {
-                const productKey = normalizedProduct.slug || normalizedProduct._id;
+                const productKey = current.slug || current._id;
                 const { data } = await API.get(`/storefront/${subdomain}/products/${productKey}`);
-                const detailedProduct = normalizeProduct(data?.data || data);
-                const detailedVariants = getAvailableVariants(detailedProduct);
-
-                if (detailedVariants.length > 1) {
-                    setVariantPickerProduct(detailedProduct);
-                    return;
-                }
-
-                const selectedVariant = detailedVariants[0] || null;
-                addProductToCart(detailedProduct, {
-                    selectedVariant,
-                    location: options.location || "product_card",
-                    intent: "buy_now",
-                });
-                goToCheckout();
-            } catch (error) {
-                toast.error(error.response?.data?.error || "Could not load product options");
-            } finally {
-                setVariantPickerLoading(false);
-            }
+                const full = normalizeProduct(data?.data || data);
+                if (!full || String(full._id) !== String(current._id)) throw new Error();
+                current = full;
+            } catch {
+                toast.error("Could not load product options. Please try again.");
+                return;
+            } finally { setVariantPickerLoading(false); }
+        }
+        const active = getAvailableVariants(current);
+        if (!selected && (active.length > 1 || Number(current.variantCount) > 1)) {
+            setVariantPickerProduct(current);
             return;
         }
-
-        if (hasVariantChoices) {
-            setVariantPickerProduct(normalizedProduct);
+        const variant = selected ? active.find(v => v._id === selected._id) : active[0];
+        if (!variant || variant.pricingHold || getVariantStock(variant) <= 0) {
+            toast.error("This option is unavailable.");
             return;
         }
+        const added = addSelected(current, { ...options, selectedVariant: variant, intent });
+        if (added && intent === "buy_now") goToCheckout();
+        return added;
+    }, [addSelected, goToCheckout, subdomain, variantPickerLoading]);
 
-        const selectedVariant = activeVariants.length === 1 ? activeVariants[0] : normalizedProduct.selectedVariant;
-        addProductToCart(normalizedProduct, {
-            selectedVariant,
-            location: options.location || "product_card",
-            intent: "buy_now",
-        });
-        goToCheckout();
-    }, [addProductToCart, goToCheckout, subdomain]);
+    const addProductToCart = useCallback((product, options = {}) => choose(product, options, "add_to_cart"), [choose]);
+    const buyNow = useCallback((product, options = {}) => choose(product, options, "buy_now"), [choose]);
 
     const handleVariantBuyNow = useCallback((variant) => {
         if (!variantPickerProduct) return;
@@ -181,14 +166,15 @@ export function useStorefrontProductActions({
             return;
         }
 
-        addProductToCart(variantPickerProduct, {
+        const added = addSelected(variantPickerProduct, {
             selectedVariant: variant,
             location: "variant_picker",
-            intent: "buy_now",
+            intent: pickerIntent,
         });
+        if (!added) return;
         setVariantPickerProduct(null);
-        goToCheckout();
-    }, [addProductToCart, goToCheckout, variantPickerProduct]);
+        if (pickerIntent === 'buy_now') goToCheckout();
+    }, [addSelected, goToCheckout, variantPickerProduct, pickerIntent]);
 
     const variantPicker = (
         <StorefrontVariantPickerModal

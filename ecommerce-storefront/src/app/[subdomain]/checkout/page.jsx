@@ -5,6 +5,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 
 import { toast } from "react-hot-toast";
 
+import CheckoutReview from './components/CheckoutReview';
 import API from "@/api/api";
 import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
@@ -86,7 +87,10 @@ export default function CheckoutPage({ params }) {
     const [otpModalError, setOtpModalError] = useState("");
 
     const { formData, handleInputChange } = useCheckoutFormState();
-    const productsDetails = useCheckoutCartProducts({ cartItems: storedCartItems, subdomain });
+    const availability = useCheckoutCartProducts({ cartItems: storedCartItems, subdomain });
+    const productsDetails = availability.products;
+    const [review, setReview] = useState(null);
+    const [quoteError, setQuoteError] = useState("");
     const cartItems = useMemo(() => storedCartItems.map(item => (
         refreshCartItemPrice(item, productsDetails[item._id])
     )), [storedCartItems, productsDetails]);
@@ -156,16 +160,7 @@ export default function CheckoutPage({ params }) {
         });
     }, [cartItems, cartKey, customerId, subdomain]);
 
-    const resolveCartVariantId = (item) => {
-        if (item.variantId || item.selectedVariant?._id) {
-            return item.variantId || item.selectedVariant._id;
-        }
-
-        const product = productsDetails[item._id];
-
-        return product?.variants?.find((variant) => variant.isActive !== false && variant.status !== "archived")?._id
-            || product?.variants?.[0]?._id;
-    };
+    const resolveCartVariantId = item => item.variantId || item.selectedVariant?._id;
 
     const buildCheckoutItems = () => cartItems.map((item) => {
         const selectedVariantId = resolveCartVariantId(item);
@@ -185,6 +180,8 @@ export default function CheckoutPage({ params }) {
 
     const phoneOtp = useCheckoutPhoneOtp({ subdomain, resetKey: checkoutResetKey, phone: formData.phone });
 
+    const reviewKey = JSON.stringify([subdomain, customerId, cartKey, formData, marketingEmailOptIn,
+        promotionCode, policyAccepted, delivery.quote?.token, phoneOtp.checkoutSessionId]);
     const sendPhoneOtp = () => {
         try {
             return phoneOtp.sendOtp({
@@ -216,6 +213,10 @@ export default function CheckoutPage({ params }) {
             return false;
         }
 
+        if (availability.pending || availability.error) {
+            toast.error(availability.error || 'Checking current prices and availability.');
+            return false;
+        }
         if (cartTotal === null || (delivery.quote && totalAmount === null)) {
             toast.error("Review the prices in your cart before placing this order.");
             return false;
@@ -285,7 +286,16 @@ export default function CheckoutPage({ params }) {
                 return;
             }
 
+            if (result.state === "changed" && !checkingStatus && attempt.original && latest.cartKey === attempt.cartKey) {
+                forgetAttempt(subdomain);
+                setRecovery(null);
+                setReview({ quote: result.quote, key: reviewKey, changed: true,
+                    payload: JSON.parse(attempt.original.body), url: attempt.original.url });
+                return;
+            }
             if (result.state === "stock" || result.state === "review") {
+                setReview(null);
+                availability.refresh();
                 resetAttempt();
                 if (result.refreshQuote) delivery.refresh();
                 toast.error(result.state === "stock"
@@ -324,7 +334,9 @@ export default function CheckoutPage({ params }) {
             return;
         }
 
-        let attempt;
+        setLoading(true);
+        setQuoteError('');
+        placingOrderRef.current = true;
         try {
             const secureItems = buildCheckoutItems();
             const authenticated = user?.role === "Customer";
@@ -339,7 +351,7 @@ export default function CheckoutPage({ params }) {
                         city: formData.city,
                     },
                 },
-                promotionCode: promotionPreview?.code || promotionCode,
+                promotionCode: promotionCode.trim(),
                 source: "storefront",
                 consent: {
                     checkoutPolicyAccepted: true,
@@ -366,15 +378,34 @@ export default function CheckoutPage({ params }) {
                 }),
             };
             const url = authenticated ? `/storefront/${subdomain}/orders` : "/public/orders";
-            attempt = createAttempt({ url, payload, cartKey, customerId });
-        } catch {
+            const { data } = await API.post('/storefront/' + subdomain + '/checkout/quote' + (authenticated ? '/account' : ''),
+                payload, { timeout: 12000 });
+            if (!data?.quote?.token || !Number.isSafeInteger(data.quote.totalPaisa)) throw new Error();
+            setReview({ key: reviewKey, quote: data.quote, url, payload,
+                changed: data.quote.totalPaisa !== Math.round(totalAmount * 100) });
+        } catch (error) {
+            const code = error.response?.data?.code;
+            if (code === 'SHIPPING_REVIEW_REQUIRED') delivery.refresh();
+            if (code === 'INVALID_OTP' || code === 'PHONE_OTP_REQUIRED') resetAttempt();
+            if (code === 'INVALID_PROMOTION') setPromotionCode(promotionCode);
+            setReview(null);
+            availability.refresh();
+            setQuoteError(error.response?.data?.error || "Could not refresh prices. Review the cart and try again.");
+        } finally {
+            placingOrderRef.current = false;
             setOtpModalOpen(false);
-            toast.error("Review the products in your cart before ordering.");
-            return;
+            setLoading(false);
         }
+    };
 
-        // Write before the POST: a tab reload can interrupt the acknowledgement.
+    const confirmReview = async () => {
+        if (placingOrderRef.current || !review || review.key !== reviewKey || !validateCheckoutIntent()) return;
+        if (Date.now() >= review.quote.expiresAt) return executePlaceOrder();
+        const payload = { ...review.payload, checkoutQuote: review.quote.token };
+        const attempt = createAttempt({ url: review.url, payload, cartKey, customerId });
+        // Record the operation before the POST. A reload may interrupt only its acknowledgement.
         const saved = rememberAttempt(subdomain, attempt);
+        setReview(null);
         await runCheckout({ ...attempt, subdomain, saved }, false);
     };
 
@@ -470,18 +501,28 @@ export default function CheckoutPage({ params }) {
             </button>
         </div>
     );
+    if (review && review.key === reviewKey && !availability.error && !availability.pending) {
+        return <CheckoutReview key={review.quote.token} agreement={review} busy={loading}
+            onBack={() => setReview(null)} onRefresh={() => executePlaceOrder()} onConfirm={confirmReview} />;
+    }
     if (cartItems.length === 0) return <>{recoveryLink}<CheckoutEmptyCartState /></>;
 
     return (
         <>
             {recoveryLink}
+            {(availability.pending || availability.error || quoteError || loading) && (
+                <div className="mx-auto max-w-3xl rounded-lg bg-amber-50 px-4 py-3 text-center text-sm text-slate-900" role="status">
+                    {availability.pending || loading ? 'Checking prices and availability…' : availability.error || quoteError}
+                    {availability.error && <button type="button" className="ml-3 font-bold underline" onClick={availability.refresh}>Retry</button>}
+                </div>
+            )}
             <CheckoutPageShell
                 checkoutBranding={checkoutBranding}
                 onSubmit={handlePlaceOrder}
                 mobileStickyBar={(
                     <CheckoutMobileStickyBar
                         loading={loading}
-                        deliveryReady={Boolean(delivery.quote) && !delivery.error}
+                        deliveryReady={Boolean(delivery.quote) && !delivery.error && !availability.error && !availability.pending}
                         phoneVerified={phoneOtp.verified}
                         policyAccepted={policyAccepted}
                         totalAmount={totalAmount}
@@ -502,7 +543,7 @@ export default function CheckoutPage({ params }) {
                     checkoutBranding={checkoutBranding}
                     finalShippingCost={finalShippingCost}
                     loading={loading}
-                        deliveryReady={Boolean(delivery.quote) && !delivery.error}
+                        deliveryReady={Boolean(delivery.quote) && !delivery.error && !availability.error && !availability.pending}
                     onApplyPromotion={handleApplyPromotion}
                     policies={policies}
                     policyAccepted={policyAccepted}

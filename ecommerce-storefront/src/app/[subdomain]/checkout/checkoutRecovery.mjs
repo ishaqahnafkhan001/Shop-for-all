@@ -85,6 +85,12 @@ export function checkoutOutcome(response, checkingStatus) {
 
     // A missing receipt or failed status lookup cannot prove non-commit.
     if (!checkingStatus) {
+        if (status === 409 && data?.code === 'QUOTE_CHANGED' && data.quote?.token) {
+            return { state: 'changed', quote: data.quote };
+        }
+        if (status === 409 && ['QUOTE_EXPIRED', 'PRODUCT_UNAVAILABLE', 'QUANTITY_CONFLICT', 'INVENTORY_REVIEW_REQUIRED'].includes(data?.code)) {
+            return { state: 'review', message: data.error || 'Review the cart and prices before trying again.' };
+        }
         if (status === 409 && data?.code === "INSUFFICIENT_STOCK") return { state: "stock" };
         if (status === 400 && Object.hasOwn(reviewMessages, data?.code)) {
             return { state: "review", message: reviewMessages[data.code], refreshQuote: data.code === "SHIPPING_REVIEW_REQUIRED" };

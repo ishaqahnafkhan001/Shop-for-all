@@ -28,6 +28,7 @@ const orderItemSchema = Joi.object({
  * Shipping info
  */
 const shippingSchema = Joi.object({
+    method: Joi.string().valid('delivery').optional(),
     zone: Joi.string().trim().max(120).optional(),
     quoteToken: Joi.string().max(3000).optional(),
     address: Joi.object({
@@ -68,6 +69,7 @@ const createOrderSchema = Joi.object({
             'any.required': 'Items are required'
     }),
     shipping: shippingSchema.required(),
+    checkoutQuote: Joi.string().max(1024).optional(),
     payment:  paymentSchema.required(),
     consent: consentSchema,
     checkoutSessionId: Joi.string().trim().min(12).max(120).required().messages({

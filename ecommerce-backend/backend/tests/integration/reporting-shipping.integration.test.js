@@ -105,7 +105,10 @@ test('merchant rates are scoped, versioned and revalidated for guest and authent
     assert.equal(stale.status, 400);
     assert.match(stale.body.error, /changed|expired/);
     const freshQuote = (await publicClient.get('/api/storefront/launchshopa/shipping/quote?district=Chattogram')).body.data;
-    const fresh = await ctx.customerAClient().unsafePost('/api/storefront/launchshopa/orders', { items, shipping: { ...shipping, quoteToken: freshQuote.token }, payment, consent, checkoutSessionId, phoneVerificationToken });
+    const refreshed = { items, shipping: { ...shipping, quoteToken: freshQuote.token }, payment, consent, checkoutSessionId, phoneVerificationToken };
+    const agreed = await ctx.customerAClient().unsafePost('/api/storefront/launchshopa/checkout/quote/account', refreshed);
+    assert.equal(agreed.status, 200, JSON.stringify(agreed.body));
+    const fresh = await ctx.customerAClient().unsafePost('/api/storefront/launchshopa/orders', { ...refreshed, checkoutQuote: agreed.body.quote.token });
     assert.equal(fresh.status, 201, JSON.stringify(fresh.body));
     assert.equal((await Order.findById(fresh.body.orderId)).pricing.shipping, 70);
     assert.equal((await Order.findById(order._id)).pricing.shipping, 60, 'saved orders retain their original shipping');

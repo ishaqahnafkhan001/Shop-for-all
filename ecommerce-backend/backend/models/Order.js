@@ -72,6 +72,7 @@ const orderItemSchema = new Schema({
 
     scheduledSale: {
         saleId: { type: Schema.Types.ObjectId, ref: 'ScheduledSale', default: null },
+        revision: { type: Number, min: 0 },
         name: { type: String, trim: true, default: '' },
         discountType: { type: String, enum: ['percentage', 'fixed', null], default: null },
         discountValue: { type: Number, default: 0, min: 0 },
@@ -88,6 +89,8 @@ const orderItemSchema = new Schema({
  * Stores applied coupon state at order time.
  */
 const orderPromotionSchema = new Schema({
+    promotionId: { type: Schema.Types.ObjectId, immutable: true },
+    revision: { type: Number, immutable: true },
     code: {
         type: String,
         uppercase: true,
@@ -379,6 +382,7 @@ const orderSchema = new Schema({
     shipmentVersion: { type: Number, default: 0, min: 0, validate: Number.isSafeInteger },
     shipmentState: { type: String, default: 'not_dispatched' },
     financeRevision: { type: Number, default: 0, min: 0, validate: Number.isSafeInteger },
+    acceptedAgreement: { type: Schema.Types.Mixed, immutable: true, select: false, transform: () => undefined },
     acceptedPricing: { type: Schema.Types.Mixed, immutable: true },
 
     pricing: {
@@ -555,7 +559,7 @@ orderSchema.pre('validate', function () {
     if (this.isNew) {
         initializeCod(this);
         this.acceptedPricing = createSnapshot(this);
-    } else if (this.isModified('acceptedPricing')) {
+    } else if (this.isModified('acceptedPricing') || this.isModified('acceptedAgreement')) {
         throw new Error('Accepted pricing cannot be replaced.');
     } else if (this.acceptedPricing && ['items', 'pricing', 'promotion', 'shipping.cost', 'payment.codLiabilityPaisa']
         .some(key => this.isModified(key))) {
@@ -582,7 +586,7 @@ orderSchema.pre('validate', function () {
 // Mixed snapshots must not be edited through a dotted update or a pipeline.
 orderSchema.pre(['updateOne', 'findOneAndUpdate', 'updateMany'], function () {
     const update = this.getUpdate() || {};
-    const protectedKey = key => key === 'acceptedPricing' || key.startsWith('acceptedPricing.');
+    const protectedKey = key => ['acceptedPricing', 'acceptedAgreement'].some(name => key === name || key.startsWith(name + '.'));
     const unsafe = Array.isArray(update) ? update.some(stage =>
         Object.entries(stage).some(([operator, fields]) =>
             !['$set', '$addFields'].includes(operator) || Object.keys(fields).some(protectedKey)))

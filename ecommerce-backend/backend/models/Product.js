@@ -209,9 +209,24 @@ productSchema.pre('validate', function () {
             ids.add(id);
         }
     }
+    if (this.isNew || this.isModified('variants')) {
+        for (const [index, variant] of (this.variants || []).entries()) {
+            if (this.isNew || variant.isNew || this.isModified('variants.' + index + '.tax') ||
+                this.isModified('variants.' + index + '.inventory.allowOversell') ||
+                this.isModified('variants.' + index + '.inventory.trackQuantity')) {
+                if (variant.inventory?.trackQuantity === false || variant.inventory?.allowOversell ||
+                    (variant.tax?.rate ?? 0) !== 0 || variant.tax?.taxCode) {
+                    throw new Error('Only tracked stock without overselling or additional tax is supported.');
+                }
+            }
+        }
+    }
     if (!this.isNew && !this.isModified('pricing') &&
         !this.modifiedPaths().some(key => /^variants\.\d+\.(pricing|priceOverride)(\.|$)/.test(key))) return;
     if (this.pricing?.sellingPrice == null) return;
+    if (this.pricing.buyingPrice != null && this.pricing.sellingPrice < this.pricing.buyingPrice) {
+        throw new Error('Selling price must be ≥ buying price');
+    }
     const discount = this.pricing.discount ?? 0;
     discountedPrice(this.pricing.sellingPrice, discount);
     if (this.pricing.buyingPrice != null) parseTaka(this.pricing.buyingPrice);

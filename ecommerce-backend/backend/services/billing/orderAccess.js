@@ -34,8 +34,14 @@ async function authorizeSale(shopId, session, promotionCode) {
     if (promotionCode?.trim() && !features.coupons) reject();
     return {
         scheduledSales: features.scheduledSales,
+        pricingPolicy: [String(plan._id), plan.configRevision, features.scheduledSales, features.coupons],
+        permitsCoupons: (tenant, tx) => features.coupons && tx === session &&
+            session.inTransaction() && String(tenant) === String(shopId),
         permitsScheduledSales: (tenant, tx) => features.scheduledSales && tx === session &&
             session.inTransaction() && String(tenant) === String(shopId),
+        assertCurrent() {
+            if (!allowsSubscriptionAction({ shop, subscription, action: 'sale' })) reject();
+        },
         async fence() {
             // Touch the term only after the conditional inventory writes. A concurrent
             // cancellation or restriction must abort the snapshot before a receipt.
@@ -44,7 +50,12 @@ async function authorizeSale(shopId, session, promotionCode) {
                 const changed = await Model.updateOne({ _id: id }, { $inc: { saleFence: 1 } }, options);
                 if (!changed.matchedCount) reject();
             }
-            if (!allowsSubscriptionAction({ shop, subscription, action: 'sale' })) reject();
+            // Plan edits do not necessarily touch the tenant. Use the same
+            // transactional fence as quota admission, as late as possible.
+            const planWrite = await VendorPlan.updateOne({ _id: stored._id, slug: stored.slug,
+                configRevision: stored.configRevision ?? { $exists: false } },
+            { $inc: { salesRevision: 1 } }, options);
+            if (!planWrite.matchedCount || !allowsSubscriptionAction({ shop, subscription, action: 'sale' })) reject();
         }
     };
 }

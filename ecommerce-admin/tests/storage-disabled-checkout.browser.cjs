@@ -111,7 +111,8 @@ test('checkout without Web Storage recovers a lost order, re-verifies expired gu
         await page.locator('#checkout-modal-otp').waitFor();
         assert.equal(sms.calls, 1);
         await page.locator('#checkout-modal-otp').fill(sms.lastCode);
-        await page.getByRole('button', { name: 'Verify & place order' }).click();
+        await page.getByRole('button', { name: 'Verify & review total' }).click();
+        await page.getByRole('button', { name: 'Confirm cash on delivery' }).click();
         await page.getByRole('heading', { name: 'Awaiting order confirmation' }).waitFor();
         assert.equal(httpStatus, 201);
         assert.ok(orderId);

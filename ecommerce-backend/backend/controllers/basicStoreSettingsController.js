@@ -58,14 +58,7 @@ const serializeBasicSettings = (shop) => ({
         privacy: shop.theme?.policies?.privacy || '',
         terms: shop.theme?.policies?.terms || ''
     },
-    paymentSettings: {
-        additionalMethodsEnabled: Boolean(shop.theme?.paymentSettings?.additionalMethodsEnabled),
-        providers: {
-            bkash: Boolean(shop.theme?.paymentSettings?.providers?.bkash),
-            nagad: Boolean(shop.theme?.paymentSettings?.providers?.nagad),
-            rocket: Boolean(shop.theme?.paymentSettings?.providers?.rocket)
-        }
-    }
+    checkoutMethods: ['COD']
 });
 
 const invalidateBasicSettingsCache = shopId => Promise.all([
@@ -96,8 +89,10 @@ exports.updateBasicStoreSettings = async (req, res) => {
         const payload = req.body || {};
         const social = payload.socialLinks || {};
         const policies = payload.policies || {};
-        const payments = payload.paymentSettings || {};
-        const providers = payments.providers || {};
+        if (payload.paymentSettings !== undefined && (payload.paymentSettings?.additionalMethodsEnabled ||
+            Object.values(payload.paymentSettings?.providers || {}).some(Boolean))) {
+            return res.status(400).json({ success: false, error: 'Customer checkout supports cash on delivery only.' });
+        }
         const incomingName = cleanText(payload.shopName ?? shop.shopName, 50);
         if (incomingName.length < 3) {
             return res.status(400).json({
@@ -137,28 +132,8 @@ exports.updateBasicStoreSettings = async (req, res) => {
                 privacy: policies.privacy === undefined ? shop.theme?.policies?.privacy : cleanText(policies.privacy, 20000),
                 terms: policies.terms === undefined ? shop.theme?.policies?.terms : cleanText(policies.terms, 20000)
             },
-            paymentSettings: {
-                ...(shop.theme?.paymentSettings?.toObject
-                    ? shop.theme.paymentSettings.toObject()
-                    : shop.theme?.paymentSettings || {}),
-                additionalMethodsEnabled: payments.additionalMethodsEnabled === undefined
-                    ? Boolean(shop.theme?.paymentSettings?.additionalMethodsEnabled)
-                    : booleanValue(payments.additionalMethodsEnabled),
-                providers: {
-                    ...(shop.theme?.paymentSettings?.providers?.toObject
-                        ? shop.theme.paymentSettings.providers.toObject()
-                        : shop.theme?.paymentSettings?.providers || {}),
-                    bkash: providers.bkash === undefined
-                        ? Boolean(shop.theme?.paymentSettings?.providers?.bkash)
-                        : booleanValue(providers.bkash),
-                    nagad: providers.nagad === undefined
-                        ? Boolean(shop.theme?.paymentSettings?.providers?.nagad)
-                        : booleanValue(providers.nagad),
-                    rocket: providers.rocket === undefined
-                        ? Boolean(shop.theme?.paymentSettings?.providers?.rocket)
-                        : booleanValue(providers.rocket)
-                }
-            }
+            // Preserve the historical theme. Payment eligibility is server-controlled.
+            paymentSettings: shop.theme?.paymentSettings?.toObject?.() ?? shop.theme?.paymentSettings
         };
 
         shop.shopName = incomingName;

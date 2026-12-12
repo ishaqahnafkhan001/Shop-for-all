@@ -111,9 +111,9 @@ export function OrderHistoryTab({ orders, subdomain = "", presentationVariant })
                                                                 </Link>
 
                                                                 {/* Render Variants if they exist */}
-                                                                {item.variant?.attributes && (
+                                                                {(item.attributes ?? item.variant?.attributes)?.length > 0 && (
                                                                     <div className="flex flex-wrap gap-2 mb-2">
-                                                                        {item.variant.attributes.map((attr, idx) => (
+                                                                        {(item.attributes ?? item.variant.attributes).map((attr, idx) => (
                                                                             <span key={idx} className="rounded border border-slate-200 bg-slate-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-600">
                                                                                 {attr.name}: {attr.value}
                                                                             </span>
@@ -126,7 +126,7 @@ export function OrderHistoryTab({ orders, subdomain = "", presentationVariant })
                                                         <div className="text-right shrink-0">
                                                             <p className="font-black text-slate-950">৳ {item.price}</p>
                                                             {item.quantity > 1 && (
-                                                                <p className="text-xs text-gray-400 mt-1">৳ {item.price * item.quantity} total</p>
+                                                                <p className="text-xs text-gray-400 mt-1">৳ {item.total ?? (item.price * item.quantity).toFixed(2)} total</p>
                                                             )}
                                                         </div>
                                                     </div>
@@ -138,8 +138,14 @@ export function OrderHistoryTab({ orders, subdomain = "", presentationVariant })
                                         <div className="mt-6 flex flex-col items-end border-t border-slate-200 pt-4 text-sm">
                                             <div className="mb-2 flex w-full justify-between text-slate-600 sm:w-64">
                                                 <span>Subtotal</span>
-                                                <span className="font-medium">৳ {order.pricing?.subtotal || order.pricing?.total}</span>
+                                                <span className="font-medium">৳ {order.pricing?.subtotal ?? 'Unavailable'}</span>
                                             </div>
+                                            {order.pricing?.discount > 0 && (
+                                                <div className="flex justify-between text-sm"><span>Discount</span><span>−৳ {order.pricing.discount}</span></div>
+                                            )}
+                                            {order.pricing?.tax > 0 && (
+                                                <div className="flex justify-between text-sm"><span>Tax</span><span>৳ {order.pricing.tax}</span></div>
+                                            )}
                                             {order.pricing?.shipping > 0 && (
                                                 <div className="flex justify-between w-full sm:w-64 mb-3 text-gray-600">
                                                     <span>Shipping</span>

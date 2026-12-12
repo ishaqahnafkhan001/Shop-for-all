@@ -5,6 +5,7 @@ import {useAtelierDialog} from '@scaleup/storefront-renderer';
 import {useStorefrontTheme} from '@/components/storefront/StorefrontThemeProvider';
 import SafeProductImage from "@/components/storefront/SafeProductImage";
 import { getImageUrlFromValue, getProductImageAlt } from "@/lib/seo";
+import { getProductPresentation } from '@scaleup/storefront-renderer/product-data';
 import { Loader2, X } from "lucide-react";
 
 const formatVariantLabel = (variant = {}) => {
@@ -86,7 +87,9 @@ export default function StorefrontVariantPickerModal({
                     ) : (
                         <div className="grid max-h-[48vh] gap-3 overflow-y-auto pr-1 sm:max-h-[52vh]">
                             {variants.map((variant) => {
-                                const stock = Number(variant.stock ?? variant.inventory?.stock ?? 0);
+                                const selected = Object.fromEntries((variant.attributes || []).map(a => [a.name, a.value]));
+                                const { displayFinalPrice: price, displayStock: stock } =
+                                    getProductPresentation({ ...product, variants: [variant] }, selected);
                                 return (
                                     <button
                                         key={variant._id}
@@ -98,6 +101,9 @@ export default function StorefrontVariantPickerModal({
                                         <span className="min-w-0">
                                             <span className="block truncate text-sm font-black text-slate-950">
                                                 {formatVariantLabel(variant)}
+                                            </span>
+                                            <span className="block text-sm font-semibold">
+                                                {price == null ? 'Price unavailable' : '৳ ' + price.toFixed(2)}
                                             </span>
                                             {variant.sku && (
                                                 <span className="mt-1 block text-xs font-semibold text-slate-400">

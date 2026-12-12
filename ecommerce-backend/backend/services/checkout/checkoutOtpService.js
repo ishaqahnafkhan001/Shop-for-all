@@ -130,7 +130,7 @@ const verifyCheckoutPhoneOtp = async ({ shopId, phone, checkoutSessionId, items,
     };
 };
 
-const consumeCheckoutPhoneProof = async ({ shopId, phone, checkoutSessionId, items, verificationToken, session }) => {
+const consumeCheckoutPhoneProof = async ({ shopId, phone, checkoutSessionId, items, verificationToken, session, readOnly = false }) => {
     const normalizedPhone = normalizeBDPhone(phone);
     const cartHash = buildCheckoutItemsHash(items);
 
@@ -144,7 +144,7 @@ const consumeCheckoutPhoneProof = async ({ shopId, phone, checkoutSessionId, ite
         purpose: PURPOSES.customerOrderPhone,
         verificationToken,
         metadata: getCheckoutMetadata({ shopId, checkoutSessionId, cartHash }),
-        session
+        session, readOnly
     });
 
     if (!result.success) {

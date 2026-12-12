@@ -939,7 +939,7 @@ export function CheckoutOtpModal({
                                 className="sf-btn sf-btn-primary justify-center py-3 disabled:opacity-50"
                             >
                                 {verifying || state === "placing_order" ? <Loader2 size={17} className="animate-spin" /> : <ShieldCheck size={17} />}
-                                {state === "placing_order" ? "Placing order" : "Verify & place order"}
+                                {state === "placing_order" ? "Placing order" : "Verify & review total"}
                             </button>
                         )}
                     </div>

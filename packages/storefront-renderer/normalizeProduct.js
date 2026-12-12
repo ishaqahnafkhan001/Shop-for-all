@@ -19,7 +19,11 @@ export const getCartItemPrice = (item = {}) => (
 
 export const getCartSubtotal = items => {
     try {
-        const amounts = items.map(item => money.multiply(money.parseTaka(getCartItemPrice(item)), item.quantity));
+        const amounts = items.map(item => {
+            if (item.pricingHold) throw new Error();
+            const price = getValidPrice(item.cartPrice, item.finalPrice, item.sellingPrice, item.pricing?.sellingPrice);
+            return money.multiply(money.parseTaka(price), item.quantity);
+        });
         return money.toTaka(money.add(...amounts));
     } catch { return null; }
 };
@@ -37,11 +41,11 @@ export const refreshCartItemPrice = (item, rawProduct) => {
     const variantId = item.variantId || item.selectedVariant?._id;
     const variant = variantId
         ? product.variants.find(v => String(v._id) === String(variantId) && v.isActive !== false && v.status !== 'archived')
-        : product.variants.find(v => v.isActive !== false && v.status !== 'archived');
-    if (variantId && !variant) return item;
+        : product.variants.length === 1 ? product.variants[0] : null;
+    if (!variant || variant.isActive === false || variant.status === 'archived') return item;
     const attributes = Object.fromEntries((variant?.attributes || []).map(a => [a.name, a.value]));
     const price = getProductPresentation({...product, variants: variant ? [variant] : []}, attributes);
-    return {...item, sellingPrice: price.baseOriginalPrice, finalPrice: price.displayFinalPrice, cartPrice: price.displayFinalPrice};
+    return {...item, pricingHold: price.displayFinalPrice === null, selectedVariant: variant, variantId: variant._id, stock: price.displayStock, sellingPrice: price.baseOriginalPrice, finalPrice: price.displayFinalPrice, cartPrice: price.displayFinalPrice};
 };
 
 /**
@@ -51,9 +55,9 @@ export const refreshCartItemPrice = (item, rawProduct) => {
 export const normalizeProduct = (raw) => {
     if (!raw) return null;
 
-    const sellingPrice = raw?.pricing?.sellingPrice ?? raw?.sellingPrice ?? 0;
+    const sellingPrice = getValidPrice(raw?.pricing?.sellingPrice, raw?.sellingPrice);
     const discount     = raw?.pricing?.discount     ?? raw?.discount     ?? 0;
-    const finalPrice   = raw?.finalPrice ?? money.displayPrice(sellingPrice, discount);
+    const finalPrice   = raw?.pricingHold ? null : raw?.finalPrice ?? money.displayPrice(sellingPrice, discount);
     const normalizedVariants = (raw?.variants || []).map(variant => ({
         ...variant,
         stock: variant?.inventory?.stock ?? variant?.stock ?? 0,
@@ -70,6 +74,7 @@ export const normalizeProduct = (raw) => {
 
     return {
         ...raw,
+        ...(finalPrice == null ? { pricingHold: true } : {}),
         sellingPrice,
         discount,
         salePrice     : raw?.salePrice ?? raw?.pricing?.salePrice,
@@ -162,14 +167,15 @@ export function getProductPresentation(product, selectedAttributes = {}) {
     const displayStock      = currentVariant
         ? (currentVariant.inventory?.stock ?? currentVariant.stock ?? 0)
         : (product?.variants?.length ? 0 : product?.stock ?? 0);
-    const baseOriginalPrice = getValidPrice(currentVariant?.pricing?.price, currentVariant?.priceOverride, product?.sellingPrice) ?? 0;
+    const baseOriginalPrice = getValidPrice(currentVariant?.pricing?.price, currentVariant?.priceOverride, product?.sellingPrice);
     const productDiscount = product?.discount ?? 0;
     const productDiscountPrice = money.displayPrice(baseOriginalPrice, productDiscount);
-    const scheduledSale = product?.scheduledSale || null;
+    const hasWinner = currentVariant && Object.hasOwn(currentVariant, 'scheduledSale');
+    const scheduledSale = hasWinner ? currentVariant.scheduledSale : product?.scheduledSale || null;
     const scheduledSalePrice = scheduledSale
         ? money.displayPrice(productDiscountPrice, scheduledSale.discountValue ?? 0, scheduledSale.discountType === 'fixed')
         : null;
-    const displayFinalPrice = product?.pricingHold ? null : (scheduledSale ? scheduledSalePrice : productDiscountPrice);
+    const displayFinalPrice = (hasWinner ? currentVariant.pricingHold : product?.pricingHold) ? null : (scheduledSale ? scheduledSalePrice : productDiscountPrice);
     const displayDiscount = scheduledSalePrice !== null && productDiscountPrice > 0
         ? Math.round(((productDiscountPrice - scheduledSalePrice) / productDiscountPrice) * 100)
         : productDiscount;
