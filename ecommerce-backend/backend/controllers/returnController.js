@@ -1,6 +1,7 @@
 const { receiveReturnInventory } = require('../services/returns/returnSettlementService');
 const reportingCache = require('../services/cacheService');
 const refundValue = require('../services/returns/refundValue');
+const { ledger, unclaimedItems, refreshEstimates, reject, physical, settled } = require('../services/returns/claimLedger');
 const { assertClosable } = require('../services/returns/financeRefund');
 const mongoose = require('mongoose');
 const ReturnRequest = require('../models/ReturnRequest');
@@ -129,6 +130,41 @@ exports.getReturnById = async (req, res) => {
     }
 };
 
+const tx = { readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' }, timeoutMS: 12000 };
+const failure = (res, err) => {
+    if (err.claimError || err.statusCode === 409 || err.code === 'COLLECTION_HOLD') {
+        const code = err.code || 'RETURN_REVIEW_REQUIRED';
+        const status = err.statusCode || 409;
+        const outcome = ['RETURN_REVIEW_REQUIRED', 'COLLECTION_HOLD'].includes(code)
+            ? 'reconciliation_required' : status === 409 ? 'conflict' : 'rejected';
+        return res.status(status).json({ success: false, code, outcome,
+            error: err.claimError ? err.message : 'Review the return history before proceeding.' });
+    }
+    if ([400, 404].includes(err.statusCode) || ['ValidationError','CastError'].includes(err.name)) {
+        return res.status(err.statusCode || 400).json({ success: false, outcome: 'rejected', error: 'Check the return details and retry.' });
+    }
+    return res.status(503).json({ success: false, outcome: 'uncertain', error: 'Return outcome unknown. Refresh before retrying.' });
+};
+const requireRevision = (row, version) => {
+    if (version === undefined && !row.operationKey) return; // older, pre-reservation records
+    if (!Number.isSafeInteger(version) || version !== (row.__v || 0)) {
+        reject('This return changed. Refresh and review its current status.', 'RETURN_VERSION_CONFLICT');
+    }
+};
+
+exports.returnAvailability = async (req, res) => {
+    try {
+        const order = await Order.findOne({ _id: req.params.orderId, shop_id: req.tenantId,
+            isDeleted: false, status: 'Delivered', financeCorrectionHold: { $ne: true } }).lean();
+        if (!order) reject('Return not available.', 'RETURN_NOT_FOUND', 404);
+        const state = await ledger(order);
+        return res.set('Cache-Control', 'private, no-store').json({ success: true, data: {
+            orderId: order._id, items: unclaimedItems(order, state.remaining),
+            late: Date.now() - +new Date(order.shipping?.deliveredAt) > 24 * 60 * 60 * 1000
+        } });
+    } catch (error) { return failure(res, error); }
+};
+
 exports.createReturn = async (req, res) => {
     try {
         const shopId = req.tenantId;
@@ -136,8 +172,11 @@ exports.createReturn = async (req, res) => {
         const items = parseMaybeJson(req.body.items, req.body.items);
         const proof = buildProofFromFiles(req.files || {});
 
-        if (!orderId || !reason) {
-            return res.status(400).json({ success: false, error: 'Order and reason are required' });
+        if (!mongoose.isObjectIdOrHexString(orderId) || typeof reason !== 'string' || !reason.trim() ||
+            (req.body.items !== undefined && (!Array.isArray(items) || items.length === 0)) ||
+            (req.body.exceptionReason !== undefined && (typeof req.body.exceptionReason !== 'string' ||
+                req.body.exceptionReason.length > 300))) {
+            return res.status(400).json({ success: false, outcome: 'rejected', error: 'Check order ID, reason and requested units.' });
         }
 
         const order = await Order.findOne({
@@ -153,7 +192,7 @@ exports.createReturn = async (req, res) => {
         const returnItems = refundValue.buildReturnItems(order, items);
         const refundAmount = refundValue.total(returnItems);
 
-        const request = await createWithProof(req, {
+        const { request, replayed } = await createWithProof(req, {
             shop_id: shopId,
             order_id: order._id,
             customer_id: order.customer,
@@ -169,36 +208,15 @@ exports.createReturn = async (req, res) => {
             }
         });
 
-        await Promise.all([
-            logAudit({
-                req,
-                shop_id: shopId,
-                action: 'return.created',
-                entityType: 'ReturnRequest',
-                entityId: request._id,
-                entityLabel: `Return for order #${String(order._id).slice(-6).toUpperCase()}`,
-                after: { status: request.status, refund: request.refund }
-            }),
-            createNotification({
-                shop_id: shopId,
-                type: 'return',
-                title: 'Return request created',
-                message: `A return was created for order #${String(order._id).slice(-6).toUpperCase()}.`,
-                entityType: 'ReturnRequest',
-                entityId: request._id,
-                severity: 'warning'
-            })
-        ]);
-
-        res.status(201).json({
-            success: true,
-            message: 'Return request created',
-            data: withoutProof(request)
+        if (!replayed) await createNotification({
+            shop_id: shopId, type: 'return', title: 'Return request created',
+            message: 'A return was created for order #' + String(order._id).slice(-6).toUpperCase() + '.',
+            entityType: 'ReturnRequest', entityId: request._id, severity: 'warning'
         });
-    } catch (err) {
-        console.error('Create return error:', err);
-        res.status(400).json({ success: false, error: err.message || 'Failed to create return request' });
-    }
+
+        res.status(replayed ? 200 : 201).json({ success: true,
+            outcome: replayed ? 'already_completed' : 'completed', data: withoutProof(request) });
+    } catch (err) { return failure(res, err); }
 };
 
 exports.updateReturnStatus = async (req, res) => {
@@ -212,25 +230,28 @@ exports.updateReturnStatus = async (req, res) => {
                 _id: req.params.id,
                 shop_id: req.tenantId,
                 isDeleted: false
-            }).session(session);
+            }).select('+operationKey').session(session);
 
             if (!request) {
                 throw Object.assign(new Error('Return request not found'), { statusCode: 404 });
             }
 
+            requireRevision(request, req.body.expectedVersion);
             if (!VALID_TRANSITIONS[request.status]?.includes(status) && !(status === 'Received' && request.status === 'Received' && !request.receivedAt && !request.inventoryRestoredAt)) {
                 throw Object.assign(new Error(`Cannot change return from ${request.status} to ${status}`), { statusCode: 400 });
             }
 
             before = { status: request.status, internalNote: request.internalNote };
             if (status === 'Closed') await assertClosable(request, session);
-            if (status === 'Approved' || (request.status === 'Approved' && status !== 'Received')) {
-                // Beginning or removing a reservation conflicts with any
-                // finance decision using the previous quantity budget.
-                const lock = await Order.updateOne({ _id: request.order_id,
-                    shop_id: req.tenantId, customer: request.customer_id, isDeleted: false },
-                { $inc: { refundRevision: 1 } }, { session });
-                if (lock.matchedCount !== 1) throw Object.assign(new Error('Review the original order.'), { statusCode: 409 });
+            let order;
+            if (['Approved', 'Cancelled', 'Rejected'].includes(status)) {
+                if (physical(request) || settled(request)) reject('This return has a recorded receipt or refund.');
+                order = await Order.findOneAndUpdate({ _id: request.order_id,
+                    shop_id: req.tenantId, customer: request.customer_id, isDeleted: false,
+                    ...(status === 'Approved' ? { status: 'Delivered', financeCorrectionHold: { $ne: true } } : {}) },
+                { $inc: { refundRevision: 1 } }, { session, returnDocument: 'after' }).lean();
+                if (!order) reject('Review the original order.');
+                if (status === 'Approved') await ledger(order, session);
             }
             if (status !== 'Received') request.status = status;
             if (note !== undefined) request.internalNote = note;
@@ -242,26 +263,21 @@ exports.updateReturnStatus = async (req, res) => {
                 const receipt = await receiveReturnInventory({ request, receiptItems: req.body.receiptItems, shopId: req.tenantId, userId: req.user?._id, session });
                 restored = receipt.restored; restoredLogs = receipt.logs;
             }
+            request.increment();
             await request.save({ session });
-        });
-        await reportingCache.delPattern(`admin:dashboard-overview:${req.tenantId}:*`);
-
-        await Promise.all([
+            if (status === 'Received' && request.operationKey) {
+                order = await Order.findOne({ _id: request.order_id, shop_id: req.tenantId,
+                    customer: request.customer_id, financeCorrectionHold: { $ne: true } }).session(session).lean();
+                if (!order) reject('Review the original order.');
+            }
+            if (order) await refreshEstimates(order, session);
+            await logAudit({ req, session, strict: true, shop_id: req.tenantId, action: 'return.status_updated',
+                entityType: 'ReturnRequest', entityId: request._id, before: { status: before.status },
+                after: { status: request.status, inventoryRestored: restored } });
+        }, tx);
+        await Promise.allSettled([
+            reportingCache.delPattern('admin:dashboard-overview:' + req.tenantId + ':*'),
             enqueueLowStockAlertsForLogs(restoredLogs),
-            logAudit({
-                req,
-                shop_id: req.tenantId,
-                action: 'return.status_updated',
-                entityType: 'ReturnRequest',
-                entityId: request._id,
-                entityLabel: `Return #${String(request._id).slice(-6).toUpperCase()}`,
-                before,
-                after: {
-                    status: request.status,
-                    internalNote: request.internalNote,
-                    inventoryRestored: restored
-                }
-            }),
             createNotification({
                 shop_id: req.tenantId,
                 type: 'return',
@@ -273,11 +289,13 @@ exports.updateReturnStatus = async (req, res) => {
             })
         ]);
 
-        res.status(200).json({ success: true, message: 'Return status updated', data: withoutProof(request) });
+        res.status(200).json({ success: true, outcome: 'completed', message: 'Return status updated', data: withoutProof(request) });
     } catch (err) {
         if (session.inTransaction()) await session.abortTransaction();
-        console.error('Update return status error:', err);
-        res.status(err.statusCode || 400).json({ success: false, error: err.message || 'Failed to update return status' });
+        // Validation failures and aborted transactions are definitive.
+        if (err.claimError || err.statusCode || err.hasErrorLabel?.('UnknownTransactionCommitResult') ||
+            err.name?.startsWith('Mongo') || err.code === 'COLLECTION_HOLD') return failure(res, err);
+        res.status(400).json({ success: false, outcome: 'rejected', error: 'Return update rolled back. Check the return details.' });
     } finally {
         session.endSession();
     }
@@ -311,7 +329,7 @@ exports.updateReturn = async (req, res) => {
 
         const request = await ReturnRequest.findOneAndUpdate(
             { _id: req.params.id, shop_id: req.tenantId, isDeleted: false },
-            updates,
+            { $set: updates, $inc: { __v: 1 } },
             { new: true }
         );
 
@@ -338,46 +356,37 @@ exports.updateReturn = async (req, res) => {
 
 exports.deleteReturns = async (req, res) => {
     try {
-        const ids = Array.isArray(req.body?.ids)
-            ? req.body.ids
-            : [req.body?.id || req.query?.id].filter(Boolean);
-
-        if (ids.length === 0) {
-            return res.status(400).json({ success: false, error: 'At least one return ID is required' });
-        }
-
-        const result = await ReturnRequest.updateMany(
-            {
-                _id: { $in: ids },
-                shop_id: req.tenantId,
-                status: 'Requested',
-                isDeleted: false
-            },
-            {
-                $set: {
-                    isDeleted: true,
-                    updatedBy: req.user?._id
+        const ids = Array.isArray(req.body?.ids) ? req.body.ids : [req.body?.id || req.query?.id];
+        if (ids.length < 1 || ids.length > 50 || !ids.every(id => typeof id === 'string' && isObjectId(id)) ||
+            new Set(ids).size !== ids.length) reject('Supply up to 50 unique return IDs.', 'INVALID_RETURN', 400);
+        const shopId = req.tenantId;
+        const data = await mongoose.connection.transaction(async session => {
+            const requests = await ReturnRequest.find({ _id: { $in: ids }, shop_id: shopId })
+                .sort({ order_id: 1, _id: 1 }).select('+operationKey').session(session);
+            if (requests.length !== ids.length) reject('A return was not found.', 'RETURN_NOT_FOUND', 404);
+            const removed = [], alreadyDeleted = [];
+            for (const row of requests) {
+                if (row.isDeleted) { alreadyDeleted.push(row._id); continue; }
+                if (row.status !== 'Requested' || physical(row) || settled(row)) {
+                    reject('Only requested returns without a receipt or settlement can be removed.', 'RETURN_VERSION_CONFLICT');
                 }
+                requireRevision(row, req.body?.versions?.[String(row._id)] ?? req.body?.expectedVersion);
+                const order = await Order.findOneAndUpdate({ _id: row.order_id, shop_id: shopId,
+                    customer: row.customer_id, isDeleted: false }, { $inc: { refundRevision: 1 } },
+                    { session, returnDocument: 'after' }).lean();
+                if (!order) reject('Review the original order.');
+                row.isDeleted = true;
+                row.updatedBy = req.user._id;
+                row.increment();
+                await row.save({ session });
+                removed.push(row._id);
+                await refreshEstimates(order, session);
             }
-        );
-
-        await logAudit({
-            req,
-            shop_id: req.tenantId,
-            action: 'return.deleted',
-            entityType: 'ReturnRequest',
-            entityLabel: 'Return requests',
-            severity: 'warning',
-            metadata: { ids, deletedCount: result.modifiedCount }
-        });
-
-        res.status(200).json({
-            success: true,
-            message: `${result.modifiedCount} return request(s) deleted`,
-            data: { deletedCount: result.modifiedCount }
-        });
-    } catch (err) {
-        console.error('Delete returns error:', err);
-        res.status(500).json({ success: false, error: 'Failed to delete return request' });
-    }
+            if (removed.length) await logAudit({ req, session, strict: true, shop_id: shopId,
+                action: 'return.deleted', entityType: 'ReturnRequest', severity: 'warning',
+                metadata: { ids: removed, deletedCount: removed.length } });
+            return { removed, alreadyDeleted, deletedCount: removed.length };
+        }, tx);
+        res.json({ success: true, outcome: data.deletedCount ? 'completed' : 'already_completed', data });
+    } catch (err) { return failure(res, err); }
 };

@@ -288,6 +288,7 @@ router.post(
     '/:subdomain/privacy/data-requests',
     resolveTenant,
     protect,
+    require('../middlewares/role').authorize('Customer'),
     createCustomerDataRequest
 );
 

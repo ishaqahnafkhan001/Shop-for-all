@@ -10,8 +10,9 @@ const { computeEffectiveFeatures } = require('../shops/featureAccessService');
 
 async function decision(shopId, action, session = null) {
     if (!shopId) return null;
-    const shop = await Shop.findById(shopId).select('isActive approvalStatus restrictions verification featureFlags').session(session).lean();
+    const shop = await Shop.findById(shopId).select('isActive approvalStatus restrictions verification featureFlags +closureReview.held').session(session).lean();
     if (!shop?.isActive || shop.approvalStatus !== 'Approved') return null;
+    if (action === 'sale' && shop.closureReview?.held) return null;
     const subscription = await Subscription.findOne({ shopId }).session(session).lean();
     return allowsSubscriptionAction({ shop, subscription, action }) ? { shop, subscription } : null;
 }

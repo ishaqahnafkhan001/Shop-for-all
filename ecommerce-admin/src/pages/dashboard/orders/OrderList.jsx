@@ -42,6 +42,37 @@ const OrderList = () => {
 
     const runAbortable = useAbortableRequest();
     const fetchIdRef = useRef(0);
+    const mutation = useRef(false);
+    const [warning, setWarning] = useState('');
+    const begin = id => {
+        if (mutation.current || warning || loading) return false;
+        mutation.current = true;
+        setStatusUpdatingOrderId(id);
+        return true;
+    };
+    const confirm = (data, id, status) => {
+        if (data?.success !== true || !['completed', 'already_completed'].includes(data.outcome) ||
+            data.data?._id !== id || data.data.status !== status) throw new Error('Unconfirmed order change.');
+        fetchIdRef.current++;
+        setLoading(false);
+        setShipmentNotice('');
+    };
+    const failure = (orderId, error) => {
+        const { status, data } = error.response || {};
+        if (status === 409 && data?.code !== 'ORDER_CONFLICT') {
+            onShipmentConflict(orderId, data?.code);
+            return;
+        }
+        if (status === 400 || status === 403 || status === 422) {
+            toast.error(data?.error || 'Order change rejected.');
+            return;
+        }
+        fetchIdRef.current++;
+        setLoading(false);
+        setSelectedOrder(null);
+        setWarning(status === 409 ? 'Order changed. Refresh orders before taking another action.' :
+            'Order change unconfirmed. Refresh orders to check the current status.');
+    };
     const debouncedSearchQuery = useDebouncedValue(searchQuery, 350);
 
     const fetchOrders = useCallback(async (page = 1) => {
@@ -62,7 +93,9 @@ const OrderList = () => {
 
                 if (!isLatest() || fetchId !== fetchIdRef.current) return;
 
-                setOrders(data.data || []);
+                if (!Array.isArray(data?.data) || data.success === false) throw new Error('Invalid order list.');
+                setWarning('');
+                setOrders(data.data);
                 setPagination(data.pagination || {
                     page,
                     pages: 1,
@@ -101,9 +134,10 @@ const OrderList = () => {
     };
 
     const cancelOrder = async (orderId, reason) => {
-        setStatusUpdatingOrderId(orderId);
+        if (!begin(orderId)) return;
         try {
-            await API.patch(`/admin/orders/${orderId}/cancel`, { reason });
+            const { data } = await API.patch(`/admin/orders/${orderId}/cancel`, { reason, expectedStatus: selectedOrder.status });
+            confirm(data, orderId, 'Cancelled');
             setSelectedOrder(null);
             setShipmentNotice('');
             setOrders(previous => previous.map(row => row._id === orderId
@@ -111,41 +145,40 @@ const OrderList = () => {
             toast.success('Order cancelled');
             fetchOrders(pagination.page);
         } catch (error) {
-            onShipmentConflict(orderId, error.response?.data?.code);
+            failure(orderId, error);
         } finally {
+            mutation.current = false;
             setStatusUpdatingOrderId(null);
         }
     };
 
     const updateStatusInDB = async (orderId, newStatus, options = {}) => {
+        if (!begin(orderId)) return null;
         try {
-            setStatusUpdatingOrderId(orderId);
 
             const { data } = await API.patch(`/admin/orders/${orderId}/status`, {
                 status: newStatus,
                 ...options
             });
 
+            confirm(data, orderId, newStatus);
             if (data?.data) {
                 setOrders((previous) => previous.map((order) => (
                     order._id === orderId ? data.data : order
                 )));
             }
 
-            toast.success(`Order status updated to ${newStatus}`);
+            if (data.outcome === 'already_completed') toast('Order already ' + newStatus);
+            else toast.success(`Order status updated to ${newStatus}`);
             if (data?.notification?.sent) toast.success('Customer email accepted by provider');
-            else if (options.notifyCustomer) toast.error('Order status changed, but the customer email was not accepted. Check your email settings.');
+            else if (options.notifyCustomer && data.outcome === 'completed') toast.error('Order status changed, but the customer email was not accepted. Check your email settings.');
 
             return data?.data || true;
         } catch (error) {
-            if (error.response?.status === 409) {
-                onShipmentConflict(orderId, error.response.data?.code);
-                return null;
-            }
-            toast.error(error.response?.data?.error || 'Failed to update status');
-            fetchOrders(pagination.page);
+            failure(orderId, error);
             return null;
         } finally {
+            mutation.current = false;
             setStatusUpdatingOrderId(null);
         }
     };
@@ -160,7 +193,7 @@ const OrderList = () => {
         }
 
         if (newStatus === 'Confirmed') {
-            updateStatusInDB(order._id, newStatus, { notifyCustomer: true });
+            updateStatusInDB(order._id, newStatus, { notifyCustomer: true, expectedStatus: order.status });
             return;
         }
 
@@ -175,7 +208,7 @@ const OrderList = () => {
         if (!order || !newStatus) return;
 
         await updateStatusInDB(order._id, newStatus, {
-            notifyCustomer: shouldSendEmail,
+            notifyCustomer: shouldSendEmail, expectedStatus: order.status,
             emailSubject: emailData?.subject,
             emailMessage: emailData?.message
         });
@@ -270,7 +303,7 @@ const OrderList = () => {
     const renderActions = (row, compact = false) => {
         const courierStatus = getCourierStatus(row);
         const courierFailed = courierStatus.status === 'confirmed_failed';
-        const busy = statusUpdatingOrderId === row._id;
+        const busy = !!statusUpdatingOrderId || !!warning || loading;
 
         return (
             <div className={compact
@@ -292,7 +325,7 @@ const OrderList = () => {
 
                 <button
                     type="button"
-                    onClick={() => setSelectedOrder(row)}
+                    disabled={busy} onClick={() => setSelectedOrder(row)}
                     className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
                     title="View customer, items, payment, and delivery details"
                     aria-label={`View order ${row._id.slice(-6).toUpperCase()}`}
@@ -434,6 +467,7 @@ const OrderList = () => {
                 )}
             </div>
 
+            {warning && <p role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm">{warning}</p>}
             {shipmentNotice && (
                 <p role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm font-semibold text-amber-950">
                     {shipmentNotice}

@@ -242,6 +242,9 @@ exports.cancelOrder = async (req, res) => {
             const order = await Order.findOne({ _id: req.params.id, shop_id: shopId, isDeleted: false })
                 .select('+payment.verifiedCollection').session(session).lean();
             if (!order) throw Object.assign(new Error('Order not found'), { statusCode: 404 });
+            if (req.body.expectedStatus !== undefined && req.body.expectedStatus !== order.status) {
+                throw Object.assign(new Error('Order changed.'), { statusCode: 409, code: 'ORDER_CONFLICT' });
+            }
             await beforeCancellation(order, session);
             const cancelledAt = new Date();
             const result = await Order.updateOne({ _id: order._id, shop_id: shopId, isDeleted: false,
@@ -257,12 +260,14 @@ exports.cancelOrder = async (req, res) => {
         await Promise.allSettled([reportingCache.delPattern('admin:dashboard-overview:' + shopId + ':*'),
             enqueueLowStockAlertsForLogs(logs), logAudit({ req, shop_id: shopId, action: 'order.cancelled_by_vendor',
                 entityType: 'Order', entityId: req.params.id, after: { status: 'Cancelled' } })]);
-        return res.status(200).json({ success: true, message: 'Order cancelled and stock restored' });
+        return res.status(200).json({ success: true, outcome: 'completed', data: { _id: req.params.id, status: 'Cancelled' }, message: 'Order cancelled and stock restored' });
     } catch (error) {
         const status = [404, 409].includes(error.statusCode) ? error.statusCode : 503;
         const code = status === 404 ? 'ORDER_NOT_FOUND' : status === 503 ? 'ORDER_CANCEL_UNAVAILABLE' :
-            error.code === 'SHIPMENT_REVIEW_REQUIRED' ? error.code : 'ORDER_CANCEL_NOT_ALLOWED';
+            ['SHIPMENT_REVIEW_REQUIRED', 'ORDER_CONFLICT'].includes(error.code) ? error.code : 'ORDER_CANCEL_NOT_ALLOWED';
         return res.status(status).json({ success: false, code, requestId: req.id,
+            outcome: code === 'SHIPMENT_REVIEW_REQUIRED' ? 'reconciliation_required' :
+                status === 503 ? 'uncertain' : status === 409 ? 'conflict' : 'rejected',
             error: 'Check the current order and shipment before continuing.' });
     }
 };
@@ -334,6 +339,11 @@ exports.updateOrderStatus = async (req, res) => {
             previousOrder = await Order.findOne({ _id: req.params.id, shop_id: shopId, isDeleted: false })
                 .select('+payment.verifiedCollection').session(session).lean();
             if (!previousOrder) throw Object.assign(new Error('Order not found or access denied'), { statusCode: 404 });
+            if (value.expectedStatus !== undefined && value.expectedStatus !== previousOrder.status) {
+                throw Object.assign(new Error('Order changed. Review the current status.'), {
+                    statusCode: 409, code: 'ORDER_CONFLICT'
+                });
+            }
             if (['Cancelled', 'Returned'].includes(previousOrder.status) || (previousOrder.shipping?.deliveredAt && status !== 'Delivered')) {
                 throw Object.assign(new Error('Completed or cancelled orders cannot return to fulfillment. Use the dedicated return workflow for delivered items.'), { statusCode: 400 });
             }
@@ -385,13 +395,17 @@ exports.updateOrderStatus = async (req, res) => {
         res.status(200).json({
             success: true,
             message: `Order status updated to "${status}"`,
+            outcome: statusChanged ? 'completed' : 'already_completed',
             notification: emailResult,
             data: order
         });
 
     } catch (err) {
         logger.error('order_update_failed', { requestId: req.id, error: err });
-        res.status(err.statusCode || 500).json({ success: false, error: err.statusCode ? err.message : "Failed to update order status" });
+        res.status(err.statusCode || 500).json({ success: false,
+            code: err.code === 'ORDER_CONFLICT' ? err.code : undefined,
+            outcome: err.statusCode === 409 ? 'conflict' : err.statusCode < 500 ? 'rejected' : 'uncertain',
+            error: err.statusCode ? err.message : 'Order change unconfirmed. Refresh orders.' });
     } finally { await session.endSession(); }
 };
 

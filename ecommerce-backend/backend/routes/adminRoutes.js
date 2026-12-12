@@ -546,7 +546,6 @@ router.get(
     protect,
     authorize('VendorAdmin', 'VendorStaff'),
     requirePermission('privacyRequests'),
-    requireShopFeature('privacyRequests'),
     getAdminDataRequests
 );
 
@@ -555,9 +554,11 @@ router.patch(
     protect,
     authorize('VendorAdmin', 'VendorStaff'),
     requirePermission('privacyRequests'),
-    requireShopFeature('privacyRequests'),
     updateAdminDataRequest
 );
+
+router.post('/privacy/data-requests/:id/export', protect, authorize('VendorAdmin'),
+    requirePermission('privacyRequests'), require('../controllers/privacyController').prepareExport);
 
 // ======================================================
 // EMAIL ROUTES
@@ -662,6 +663,9 @@ router.get(
     requirePermission('returns'),
     getReturns
 );
+
+router.get('/returns/available/:orderId', protect, authorize('VendorAdmin', 'VendorStaff'),
+    requirePermission('returns'), existingOrder('return'), require('../controllers/returnController').returnAvailability);
 
 router.get(
     '/returns/:id',

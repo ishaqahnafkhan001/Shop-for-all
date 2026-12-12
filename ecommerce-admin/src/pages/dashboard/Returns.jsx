@@ -44,6 +44,60 @@ const Returns = () => {
     const debouncedOrderId = useDebouncedValue(orderId, 300);
     const runAbortable = useAbortableRequest();
     const fetchIdRef = useRef(0);
+    const detailId = useRef(0);
+    const lock = useRef(false);
+    const operation = useRef(null);
+    const [warning, setWarning] = useState('');
+    const [available, setAvailable] = useState(null);
+    const [quantities, setQuantities] = useState({});
+    const [lateReason, setLateReason] = useState('');
+    const [checking, setChecking] = useState(false);
+    const lookup = useRef(0);
+    const start = () => {
+        if (lock.current || warning) return false;
+        lock.current = true;
+        detailId.current++;
+        setSaving(true);
+        return true;
+    };
+    const finish = () => {
+        lock.current = false;
+        setSaving(false);
+    };
+    const report = error => {
+        const response = error.response;
+        const outcome = response?.data?.outcome;
+        if (outcome === 'rejected' || [400, 403, 422].includes(response?.status)) {
+            toast.error(response?.data?.error || 'Action rejected. Check the details.');
+            return;
+        }
+        const message = outcome === 'reconciliation_required' ? 'Return history requires review.' :
+            response?.status === 409 ? 'Return conflict. Check the latest quantities and status.' :
+                'Return outcome unconfirmed. Check the current records before retrying.';
+        setWarning(message);
+        setSelectedReturn(null);
+        setCreateOpen(false);
+        fetchIdRef.current++;
+        setLoading(false);
+    };
+    const checkUnits = async () => {
+        const id = ++lookup.current;
+        setChecking(true);
+        setAvailable(null);
+        setQuantities({});
+        try {
+            const { data } = await API.get('/admin/returns/available/' + encodeURIComponent(form.orderId));
+            if (id !== lookup.current) return;
+            if (!data?.success || data.data?.orderId !== form.orderId || !Array.isArray(data.data.items)) {
+                throw new Error('Invalid order');
+            }
+            setAvailable(data.data);
+        } catch (error) {
+            if (id === lookup.current) toast.error(error.response?.data?.error || 'Unable to check return quantities.');
+        } finally {
+            if (id === lookup.current) setChecking(false);
+        }
+    };
 
     const fetchReturns = useCallback(async (page = 1) => {
         const fetchId = fetchIdRef.current + 1;
@@ -61,7 +115,9 @@ const Returns = () => {
                 signal
             });
             if (!isLatest() || fetchId !== fetchIdRef.current) return;
-            setReturns(data.data || []);
+            if (data?.success !== true || !Array.isArray(data.data)) throw new Error('Invalid page.');
+            setWarning('');
+            setReturns(data.data);
             setPagination(data.pagination || { page, pages: 1, total: 0 });
             });
         } catch (err) {
@@ -90,65 +146,101 @@ const Returns = () => {
             return;
         }
 
+        const items = available?.items.map(({ productId, variantId }, i) => ({
+            productId, variantId, quantity: Number(quantities[i] || 0)
+        })).filter(row => row.quantity > 0);
+        if (available?.orderId !== form.orderId || !items?.length) {
+            toast.error('Select at least one unit to return.');
+            return;
+        }
+        if (!start()) return;
         const payload = new FormData();
+        operation.current ??= crypto.randomUUID();
+        payload.append('operationId', operation.current);
+        payload.append('items', JSON.stringify(items));
+        if (available.late) payload.append('exceptionReason', lateReason);
         payload.append('orderId', form.orderId);
         payload.append('reason', form.reason);
         payload.append('customerNote', form.customerNote || '');
         proofImages.forEach(file => payload.append('proofImages', file));
         if (proofVideo) payload.append('proofVideo', proofVideo);
 
-        setSaving(true);
         try {
-            await API.post('/admin/returns', payload, {
+            const { data } = await API.post('/admin/returns', payload, {
                 headers: { 'Content-Type': 'multipart/form-data' }
             });
-            toast.success('Return request created');
+            if (data?.success !== true || !data.data?._id || data.data.order_id !== form.orderId ||
+                !['completed', 'already_completed'].includes(data.outcome)) throw new Error('Unconfirmed');
+            toast.success(data.outcome === 'completed' ? 'Return request created' : 'Return request already recorded');
+            operation.current = null;
+            setQuantities({});
+            setLateReason('');
+            setAvailable(null);
             setCreateOpen(false);
             setForm({ orderId: '', reason: '', customerNote: '' });
             setProofImages([]);
             setProofVideo(null);
             fetchReturns(1);
         } catch (err) {
-            toast.error(err.response?.data?.error || 'Failed to create return');
+            report(err);
         } finally {
-            setSaving(false);
+            finish();
         }
     };
 
     const updateStatus = async (returnId, nextStatus) => {
-        setSaving(true);
+        if (!start()) return;
         try {
-            const { data } = await API.patch(`/admin/returns/${returnId}/status`, { status: nextStatus, ...(nextStatus === 'Received' ? { receiptItems: (selectedReturn.items || []).map(item => ({ productId: item.productId, variantId: item.variantId, restockQuantity: receiptDraft[`${item.productId}:${item.variantId}`]?.quantity === '' ? undefined : Number(receiptDraft[`${item.productId}:${item.variantId}`]?.quantity), dispositionNote: receiptDraft[`${item.productId}:${item.variantId}`]?.note || '' })) } : {}) });
+            const { data } = await API.patch(`/admin/returns/${returnId}/status`, { expectedVersion: selectedReturn.__v, status: nextStatus, ...(nextStatus === 'Received' ? { receiptItems: (selectedReturn.items || []).map(item => ({ productId: item.productId, variantId: item.variantId, restockQuantity: receiptDraft[`${item.productId}:${item.variantId}`]?.quantity === '' ? undefined : Number(receiptDraft[`${item.productId}:${item.variantId}`]?.quantity), dispositionNote: receiptDraft[`${item.productId}:${item.variantId}`]?.note || '' })) } : {}) });
+            if (data?.success !== true || data.outcome !== 'completed' || data.data?._id !== returnId ||
+                data.data.status !== nextStatus || data.data.__v !== selectedReturn.__v + 1) throw new Error('Unconfirmed');
             toast.success('Return status updated');
             setSelectedReturn(data.data);
             fetchReturns(pagination.page);
         } catch (err) {
-            toast.error(err.response?.data?.error || 'Failed to update status');
+            report(err);
         } finally {
-            setSaving(false);
+            finish();
         }
     };
 
-    const deleteReturn = async (returnId) => {
-        if (!confirm('Delete this requested return? Only returns in Requested status can be deleted.')) return;
+    const deleteReturn = async row => {
+        if (lock.current || warning || !window.confirm('Delete this requested return?') || !start()) return;
+        const id = row._id;
         try {
-            await API.delete('/admin/returns', { data: { ids: [returnId] } });
-            toast.success('Return request deleted');
+            const { data } = await API.delete('/admin/returns', { data: { ids: [id], expectedVersion: row.__v } });
+            const result = data?.data;
+            const matches = ids => Array.isArray(ids) && ids.length === 1 && ids[0] === id;
+            const removed = data?.outcome === 'completed' && result?.deletedCount === 1 &&
+                matches(result.removed) && result.alreadyDeleted?.length === 0;
+            const already = data?.outcome === 'already_completed' && result?.deletedCount === 0 &&
+                matches(result.alreadyDeleted) && result.removed?.length === 0;
+            if (data?.success !== true || (!removed && !already)) throw new Error('Unconfirmed');
+            if (removed) toast.success('Return request deleted');
+            else toast('Return request already deleted');
+            setReturns(previous => previous.filter(item => item._id !== id));
             fetchReturns(pagination.page);
         } catch (err) {
-            toast.error(err.response?.data?.error || 'Failed to delete return');
+            report(err);
+        } finally {
+            finish();
         }
     };
 
-    const openDetails = async (item) => {
+    const openDetails = async item => {
+        if (lock.current || warning) return;
+        const id = ++detailId.current;
         try {
             const { data } = await API.get('/admin/returns/' + item._id);
+            if (id !== detailId.current) return;
+            if (!data?.success || data.data?._id !== item._id) throw new Error('Invalid return');
             setSelectedReturn(data.data);
+            setReceiptDraft(Object.fromEntries((data.data.items || []).map(line => [
+                line.productId + ':' + line.variantId, { quantity: '', note: '' }
+            ])));
         } catch {
-            toast.error('Unable to load return details.');
-            return;
+            if (id === detailId.current) toast.error('Unable to load return details.');
         }
-        setReceiptDraft(Object.fromEntries((item.items || []).map(line => [`${line.productId}:${line.variantId}`, { quantity: '', note: '' }])));
     };
 
     const handleImageChange = (event) => {
@@ -209,14 +301,14 @@ const Returns = () => {
     const renderActions = (row) => (
         <div className="flex justify-end gap-2">
             <button
-                onClick={() => openDetails(row)}
+                disabled={saving || !!warning || loading} onClick={() => openDetails(row)}
                 className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-sm font-semibold text-indigo-700 hover:bg-indigo-50"
             >
                 <Eye size={16} /> View
             </button>
             {row.status === 'Requested' && (
                 <button
-                    onClick={() => deleteReturn(row._id)}
+                    disabled={saving || !!warning || loading} onClick={() => deleteReturn(row)}
                     className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-sm font-semibold text-rose-700 hover:bg-rose-50"
                 >
                     <Trash2 size={16} /> Delete
@@ -233,9 +325,9 @@ const Returns = () => {
                         <RefreshCcw size={16} /> Returns and refunds
                     </div>
                     <h1 className="mt-2 text-2xl font-bold text-slate-950">Return Management</h1>
-                    <p className="mt-1 text-sm text-slate-500">Track return requests and record manual refunds without touching payment gateways.</p>
+                    <p className="mt-1 text-sm text-slate-500">Track requested and received units. Refund estimates may change until receipt and finance review.</p>
                 </div>
-                <Button onClick={() => setCreateOpen(true)}>Create return</Button>
+                <Button disabled={saving || !!warning} onClick={() => setCreateOpen(true)}>Create return</Button>
             </div>
 
             <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -264,6 +356,9 @@ const Returns = () => {
                 </div>
             </div>
 
+            {warning && <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm" role="alert">
+                {warning} Use Refresh returns to check for changes.
+            </div>}
             {loading && returns.length === 0 ? (
                 <AdminLoadingState
                     title="Loading returns"
@@ -295,13 +390,18 @@ const Returns = () => {
                 />
             )}
 
-            <Modal isOpen={createOpen} onClose={() => setCreateOpen(false)} title="Create return request">
+            <Modal isOpen={createOpen} onClose={() => !saving && setCreateOpen(false)} title="Create return request">
                 <form onSubmit={createReturn} className="space-y-4">
                     <label className="block">
                         <span className="text-sm font-semibold text-slate-700">Order ID</span>
                         <input
                             value={form.orderId}
-                            onChange={(event) => setForm(prev => ({ ...prev, orderId: event.target.value }))}
+                            onChange={event => {
+                                lookup.current++;
+                                setChecking(false);
+                                setAvailable(null);
+                                setForm({ ...form, orderId: event.target.value.trim().toLowerCase() });
+                            }}
                             required
                             className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
                             placeholder="Paste the full order ID"
@@ -327,9 +427,25 @@ const Returns = () => {
                             placeholder="Optional note from the customer"
                         />
                     </label>
-                    <p className="rounded-lg bg-slate-50 p-3 text-xs leading-5 text-slate-500">
-                        By default all order items are included. You can adjust item-level workflows later without losing this request history.
-                    </p>
+                    <Button type="button" variant="secondary" onClick={checkUnits}
+                        disabled={saving || checking || !/^[a-f0-9]{24}$/.test(form.orderId)}>
+                        {checking ? 'Checking…' : 'Check available units'}
+                    </Button>
+                    {available && <section className="space-y-2 rounded bg-slate-50 p-3 text-sm">
+                        {!available.items.length && <p>No units available to return.</p>}
+                        {available.items.map((line, index) => (
+                            <label className="flex items-center justify-between gap-2" key={index}>
+                                {line.title} · {line.sku} · {line.quantity} available
+                                <input type="number" step={1} min={0} max={line.quantity} value={quantities[index] ?? ''}
+                                    placeholder="0" className="w-20 rounded border p-2"
+                                    onChange={e => setQuantities({ ...quantities, [index]: e.target.value })} />
+                            </label>
+                        ))}
+                        {available.late && <label className="block">Reason for accepting a late return
+                            <input required maxLength={300} value={lateReason} onChange={e => setLateReason(e.target.value)}
+                                className="mt-1 block w-full rounded border p-2" />
+                        </label>}
+                    </section>}
                     <div className="rounded-xl border border-slate-200 p-4">
                         <div className="flex items-start gap-2">
                             <ImageIcon size={18} className="mt-0.5 text-indigo-600" />
@@ -369,13 +485,13 @@ const Returns = () => {
                         </div>
                     </div>
                     <div className="flex justify-end gap-2">
-                        <Button variant="secondary" onClick={() => setCreateOpen(false)}>Cancel</Button>
-                        <Button type="submit" isLoading={saving} disabled={proofImages.length < 1}>Create return</Button>
+                        <Button type="button" variant="secondary" disabled={saving} onClick={() => setCreateOpen(false)}>Cancel</Button>
+                        <Button type="submit" isLoading={saving} disabled={saving || !available?.items.length || proofImages.length < 1}>Create return</Button>
                     </div>
                 </form>
             </Modal>
 
-            <Modal isOpen={Boolean(selectedReturn)} onClose={() => setSelectedReturn(null)} title="Return details">
+            <Modal isOpen={Boolean(selectedReturn)} onClose={() => !saving && setSelectedReturn(null)} title="Return details">
                 {selectedReturn && (
                     <div className="space-y-5">
                         <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
@@ -407,6 +523,9 @@ const Returns = () => {
                                         <div>
                                             <p className="font-semibold text-slate-900">{item.title}</p>
                                             <p className="text-xs text-slate-500">Qty {item.quantity} · {item.sku || 'No SKU'}</p>
+                                            {Number.isInteger(item.restockQuantity) && <p className="text-xs">
+                                                Sellable {item.restockQuantity} · Held out of stock {item.quantity - item.restockQuantity}
+                                            </p>}
                                         </div>
                                         <p className="font-semibold text-slate-900">{formatMoney(item.refundAmount)}</p>
                                     </div>

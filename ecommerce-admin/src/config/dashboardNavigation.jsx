@@ -85,7 +85,7 @@ export const vendorNavigationGroups = [
         id: 'security-support',
         label: 'Security & Support',
         items: [
-            { id: 'privacy-requests', label: 'Privacy Requests', path: '/dashboard/privacy-requests', icon: FileText, permission: 'privacyRequests', feature: 'privacyRequests' },
+            { id: 'privacy-requests', label: 'Privacy Requests', path: '/dashboard/privacy-requests', icon: FileText, permission: 'privacyRequests' },
             { id: 'activity-logs', label: 'Activity Logs', path: '/dashboard/activity-logs', icon: History, permission: 'activityLogs', feature: 'activityLogs' },
             { id: 'support', label: 'Help & Support', path: '/dashboard/support', icon: LifeBuoy }
         ]

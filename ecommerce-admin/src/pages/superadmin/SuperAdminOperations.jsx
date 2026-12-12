@@ -13,6 +13,7 @@ import {
 import API from '../../api/api';
 import useDebouncedValue from '../../hooks/useDebouncedValue.js';
 import { useAuth } from '../../context/AuthContext.jsx';
+import TenantRecovery from './TenantRecovery';
 import { hasPlatformPermission } from '../../utils/platformAccess.js';
 import {
     EmptyState,
@@ -119,7 +120,7 @@ const SuperAdminOperations = () => {
         try {
             await API.post(pendingAction.endpoint, {
                 reason: reason.trim(),
-                expectedVersion: pendingAction.version,
+                expectedVersion: pendingAction.version, expectedUpdatedAt: pendingAction.updatedAt,
                 operationId: pendingAction.operationId, scope: pendingAction.scope
             });
             toast.success(pendingAction.successMessage);
@@ -231,12 +232,12 @@ const SuperAdminOperations = () => {
                             <td className="px-4 py-3">
                                 <div className="flex justify-end gap-2">
                                     {['failed', 'dead', 'cancelled'].includes(job.status) &&
-                                    hasPlatformPermission(user, 'workers.jobs.retry') && (
+                                    job.interventionAllowed && hasPlatformPermission(user, 'workers.jobs.retry') && (
                                         <button
                                             type="button"
                                             onClick={() => openAction({
                                                 endpoint: `/super-admin/jobs/${job.id}/retry`,
-                                                version: job.version,
+                                                version: job.version, updatedAt: job.updatedAt,
                                                 title: 'Retry background job',
                                                 warning: 'Retrying requeues this job. The worker will still recheck tenant entitlements before any external side effect.',
                                                 label: 'Queue retry',
@@ -248,12 +249,12 @@ const SuperAdminOperations = () => {
                                         </button>
                                     )}
                                     {['queued', 'failed'].includes(job.status) &&
-                                    hasPlatformPermission(user, 'workers.jobs.cancel') && (
+                                    job.interventionAllowed && hasPlatformPermission(user, 'workers.jobs.cancel') && (
                                         <button
                                             type="button"
                                             onClick={() => openAction({
                                                 endpoint: `/super-admin/jobs/${job.id}/cancel`,
-                                                version: job.version,
+                                                version: job.version, updatedAt: job.updatedAt,
                                                 title: 'Cancel background job',
                                                 warning: 'Cancellation prevents future worker claims. Record why this operation is no longer valid.',
                                                 label: 'Cancel job',
@@ -265,12 +266,12 @@ const SuperAdminOperations = () => {
                                         </button>
                                     )}
                                     {job.status === 'running' &&
-                                    hasPlatformPermission(user, 'workers.locks.manage') && (
+                                    job.interventionAllowed && hasPlatformPermission(user, 'workers.locks.manage') && (
                                         <button
                                             type="button"
                                             onClick={() => openAction({
                                                 endpoint: `/super-admin/jobs/${job.id}/release-lock`,
-                                                version: job.version,
+                                                version: job.version, updatedAt: job.updatedAt,
                                                 title: 'Release stale job lock',
                                                 warning: 'This works only after the configured stale-lock timeout. It does not interrupt a healthy active worker.',
                                                 label: 'Release stale lock',
@@ -435,6 +436,7 @@ const SuperAdminOperations = () => {
                 </button>
             </header>
 
+            {mode === 'reconciliations' && <TenantRecovery user={user} />}
             {mode === 'reconciliations' && (
                 <label className="block text-sm font-semibold">
                     Show

@@ -48,6 +48,8 @@ const returnRequestSchema = new Schema({
     shop_id: { immutable: true, type: Schema.Types.ObjectId, ref: 'Shop', required: true, index: true },
     order_id: { type: Schema.Types.ObjectId, ref: 'Order', required: true, index: true },
     customer_id: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+    operationKey: { type: String, immutable: true, select: false },
+    inputDigest: { type: String, immutable: true, select: false },
     items: {
         type: [returnItemSchema],
         validate: [items => Array.isArray(items) && items.length > 0, 'At least one return item is required']

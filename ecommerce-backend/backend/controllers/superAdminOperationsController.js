@@ -59,7 +59,7 @@ const SHOP_SORTS = Object.freeze({
 const VALID_JOB_STATUSES = new Set(['queued', 'running', 'completed', 'failed', 'dead', 'cancelled']);
 const VALID_RECONCILIATION_STATUSES = new Set(['pending', 'running', 'completed', 'failed', 'cancelled']);
 
-const getReason = (body = {}) => String(body.reason || '').trim().slice(0, 500);
+const getReason = (body = {}) => typeof body.reason === 'string' ? body.reason.trim().slice(0, 500) : '';
 const isObjectId = (value) => mongoose.Types.ObjectId.isValid(String(value || ''));
 
 const sendError = (res, error, fallback) => res.status(error.statusCode || 500).json({
@@ -88,7 +88,7 @@ exports.getJobs = async (req, res) => {
 
         const [jobs, total, queues] = await Promise.all([
             Job.find(filter)
-                .select('+payload')
+                .select('+payload +handoffAt +inputFingerprint')
                 .populate('shop_id', 'shopName subdomain')
                 .sort(getAllowlistedSort({ query: req.query, map: JOB_SORTS }))
                 .skip(skip)
@@ -112,19 +112,28 @@ exports.getJobs = async (req, res) => {
     }
 };
 
+function jobRevision(body) {
+    const { expectedVersion, expectedUpdatedAt } = body;
+    if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 0 || typeof expectedUpdatedAt !== 'string' ||
+        !Number.isFinite(+new Date(expectedUpdatedAt))) {
+        throw Object.assign(new Error('Refresh the job before intervening.'), { statusCode: 409 });
+    }
+    return { __v: expectedVersion, updatedAt: new Date(expectedUpdatedAt) };
+}
+
 exports.retryJob = async (req, res) => {
     const reason = getReason(req.body);
     if (!reason) return res.status(400).json({ success: false, error: 'Reason is required.' });
     try {
-        const expectedVersion = Number(req.body.expectedVersion);
+        const current = jobRevision(req.body);
         const job = await runCriticalGovernanceAction({
             mutate: async (session) => {
                 const filter = {
                     _id: req.params.id,
-                    queue: { $ne: 'courier' }, handoffAt: null, inputFingerprint: { $type: 'string' },
+                    queue: { $ne: 'courier' }, handoffAt: null, inputFingerprint: { $type: 'string', $ne: '' },
                     status: { $in: ['failed', 'dead', 'cancelled'] }
                 };
-                if (Number.isFinite(expectedVersion)) filter.__v = expectedVersion;
+                Object.assign(filter, current);
                 const updated = await Job.findOneAndUpdate(
                     filter,
                     {
@@ -171,15 +180,15 @@ exports.cancelJob = async (req, res) => {
     const reason = getReason(req.body);
     if (!reason) return res.status(400).json({ success: false, error: 'Reason is required.' });
     try {
-        const expectedVersion = Number(req.body.expectedVersion);
+        const current = jobRevision(req.body);
         const job = await runCriticalGovernanceAction({
             mutate: async (session) => {
                 const filter = {
                     _id: req.params.id,
-                    queue: { $ne: 'courier' },
+                    queue: { $ne: 'courier' }, handoffAt: null, inputFingerprint: { $type: 'string', $ne: '' },
                     status: { $in: ['queued', 'failed'] }
                 };
-                if (Number.isFinite(expectedVersion)) filter.__v = expectedVersion;
+                Object.assign(filter, current);
                 const updated = await Job.findOneAndUpdate(
                     filter,
                     {
@@ -233,8 +242,8 @@ exports.releaseJobLock = async (req, res) => {
             mutate: async (session) => {
                 const updated = await Job.findOneAndUpdate(
                     {
-                        _id: req.params.id,
-                        queue: { $ne: 'courier' }, handoffAt: null, inputFingerprint: { $type: 'string' },
+                        _id: req.params.id, ...jobRevision(req.body),
+                        queue: { $ne: 'courier' }, handoffAt: null, inputFingerprint: { $type: 'string', $ne: '' },
                         status: 'running',
                         lockedAt: { $lte: staleBefore }
                     },

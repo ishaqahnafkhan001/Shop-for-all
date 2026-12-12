@@ -304,6 +304,10 @@ const shopSchema = new mongoose.Schema({
         verifiedAt: Date
     },
     saleFence: { type: Number, default: 0, select: false },
+    closureReview: {
+        held: { type: Boolean, default: false, select: false },
+        revision: { type: Number, default: 0, min: 0, select: false }
+    },
     restrictions: {
         manual: { type: Boolean, default: false },
         verification: { type: Boolean, default: false },

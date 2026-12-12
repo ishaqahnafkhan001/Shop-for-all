@@ -135,6 +135,12 @@ router.get('/jobs', requirePlatformPermission('workers.jobs.view'), getJobs);
 router.post('/jobs/:id/retry', requirePlatformPermission('workers.jobs.retry'), requireRecentAuthentication, retryJob);
 router.post('/jobs/:id/cancel', requirePlatformPermission('workers.jobs.cancel'), requireRecentAuthentication, cancelJob);
 router.post('/jobs/:id/release-lock', requirePlatformPermission('workers.locks.manage'), requireRecentAuthentication, releaseJobLock);
+const recovery = require('../controllers/tenantRecoveryController');
+router.get('/recovery/:shopId', requirePlatformPermission('platform.reconciliation.view'),
+    requirePlatformPermission('platform.shops.read'), requireRecentAuthentication, recovery.review);
+router.patch('/recovery/:shopId/order-hold', requirePlatformPermission('platform.reconciliation.view'),
+    requirePlatformPermission('platform.shops.suspend'), requirePlatformPermission('platform.shops.restore'),
+    requireRecentAuthentication, recovery.orderHold);
 router.get('/checkout-reconciliation', requirePlatformPermission('platform.reconciliation.view'),
     requireRecentAuthentication, require('../services/checkout/checkoutReconciliation').reviewQueue);
 router.get('/reconciliations', requirePlatformPermission('platform.reconciliation.view'), getReconciliations);

@@ -87,6 +87,7 @@ const createOrderSchema = Joi.object({
  * Update order status schema (used in PATCH /api/admin/orders/:id/status)
  */
 const updateOrderStatusSchema = Joi.object({
+    expectedStatus: Joi.string().valid('Pending', 'Confirmed', 'Processing', 'Shipped', 'Delivered').optional(),
     status: Joi.string()
         .valid('Pending', 'Confirmed', 'Processing', 'Shipped', 'Delivered', 'Cancelled', 'Returned')
         .required()

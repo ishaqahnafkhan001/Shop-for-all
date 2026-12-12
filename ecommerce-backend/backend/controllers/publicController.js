@@ -59,7 +59,7 @@ const PUBLIC_SHOP_FIELDS = 'shopName subdomain branding theme themeRevision stor
 
 const RETURN_WINDOW_HOURS = 24;
 const RETURN_WINDOW_MS = RETURN_WINDOW_HOURS * 60 * 60 * 1000;
-const ACTIVE_RETURN_STATUSES = ['Requested', 'Approved', 'Received'];
+const { ledger, unclaimedItems } = require('../services/returns/claimLedger');
 const isObjectId = (value) => /^[0-9a-fA-F]{24}$/.test(String(value || ''));
 const escapeRegex = (value) => String(value || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const cleanText = (value, max = 500) => String(value || '').replace(/<[^>]*>/g, '').trim().slice(0, max);
@@ -127,44 +127,31 @@ const getOrderAccessActions = () => [
 ];
 
 const getReturnWindowEndsAt = (order) => {
-    const deliveredAt = order?.shipping?.deliveredAt || order?.updatedAt || order?.createdAt;
+    const deliveredAt = order?.shipping?.deliveredAt;
     if (!deliveredAt) return null;
     return new Date(new Date(deliveredAt).getTime() + RETURN_WINDOW_MS);
 };
 
-const buildReturnEligibility = ({ order, returnRequest }) => {
-    if (!order) {
-        return { canRequestReturn: false, reason: 'Order not found.' };
+const buildReturnEligibility = async (order) => {
+    if (!order || order.status !== 'Delivered') {
+        return { canRequestReturn: false, reason: 'Return is available after delivery.' };
     }
-
-    if (order.status !== 'Delivered') {
-        return {
-            canRequestReturn: false,
-            reason: 'Return is available after delivery.'
-        };
-    }
-
-    if (returnRequest && ACTIVE_RETURN_STATUSES.includes(returnRequest.status)) {
-        return {
-            canRequestReturn: false,
-            reason: 'A return request is already submitted.'
-        };
-    }
-
     const returnWindowEndsAt = getReturnWindowEndsAt(order);
-    if (returnWindowEndsAt && returnWindowEndsAt.getTime() < Date.now()) {
-        return {
-            canRequestReturn: false,
-            reason: 'Return window has expired. Returns must be requested within 24 hours of delivery.',
-            returnWindowEndsAt
-        };
+    if (order.financeCorrectionHold || !Number.isFinite(returnWindowEndsAt?.getTime()) ||
+        returnWindowEndsAt.getTime() > Date.now() + RETURN_WINDOW_MS) {
+        return { canRequestReturn: false, reason: 'The store needs to review this delivery.' };
     }
-
-    return {
-        canRequestReturn: true,
-        reason: null,
-        returnWindowEndsAt
-    };
+    if (returnWindowEndsAt.getTime() < Date.now()) {
+        return { canRequestReturn: false, reason: 'Return window has expired. Returns must be requested within 24 hours of delivery.', returnWindowEndsAt };
+    }
+    try {
+        const { remaining } = await ledger(order);
+        const available = unclaimedItems(order, remaining);
+        return { canRequestReturn: available.length > 0, available,
+            reason: available.length ? null : 'A return request is already submitted for all units.', returnWindowEndsAt };
+    } catch {
+        return { canRequestReturn: false, reason: 'The store needs to review return quantities.' };
+    }
 };
 
 const { beforeCancellation, restoreCancelledOrderInventory } = require('../services/orders/shipmentSafety');
@@ -579,23 +566,13 @@ exports.trackPublicOrder = async (req, res) => {
             transform: (product, id) => product || id
         });
 
-        const [returnRequest, activeReturnRequest] = await Promise.all([
-            ReturnRequest.findOne({
-                shop_id: shopId,
-                order_id: order._id,
-                customer_id: order.customer,
-                isDeleted: false
-            }).select(RETURN_FIELDS).sort({ createdAt: -1 }).lean(),
-            ReturnRequest.findOne({
-                shop_id: shopId,
-                order_id: order._id,
-                customer_id: order.customer,
-                status: { $in: ACTIVE_RETURN_STATUSES },
-                isDeleted: false
-            }).select('status').sort({ createdAt: -1 }).lean()
-        ]);
-
-        const returnEligibility = buildReturnEligibility({ order, returnRequest: activeReturnRequest });
+        const returnRequest = await ReturnRequest.findOne({
+            shop_id: shopId,
+            order_id: order._id,
+            customer_id: order.customer,
+            isDeleted: false
+        }).select(RETURN_FIELDS).sort({ createdAt: -1, _id: -1 }).lean();
+        const returnEligibility = await buildReturnEligibility({ ...order, shop_id: shopId });
 
         res.set('Cache-Control', 'private, no-store');
         return res.status(200).json(sanitizeTrackedOrder(order, returnRequest, returnEligibility));
@@ -733,7 +710,7 @@ exports.cancelTrackedOrder = async (req, res) => {
 
         return res.status(200).json({
             success: true,
-            message: 'Order cancelled successfully.',
+            message: 'Order cancelled successfully.', outcome: 'completed',
             data: {
                 orderId: order._id,
                 status: 'Cancelled',
@@ -784,27 +761,13 @@ exports.createTrackedReturnRequest = async (req, res) => {
             return getAccessTokenErrorResponse(req, res);
         }
 
-        const activeReturnRequest = await ReturnRequest.findOne({
-            shop_id: shopId,
-            order_id: order._id,
-            customer_id: order.customer,
-            status: { $in: ACTIVE_RETURN_STATUSES },
-            isDeleted: false
-        }).select('status').sort({ createdAt: -1 }).lean();
-
-        const eligibility = buildReturnEligibility({ order, returnRequest: activeReturnRequest });
-        if (!eligibility.canRequestReturn) {
-            return res.status(400).json({
-                success: false,
-                code: 'RETURN_NOT_ALLOWED',
-                requestId: req.id,
-                error: eligibility.reason || 'Return request is not available for this order.'
-            });
-        }
-
         let returnItems, proof;
         try {
-            returnItems = refundValue.buildReturnItems(order, parseMaybeJson(req.body.items, req.body.items));
+            const submitted = parseMaybeJson(req.body.items, req.body.items);
+            if (req.body.items !== undefined && (!Array.isArray(submitted) || !submitted.length)) {
+                return orderError(req, res, 400, 'INVALID_RETURN', 'Select the units you want to return.');
+            }
+            returnItems = refundValue.buildReturnItems(order, submitted);
             proof = buildProofFromFiles(req.files || {});
         } catch {
             return orderError(req, res, 400, 'INVALID_RETURN', 'Check return items, quantities and proof images.');
@@ -812,7 +775,7 @@ exports.createTrackedReturnRequest = async (req, res) => {
         const refundAmount = refundValue.total(returnItems);
 
         req.orderAccess = { orderId: order._id, shopId, ownerId: order.customer };
-        const request = await createWithProof(req, {
+        const { request, replayed } = await createWithProof(req, {
             shop_id: shopId,
             order_id: order._id,
             customer_id: order.customer,
@@ -828,38 +791,34 @@ exports.createTrackedReturnRequest = async (req, res) => {
             }
         });
 
-        await Promise.all([
-            createNotification({
-                shop_id: shopId,
-                type: 'return',
-                title: 'New return request',
-                message: `A customer submitted a return request for order #${String(order._id).slice(-6).toUpperCase()}.`,
-                entityType: 'ReturnRequest',
-                entityId: request._id,
-                severity: 'warning',
-                metadata: { orderId: order._id, reason }
-            }),
-            logAudit({
-                req,
-                shop_id: shopId,
-                action: 'return.requested_by_customer',
-                entityType: 'ReturnRequest',
-                entityId: request._id,
-                entityLabel: `Return for order #${String(order._id).slice(-6).toUpperCase()}`,
-                after: { status: request.status, refund: request.refund },
-                metadata: { reason }
-            })
-        ]);
+        if (!replayed) await createNotification({
+            shop_id: shopId,
+            type: 'return',
+            title: 'New return request',
+            message: 'A customer submitted a return request.',
+            entityType: 'ReturnRequest', entityId: request._id, severity: 'warning'
+        });
 
-        return res.status(201).json({
+        return res.status(replayed ? 200 : 201).json({
             success: true,
-            message: 'Return request submitted successfully.',
+            outcome: replayed ? 'already_completed' : 'completed',
+            message: replayed ? 'Return request already recorded.' : 'Return request submitted successfully.',
             data: {
                 returnRequestId: request._id,
                 status: request.status
             }
         });
     } catch (err) {
-        return orderError(req, res, 500, 'RETURN_UNAVAILABLE', 'Could not confirm return request. Please check your order.');
+        if (err.claimError) {
+            return res.status(err.statusCode).json({ success: false, requestId: req.id,
+                code: err.code, error: err.message,
+                outcome: err.code === 'RETURN_REVIEW_REQUIRED' ? 'reconciliation_required' :
+                        err.statusCode === 409 ? 'conflict' : 'rejected' });
+        }
+        if (err.code === 'COLLECTION_HOLD') {
+            return res.status(409).json({ success: false, code: 'RETURN_NOT_ALLOWED', outcome: 'reconciliation_required',
+                error: 'The original order requires review.' });
+        }
+        return orderError(req, res, 503, 'RETURN_UNAVAILABLE', 'Could not confirm return request. Please check your order.');
     }
 };

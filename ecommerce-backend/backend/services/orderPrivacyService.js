@@ -16,7 +16,7 @@ const DETAIL_FIELDS = [
     'shipping.address.fullName shipping.address.phone shipping.address.city shipping.address.addressLine'
 ].join(' ');
 const TRACKING_FIELDS = [
-    DETAIL_FIELDS, 'customer cancellation.cancelledBy cancellation.cancelledAt cancellation.reason'
+    DETAIL_FIELDS, 'customer financeCorrectionHold cancellation.cancelledBy cancellation.cancelledAt cancellation.reason'
 ].join(' ');
 const RETURN_FIELDS = 'status requestedBy reason refund.status refund.amount createdAt updatedAt';
 
@@ -177,7 +177,13 @@ const sanitizeTrackedOrder = (order, returnRequest, returnEligibility) => {
         returnEligibility: {
             canRequestReturn: returnEligibility.canRequestReturn === true,
             reason: text(returnEligibility.reason) || null,
-            returnWindowEndsAt: date(returnEligibility.returnWindowEndsAt)
+            returnWindowEndsAt: date(returnEligibility.returnWindowEndsAt),
+            ...(returnEligibility.canRequestReturn && Array.isArray(returnEligibility.available) ? {
+                available: returnEligibility.available.map(item => ({
+                    productId: id(item.productId), variantId: id(item.variantId), title: text(item.title),
+                    sku: text(item.sku), quantity: amount(item.quantity)
+                }))
+            } : {})
         }
     };
 };

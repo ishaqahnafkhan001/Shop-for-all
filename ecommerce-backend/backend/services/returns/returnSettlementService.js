@@ -6,7 +6,8 @@ const { key, setReceiptAmounts, variantQuantities } = require('./refundValue');
 const { ensureDeliveryFact, recordRestockFact } = require('../orders/financialFactService');
 const invalid = message => Object.assign(new Error(message), { statusCode: 400 });
 const loadOrder = async (request, shopId, session) => {
-    const order = await Order.findOne({ _id: request.order_id, shop_id: shopId })
+    const order = await Order.findOne({ _id: request.order_id, shop_id: shopId, customer: request.customer_id,
+        isDeleted: false, status: 'Delivered', financeCorrectionHold: { $ne: true } })
         .select('+payment.verifiedCollection').session(session);
     if (!order) throw invalid('Original order record is unavailable. Review its financial history before proceeding.');
     if (!order.shipping?.deliveredAt && !order.deliveryFactId) throw invalid('Confirm the original delivery date before processing this return.');

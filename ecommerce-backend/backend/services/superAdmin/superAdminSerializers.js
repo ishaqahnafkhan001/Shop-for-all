@@ -309,6 +309,7 @@ const serializeJobSummary = (job) => {
         runAt: plain.runAt || null,
         lockedAt: plain.lockedAt || null,
         lockActive: Boolean(plain.lockedAt && plain.status === 'running'),
+        interventionAllowed: Boolean(plain.queue !== 'courier' && !plain.handoffAt && plain.inputFingerprint && plain.updatedAt),
         lastError: plain.lastError || '',
         cancelledAt: plain.cancelledAt || null,
         cancellationReason: plain.cancellationReason || '',
