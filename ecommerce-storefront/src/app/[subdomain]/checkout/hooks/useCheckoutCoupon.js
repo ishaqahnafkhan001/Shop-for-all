@@ -100,9 +100,16 @@ export function useCheckoutCoupon({ cartItems, customerEmail, subdomain, subtota
         }
     };
 
+    const clearPromotionEstimate = () => {
+        request.current++;
+        setEstimate(null);
+        setNotice(null);
+    };
+
     return {
         promotionCode,
-        setPromotionCode: value => { request.current++; setEstimate(null); setNotice(null); setPromotionCode(value); },
+        clearPromotionEstimate,
+        setPromotionCode: value => { clearPromotionEstimate(); setPromotionCode(value); },
         promotionPreview,
         promotionMessage,
         handleApplyPromotion,

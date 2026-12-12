@@ -113,6 +113,7 @@ export default function CheckoutPage({ params }) {
     const {
         promotionCode,
         setPromotionCode,
+        clearPromotionEstimate,
         promotionPreview,
         promotionMessage,
         handleApplyPromotion,
@@ -289,12 +290,14 @@ export default function CheckoutPage({ params }) {
             if (result.state === "changed" && !checkingStatus && attempt.original && latest.cartKey === attempt.cartKey) {
                 forgetAttempt(subdomain);
                 setRecovery(null);
+                clearPromotionEstimate();
                 setReview({ quote: result.quote, key: reviewKey, changed: true,
                     payload: JSON.parse(attempt.original.body), url: attempt.original.url });
                 return;
             }
             if (result.state === "stock" || result.state === "review") {
                 setReview(null);
+                clearPromotionEstimate();
                 availability.refresh();
                 resetAttempt();
                 if (result.refreshQuote) delivery.refresh();
@@ -387,7 +390,7 @@ export default function CheckoutPage({ params }) {
             const code = error.response?.data?.code;
             if (code === 'SHIPPING_REVIEW_REQUIRED') delivery.refresh();
             if (code === 'INVALID_OTP' || code === 'PHONE_OTP_REQUIRED') resetAttempt();
-            if (code === 'INVALID_PROMOTION') setPromotionCode(promotionCode);
+            if (code === 'INVALID_PROMOTION') clearPromotionEstimate();
             setReview(null);
             availability.refresh();
             setQuoteError(error.response?.data?.error || "Could not refresh prices. Review the cart and try again.");

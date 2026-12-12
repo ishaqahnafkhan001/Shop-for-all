@@ -1069,7 +1069,12 @@ test('verification retry is bounded, tenant-scoped, and rechecks suspension inst
   assert.equal(res.code, 503);
   assert.equal(next, 0);
 });
-for (const audience of ['guest', 'customer']) test(audience + ' checkout: verification gates order, reopen retains cooldown, duplicate verification places once', async t => {
+for (const audience of ['guest', 'customer']) test(audience + ' checkout: verification gates order, reopen retains cooldown, duplicate verification places once',
+  t => checkoutConfirmation(t, audience));
+test('FE-02 final rejection removes a free delivery estimate without losing the typed code or cart',
+  t => checkoutConfirmation(t, 'guest', true));
+
+async function checkoutConfirmation(t, audience, expiredCoupon = false) {
   const product = fixture(0);
   const cartItems = [{
     ...product,
@@ -1129,11 +1134,14 @@ for (const audience of ['guest', 'customer']) test(audience + ' checkout: verifi
         expiresAt: new Date(Date.now() + 600000).toISOString()
       }
     };
+    if (expiredCoupon && url.endsWith('/validate')) {
+      return { data: { data: { discountAmount: 0, freeShipping: true } } };
+    }
     if (url.endsWith('/checkout/quote' + (audience === 'customer' ? '/account' : ''))) {
-      return { data: { quote: { token: 'agreed', totalPaisa: 8000, expiresAt: Date.now() + 60000 } } };
+      return { data: { quote: { token: 'agreed', totalPaisa: expiredCoupon ? 0 : 8000, expiresAt: Date.now() + 60000 } } };
     }
     if (url.endsWith('/orders')) return new Promise(resolve => {
-      finishOrder = () => resolve({
+      finishOrder = () => resolve(expiredCoupon ? { status: 400, data: { code: 'INVALID_PROMOTION' } } : {
         status: 201,
         data: {
           orderId: 'order-id'
@@ -1184,6 +1192,14 @@ for (const audience of ['guest', 'customer']) test(audience + ' checkout: verifi
   modal = find(view(), n => typeof n.props?.onVerifyCode === 'function');
   assert.equal(modal.props.state, 'otp_input');
   assert.equal(modal.props.cooldownSeconds, 60);
+  const summary = () => find(view(), n => typeof n.props?.onApplyPromotion === 'function').props;
+  if (expiredCoupon) {
+    summary().setPromotionCode('SHIP');
+    await summary().onApplyPromotion();
+    assert.equal(summary().finalShippingCost, 0);
+    assert.equal(summary().totalAmount, 0);
+    assert.equal(summary().promotionMessage.type, 'success');
+  }
   modal.props.setOtp('123456');
   modal = find(view(), n => typeof n.props?.onVerifyCode === 'function');
   const first = modal.props.onVerifyCode();
@@ -1204,13 +1220,22 @@ for (const audience of ['guest', 'customer']) test(audience + ' checkout: verifi
   assert.equal(orders[0].payload.consent.marketingEmailOptIn, false);
   if (audience === 'guest') {
     assert.equal(orders[0].payload.items[0].price, 0);
-    assert.equal(orders[0].payload.totalAmount, 80);
+    assert.equal(orders[0].payload.totalAmount, expiredCoupon ? 0 : 80);
   } else assert.equal(orders[0].payload.items[0].price, undefined);
   assert.equal(clears, 0);
   finishOrder();
   await confirmed;
+  if (expiredCoupon) {
+    assert.equal(clears, 0);
+    assert.equal(summary().promotionCode, 'SHIP');
+    assert.equal(summary().finalShippingCost, 80);
+    assert.equal(summary().totalAmount, 80);
+    assert.equal(summary().promotionMessage, null);
+    assert.equal(requests.filter(r => r.url.endsWith('/orders')).length, 1);
+    return;
+  }
   assert.equal(clears, 1);
-});
+}
 test('OTP responses from a previous tenant are ignored even with identical checkout reset keys', async t => {
   const x = otpSetup(t);
   const pending = x.send();
