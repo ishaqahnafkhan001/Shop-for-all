@@ -969,23 +969,17 @@ test('verification retry is bounded, tenant-scoped, and rechecks suspension inst
       error() {}
     },
     require: () => ({
-      ensureShopVerificationStatus: async (tenant, options) => {
+      current: () => ({shopId: req.tenantId}),
+      findById: tenant => ({select: () => ({lean: async () => {
         assert.equal(tenant, req.tenantId);
-        assert.equal(options.owner, req.user);
-        calls++;
-        if (calls === 1) throw Object.assign(new Error('Stale'), {
-          name: 'VersionError'
-        });
-        return {
-          shop: {
-            suspended: true
-          },
-          status: {
-            blocked: true
-          }
-        };
-      },
-      isVerificationSuspension: shop => shop.suspended
+        if (++calls === 1) throw Object.assign(new Error('Stale'), {name: 'VersionError'});
+        return {suspended:true};
+      }})}),
+      findOne: scope => ({select: () => ({lean: async () => {
+        assert.equal(scope.shop_id, req.tenantId);
+        return null;
+      }})}),
+      verificationBlocked: shop => shop.suspended
     })
   });
   const res = {
@@ -1009,17 +1003,17 @@ test('verification retry is bounded, tenant-scoped, and rechecks suspension inst
       error() {}
     },
     require: () => ({
-      ensureShopVerificationStatus: async () => {
+      current: () => ({shopId: req.tenantId}),
+      findOne: () => ({select: () => ({lean: async () => null})}),
+      findById: () => ({select: () => ({lean: async () => {
         calls++;
-        throw Object.assign(new Error('Still stale'), {
-          name: 'VersionError'
-        });
-      }
+        throw Object.assign(new Error('Still stale'), {name: 'VersionError'});
+      }})})
     })
   });
   await fail.blockVerificationSuspendedShop(req, res, () => next++);
   assert.equal(calls, 2);
-  assert.equal(res.code, 500);
+  assert.equal(res.code, 503);
   assert.equal(next, 0);
 });
 for (const audience of ['guest', 'customer']) test(audience + ' checkout: verification gates order, reopen retains cooldown, duplicate verification places once', async t => {

@@ -6,6 +6,7 @@ const DATA_REQUEST_STATUSES = ['requested', 'processing', 'completed', 'rejected
 
 const dataRequestSchema = new Schema({
     shop_id: {
+        immutable: true,
         type: Schema.Types.ObjectId,
         ref: 'Shop',
         required: true,

@@ -337,6 +337,7 @@ const orderSchema = new Schema({
     refundRevision: { type: Number, default: 0, min: 0 },
 
     shop_id: {
+        immutable: true,
         type: Schema.Types.ObjectId,
         ref: 'Shop',
         required: true,

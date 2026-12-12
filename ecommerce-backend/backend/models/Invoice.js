@@ -2,6 +2,7 @@ const mongoose = require('mongoose');
 
 const invoiceSchema = new mongoose.Schema({
     shopId: {
+        immutable: true,
         type: mongoose.Schema.Types.ObjectId,
         ref: 'Shop',
         required: true,

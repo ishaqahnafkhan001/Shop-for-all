@@ -423,7 +423,7 @@ exports.updateOrderStatus = async (req, res) => {
                 await order.save({ session });
             }
         });
-        await order.populate('customer', 'fullName email');
+        await order.populate({ path: 'customer', match: { shop_id: shopId, role: 'Customer' }, select: 'fullName email' });
 
         await reportingCache.delPattern(`admin:dashboard-overview:${shopId}:*`);
         const statusChanged = previousOrder?.status !== order.status;

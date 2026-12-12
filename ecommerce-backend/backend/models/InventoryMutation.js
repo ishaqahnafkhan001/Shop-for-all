@@ -3,6 +3,7 @@ const { Schema } = mongoose;
 
 const inventoryMutationSchema = new Schema({
     shop_id: {
+        immutable: true,
         type: Schema.Types.ObjectId,
         ref: 'Shop',
         required: true,

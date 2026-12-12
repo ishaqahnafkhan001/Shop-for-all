@@ -36,6 +36,7 @@ async function browserFixture(t, { admin = true, storefront = false } = {}) {
     });
     const origin = admin ? `http://localhost:${await reserve()}` : null;
     const storefrontOrigin = storefront ? `http://launchshopa.localhost:${await reserve()}` : null;
+    process.env.STOREFRONT_PROXY_SECRET = require('node:crypto').randomBytes(32).toString('hex');
     process.env.CORS_ORIGINS = [origin, storefrontOrigin].filter(Boolean).join(',');
     if (origin) process.env.ADMIN_APP_URL = origin;
     const temp = owner.dbPath;
@@ -59,6 +60,7 @@ async function frontend(fixture, kind, origin, api) {
         execArgv: [], windowsHide: true, cwd: path.join(workspace, 'ecommerce-' + kind),
         env: {
             ...fixture.env, CI: 'true', NODE_ENV: kind === 'admin' ? 'development' : 'production',
+            ...(kind === 'storefront' ? { STOREFRONT_PROXY_SECRET: process.env.STOREFRONT_PROXY_SECRET } : {}),
             API_URL: api, VITE_API_URL: api, NEXT_PUBLIC_API_URL: api, NEXT_PUBLIC_USE_DIRECT_API: 'false',
             NEXT_TELEMETRY_DISABLED: '1', NODE_OPTIONS: `--require "${guard}"`
         },

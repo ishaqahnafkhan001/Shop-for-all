@@ -238,7 +238,7 @@ exports.getStorefrontBootstrap = async (req, res) => {
         const [banners, products, totalProducts, categories, categoryMetadata, categoryCounts, collections] = await Promise.all([
             planAccess.features.scheduledBanners
                 ? Banner.find(getActiveBannerQuery(shopId))
-                    .populate('scheduledProduct', 'title slug status publicationStatus publishAt isActive isDeleted')
+                    .populate({ path: 'scheduledProduct', match: { shop_id: shopId, isDeleted: false }, select: 'title slug status publicationStatus publishAt isActive isDeleted' })
                     .sort({ createdAt: -1 })
                     .lean()
                 : Promise.resolve([]),

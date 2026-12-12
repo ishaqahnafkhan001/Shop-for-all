@@ -74,8 +74,8 @@ exports.getInventoryLogs = async (req, res) => {
         const limit = Math.min(Number(req.query.limit) || 50, 200); // ✅ Configurable, capped at 200
 
         const logs = await InventoryLog.find({ shop_id: shopId })
-            .populate('productId', 'title')
-            .populate('user', 'fullName email')
+            .select('productId variantId change type beforeStock afterStock createdAt')
+            .populate({ path: 'productId', match: { shop_id: shopId }, select: 'title' })
             .sort({ createdAt: -1 })
             .limit(limit);
 
@@ -168,7 +168,8 @@ exports.getTopProducts = async (req, res) => {
                     pipeline: [
                         {
                             $match: {
-                                $expr: { $eq: ['$_id', '$$productId'] }
+                                shop_id: shopId,
+                                $expr: { $eq: ['$_id', '$productId'] }
                             }
                         },
                         {
@@ -270,6 +271,7 @@ exports.getStockAdjustments = async (req, res) => {
                     from: 'products',
                     localField: '_id',
                     foreignField: '_id',
+                    pipeline: [{ $match: { shop_id: shopId } }],
                     as: 'product'
                 }
             },

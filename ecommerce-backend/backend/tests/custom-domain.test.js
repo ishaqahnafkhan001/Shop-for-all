@@ -97,7 +97,8 @@ test('backend custom-domain routing and persistence guards are wired', () => {
 
     assert.match(auth, /findShopByTenantIdentifier/);
     assert.match(auth, /buildVerifiedCustomDomainQuery\(cleanIdentifier\)/);
-    assert.match(analytics, /buildVerifiedCustomDomainQuery\(subdomain\)/);
+    assert.match(analytics, /return resolveTenant\(req, res, next\)/);
+    assert.match(tenant, /shop\.customDomain\?\.planInactive === true/);
     assert.match(publicController, /const getPublicShopBySubdomain = async/);
     assert.match(publicController, /buildVerifiedCustomDomainQuery\(identifier\)/);
     assert.match(publicController, /const shop = await getPublicShopBySubdomain\(subdomain, session\)/);
@@ -113,8 +114,8 @@ test('backend custom-domain routing and persistence guards are wired', () => {
     assert.match(storefrontServer, /'x-storefront-host'/);
     assert.match(storefrontServer, /storefrontHost/);
     assert.match(storefrontServer, /cache = 'no-store'/);
-    assert.match(storefrontApi, /window\.location\.hostname/);
-    assert.match(storefrontApi, /\['x-storefront-host'\]/);
+    assert.match(storefrontApi, /typeof window !== 'undefined' \? '\/api'/);
+    assert.doesNotMatch(storefrontApi, /x-storefront-host|NEXT_PUBLIC_USE_DIRECT_API/);
 });
 
 test('custom-domain DNS verification helpers build and validate TXT/CNAME records', async () => {

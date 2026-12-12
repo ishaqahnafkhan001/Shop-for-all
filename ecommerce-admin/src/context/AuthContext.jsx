@@ -1,45 +1,54 @@
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useContext, useState, useEffect } from 'react';
 import API from '../api/api';
+import { sessionSequence } from '../../../packages/http/browser.mjs';
 
 const AuthContext = createContext();
 
 export const AuthProvider = ({ children }) => {
-    const [user, setUser] = useState(null);
+    const [user, commit] = useState(null);
     const [loading, setLoading] = useState(true);
+    const [issue, setIssue] = useState('');
+    const [sequence] = useState(sessionSequence);
+    const setUser = value => {
+        sequence.invalidate();
+        commit(value);
+        setIssue('');
+        setLoading(false);
+    };
 
     useEffect(() => {
-        const initializeAuth = async () => {
-            try {
-                // The browser automatically sends the secure cookie here
-                const res = await API.get('/auth/me');
-                if (res.data.success) {
-                    setUser(res.data.user);
-                }
-            } catch (err) {
-                console.error("Session restoration failed:", err.response?.data?.error);
-                setUser(null);
-            } finally {
-                setLoading(false);
-            }
-        };
-        initializeAuth();
-    }, []);
+        const ticket = sequence.read();
+        if (ticket === null) return undefined;
+        API.get('/auth/me').then(({ data }) => {
+            if (sequence.current(ticket)) commit(data.authenticated === false ? null : data.user);
+        }).catch(error => {
+            if (!sequence.current(ticket)) return;
+            if (error.response?.status === 401) commit(null);
+            else setIssue('Could not check your session. Check your connection and retry.');
+        }).finally(() => {
+            if (sequence.current(ticket)) setLoading(false);
+        });
+        return () => sequence.invalidate();
+    }, [sequence]);
 
     const logout = async () => {
+        const ticket = sequence.change();
         try {
-            await API.post('/auth/logout'); // Backend clears the cookie
-        } catch (err) {
-            console.error("Logout API call failed", err);
+            await API.post('/auth/logout');
+            if (sequence.current(ticket)) setUser(null);
+        } catch {
+            if (sequence.current(ticket)) setIssue('Could not confirm sign-out. Retry before leaving this device.');
         } finally {
-            setUser(null);
+            sequence.finish(ticket);
         }
     };
-    
 
     return (
         <AuthContext.Provider value={{ user, setUser, loading, logout }}>
-            {/* 🚀 Wait for initializeAuth to finish before showing the app */}
+            {issue && <div role="alert" className="bg-amber-50 p-3 text-center text-amber-950">
+                {issue} <button className="font-semibold underline" onClick={() => window.location.reload()}>Reload</button>
+            </div>}
             {!loading ? children : (
                 <div className="flex h-screen items-center justify-center">
                     <div className="animate-spin rounded-full h-10 w-10 border-t-2 border-b-2 border-indigo-600"></div>

@@ -146,7 +146,7 @@ exports.cleanupProductSubmissionAssets = async ({ limit = 50, now = new Date() }
             try {
                 const result = await require('cloudinary').v2.uploader.destroy(asset.publicId, { resource_type: asset.resourceType });
                 if (!['ok', 'not found'].includes(result?.result)) continue;
-                await ProductSubmission.updateOne({ _id: receipt._id }, { $pull: { assets: { _id: asset._id, keep: false } } });
+                await ProductSubmission.updateOne({ _id: receipt._id, shop_id: receipt.shop_id }, { $pull: { assets: { _id: asset._id, keep: false } } });
                 cleaned++;
             } catch (_) { /* Keep the intent for the existing worker's next sweep. */ }
         }

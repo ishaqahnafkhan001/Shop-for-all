@@ -40,7 +40,9 @@ const supportRoutes = require('./routes/supportRoutes');
 
 const app = express();
 initializeSubscriptionEventHandlers();
-app.set('trust proxy', 1);
+const { httpPolicy, bindStorefront } = require('./middlewares/httpSecurity');
+const boundary = httpPolicy();
+app.set('trust proxy', boundary.trusted);
 
 const buildInfo = {
     version: 'mail-resend-2026-06-07-02',
@@ -48,11 +50,7 @@ const buildInfo = {
     nodeEnv: process.env.NODE_ENV || 'development'
 };
 
-const allowedOrigins = (process.env.CORS_ORIGINS || '').split(',').filter(Boolean);
 const isProduction = process.env.NODE_ENV === 'production';
-const tenantOriginPattern = /^https?:\/\/([a-z0-9-]+\.)?localhost:(3000|5173)$/;
-const lanDevOriginPattern = /^https?:\/\/192\.168\.\d+\.\d+:(3000|5173)$/;
-const scaleupOriginPattern = /^https:\/\/([a-z0-9-]+\.)?scaleup\.codes$/;
 
 const generalLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
@@ -109,6 +107,8 @@ const sanitizeRequest = (req, res, next) => {
 
 app.use(requestContext);
 app.use(helmet());
+app.use(boundary.headers);
+app.use(cors(boundary.cors));
 app.use(express.json({
     limit: '1mb',
     verify: (req, res, body) => {
@@ -118,36 +118,6 @@ app.use(express.json({
 app.use(cookieParser());
 app.use(sanitizeRequest);
 
-app.use(
-    cors({
-        origin: (origin, callback) => {
-
-            if (!origin) {
-                return callback(null, true);
-            }
-
-            if (allowedOrigins.includes(origin)) {
-                return callback(null, true);
-            }
-
-            if (tenantOriginPattern.test(origin)) {
-                return callback(null, true);
-            }
-
-            if (lanDevOriginPattern.test(origin)) {
-                return callback(null, true);
-            }
-
-            if (scaleupOriginPattern.test(origin)) {
-                return callback(null, true);
-            }
-
-            return callback(new Error(`CORS blocked: ${origin}`));
-        },
-
-        credentials: true
-    })
-);
 app.use(generalLimiter);
 
 app.get('/api/health', (req, res) => {
@@ -161,6 +131,7 @@ app.get('/api/health', (req, res) => {
 });
 
 app.use(csrfProtection);
+app.use(bindStorefront);
 
 app.use('/api/auth', authLimiter, authRoutes);
 app.use('/api/admin', adminRoutes);

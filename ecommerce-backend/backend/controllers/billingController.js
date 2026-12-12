@@ -941,8 +941,10 @@ exports.getSuperAdminInvoices = async (req, res) => {
         const payments = await PaymentTransaction.find({
             invoiceId: { $in: items.map(item => item._id) }
         }).select('+screenshotUrl').sort({ createdAt: -1 }).lean();
+        const shopsByInvoice = new Map(items.map(item => [String(item._id), String(item.shopId?._id || '')]));
         const paymentMap = payments.reduce((acc, payment) => {
             const key = String(payment.invoiceId);
+            if (!payment.shopId || String(payment.shopId) !== shopsByInvoice.get(key)) return acc;
             if (!acc[key]) acc[key] = payment;
             return acc;
         }, {});
@@ -978,6 +980,7 @@ exports.getSuperAdminPayments = async (req, res) => {
                 .populate('shopId', 'shopName subdomain')
                 .populate({
                     path: 'invoiceId',
+                    match: row => ({ shopId: row.shopId?._id || row.shopId || null }),
                     select: 'invoiceNumber amount status billingCycle planId planName planSlug',
                     populate: { path: 'planId', select: 'name slug' }
                 })

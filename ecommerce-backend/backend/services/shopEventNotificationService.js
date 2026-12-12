@@ -31,15 +31,10 @@ const sendNewOrderNotificationNow = async ({ shop_id, order, customer }) => {
             shop_id,
             type: 'order',
             title: 'New order received',
-            message: `${customer?.fullName || 'A customer'} placed order ${orderCode} for ${formatCurrency(order.pricing?.total)}.`,
+            message: 'Open Orders to review the new order.',
             entityType: 'Order',
             entityId: order._id,
-            severity: 'success',
-            metadata: {
-                total: order.pricing?.total,
-                customerName: customer?.fullName || '',
-                customerEmail: customer?.email || ''
-            }
+            severity: 'success'
         });
     }
 
@@ -73,14 +68,10 @@ const sendCustomerRegisteredNotificationNow = async ({ shop_id, customer }) => {
             shop_id,
             type: 'customer',
             title: 'New customer registered',
-            message: `${customer.fullName || customer.email} joined your store.`,
+            message: 'A shopper created an account for your store.',
             entityType: 'User',
             entityId: customer._id,
-            severity: 'info',
-            metadata: {
-                customerName: customer.fullName || '',
-                customerEmail: customer.email || ''
-            }
+            severity: 'info'
         });
     }
 
@@ -121,11 +112,7 @@ const notifyNewOrder = ({ shop_id, order, customer }) => {
                 shop_id,
                 payload: {
                     orderId: order._id,
-                    customerId: customer?._id || order.customer || null,
-                    customerSnapshot: {
-                        fullName: customer?.fullName || '',
-                        email: customer?.email || ''
-                    }
+                    customerId: order.customer || null
                 },
                 idempotencyKey: `shop.new_order:${order._id}`
             });
@@ -164,12 +151,13 @@ const processShopEventJob = async (job) => {
         if (!order) throw new Error('Order not found for notification job');
 
         const customer = order.customer
-            ? await User.findOne({ _id: order.customer, shop_id: job.shop_id }).select('fullName email checkoutGuest').lean()
-            : job.payload?.customerSnapshot || {};
+            ? await User.findOne({ _id: order.customer, shop_id: job.shop_id, role: 'Customer' }).select('fullName email checkoutGuest').lean()
+            : null;
+        if (order.customer && !customer) throw new Error('Order customer outside job scope');
 
         await assertJobEntitlementStillValid({ job });
         if (customer?.checkoutGuest) customer.email = '';
-        await sendNewOrderNotificationNow({ shop_id: job.shop_id, order, customer: customer || job.payload?.customerSnapshot });
+        await sendNewOrderNotificationNow({ shop_id: job.shop_id, order, customer: customer || {} });
         return;
     }
 

@@ -549,7 +549,7 @@ const publishStoreBuilder = async ({
             .select('_id')
             .lean();
         if (oldRevisions.length) {
-            await StoreBuilderRevision.deleteMany({ _id: { $in: oldRevisions.map(item => item._id) } });
+            await StoreBuilderRevision.deleteMany({ shop_id: shopId, _id: { $in: oldRevisions.map(item => item._id) } });
         }
     } catch (error) {
         publishWarnings.push('REVISION_RETENTION_PENDING');

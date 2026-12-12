@@ -149,8 +149,11 @@ const attachAssetsToDraft = async ({ shopId, draftId, theme }) => {
     if (!urls.length) return [];
     const assets = await StoreBuilderAsset.find({ shop_id: shopId, url: { $in: urls }, status: 'temporary' }).select('_id').lean();
     const assetIds = assets.map(asset => asset._id);
+    if (!await StoreBuilderDraft.exists({ _id: draftId, shop_id: shopId })) {
+        throw Object.assign(new Error('Draft not found.'), { statusCode: 404 });
+    }
     await Promise.all([
-        StoreBuilderAsset.updateMany({ _id: { $in: assetIds } }, { $set: { draftId } }),
+        StoreBuilderAsset.updateMany({ _id: { $in: assetIds }, shop_id: shopId, status: 'temporary' }, { $set: { draftId } }),
         StoreBuilderDraft.updateOne({ _id: draftId, shop_id: shopId }, { $set: { assetIds } })
     ]);
     return assetIds;
@@ -161,7 +164,7 @@ const destroyAsset = async (asset) => {
         resource_type: asset.resourceType || 'image',
         invalidate: true
     });
-    await StoreBuilderAsset.updateOne({ _id: asset._id }, {
+    await StoreBuilderAsset.updateOne({ _id: asset._id, shop_id: asset.shop_id }, {
         $set: { status: 'deleted', expiresAt: null, cleanupAfter: null }
     });
 };
@@ -208,7 +211,7 @@ const cleanupExpiredStoreBuilderAssets = async ({ limit = 100 } = {}) => {
         if (attachedDraft) {
             skipped += 1;
             await StoreBuilderAsset.updateOne(
-                { _id: asset._id },
+                { _id: asset._id, shop_id: asset.shop_id },
                 { $set: { expiresAt: new Date(now.getTime() + TEMPORARY_ASSET_TTL_MS) } }
             );
             continue;
@@ -237,7 +240,7 @@ const cleanupExpiredStoreBuilderAssets = async ({ limit = 100 } = {}) => {
         if (referenced) {
             skipped += 1;
             if (asset.status !== 'active') {
-                await StoreBuilderAsset.updateOne({ _id: asset._id }, { $set: { status: 'active', expiresAt: null, cleanupAfter: null } });
+                await StoreBuilderAsset.updateOne({ _id: asset._id, shop_id: asset.shop_id }, { $set: { status: 'active', expiresAt: null, cleanupAfter: null } });
             }
             continue;
         }
@@ -247,7 +250,7 @@ const cleanupExpiredStoreBuilderAssets = async ({ limit = 100 } = {}) => {
         } catch (error) {
             failed += 1;
             await StoreBuilderAsset.updateOne(
-                { _id: asset._id },
+                { _id: asset._id, shop_id: asset.shop_id },
                 { $set: asset.status === 'temporary'
                     ? { expiresAt: new Date(now.getTime() + 60 * 60 * 1000) }
                     : { cleanupAfter: new Date(now.getTime() + 60 * 60 * 1000) } }

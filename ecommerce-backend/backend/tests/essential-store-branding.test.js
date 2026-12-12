@@ -170,7 +170,7 @@ test('dedicated branding APIs are tenant-authenticated, permission checked, and 
     assert.match(upload, /validateImageBuffer\(buffer,\s*file/);
     const essentialBlock = upload.slice(
         upload.indexOf('const essentialBrandingStorage'),
-        upload.indexOf('const supportStorage')
+        upload.indexOf('const catalogStorage')
     );
     assert.doesNotMatch(essentialBlock, /allowSvg:\s*true/);
 });

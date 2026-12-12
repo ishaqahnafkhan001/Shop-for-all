@@ -49,7 +49,7 @@ const recordSlugRedirect = async ({ shopId, resourceType, resourceId, oldSlug, n
         .session(session || null)
         .lean();
     if (stale.length) {
-        await SlugRedirect.deleteMany({ _id: { $in: stale.map(item => item._id) } }).session(session || null);
+        await SlugRedirect.deleteMany({ shop_id: shopId, resourceType, resourceId, _id: { $in: stale.map(item => item._id) } }).session(session || null);
     }
     return redirect;
 };

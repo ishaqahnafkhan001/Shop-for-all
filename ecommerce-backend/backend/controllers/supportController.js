@@ -1,3 +1,4 @@
+const { hasSupportPermission } = require('../middlewares/supportAuth');
 const bcrypt = require('bcryptjs');
 const mongoose = require('mongoose');
 const Joi = require('joi');
@@ -101,13 +102,13 @@ const getTicketQueryFromFilters = ({ req, shopScoped = false }) => {
     return query;
 };
 
-const canPlatformReadTicket = (req, ticket) => {
-    if (['SuperAdmin', 'SupportLead', 'TechnicalSupport'].includes(req.user?.role)) return true;
-    if (req.user?.role === 'SupportAgent') {
-        return ticket.assignedTo && String(ticket.assignedTo._id || ticket.assignedTo) === String(getActorId(req));
-    }
-    return false;
-};
+const ticketScope = req => hasSupportPermission(req.user.role, 'support.tickets.readAll')
+    ? {}
+    : { assignedTo: getActorId(req) };
+const canPlatformReadTicket = (req, ticket) =>
+    hasSupportPermission(req.user.role, 'support.tickets.readAll') ||
+    (hasSupportPermission(req.user.role, 'support.tickets.readAssigned') && ticket.assignedTo &&
+        String(ticket.assignedTo._id || ticket.assignedTo) === String(getActorId(req)));
 
 const serializeMessage = (message) => ({
     _id: message._id,
@@ -115,7 +116,7 @@ const serializeMessage = (message) => ({
     senderRole: message.senderRole,
     senderName: message.senderUserId?.fullName || '',
     body: message.body,
-    attachments: message.attachments || [],
+    attachments: (message.attachments || []).map(({ mimeType, sizeBytes }) => ({ mimeType, sizeBytes })),
     isInternalNote: Boolean(message.isInternalNote),
     createdAt: message.createdAt,
     updatedAt: message.updatedAt
@@ -135,7 +136,9 @@ const getTicketWithAccess = async ({ ticketNumber, req, vendor = false }) => {
 
 const serializeTicket = (ticket, { vendor = false } = {}) => {
     const base = vendor ? getPublicTicketFields(ticket) : {
-        ...ticket,
+        ...getPublicTicketFields(ticket),
+        impactLevel: ticket.impactLevel,
+        escalationLevel: ticket.escalationLevel,
         shop: ticket.shop_id ? {
             _id: ticket.shop_id._id || ticket.shop_id,
             shopName: ticket.shop_id.shopName || '',
@@ -417,14 +420,17 @@ exports.getVendorKnownIssues = async (req, res) => {
 };
 
 exports.getPlatformSupportDashboard = async (req, res) => {
+    const scope = ticketScope(req);
     const [open, unassigned, critical, waitingForVendor, waitingForEngineering, resolvedToday, staffProfiles] = await Promise.all([
-        SupportTicket.countDocuments({ status: { $in: ['open', 'assigned', 'in_progress', 'reopened'] }, isDeleted: false }),
-        SupportTicket.countDocuments({ status: 'unassigned', isDeleted: false }),
-        SupportTicket.countDocuments({ priority: 'critical', status: { $nin: ['closed', 'cancelled'] }, isDeleted: false }),
-        SupportTicket.countDocuments({ status: 'waiting_for_vendor', isDeleted: false }),
-        SupportTicket.countDocuments({ status: 'waiting_for_engineering', isDeleted: false }),
-        SupportTicket.countDocuments({ status: 'resolved_pending_confirmation', resolvedAt: { $gte: new Date(Date.now() - 24 * 60 * 60 * 1000) }, isDeleted: false }),
-        SupportStaffProfile.find({ isActive: true }).populate('userId', 'fullName email role status').lean()
+        SupportTicket.countDocuments({ ...scope, status: { $in: ['open', 'assigned', 'in_progress', 'reopened'] }, isDeleted: false }),
+        SupportTicket.countDocuments({ ...scope, status: 'unassigned', isDeleted: false }),
+        SupportTicket.countDocuments({ ...scope, priority: 'critical', status: { $nin: ['closed', 'cancelled'] }, isDeleted: false }),
+        SupportTicket.countDocuments({ ...scope, status: 'waiting_for_vendor', isDeleted: false }),
+        SupportTicket.countDocuments({ ...scope, status: 'waiting_for_engineering', isDeleted: false }),
+        SupportTicket.countDocuments({ ...scope, status: 'resolved_pending_confirmation', resolvedAt: { $gte: new Date(Date.now() - 24 * 60 * 60 * 1000) }, isDeleted: false }),
+        hasSupportPermission(req.user.role, 'support.staff.read')
+            ? SupportStaffProfile.find({ isActive: true }).populate('userId', 'fullName role status').lean()
+            : []
     ]);
 
     const staff = [];
@@ -453,7 +459,7 @@ exports.getPlatformTickets = async (req, res) => {
     const page = normalizePage(req.query.page);
     const limit = normalizeLimit(req.query.limit, 25);
     const query = getTicketQueryFromFilters({ req, shopScoped: false });
-    if (req.user.role === 'SupportAgent') query.assignedTo = getActorId(req);
+    Object.assign(query, ticketScope(req));
 
     const [total, rows] = await Promise.all([
         SupportTicket.countDocuments(query),
@@ -477,19 +483,20 @@ exports.getPlatformTicketByNumber = async (req, res) => {
     const ticket = await getTicketWithAccess({ ticketNumber: req.params.ticketNumber, req, vendor: false });
     if (!ticket) return res.status(404).json({ success: false, error: 'Ticket not found.' });
 
-    const includeInternal = ['SuperAdmin', 'SupportLead', 'TechnicalSupport'].includes(req.user.role) ||
-        String(ticket.assignedTo?._id || ticket.assignedTo || '') === String(getActorId(req));
+    const includeInternal = hasSupportPermission(req.user.role, 'support.tickets.internalNote');
     const messages = await SupportMessage.find({
         ticketId: ticket._id,
         ...(includeInternal ? {} : { isInternalNote: false })
     }).populate('senderUserId', 'fullName role').sort({ createdAt: 1 }).lean();
-    const assignmentHistory = await SupportAssignmentHistory.find({ ticketId: ticket._id })
+    const assignmentHistory = hasSupportPermission(req.user.role, 'support.tickets.assign')
+        ? await SupportAssignmentHistory.find({ ticketId: ticket._id })
+        .select('fromStaffId toStaffId assignedBy assignmentType createdAt')
         .populate('fromStaffId', 'fullName role')
         .populate('toStaffId', 'fullName role')
         .populate('assignedBy', 'fullName role')
         .sort({ createdAt: -1 })
         .limit(25)
-        .lean();
+        .lean() : [];
 
     res.json({
         success: true,

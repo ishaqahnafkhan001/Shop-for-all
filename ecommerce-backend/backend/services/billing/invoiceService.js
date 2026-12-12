@@ -25,7 +25,8 @@ const createInvoice = async ({
     requestKey,
     session
 }) => {
-    const subscription = await Subscription.findById(subscriptionId).session(session || null);
+    if (!shopId || !subscriptionId) throw new Error('Subscription not found');
+    const subscription = await Subscription.findOne({ _id: subscriptionId, shopId }).session(session || null);
     if (!subscription) throw new Error('Subscription not found');
 
     const finalAmount = amount ?? await calculatePlanPrice(planId || 'Starter', billingCycle);
@@ -53,8 +54,13 @@ const createInvoice = async ({
     return invoice;
 };
 
+function scopedInvoice(invoiceId, { shopId, session }) {
+    if (!shopId || !invoiceId) throw new Error('Invoice not found');
+    return Invoice.findOne({ _id: invoiceId, shopId }).session(session || null);
+}
+
 const markInvoiceSubmitted = async (invoiceId, options = {}) => {
-    const invoice = await Invoice.findById(invoiceId).session(options.session || null);
+    const invoice = await scopedInvoice(invoiceId, options);
     if (!invoice) throw new Error('Invoice not found');
     if (!['unpaid', 'rejected'].includes(invoice.status)) throw new Error('Only unpaid or rejected invoices can accept payment.');
     if (invoice.dueDate && invoice.dueDate < new Date()) throw new Error('Invoice has expired. Create a new invoice.');
@@ -65,7 +71,7 @@ const markInvoiceSubmitted = async (invoiceId, options = {}) => {
 };
 
 const markInvoicePaid = async (invoiceId, options = {}) => {
-    const invoice = await Invoice.findById(invoiceId).session(options.session || null);
+    const invoice = await scopedInvoice(invoiceId, options);
     if (!invoice) throw new Error('Invoice not found');
     if (invoice.status === 'paid') return invoice;
     if (invoice.status !== 'submitted') {
@@ -82,7 +88,7 @@ const markInvoicePaid = async (invoiceId, options = {}) => {
 };
 
 const rejectInvoice = async (invoiceId, options = {}) => {
-    const invoice = await Invoice.findById(invoiceId).session(options.session || null);
+    const invoice = await scopedInvoice(invoiceId, options);
     if (!invoice) throw new Error('Invoice not found');
     if (invoice.status === 'rejected') return invoice;
     if (invoice.status !== 'submitted') {
@@ -97,11 +103,11 @@ const rejectInvoice = async (invoiceId, options = {}) => {
     return invoice;
 };
 
-const expireInvoice = async (invoiceId) => {
-    const invoice = await Invoice.findById(invoiceId);
+const expireInvoice = async (invoiceId, options = {}) => {
+    const invoice = await scopedInvoice(invoiceId, options);
     if (!invoice) throw new Error('Invoice not found');
     invoice.status = 'expired';
-    await invoice.save();
+    await invoice.save({ session: options.session });
     return invoice;
 };
 

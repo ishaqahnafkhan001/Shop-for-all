@@ -171,7 +171,8 @@ const getDashboardOverviewResponse = async (
             { $sort: { date: 1 } }
         ]),
         InventoryLog.find({ shop_id: shopId, createdAt: { $gte: thirtyDaysAgo } })
-            .populate('productId', 'title variants lowStockThreshold')
+            .select('productId variantId referenceId change type beforeStock afterStock createdAt')
+            .populate({ path: 'productId', match: { shop_id: shopId }, select: 'title variants lowStockThreshold' })
             .sort({ createdAt: -1 })
             .limit(12)
             .lean(),
@@ -185,6 +186,7 @@ const getDashboardOverviewResponse = async (
                     from: 'products',
                     localField: '_id',
                     foreignField: '_id',
+                    pipeline: [{ $match: { shop_id: shopId } }],
                     as: 'product'
                 }
             },

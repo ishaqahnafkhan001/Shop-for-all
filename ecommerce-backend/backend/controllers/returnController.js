@@ -83,8 +83,8 @@ exports.getReturns = async (req, res) => {
 
         const [returns, total] = await Promise.all([
             ReturnRequest.find(query)
-                .populate('order_id', 'status pricing.total createdAt')
-                .populate('customer_id', 'fullName email phone')
+                .populate({ path: 'order_id', match: { shop_id: shopId, isDeleted: false }, select: 'status pricing.total createdAt' })
+                .populate({ path: 'customer_id', match: { shop_id: req.tenantId, role: 'Customer' }, select: 'fullName email phone' })
                 .sort(sort)
                 .skip(skip)
                 .limit(limit)
@@ -110,8 +110,8 @@ exports.getReturnById = async (req, res) => {
             shop_id: req.tenantId,
             isDeleted: false
         })
-            .populate('order_id')
-            .populate('customer_id', 'fullName email phone')
+            .populate({ path: 'order_id', match: { shop_id: req.tenantId, isDeleted: false } })
+            .populate({ path: 'customer_id', match: { shop_id: req.tenantId, role: 'Customer' }, select: 'fullName email phone' })
             .lean();
 
         if (!request) {

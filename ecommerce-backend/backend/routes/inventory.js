@@ -4,6 +4,7 @@ const router = express.Router();
 const { protect } = require('../middlewares/auth');
 const { authorize } = require('../middlewares/role');
 const { blockVerificationSuspendedShop } = require('../middlewares/vendorVerificationGuard');
+const { blockBillingSuspendedShop } = require('../middlewares/billingGate');
 const { requirePermission } = require('../middlewares/permission');
 const { requireShopFeature } = require('../middlewares/featureGate');
 
@@ -25,7 +26,7 @@ router.use(authorize('VendorAdmin', 'VendorStaff'));
 
 
 // 📊 Routes
-router.patch('/stock', blockVerificationSuspendedShop, requirePermission('inventoryManage'), updateStock);          // FIX: was defined in controller but never registered
+router.patch('/stock', requirePermission('inventoryManage'), blockVerificationSuspendedShop, blockBillingSuspendedShop, updateStock);          // FIX: was defined in controller but never registered
 router.get('/logs', requirePermission('inventoryRead'), getInventoryLogs);     // FIX: was defined in controller but never registered
 router.get('/movement', requirePermission('inventoryRead'), getStockMovement);
 router.get('/top-products', requirePermission('inventoryRead'), getTopProducts);       // FIX: removed redundant per-route protect()

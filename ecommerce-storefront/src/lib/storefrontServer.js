@@ -1,4 +1,4 @@
-import crypto from 'crypto';
+import { parseStorefrontHost, signedHost } from './storefrontProxy.mjs';
 
 const getBackendApiUrl = () => {
     const configuredUrl = process.env.API_URL || process.env.NEXT_PUBLIC_API_URL;
@@ -20,19 +20,15 @@ const buildUrl = (path, params = {}) => {
     return url.toString();
 };
 
-const buildRequestHeaders = ({ storefrontHost = '' } = {}) => {
+const buildRequestHeaders = (target, storefrontHost) => {
     const headers = { accept: 'application/json' };
-    const cleanHost = String(storefrontHost || '').trim().toLowerCase();
+    const cleanHost = parseStorefrontHost(storefrontHost);
+    if (storefrontHost && !cleanHost) throw new Error('Invalid storefront host');
     if (cleanHost) {
         headers['x-storefront-host'] = cleanHost;
         const proxySecret = process.env.STOREFRONT_PROXY_SECRET;
-        if (proxySecret) {
-            const timestamp = String(Date.now());
-            headers['x-storefront-timestamp'] = timestamp;
-            headers['x-storefront-signature'] = crypto
-                .createHmac('sha256', proxySecret)
-                .update(`${cleanHost}.${timestamp}`)
-                .digest('hex');
+        if (proxySecret || process.env.NODE_ENV === 'production') {
+            Object.assign(headers, signedHost(cleanHost, new URL(target), 'GET', proxySecret));
         }
     }
     return headers;
@@ -73,8 +69,10 @@ const fetchPublicJson = async (path, { params = {}, revalidate = 30, storefrontH
     const controller = new AbortController();
     const timeoutMs = getServerFetchTimeoutMs();
     const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+    const target = buildUrl(path, params);
     const fetchOptions = {
-        headers: buildRequestHeaders({ storefrontHost }),
+        headers: buildRequestHeaders(target, storefrontHost),
+        redirect: 'manual',
         signal: controller.signal,
     };
 
@@ -86,7 +84,7 @@ const fetchPublicJson = async (path, { params = {}, revalidate = 30, storefrontH
 
     let response;
     try {
-        response = await fetch(buildUrl(path, params), fetchOptions);
+        response = await fetch(target, fetchOptions);
     } catch (error) {
         if (error?.name === 'AbortError') {
             const timeoutError = new Error(`Storefront backend request timed out after ${timeoutMs} ms`);

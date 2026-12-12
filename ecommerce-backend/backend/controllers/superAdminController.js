@@ -1,3 +1,4 @@
+const { hasPlatformPermission } = require('../config/platformPermissions');
 const mongoose = require('mongoose');
 const { authorizePlanChange } = require('../middlewares/platformAuthorization');
 const Shop = require('../models/Shop');
@@ -265,22 +266,58 @@ const getEffectiveFeatureSnapshot = (shop, subscription) => {
     };
 };
 
-const serializeShop = (shop, ownerMap, subscriptionMap = new Map(), paymentMap = new Map()) => {
-    const subscription = subscriptionMap.get(String(shop._id)) || null;
-    const latestPayment = paymentMap.get(String(shop._id)) || null;
+const shopReader = role => {
+    const can = permission => hasPlatformPermission(role, permission);
     return {
-        ...serializeSuperAdminShopListItem(shop),
-        owner: serializeOwnerSummary(ownerMap.get(String(shop._id))),
-        billing: getBillingDisplay(subscription, latestPayment),
-        subscription: serializeSubscriptionSummary(subscription),
-        ...getEffectiveFeatureSnapshot(shop, subscription)
+        all: can('*'), management: can('platform.shops.manage'), billing: can('billing.read'),
+        verification: can('compliance.verification.read'), domain: can('platform.domains.view'),
+        abuse: can('platform.abuse.manage'), audit: can('audit.logs.view'), jobs: can('workers.jobs.view')
     };
 };
 
-const buildShopSearchIds = async (search) => {
+// The list, detail and mutation responses share a small shop directory.
+// A separate feature, domain or compliance grant can add its own fields.
+const projectShop = (shop, reader, detail = false) => {
+    if (reader.all) return detail ? serializeSuperAdminShopDetail(shop) : serializeSuperAdminShopListItem(shop);
+    const { _id, shopName, displayName, subdomain, approvalStatus, isActive, createdAt, updatedAt } = shop;
+    return {
+        _id, shopName, displayName, subdomain, approvalStatus, isActive, createdAt, updatedAt,
+        ...(reader.management ? { featureFlags: serializeSuperAdminShopListItem(shop).featureFlags } : {})
+    };
+};
+
+const projectDomain = (domain, reader) => {
+    const safe = serializeDomainSummary(domain);
+    if (reader.all) return safe;
+    const { domain: name, status, ownershipVerified, routingVerified, verifiedAt } = safe;
+    return { domain: name, status, ownershipVerified, routingVerified, verifiedAt };
+};
+
+const projectAudit = (event, reader) => {
+    if (reader.all) return serializePlatformAuditEvent(event);
+    const { _id, actorRole, action, severity, createdAt } = event;
+    return { _id, actorRole, action, severity, createdAt };
+};
+
+const serializeShop = (shop, ownerMap, subscriptionMap, paymentMap, reader) => {
+    const subscription = subscriptionMap.get(String(shop._id)) || null;
+    const latestPayment = paymentMap.get(String(shop._id)) || null;
+    return {
+        ...projectShop(shop, reader),
+        ...(reader.management ? { owner: serializeOwnerSummary(ownerMap.get(String(shop._id))) } : {}),
+        ...(reader.billing ? {
+            billing: getBillingDisplay(subscription, latestPayment),
+            subscription: serializeSubscriptionSummary(subscription),
+            ...getEffectiveFeatureSnapshot(shop, subscription)
+        } : {})
+    };
+};
+
+const buildShopSearchIds = async (search, allowOwner = false) => {
     if (!search) return null;
     const regex = safeSearchRegex(search);
     if (!regex) return null;
+    if (!allowOwner) return { regex, ownerShopIds: [] };
     const owners = await User.find({
         role: 'VendorAdmin',
         $or: [{ email: regex }, { fullName: regex }]
@@ -372,6 +409,7 @@ const getPriorityAlerts = async () => {
 
 exports.getPlatformOverview = async (req, res) => {
     try {
+        const reader = shopReader(req.user.role);
         const reportTo = new Date();
         const reportFrom = new Date(reportTo.getTime() - (30 * 24 * 60 * 60 * 1000));
         const [
@@ -443,27 +481,35 @@ exports.getPlatformOverview = async (req, res) => {
                 reportingWindowOrders: orderStats[0]?.orders || 0,
                 platformRevenue: orderStats[0]?.revenue || 0,
                 grossMerchandiseValue: orderStats[0]?.revenue || 0,
-                subscriptionRevenue: Number(paymentStats[0]?.amount) || 0,
-                approvedPayments: Number(paymentStats[0]?.count) || 0,
+                subscriptionRevenue: reader.billing ? Number(paymentStats[0]?.amount) || 0 : undefined,
+                approvedPayments: reader.billing ? Number(paymentStats[0]?.count) || 0 : undefined,
                 reportingWindow: {
                     type: 'rolling_days',
                     days: 30,
                     from: reportFrom,
                     to: reportTo
                 },
-                failedPayments,
-                alerts,
-                verification,
-                subscriptionsByStatus: Object.fromEntries(
+                failedPayments: reader.billing ? failedPayments : undefined,
+                alerts: {
+                    suspendedShops: reader.management ? alerts.suspendedShops : undefined,
+                    failedPayments: reader.billing ? alerts.failedPayments : undefined,
+                    pendingDomains: reader.domain ? alerts.pendingDomains : undefined,
+                    openAbuseReports: reader.abuse ? alerts.openAbuseReports : undefined,
+                    pendingVerifications: reader.verification ? alerts.pendingVerifications : undefined,
+                    expiredVerifications: reader.verification ? alerts.expiredVerifications : undefined,
+                    deadlineSoon: reader.verification ? alerts.deadlineSoon : undefined
+                },
+                verification: reader.verification ? verification : undefined,
+                subscriptionsByStatus: reader.billing ? Object.fromEntries(
                     subscriptionStatuses.map(row => [row._id || 'unknown', row.count])
-                ),
-                subscriptionsByPlan: Object.fromEntries(
+                ) : undefined,
+                subscriptionsByPlan: reader.billing ? Object.fromEntries(
                     subscriptionPlans.map(row => [row._id || 'unknown', row.count])
-                ),
-                jobsByStatus: Object.fromEntries(
+                ) : undefined,
+                jobsByStatus: reader.jobs ? Object.fromEntries(
                     jobHealth.map(row => [row._id || 'unknown', row.count])
-                ),
-                recentAudit: recentAudit.map(serializePlatformAuditEvent)
+                ) : undefined,
+                recentAudit: reader.audit ? recentAudit.map(event => projectAudit(event, reader)) : undefined
             }
         });
     } catch (err) {
@@ -474,12 +520,13 @@ exports.getPlatformOverview = async (req, res) => {
 
 exports.getShops = async (req, res) => {
     try {
+        const reader = shopReader(req.user.role);
         const { page, limit, skip } = getPagination(req.query);
         const query = {};
         if (req.query.status && req.query.status !== 'all') query.approvalStatus = req.query.status;
         addDateRange(query, req.query);
 
-        const searchData = await buildShopSearchIds(req.query.search);
+        const searchData = await buildShopSearchIds(req.query.search, reader.management);
         if (searchData) {
             query.$or = [
                 { shopName: searchData.regex },
@@ -497,9 +544,9 @@ exports.getShops = async (req, res) => {
                 .lean(),
             Shop.countDocuments(query)
         ]);
-        const ownerMap = await getOwnerMap(shops);
+        const ownerMap = reader.management ? await getOwnerMap(shops) : new Map();
         const shopIds = shops.map(shop => shop._id);
-        const [subscriptions, payments] = await Promise.all([
+        const [subscriptions, payments] = reader.billing ? await Promise.all([
             Subscription.find({ shopId: { $in: shopIds } })
                 .populate('planId', 'name slug features limits storeBuilderAccess storeBuilderCapabilities')
                 .lean(),
@@ -509,7 +556,7 @@ exports.getShops = async (req, res) => {
                 { $group: { _id: '$shopId', latest: { $first: '$$ROOT' } } },
                 { $replaceRoot: { newRoot: '$latest' } }
             ])
-        ]);
+        ]) : [[], []];
         const subscriptionMap = new Map(subscriptions.map(item => [String(item.shopId), item]));
         const paymentMap = payments.reduce((acc, payment) => {
             const key = String(payment.shopId);
@@ -519,7 +566,7 @@ exports.getShops = async (req, res) => {
 
         res.status(200).json({
             success: true,
-            data: shops.map(shop => serializeShop(shop, ownerMap, subscriptionMap, paymentMap)),
+            data: shops.map(shop => serializeShop(shop, ownerMap, subscriptionMap, paymentMap, reader)),
             pagination: paginationPayload({ page, limit, total })
         });
     } catch (err) {
@@ -530,6 +577,7 @@ exports.getShops = async (req, res) => {
 
 exports.getShopDetail = async (req, res) => {
     try {
+        const reader = shopReader(req.user.role);
         const shopId = asObjectId(req.params.shopId);
         if (!shopId) return res.status(400).json({ success: false, error: 'Invalid shop id' });
 
@@ -537,18 +585,18 @@ exports.getShopDetail = async (req, res) => {
             Shop.findById(shopId)
                 .select('shopName displayName subdomain approvalStatus isActive suspensionReason plan featureFlags verification badgeStatus badgeType badgeApprovedAt badgeExpiresAt badgeRevokedAt badgeRevokedReason customDomain createdAt updatedAt')
                 .lean(),
-            User.findOne({ shop_id: shopId, role: 'VendorAdmin' }).select('fullName email status').lean(),
-            VendorVerification.findOne({ shop_id: shopId })
+            reader.management && User.findOne({ shop_id: shopId, role: 'VendorAdmin' }).select('fullName email status').lean(),
+            reader.verification && VendorVerification.findOne({ shop_id: shopId })
                 .select('shop_id owner_id reviewedBy status nidName +nidNumber verificationDeadline submittedAt approvedAt rejectedAt rejectionReason createdAt updatedAt')
                 .sort({ updatedAt: -1 })
                 .lean(),
-            AbuseReport.find({ shop_id: shopId }).sort({ createdAt: -1 }).limit(10).lean(),
-            PlatformAuditLog.find({ shop_id: shopId }).sort({ createdAt: -1 }).limit(10).lean(),
-            Subscription.findOne({ shopId })
+            reader.abuse && AbuseReport.find({ shop_id: shopId }).sort({ createdAt: -1 }).limit(10).lean(),
+            reader.audit && PlatformAuditLog.find({ shop_id: shopId }).sort({ createdAt: -1 }).limit(10).lean(),
+            reader.billing && Subscription.findOne({ shopId })
                 .populate('planId', 'name slug monthlyPrice yearlyPrice features limits storeBuilderAccess storeBuilderCapabilities')
                 .lean(),
-            Invoice.findOne({ shopId }).sort({ createdAt: -1 }).lean(),
-            PaymentTransaction.findOne({ shopId }).sort({ createdAt: -1 }).lean()
+            reader.billing && Invoice.findOne({ shopId }).sort({ createdAt: -1 }).lean(),
+            reader.billing && PaymentTransaction.findOne({ shopId }).sort({ createdAt: -1 }).lean()
         ]);
 
         if (!shop) return res.status(404).json({ success: false, error: 'Shop not found' });
@@ -562,11 +610,11 @@ exports.getShopDetail = async (req, res) => {
             success: true,
             data: {
                 shop: {
-                    ...serializeSuperAdminShopDetail(shop),
-                    ...getEffectiveFeatureSnapshot(shop, subscription)
+                    ...projectShop(shop, reader, true),
+                    ...(reader.billing ? getEffectiveFeatureSnapshot(shop, subscription) : {})
                 },
-                owner: serializeOwnerSummary(owner),
-                verification: verification ? serializeVerificationSummary(verification, {
+                owner: reader.management ? serializeOwnerSummary(owner) : undefined,
+                verification: !reader.verification ? undefined : verification ? serializeVerificationSummary(verification, {
                     daysLeft,
                     isExpired: deadline ? new Date(deadline).getTime() < Date.now() : false,
                     isVerificationSuspension: isVerificationSuspension(shop)
@@ -577,14 +625,14 @@ exports.getShopDetail = async (req, res) => {
                     isExpired: deadline ? new Date(deadline).getTime() < Date.now() : false,
                     isVerificationSuspension: isVerificationSuspension(shop)
                 },
-                domain: serializeDomainSummary(shop.customDomain),
-                billing: {
+                domain: reader.domain ? projectDomain(shop.customDomain, reader) : undefined,
+                billing: reader.billing ? {
                     ...getBillingDisplay(subscription, latestPayment),
                     subscription: serializeSubscriptionSummary(subscription),
                     latestInvoice: serializeInvoiceSummary(latestInvoice),
                     latestPayment: serializePaymentSummary(latestPayment)
-                },
-                abuseReports: abuseReports.map(report => ({
+                } : undefined,
+                abuseReports: reader.abuse ? abuseReports.map(report => ({
                     _id: report._id,
                     reason: report.reason,
                     details: report.details || '',
@@ -593,8 +641,8 @@ exports.getShopDetail = async (req, res) => {
                     resolutionReason: report.resolutionReason || '',
                     createdAt: report.createdAt,
                     updatedAt: report.updatedAt
-                })),
-                recentAuditLogs: recentAuditLogs.map(serializePlatformAuditEvent)
+                })) : undefined,
+                recentAuditLogs: reader.audit ? recentAuditLogs.map(event => projectAudit(event, reader)) : undefined
             }
         });
     } catch (err) {
@@ -684,7 +732,7 @@ exports.updateShopStatus = async (req, res) => {
             { $inc: { entitlementVersion: 1 } }
         );
 
-        res.status(200).json({ success: true, data: serializeSuperAdminShopDetail(updated) });
+        res.status(200).json({ success: true, data: projectShop(updated, shopReader(req.user.role), true) });
     } catch (err) {
         console.error('Update shop status error:', err);
         res.status(400).json({ success: false, error: err.message || 'Failed to update shop status' });
@@ -809,7 +857,7 @@ exports.updateShopPlan = (req, res) => authorizePlanChange(req, res, async () =>
 
         res.status(200).json({
             success: true,
-            data: serializeSuperAdminShopDetail(changed.shop),
+            data: projectShop(changed.shop, shopReader(req.user.role), true),
             reconciliation
         });
     } catch (err) {
@@ -891,7 +939,7 @@ exports.updateShopFeatureFlags = async (req, res) => {
             metadata: { changedFeatures: Object.keys(featureFlags) }
         });
 
-        res.status(200).json({ success: true, data: serializeSuperAdminShopDetail(updated) });
+        res.status(200).json({ success: true, data: projectShop(updated, shopReader(req.user.role), true) });
     } catch (err) {
         console.error('Update shop feature flags error:', err);
         res.status(400).json({ success: false, error: err.message || 'Failed to update feature flags' });
@@ -1287,7 +1335,7 @@ exports.updateDomain = async (req, res) => {
         res.status(200).json({
             success: true,
             data: {
-                ...serializeSuperAdminShopDetail(updated),
+                ...projectShop(updated, shopReader(req.user.role), true),
                 customDomain: serializeDomainSummary(updated.customDomain)
             }
         });
@@ -1322,7 +1370,7 @@ exports.getFailedPayments = async (req, res) => {
         const [orders, total] = await Promise.all([
             Order.find(query)
                 .populate('shop_id', 'shopName subdomain')
-                .populate('customer', 'fullName email')
+                .populate({ path: 'customer', select: 'fullName email', match: row => ({ shop_id: row.shop_id?._id || row.shop_id || null, role: 'Customer' }) })
                 .sort(getSort(req.query, ['createdAt', 'updatedAt']))
                 .skip(skip)
                 .limit(limit)

@@ -465,6 +465,7 @@ exports.getStoreBuilderReviews = async (req, res) => {
                     from: 'products',
                     localField: 'product_id',
                     foreignField: '_id',
+                    pipeline: [{ $match: { shop_id: shopObjectId } }, { $project: { title: 1 } }],
                     as: 'product'
                 }
             },
@@ -491,7 +492,7 @@ exports.getStoreBuilderReviews = async (req, res) => {
                                 rating: 1,
                                 comment: 1,
                                 createdAt: 1,
-                                product_id: 1,
+                                product_id: '$product._id',
                                 product: {
                                     _id: '$product._id',
                                     title: '$product.title'

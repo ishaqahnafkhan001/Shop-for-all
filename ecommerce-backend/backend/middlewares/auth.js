@@ -1,3 +1,4 @@
+const access = require('../services/identity/access');
 const { resolve } = require('../services/identity/session');
 
 const getTokenFromRequest = (req) => {
@@ -14,6 +15,7 @@ const attachUserFromToken = async (req, token) => {
     const user = await resolve(token, req.tenantId);
     req.user = user;
     req.tenantId = user.shop_id || null;
+    access.bind(req);
     if (!req.tenantId) {
         req.platformAuthTime = user.authTime;
         req.platformSessionVersion = user.sessionVersion;
@@ -31,7 +33,10 @@ exports.protect = async (req, res, next) => {
 
         // 4. Verify & Decode
         await attachUserFromToken(req, token);
-
+        let denied;
+        try { denied = await access.restrict(req); }
+        catch { return res.status(503).json({ code: 'AUTHORITY_UNAVAILABLE', error: 'Cannot verify current access.' }); }
+        if (denied) return res.status(403).json({ success: false, code: denied, error: 'Store operation unavailable.' });
         next();
 
     } catch (err) {

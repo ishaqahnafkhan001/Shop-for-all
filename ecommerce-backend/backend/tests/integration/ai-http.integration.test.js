@@ -29,9 +29,13 @@ test('saved Product history and campaign drafts isolate tenants, compare version
     assert.equal((await foreign.get(`/api/admin/ai/history?entityId=${productId}`)).status, 404);
     assert.equal((await foreign.get(`/api/admin/ai/history/${historyId}/review`)).status, 404);
     assert.equal((await foreign.unsafeDelete(`/api/admin/ai/history/${historyId}`)).status, 404);
-    const staff = ctx.staffAClient();
+    let staff = ctx.staffAClient();
     assert.equal((await staff.get(`/api/admin/ai/history/${historyId}/review`)).status, 200);
     await require('../../models/StaffPermission').updateOne({ membership_id: ctx.data.identities.staffA.membership._id }, { $set: { 'permissions.products': false } });
+    const { email, password } = ctx.data.identities.staffA;
+    assert.equal((await ctx.staffAClient().get('/api/admin/products')).status, 401);
+    staff = ctx.client();
+    assert.equal((await staff.post('/api/auth/login', { email, password, audience: 'admin' })).status, 200);
     assert.equal((await staff.get(`/api/admin/ai/history/${historyId}/review`)).status, 403);
     assert.equal((await staff.unsafeDelete(`/api/admin/ai/history/${historyId}`)).status, 403);
     let review = (await vendor.get(`/api/admin/ai/history/${historyId}/review`)).body.data;
@@ -267,9 +271,9 @@ test('HTTP AI authorization, tenant ownership, image safety and fixed Growth evi
     const from = new Date(interval.from), to = new Date(interval.to);
     assert.equal(+from, +require('../../services/orders/reportingMetrics').reportInterval({ range: '7' }, to).from);
     await AnalyticsEvent.create([
-        ...[0, 1, 2].map(i => ({ shop_id: shopA._id, eventType: 'search', sessionId: `safe-${i}`, metadata: { query: 'clothing' }, createdAt: new Date(+to - 1000) })),
-        ...[0, 1, 2].map(i => ({ shop_id: shopA._id, eventType: 'search', sessionId: `unsafe-${i}`, metadata: { query: 'clothing secret@example.com 01711111111' }, createdAt: new Date(+to - 1000) })),
-        { shop_id: shopA._id, eventType: 'product_view', sessionId: 'future', product_id: productA._id, createdAt: new Date(+to + 1000) }
+        ...[0, 1, 2].map(i => ({ shop_id: shopA._id, origin: 'storefront-v1', eventType: 'search', sessionId: `safe-${i}`, metadata: { query: 'clothing' }, createdAt: new Date(+to - 1000) })),
+        ...[0, 1, 2].map(i => ({ shop_id: shopA._id, origin: 'storefront-v1', eventType: 'search', sessionId: `unsafe-${i}`, metadata: { query: 'clothing secret@example.com 01711111111' }, createdAt: new Date(+to - 1000) })),
+        { shop_id: shopA._id, origin: 'storefront-v1', eventType: 'product_view', sessionId: 'future', product_id: productA._id, createdAt: new Date(+to + 1000) }
     ]);
     output = { primaryText: 'Compare clothing details.', headline: 'Clothing selection', description: 'Review options before ordering.', callToAction: 'Shop Now', targetedAgeRange: '18-45' };
     const growth = await vendor.unsafePost(routes[3], { productId: String(productA._id), range: 7, interval, requestId: crypto.randomUUID() });

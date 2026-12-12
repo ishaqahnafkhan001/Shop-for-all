@@ -140,7 +140,7 @@ const getShopOrdersPage = async ({ shopId, page = 1, limit = 25, filters = {} })
                 'createdAt',
                 'updatedAt'
             ].join(' '))
-            .populate('customer', 'fullName email')
+            .populate({ path: 'customer', match: { shop_id: shopId, role: 'Customer' }, select: 'fullName email' })
             .sort(sort)
             .skip(skip)
             .limit(safeLimit)

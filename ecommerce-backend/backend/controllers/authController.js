@@ -97,7 +97,11 @@ const getCookieOptions = () => {
     };
 };
 
-const getSessionShopPayload = async (shopOrId) => {
+const getSessionShopPayload = async (shopOrId, role) => {
+    if (role === 'Customer') {
+        const { _id, shopName, subdomain } = shopOrId;
+        return { shop: { _id, id: _id, shopName, subdomain } };
+    }
     if (!shopOrId) return { shop: null, effectiveFeatures: {}, planAccess: null };
 
     const shop = typeof shopOrId === 'object' && shopOrId._id
@@ -813,7 +817,7 @@ exports.login = async (req, res) => {
             return res.status(403).json({ code: 'IDENTITY_REVIEW_REQUIRED', error: 'Account review required.' });
         }
         const token = signSessionToken({ account, membership, user, grant });
-        const { shop: sessionShop, effectiveFeatures, planAccess } = await getSessionShopPayload(userShop);
+        const { shop: sessionShop, effectiveFeatures, planAccess } = await getSessionShopPayload(userShop, user.role);
 
         res.cookie('token', token, getCookieOptions());
 
@@ -953,7 +957,7 @@ exports.getMe = async (req, res) => {
         }
 
         const user = await User.findById(userId)
-            .select('-password')
+            .select('fullName email phone phoneVerified role shop_id createdAt')
             .lean();
 
         if (!user) {
@@ -970,15 +974,18 @@ exports.getMe = async (req, res) => {
             if (shop) {
                 user.shopName = shop.shopName;
                 user.subdomain = shop.subdomain;
-                const { shop: sessionShop, effectiveFeatures, planAccess } = await getSessionShopPayload(shop);
+                const { shop: sessionShop, effectiveFeatures, planAccess } = await getSessionShopPayload(shop, user.role);
                 user.shop = sessionShop;
                 user.effectiveFeatures = effectiveFeatures;
                 user.planAccess = planAccess;
             }
         }
 
-        user.accountId = req.user?.accountId || user.account_id;
-        user.membershipId = req.user?.membershipId || user.membership_id;
+        if (user.role !== 'Customer') {
+            user.accountId = req.user.accountId;
+            user.membershipId = req.user.membershipId;
+            if (user.role === 'VendorStaff') user.permissions = req.user.permissions;
+        }
         if (PLATFORM_ROLES.includes(user.role)) {
             user.platformPermissions = [...(PLATFORM_ROLE_PERMISSIONS[user.role] || [])];
         }

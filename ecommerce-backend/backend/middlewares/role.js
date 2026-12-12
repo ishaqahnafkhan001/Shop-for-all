@@ -1,3 +1,4 @@
+const { permits } = require('../services/identity/access');
 exports.authorize = (...roles) => {
     return (req, res, next) => {
 
@@ -7,7 +8,7 @@ exports.authorize = (...roles) => {
             });
         }
 
-        if (!roles.includes(req.user.role)) {
+        if (!permits(req, { roles })) {
             return res.status(403).json({
                 error: `Role '${req.user.role}' not allowed`
             });

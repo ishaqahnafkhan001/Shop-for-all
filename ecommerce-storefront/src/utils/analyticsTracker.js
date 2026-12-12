@@ -42,45 +42,6 @@ const getSessionId = () => {
     }
 };
 
-const getUtm = () => {
-    if (typeof window === 'undefined') return {};
-
-    const params = new URLSearchParams(window.location.search);
-    return {
-        source: params.get('utm_source') || '',
-        medium: params.get('utm_medium') || '',
-        campaign: params.get('utm_campaign') || '',
-        content: params.get('utm_content') || '',
-        term: params.get('utm_term') || ''
-    };
-};
-
-const getDevice = () => {
-    if (typeof window === 'undefined') return {};
-
-    const userAgent = window.navigator.userAgent || '';
-    const width = window.innerWidth || 0;
-    const type = width < 640 ? 'mobile' : width < 1024 ? 'tablet' : 'desktop';
-    const browser = userAgent.includes('Chrome')
-        ? 'Chrome'
-        : userAgent.includes('Safari')
-            ? 'Safari'
-            : userAgent.includes('Firefox')
-                ? 'Firefox'
-                : 'Other';
-    const os = userAgent.includes('Mac')
-        ? 'macOS'
-        : userAgent.includes('Windows')
-            ? 'Windows'
-            : userAgent.includes('Android')
-                ? 'Android'
-                : /iPhone|iPad|iPod/.test(userAgent)
-                    ? 'iOS'
-                    : 'Other';
-
-    return { type, browser, os };
-};
-
 export const getAnalyticsSessionId = getSessionId;
 
 export const getAnalyticsConsent = () => {
@@ -112,15 +73,14 @@ export const trackStorefrontEvent = async (event) => {
     if (!canTrackAnalytics()) return;
 
     try {
+        const { eventType, product_id, variant_id, metadata } = event;
         await API.post('/analytics/event', {
             subdomain: event.subdomain || getCurrentSubdomain(),
-            sessionId: event.sessionId || getSessionId(),
-            currency: 'BDT',
-            pageUrl: window.location.href,
-            referrer: document.referrer || '',
-            utm: getUtm(),
-            device: getDevice(),
-            ...event
+            sessionId: getSessionId(),
+            eventType,
+            ...(eventType === 'search'
+                ? { metadata: { query: metadata?.query, resultCount: metadata?.resultCount } }
+                : { product_id, ...(variant_id && { variant_id }) })
         });
     } catch {
         // Analytics must never interrupt browsing, cart, or checkout.

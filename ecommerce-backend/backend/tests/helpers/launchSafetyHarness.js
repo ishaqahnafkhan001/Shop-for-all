@@ -501,6 +501,7 @@ const seedLaunchSafetyData = async () => {
         {
             shop_id: shopA._id,
             sessionId: 'launch-session-a',
+            origin: 'storefront-v1',
             eventType: 'product_view',
             product_id: productA.product._id,
             value: 0
@@ -508,6 +509,7 @@ const seedLaunchSafetyData = async () => {
         {
             shop_id: shopB._id,
             sessionId: 'launch-session-b',
+            origin: 'storefront-v1',
             eventType: 'product_view',
             product_id: productB.product._id,
             value: 0

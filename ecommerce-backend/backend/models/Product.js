@@ -99,7 +99,7 @@ const variantSchema = new Schema({
 
 const productSchema = new Schema({
     // Tenant Reference
-    shop_id: { type: Schema.Types.ObjectId, ref: 'Shop', required: true, index: true },
+    shop_id: { immutable: true, type: Schema.Types.ObjectId, ref: 'Shop', required: true, index: true },
 
     title: { type: String, required: true, trim: true, index: true },
     slug: { type: String, trim: true, lowercase: true },

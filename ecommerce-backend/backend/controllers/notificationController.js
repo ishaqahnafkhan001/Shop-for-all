@@ -1,14 +1,18 @@
 const Notification = require('../models/Notification');
 const { buildPagination } = require('../utils/pagination');
 
-const getRecipientQuery = (req) => ({
-    shop_id: req.tenantId,
-    isDeleted: false,
-    $or: [
-        { recipient_user_id: req.user?._id || req.user?.id },
-        { recipient_user_id: null }
-    ]
-});
+const { allowedTypes, projectNotification } = require('../services/notificationService');
+
+const getRecipientQuery = req => {
+    const allowed = allowedTypes(req.user);
+    const requested = req.query.type;
+    const types = requested && requested !== 'All' ? allowed.filter(t => t === requested) : allowed;
+    const actor = req.user._id || req.user.id;
+    return {
+        shop_id: req.tenantId, isDeleted: false, type: { $in: types },
+        recipient_user_id: req.user.role === 'VendorAdmin' ? { $in: [actor, null] } : actor
+    };
+};
 
 exports.getNotifications = async (req, res) => {
     try {
@@ -18,7 +22,6 @@ exports.getNotifications = async (req, res) => {
         const query = getRecipientQuery(req);
 
         if (req.query.unread === 'true') query.readAt = null;
-        if (req.query.type && req.query.type !== 'All') query.type = req.query.type;
 
         const [notifications, total] = await Promise.all([
             Notification.find(query)
@@ -31,7 +34,7 @@ exports.getNotifications = async (req, res) => {
 
         res.status(200).json({
             success: true,
-            data: notifications,
+            data: notifications.map(row => projectNotification(row, req.user.role)),
             pagination: buildPagination({ total, page, limit })
         });
     } catch (err) {
@@ -69,7 +72,7 @@ exports.markNotificationRead = async (req, res) => {
             return res.status(404).json({ success: false, error: 'Notification not found' });
         }
 
-        res.status(200).json({ success: true, data: notification });
+        res.status(200).json({ success: true, data: projectNotification(notification, req.user.role) });
     } catch (err) {
         console.error('Mark notification read error:', err);
         res.status(500).json({ success: false, error: 'Failed to update notification' });

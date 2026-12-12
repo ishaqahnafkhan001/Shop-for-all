@@ -204,9 +204,24 @@ const classifySendError = (error, recipient) => {
     return 'uncertain';
 };
 
+async function campaignAuthority(campaign) {
+    const { linked, staffGrant } = require('./identity/session');
+    const actor = await require('../models/User').findOne({ _id: campaign.sentBy, shop_id: campaign.shopId,
+        role: { $in: ['VendorAdmin', 'VendorStaff'] }, status: 'Active' }).lean();
+    if (!actor?.account_id || !actor.membership_id) return false;
+    const [account, member] = await Promise.all([
+        require('../models/Account').findById(actor.account_id).lean(),
+        require('../models/ShopMembership').findById(actor.membership_id).lean()
+    ]);
+    if (!linked(account, actor, member)) return false;
+    return actor.role === 'VendorAdmin' || (await staffGrant(actor, member))?.permissions?.customers === true;
+}
+
 const processCustomerEmailCampaignJob = async (job) => {
     const campaign = await CustomerEmailCampaign.findOne({ _id: job.payload?.campaignId, shopId: job.shop_id });
     if (!campaign) throw new Error('Customer email campaign not found');
+    const revoked = { cancelled: true, reason: 'Campaign authorization unavailable' };
+    if (!await campaignAuthority(campaign)) return revoked;
     if (!campaign.recipientSnapshotReady) {
         await CustomerEmailCampaign.updateOne({ _id: campaign._id, shopId: job.shop_id },
             { $set: { status: 'needs_attention', lastError: 'Legacy campaign has no consented recipient snapshot; create a new campaign.' } });
@@ -241,6 +256,7 @@ const processCustomerEmailCampaignJob = async (job) => {
                 { $set: { status: 'cancelled', lastError: 'Campaign stopped because the email feature is unavailable.' } });
             return { cancelled: true, reason: 'Email campaign feature is unavailable.' };
         }
+        if (!await campaignAuthority(campaign)) return revoked;
         await assertJobEntitlementStillValid({ job, feature: 'emailCampaigns' });
         const recipient = await claimRecipient(row, new Date());
         if (!recipient) continue;

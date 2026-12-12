@@ -66,8 +66,8 @@ exports.getAdminDataRequests = async (req, res) => {
 
         const [data, total] = await Promise.all([
             DataRequest.find(query)
-                .populate('customer_id', 'fullName email phone')
-                .populate('handledBy', 'fullName email')
+                .populate({ path: 'customer_id', match: { shop_id: req.tenantId, role: 'Customer' }, select: 'fullName email phone' })
+                .populate({ path: 'handledBy', match: { shop_id: req.tenantId, role: { $in: ['VendorAdmin', 'VendorStaff'] } }, select: 'fullName email' })
                 .sort({ requestedAt: -1, _id: -1 })
                 .skip(skip)
                 .limit(limit)

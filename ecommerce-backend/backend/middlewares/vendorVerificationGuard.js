@@ -1,32 +1,27 @@
-const { ensureShopVerificationStatus, isVerificationSuspension } = require('../services/vendorVerificationService');
+'use strict';
+
+const Shop = require('../models/Shop');
+const VendorVerification = require('../models/VendorVerification');
+const { current, verificationBlocked } = require('../services/identity/access');
 
 exports.blockVerificationSuspendedShop = async (req, res, next) => {
     try {
-        if (!req.tenantId) return next();
-
-        let verification;
-        try {
-            verification = await ensureShopVerificationStatus(req.tenantId, { req, owner: req.user });
-        } catch (error) {
-            // Concurrent first writes can normalize the same Shop document.
-            // Reload through the existing service once; never reuse stale status.
-            if (error.name !== 'VersionError') throw error;
-            verification = await ensureShopVerificationStatus(req.tenantId, { req, owner: req.user });
+        const id = current(req)?.shopId;
+        if (!id) return res.status(403).json({ code: 'SHOP_CONTEXT_REQUIRED' });
+        const read = () => Promise.all([
+            Shop.findById(id).select('createdAt verification suspensionReason isActive approvalStatus').lean(),
+            VendorVerification.findOne({ shop_id: id }).select('status verificationDeadline').lean()
+        ]);
+        const [shop, record] = await read().catch(error => {
+            if (error.name === 'VersionError') return read();
+            throw error;
+        });
+        if (verificationBlocked(shop, record)) {
+            return res.status(403).json({ success: false, code: 'VERIFICATION_REQUIRED',
+                error: 'Store verification is required.' });
         }
-        const { shop, status } = verification;
-
-        if (isVerificationSuspension(shop)) {
-            return res.status(403).json({
-                success: false,
-                code: 'VERIFICATION_REQUIRED',
-                error: 'Your store is suspended until NID verification is approved.',
-                verification: status
-            });
-        }
-
-        next();
-    } catch (err) {
-        console.error('Verification guard error:', err);
-        res.status(500).json({ success: false, error: 'Unable to verify store status' });
+        return next();
+    } catch {
+        return res.status(503).json({ error: 'Unable to verify store status' });
     }
 };

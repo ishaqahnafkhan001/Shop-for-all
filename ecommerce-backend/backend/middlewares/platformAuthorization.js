@@ -1,5 +1,6 @@
+const { permits } = require('../services/identity/access');
 const {
-    hasPlatformPermission,
+    PLATFORM_ROLES,
     isPlatformRole
 } = require('../config/platformPermissions');
 
@@ -12,7 +13,7 @@ const requirePlatformRole = (req, res, next) => {
     if (!req.user) {
         return res.status(401).json({ success: false, code: 'AUTH_REQUIRED', error: 'Please login first.' });
     }
-    if (!isPlatformRole(req.user.role)) {
+    if (!isPlatformRole(req.user.role) || !permits(req, { platform: true, roles: PLATFORM_ROLES })) {
         return res.status(403).json({ success: false, code: 'PLATFORM_ACCESS_DENIED', error: 'Platform access denied.' });
     }
     return next();
@@ -22,7 +23,7 @@ const requirePlatformPermission = (permission) => (req, res, next) => {
     if (!req.user) {
         return res.status(401).json({ success: false, code: 'AUTH_REQUIRED', error: 'Please login first.' });
     }
-    if (!hasPlatformPermission(req.user.role, permission)) {
+    if (typeof permission !== 'string' || !permits(req, { roles: PLATFORM_ROLES, platform: true, capability: permission })) {
         return res.status(403).json({
             success: false,
             code: 'PLATFORM_PERMISSION_REQUIRED',
@@ -36,7 +37,7 @@ const requirePlatformPermission = (permission) => (req, res, next) => {
 const requireRecentAuthentication = (req, res, next) => {
     const authTime = req.user?.authTime;
     const age = Date.now() - authTime;
-    if (!Number.isSafeInteger(authTime) || authTime <= 0 || age < 0 || age > RECENT_AUTH_MAX_AGE_MS) {
+    if (!permits(req, { platform: true, roles: PLATFORM_ROLES, recent: RECENT_AUTH_MAX_AGE_MS }) || !Number.isSafeInteger(authTime) || authTime <= 0 || age < 0 || age > RECENT_AUTH_MAX_AGE_MS) {
         return res.status(403).json({
             success: false,
             code: 'RECENT_AUTH_REQUIRED',

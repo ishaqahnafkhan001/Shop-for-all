@@ -103,23 +103,24 @@ test('each retention index has one TTL definition and analytics retains its exis
 });
 
 test('expired support invitations and upgrade intents deny access while their records still exist', async t => {
-    const token = 'synthetic-invitation';
+    const token = require('node:crypto').randomBytes(32).toString('base64url');
     const expiresAt = new Date(Date.now() + 3600000);
     const invite = await SupportStaffInvitation.create({
         email: 'test@example.invalid', fullName: 'Test Operator', supportRole: 'SupportAgent',
-        invitedBy: oid(), tokenHash: hashOpaqueToken(token), expiresAt
+        invitedBy: oid(), tokenHash: require('../../services/identity/keys').mac('support-invite', token), expiresAt
     });
     const shopId = oid();
     const intent = await UpgradeIntent.create({
         shopId, tokenHash: hashOpaqueToken(token), expiresAt, returnTo: '/dashboard/billing'
     });
-    const request = { params: { token }, body: {} };
+    const request = { body: { token } };
     const response = () => ({
         statusCode: 200,
         status(value) { this.statusCode = value; return this; },
         json(value) { this.body = value; return this; }
     });
     const valid = response();
+    valid.set = () => valid;
     await getSupportInvitation(request, valid);
     assert.equal(valid.statusCode, 200);
     assert.equal(valid.body.success, true);
@@ -132,7 +133,7 @@ test('expired support invitations and upgrade intents deny access while their re
     try {
         for (const handler of [getSupportInvitation, acceptSupportInvitation]) {
             const result = response();
-            await handler(request, result);
+            await handler(handler === acceptSupportInvitation ? { body: { token, password: 'Synthetic!1' } } : request, result);
             assert.equal(result.statusCode, 404);
         }
         assert.equal(await resolveUpgradeIntent({ shopId, token }), null);

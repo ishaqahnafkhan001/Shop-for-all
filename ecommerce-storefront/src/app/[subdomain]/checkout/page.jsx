@@ -308,23 +308,6 @@ export default function CheckoutPage({ params }) {
                 bestEffort(clearCart);
             }
             bestEffort(() => toast.success("Order confirmed"));
-            if (!result.replay) {
-                cartItems.forEach(item => bestEffort(() => trackStorefrontEvent({
-                    subdomain,
-                    eventType: "order_placed",
-                    customer_id: customerId,
-                    product_id: item._id,
-                    variant_id: item.variantId || item.selectedVariant?._id,
-                    order_id: result.orderId,
-                    value: getCartItemPrice(item) * item.quantity,
-                    metadata: {
-                        productTitle: item.title,
-                        quantity: item.quantity,
-                        orderTotal: totalAmount,
-                        paymentMethod: "COD",
-                    },
-                })));
-            }
         } finally {
             placingOrderRef.current = false;
             setLoading(false);

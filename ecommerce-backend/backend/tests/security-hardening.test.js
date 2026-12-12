@@ -197,12 +197,13 @@ test('analytics event endpoint resolves tenant and validates event types', () =>
     const controller = read('controllers/analyticsEventController.js');
     const model = read('models/AnalyticsEvent.js');
 
-    assert.match(route, /router\.post\('\/event',\s*trackAnalyticsEvent\)/);
-    assert.match(controller, /getSubdomainFromRequest/);
-    assert.match(controller, /const shopQuery = subdomain\.includes\('\.'\)/);
-    assert.match(controller, /buildVerifiedCustomDomainQuery\(subdomain\)/);
-    assert.match(controller, /subdomain,\s*[\r\n\s]*isActive:\s*true/);
-    assert.match(controller, /AnalyticsEvent\.EVENT_TYPES\.includes\(eventType\)/);
+    assert.match(route, /router\.post\('\/event',\s*selectAnalyticsTenant,\s*trackAnalyticsEvent\)/);
+    assert.match(controller, /req\.params\.subdomain = value\.subdomain/);
+    assert.match(controller, /return resolveTenant\(req, res, next\)/);
+    assert.match(controller, /const shop_id = req\.tenantId/);
+    assert.match(controller, /Product\.exists\(\{\s*_id: product_id, shop_id/);
+    assert.match(controller, /AnalyticsEvent\.EVENT_TYPES\.includes\(value.eventType\)/);
+    assert.match(controller, /\.unknown\(false\)/);
     assert.doesNotMatch(controller, /shop_id:\s*req\.body/);
     assert.match(model, /shop_id[\s\S]*required:\s*true/);
     assert.match(model, /analyticsEventSchema\.index\(\{ shop_id:\s*1,\s*eventType:\s*1,\s*createdAt:\s*-1 \}\)/);
@@ -430,7 +431,9 @@ test('verification suspension blocks high-impact vendor mutations only after aut
     const storeBuilderRoutes = read('routes/storeBuilderRoutes.js');
     const guard = read('middlewares/vendorVerificationGuard.js');
 
-    assert.match(guard, /ensureShopVerificationStatus\(req\.tenantId/);
+    assert.match(guard, /current\(req\)\?\.shopId/);
+    assert.match(guard, /verificationBlocked\(shop, record\)/);
+    assert.doesNotMatch(guard, /ensureShopVerificationStatus/);
     assert.match(guard, /code:\s*'VERIFICATION_REQUIRED'/);
     assert.match(adminRoutes, /'\/products'[\s\S]*requirePermission\('products'\)[\s\S]*blockVerificationSuspendedShop[\s\S]*productMediaUpload[\s\S]*createProduct/);
     assert.match(adminRoutes, /'\/products\/:id'[\s\S]*requirePermission\('products'\)[\s\S]*blockVerificationSuspendedShop[\s\S]*productMediaUpload[\s\S]*updateProduct/);
@@ -867,7 +870,8 @@ test('staff permissions expose operational sections only and hide owner-only sec
     assert.ok(!STAFF_PERMISSION_KEYS.includes('staff'));
     assert.doesNotMatch(staffModel, /staff:\s*\{/);
     assert.doesNotMatch(userModel, /staff:\s*\{/);
-    assert.match(permissionMiddleware, /req\.user\.permissions\[permission\] === true/);
+    assert.match(permissionMiddleware, /permits\(req/);
+    assert.match(read('services/identity/access.js'), /actor\.permissions\[capability\] === true/);
     assert.match(adminRoutes, /requirePermission\('returns'\)/);
     assert.match(adminRoutes, /requirePermission\('notifications'\)/);
     assert.match(adminRoutes, /requirePermission\('privacyRequests'\)/);
