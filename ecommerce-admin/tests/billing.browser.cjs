@@ -11,7 +11,7 @@ test('billing renewal, cycle selection, history, rejection reason and partial AP
     const { origin } = fixture;
     const ctx = await createLaunchSafetyContext(fixture);
     const client = ctx.vendorAClient();
-    const invoice = (await client.unsafePost('/api/admin/billing/invoices', { planName: 'Starter', billingCycle: 'yearly' })).body.data;
+    const invoice = (await client.unsafePost('/api/admin/billing/invoices', { planName: 'Pro', billingCycle: 'yearly' })).body.data;
     const payment = (await client.unsafePost(`/api/admin/billing/invoices/${invoice.id}/submit-payment`, { amount: invoice.amount, provider: 'manual_bkash', transactionId: 'browser-rejected' })).body.data;
     await rejectManualPayment({ paymentId: payment.id, rejectionReason: 'Please check the transaction reference' });
     const base = (await Invoice.findById(invoice.id)).toObject();

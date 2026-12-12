@@ -46,6 +46,15 @@ const subscriptionSchema = new mongoose.Schema({
         default: 'trialing',
         index: true
     },
+    saleFence: { type: Number, default: 0, select: false },
+    restrictions: {
+        billing: { type: Boolean, default: false },
+        manual: { type: Boolean, default: false },
+        verification: { type: Boolean, default: false },
+        security: { type: Boolean, default: false }
+    },
+    suspendedFrom: String,
+    cancelEffectiveAt: Date,
     paymentReviewStatus: {
         type: String,
         enum: ['none', 'pending_approval', 'approved', 'rejected'],
@@ -60,6 +69,8 @@ const subscriptionSchema = new mongoose.Schema({
         type: Date,
         default: null
     },
+    capacityRevision: { type: Number, default: 0 },
+    planWork: { type: mongoose.Schema.Types.Mixed, default: null },
     entitlementVersion: {
         type: Number,
         min: 0,
@@ -101,6 +112,7 @@ const subscriptionSchema = new mongoose.Schema({
     },
     reconciliation: {
         operationId: { type: String, trim: true, default: '' },
+        targetRevision: { type: Number },
         targetPlanId: { type: mongoose.Schema.Types.ObjectId, ref: 'VendorPlan', default: null },
         targetPlanName: { type: String, trim: true, default: '' },
         targetPlanSlug: { type: String, trim: true, lowercase: true, default: '' },
@@ -143,9 +155,11 @@ const subscriptionSchema = new mongoose.Schema({
         trim: true,
         default: ''
     }
-}, { timestamps: true });
+}, { timestamps: true, optimisticConcurrency: true });
 
 subscriptionSchema.index({ shopId: 1, status: 1 });
 subscriptionSchema.index({ 'reconciliation.status': 1, pendingPlanEffectiveAt: 1 });
+
+subscriptionSchema.index({ 'planWork.status': 1, 'planWork.nextRetryAt': 1, _id: 1 });
 
 module.exports = mongoose.model('Subscription', subscriptionSchema);

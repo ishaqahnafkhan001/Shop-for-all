@@ -8,9 +8,7 @@ const ShopMembership = require('../../models/ShopMembership');
 const CustomerEmailCampaign = require('../../models/CustomerEmailCampaign');
 const Subscription = require('../../models/Subscription');
 const cache = require('../cacheService');
-const { cancelJobs } = require('../jobQueueService');
 const { normalizeSourceIdentity } = require('../products/productMediaService');
-const { getPlanBySlugOrNameOrDefault } = require('./billingPlanService');
 const { getPlanFeatureValue } = require('../../config/subscriptionFeatures');
 const { logPlatformAudit } = require('../platformAuditLogService');
 
@@ -40,7 +38,7 @@ const compareProductsForRetention = (left, right) => (
 
 const getUniqueMediaSources = (product = {}) => {
     const values = [
-        product.coverMediaId,
+        ...((product.videos || []).includes(product.coverMediaId) ? [] : [product.coverMediaId]),
         ...(product.images || []),
         ...(product.variants || []).map(variant => variant.image)
     ];
@@ -78,558 +76,311 @@ const buildRetentionSelection = ({ products = [], limit = null, retainedProductI
     };
 };
 
-const reconcileProducts = async ({
-    shopId,
-    plan,
-    retainedProductIds = [],
-    operationId = ''
-}) => {
-    const products = await Product.find({
-        shop_id: shopId,
-        isDeleted: { $ne: true }
-    }).select(
-        '_id status isActive updatedAt images coverMediaId variants.image ' +
-        'planArchive entitlementMedia publicationStatus publishAt planPausedPublication'
-    ).lean();
-    const productLimit = plan.limits?.productCount ?? plan.productLimit ?? null;
-    const imageLimit = plan.limits?.imagesPerProduct ?? null;
-    const selection = buildRetentionSelection({
-        products,
-        limit: productLimit,
-        retainedProductIds
-    });
-    const now = new Date();
-    const operations = [];
-    let archived = 0;
-    let restored = 0;
-    let mediaRestricted = 0;
+const mongoose = require('mongoose');
+const { randomUUID } = require('crypto');
+const VendorPlan = require('../../models/VendorPlan');
+const { mergePlan } = require('./billingPlanService');
+const PAGE = 32;
+const LEASE = 90000;
+const transaction = callback => mongoose.connection.transaction(callback, {
+    readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' }, maxCommitTimeMS: 4000
+});
 
-    for (const product of products) {
-        const productId = String(product._id);
-        const shouldKeep = selection.keepIds.has(productId);
-        const update = {};
+function createPlanWork({ plan, operationId, reconciliationType = 'plan_change', retainedProductIds = [] }) {
+    if (!plan?.slug || !operationId) throw Error('Plan and operation identity required');
+    return { operationId, reconciliationType, targetPlanSlug: plan.slug,
+        targetRevision: plan.configRevision || 1, retainedProductIds,
+        status: 'pending', stage: 'selection', cursor: null, attempts: 0, nextRetryAt: new Date(),
+        processed: 0, summary: {}, createdAt: new Date() };
+}
 
-        if (!shouldKeep && product.status !== 'Archived' && !product.planArchive?.active) {
-            update.status = 'Archived';
-            update.isActive = false;
-            update['planArchive.active'] = true;
-            update['planArchive.planKey'] = plan.slug;
-            update['planArchive.archivedAt'] = now;
-            update['planArchive.previousStatus'] = product.status || 'Draft';
-            update['planArchive.previousIsActive'] = product.isActive !== false;
-            update['planArchive.reconciliationId'] = operationId;
-            archived += 1;
-        } else if (shouldKeep && product.planArchive?.active) {
-            update.status = product.planArchive.previousStatus || 'Draft';
-            update.isActive = product.planArchive.previousIsActive !== false;
-            update['planArchive.active'] = false;
-            update['planArchive.planKey'] = '';
-            update['planArchive.archivedAt'] = null;
-            update['planArchive.previousStatus'] = '';
-            update['planArchive.previousIsActive'] = true;
-            update['planArchive.reconciliationId'] = '';
-            restored += 1;
-        }
+function scheduleRollout(revision) {
+    return { operationId: randomUUID(), revision, cursor: null, processed: 0, attempts: 0,
+        status: 'pending', nextRetryAt: new Date() };
+}
 
-        const sources = getUniqueMediaSources(product);
-        const visibleSources = imageLimit === null
-            ? sources
-            : sources.slice(0, Math.max(0, Number(imageLimit) || 0));
-        const restricted = imageLimit !== null && sources.length > Number(imageLimit);
-        update['entitlementMedia.restricted'] = restricted;
-        update['entitlementMedia.visibleSources'] = visibleSources;
-        update['entitlementMedia.restrictedAt'] = restricted ? now : null;
-        update['entitlementMedia.planKey'] = restricted ? plan.slug : '';
-        if (restricted) mediaRestricted += 1;
-
-        operations.push({
-            updateOne: {
-                filter: { _id: product._id, shop_id: shopId },
-                update: { $set: update }
-            }
-        });
-    }
-
-    if (operations.length) await Product.bulkWrite(operations, { ordered: false });
-
-    return {
-        archived,
-        restored,
-        mediaRestricted,
-        retainedProductIds: selection.selectedIds
-    };
-};
-
-const pauseScheduledProducts = async ({ shopId, planKey }) => {
-    const scheduled = await Product.find({
-        shop_id: shopId,
-        isDeleted: { $ne: true },
-        publicationStatus: 'scheduled'
-    }).select('_id publishAt').lean();
-    if (!scheduled.length) return 0;
-
-    const now = new Date();
-    await Product.bulkWrite(scheduled.map(product => ({
-        updateOne: {
-            filter: { _id: product._id, shop_id: shopId, publicationStatus: 'scheduled' },
-            update: {
-                $set: {
-                    publicationStatus: 'draft',
-                    status: 'Draft',
-                    publishAt: null,
-                    schedulePlanBlockedAt: now,
-                    schedulePlanBlockedReason: 'Scheduled publishing is not available on the current plan.',
-                    'planPausedPublication.active': true,
-                    'planPausedPublication.publishAt': product.publishAt || null,
-                    'planPausedPublication.pausedAt': now,
-                    'planPausedPublication.planKey': planKey
-                }
-            }
-        }
-    })), { ordered: false });
-    return scheduled.length;
-};
-
-const suspendStaffForPlan = async ({ shopId, planKey }) => {
-    const staff = await User.find({
-        shop_id: shopId,
-        role: 'VendorStaff',
-        status: 'Active'
-    }).select('_id membership_id').lean();
-    if (!staff.length) return 0;
-
-    const now = new Date();
-    const userIds = staff.map(user => user._id);
-    const membershipIds = staff.map(user => user.membership_id).filter(Boolean);
-    await Promise.all([
-        User.updateMany(
-            { _id: { $in: userIds }, shop_id: shopId, role: 'VendorStaff' },
-            {
-                $set: {
-                    status: 'Suspended',
-                    planSuspendedAt: now,
-                    planSuspendedFor: planKey
-                },
-                $inc: { sessionVersion: 1 }
-            }
-        ),
-        ShopMembership.updateMany(
-            {
-                shop_id: shopId,
-                role: 'VendorStaff',
-                ...(membershipIds.length ? { _id: { $in: membershipIds } } : {})
-            },
-            {
-                $set: {
-                    status: 'Suspended',
-                    planSuspendedAt: now,
-                    planSuspendedFor: planKey
-                }
-            }
-        )
-    ]);
-    return staff.length;
-};
-
-const cancelPlanBlockedJobs = async ({ shopId, plan }) => {
-    const queueFilters = [];
-    if (!getPlanFeatureValue(plan, 'lowStockAlerts')) queueFilters.push('inventory-alerts');
-    if (!getPlanFeatureValue(plan, 'emailCampaigns')) queueFilters.push('customer-email');
-    if (!getPlanFeatureValue(plan, 'trustSystem')) queueFilters.push('badges');
-    if (!getPlanFeatureValue(plan, 'scheduledProductPublishing')) queueFilters.push('scheduled-products');
-    if (!queueFilters.length) return 0;
-
-    const result = await cancelJobs(
-        { shop_id: shopId, queue: { $in: queueFilters } },
-        `Cancelled because the ${plan.name} plan does not include the required capability.`
-    );
-    return result.modifiedCount || 0;
-};
-
-const resetUnsentLowStockLatches = async (shopId) => {
-    const result = await Product.updateMany(
-        { shop_id: shopId, isDeleted: { $ne: true } },
-        {
-            $set: {
-                'variants.$[variant].inventory.lowStockAlertActive': false,
-                'variants.$[variant].inventory.lowStockAlertStatus': 'not_triggered',
-                'variants.$[variant].inventory.lowStockAlertSentAt': null
-            }
-        },
-        {
-            arrayFilters: [{
-                'variant.inventory.lowStockAlertStatus': { $in: ['queued', 'failed'] }
-            }]
-        }
-    );
-    return result.modifiedCount || 0;
-};
-
-const reconcileShopPlan = async ({
-    shopId,
-    planKey,
-    plan: suppliedPlan = null,
-    retainedProductIds = [],
-    operationId = ''
-}) => {
-    const plan = suppliedPlan || await getPlanBySlugOrNameOrDefault(planKey);
-    const now = new Date();
-    const summary = {
-        plan: plan.slug,
-        productsArchived: 0,
-        productsRestored: 0,
-        productsWithRestrictedMedia: 0,
-        scheduledProductsBlocked: 0,
-        scheduledSalesBlocked: 0,
-        activeSalesEnded: 0,
-        promotionsDisabled: 0,
-        promotionsRestored: 0,
-        bannersDisabled: 0,
-        bannersRestored: 0,
-        staffSuspended: 0,
-        jobsCancelled: 0,
-        lowStockLatchesReset: 0,
-        customDomainInactive: false,
-        trustBadgeInactive: false,
-        retainedProductIds: []
-    };
-
-    const productResult = await reconcileProducts({
-        shopId,
-        plan,
-        retainedProductIds,
-        operationId
-    });
-    summary.productsArchived = productResult.archived;
-    summary.productsRestored = productResult.restored;
-    summary.productsWithRestrictedMedia = productResult.mediaRestricted;
-    summary.retainedProductIds = productResult.retainedProductIds;
-
-    const scheduledProductPublishing = getPlanFeatureValue(plan, 'scheduledProductPublishing');
-    const scheduledSales = getPlanFeatureValue(plan, 'scheduledSales');
-    const coupons = getPlanFeatureValue(plan, 'coupons');
-    const scheduledBanners = getPlanFeatureValue(plan, 'scheduledBanners');
-    const customDomain = getPlanFeatureValue(plan, 'customDomain');
-    const trustSystem = getPlanFeatureValue(plan, 'trustSystem');
-    const lowStockAlerts = getPlanFeatureValue(plan, 'lowStockAlerts');
-    const emailCampaigns = getPlanFeatureValue(plan, 'emailCampaigns');
-    const staffLimit = plan.limits?.staffAccounts ?? plan.staffLimit ?? null;
-
-    if (!scheduledProductPublishing) {
-        summary.scheduledProductsBlocked = await pauseScheduledProducts({
-            shopId,
-            planKey: plan.slug
-        });
-    }
-
-    if (!scheduledSales) {
-        const [pending, active] = await Promise.all([
-            ScheduledSale.updateMany(
-                { shop_id: shopId, status: 'scheduled' },
-                { $set: { status: 'plan_blocked', processingState: 'completed', processingCompletedAt: now } }
-            ),
-            ScheduledSale.updateMany(
-                { shop_id: shopId, status: 'active' },
-                { $set: { status: 'ended', endsAt: now, processingState: 'completed', processingCompletedAt: now } }
-            )
-        ]);
-        summary.scheduledSalesBlocked = pending.modifiedCount || 0;
-        summary.activeSalesEnded = active.modifiedCount || 0;
-    }
-
-    if (!coupons) {
-        const result = await Promotion.updateMany(
-            { shop_id: shopId, isActive: true },
-            {
-                $set: {
-                    isActive: false,
-                    planInactiveAt: now,
-                    planInactiveFor: plan.slug,
-                    planPreviousActive: true
-                }
-            }
-        );
-        summary.promotionsDisabled = result.modifiedCount || 0;
-    } else {
-        const result = await Promotion.updateMany(
-            {
-                shop_id: shopId,
-                planPreviousActive: true,
-                $or: [
-                    { expiresAt: null },
-                    { expiresAt: { $gt: now } }
-                ]
-            },
-            {
-                $set: {
-                    isActive: true,
-                    planInactiveAt: null,
-                    planInactiveFor: '',
-                    planPreviousActive: false
-                }
-            }
-        );
-        summary.promotionsRestored = result.modifiedCount || 0;
-    }
-
-    if (!scheduledBanners) {
-        const result = await Banner.updateMany(
-            { shop_id: shopId, isActive: true },
-            {
-                $set: {
-                    isActive: false,
-                    planInactiveAt: now,
-                    planInactiveFor: plan.slug,
-                    planPreviousActive: true
-                }
-            }
-        );
-        summary.bannersDisabled = result.modifiedCount || 0;
-    } else {
-        const result = await Banner.updateMany(
-            {
-                shop_id: shopId,
-                planPreviousActive: true,
-                $or: [
-                    { endsAt: null },
-                    { endsAt: { $gt: now } }
-                ]
-            },
-            {
-                $set: {
-                    isActive: true,
-                    planInactiveAt: null,
-                    planInactiveFor: '',
-                    planPreviousActive: false
-                }
-            }
-        );
-        summary.bannersRestored = result.modifiedCount || 0;
-    }
-
-    if (Number(staffLimit) === 0) {
-        summary.staffSuspended = await suspendStaffForPlan({
-            shopId,
-            planKey: plan.slug
-        });
-    }
-
-    summary.jobsCancelled = await cancelPlanBlockedJobs({ shopId, plan });
-    if (!lowStockAlerts) {
-        summary.lowStockLatchesReset = await resetUnsentLowStockLatches(shopId);
-    }
-    if (!emailCampaigns) {
-        await CustomerEmailCampaign.updateMany(
-            { shopId, status: { $in: ['queued', 'sending', 'failed'] } },
-            {
-                $set: {
-                    status: 'cancelled',
-                    lastError: `Campaign cancelled because ${plan.name} does not include customer email campaigns.`
-                }
-            }
-        );
-    }
-
-    const shopUpdate = {
-        'customDomain.planInactive': !customDomain,
-        'customDomain.planInactiveAt': !customDomain ? now : null,
-        badgePlanInactive: !trustSystem,
-        badgePlanInactiveAt: !trustSystem ? now : null
-    };
-    const shop = await Shop.findByIdAndUpdate(shopId, { $set: shopUpdate }, { new: true })
-        .select('subdomain customDomain.domain badgeStatus')
-        .lean();
-    summary.customDomainInactive = Boolean(shop?.customDomain?.domain && !customDomain);
-    summary.trustBadgeInactive = Boolean(shop?.badgeStatus === 'active' && !trustSystem);
-
-    await Promise.all([
-        cache.delPattern(`storefront:*:${shopId}:*`),
-        cache.delPattern(`admin:dashboard-overview:${shopId}:*`),
-        cache.del(`storefront:settings:${shopId}`),
-        cache.del(`subscription:usage:${shopId}`),
-        shop?.subdomain ? cache.del(`tenant:${shop.subdomain}`) : null,
-        shop?.customDomain?.domain ? cache.del(`tenant:${shop.customDomain.domain}`) : null
-    ]);
-
-    return summary;
-};
-
-const scheduleSubscriptionReconciliation = async ({
-    subscriptionId = null,
-    shopId = null,
-    planKey,
-    reconciliationType = 'plan_change',
-    operationId,
-    req = null
-}) => {
-    const subscription = subscriptionId
-        ? await Subscription.findById(subscriptionId)
-        : await Subscription.findOne({ shopId });
-    if (!subscription) return null;
-    if (
-        subscription.reconciliation?.operationId === operationId &&
-        ['pending', 'running', 'completed'].includes(subscription.reconciliation.status)
-    ) {
-        return subscription;
-    }
-
-    const plan = await getPlanBySlugOrNameOrDefault(planKey);
-    const now = new Date();
-    subscription.reconciliation = {
-        operationId,
-        targetPlanId: plan._id || subscription.planId || null,
-        targetPlanName: plan.name,
-        targetPlanSlug: plan.slug,
-        retainedProductIds: [],
-        status: 'pending',
-        attempts: 0,
-        maxAttempts: RECONCILIATION_MAX_ATTEMPTS,
-        reconciliationType,
-        lastAttemptAt: null,
-        nextRetryAt: now,
-        lastError: '',
-        scheduledAt: now,
-        startedAt: null,
-        completedAt: null,
-        cancelledAt: null,
-        forced: false,
-        requestedBy: req?.user?._id || req?.user?.id || null,
-        requestId: req?.requestId || req?.id || '',
-        reason: '',
-        summary: null
-    };
-    await subscription.save();
-    return subscription;
-};
-
-const executePendingSubscriptionReconciliation = async ({
-    subscriptionId,
-    now = new Date()
-}) => {
-    const subscription = await Subscription.findOneAndUpdate(
-        {
-            _id: subscriptionId,
-            'reconciliation.reconciliationType': { $ne: 'downgrade' },
-            'reconciliation.status': { $in: ['pending', 'failed'] },
-            $or: [
-                { 'reconciliation.nextRetryAt': null },
-                { 'reconciliation.nextRetryAt': { $lte: now } }
-            ],
-            $expr: {
-                $lt: [
-                    '$reconciliation.attempts',
-                    { $ifNull: ['$reconciliation.maxAttempts', RECONCILIATION_MAX_ATTEMPTS] }
-                ]
-            }
-        },
-        {
-            $set: {
-                'reconciliation.status': 'running',
-                'reconciliation.startedAt': now,
-                'reconciliation.lastAttemptAt': now,
-                'reconciliation.lastError': ''
-            },
-            $inc: { 'reconciliation.attempts': 1 }
-        },
-        { new: true }
-    );
-    if (!subscription) return null;
-
+// The administrator writes only the plan and its cursor in one transaction.
+// Concurrent scans conflict on the revision and cursor, including empty pages.
+async function dispatchRollout(planId, now) {
+    const selector = { _id: planId, 'rollout.status': 'pending', 'rollout.nextRetryAt': { $lte: now } };
+    const snapshot = await VendorPlan.findOne(selector).lean();
+    if (!snapshot) return;
+    const revision = snapshot.configRevision;
+    const previous = snapshot.rollout;
+    const gate = { ...selector, configRevision: revision, 'rollout.operationId': previous.operationId,
+        'rollout.cursor': previous.cursor };
     try {
-        const plan = await getPlanBySlugOrNameOrDefault(
-            subscription.reconciliation.targetPlanSlug ||
-            subscription.activePlanSlug ||
-            subscription.activePlanName
-        );
-        const summary = await reconcileShopPlan({
-            shopId: subscription.shopId,
-            plan,
-            planKey: plan.slug,
-            operationId: subscription.reconciliation.operationId
+        return await transaction(async session => {
+            const plan = await VendorPlan.findOne(gate).session(session).lean();
+            if (!plan || plan.rollout.revision !== revision) return;
+            const filter = { activePlanSlug: plan.slug, planId };
+            if (previous.cursor) filter._id = { $gt: previous.cursor };
+            const rows = await Subscription.find(filter).sort({ _id: 1 }).limit(PAGE)
+                .select('shopId planWork reconciliation').session(session).lean();
+            for (const row of rows) {
+                const work = row.planWork;
+                if (work?.targetRevision === revision && work.targetPlanSlug === plan.slug) continue;
+                const next = createPlanWork({ plan, operationId: previous.operationId + '/' + row._id,
+                    reconciliationType: 'quota_change', retainedProductIds:
+                        work?.targetPlanSlug === plan.slug ? work.retainedProductIds : [] });
+                const changed = await Subscription.updateOne({ ...filter, shopId: row.shopId, _id: row._id },
+                    { $set: { planWork: next }, $inc: { entitlementVersion: 1, __v: 1 } }, { session });
+                if (!changed.matchedCount) throw Error('Target changed');
+            }
+            const changed = await VendorPlan.updateOne(gate, { $set: {
+                'rollout.cursor': rows.at(-1)?._id || previous.cursor,
+                'rollout.status': rows.length === PAGE ? 'pending' : 'completed',
+                'rollout.nextRetryAt': now, 'rollout.attempts': 0, 'rollout.error': ''
+            }, $inc: { 'rollout.processed': rows.length } }, { session, timestamps: false });
+            if (!changed.matchedCount) throw Error('Cursor changed');
+            return rows.length;
         });
-        subscription.reconciliation.status = 'completed';
-        subscription.reconciliation.completedAt = new Date();
-        subscription.reconciliation.nextRetryAt = null;
-        subscription.reconciliation.lastError = '';
-        subscription.reconciliation.summary = summary;
-        await subscription.save();
-        return summary;
-    } catch (error) {
-        const attempts = Number(subscription.reconciliation.attempts) || 1;
-        const maxAttempts = Number(subscription.reconciliation.maxAttempts) ||
-            RECONCILIATION_MAX_ATTEMPTS;
-        const exhausted = attempts >= maxAttempts;
-        subscription.reconciliation.status = 'failed';
-        subscription.reconciliation.lastError = String(error?.message || error).slice(0, 1000);
-        subscription.reconciliation.nextRetryAt = exhausted
-            ? null
-            : getReconciliationRetryAt(attempts, now);
-        await subscription.save();
+    } catch {
+        const attempts = previous.attempts + 1;
+        await VendorPlan.updateOne(gate, { $set: { 'rollout.attempts': attempts, 'rollout.error': 'PAGE_FAILED',
+            'rollout.nextRetryAt': getReconciliationRetryAt(attempts, now),
+            'rollout.status': attempts >= RECONCILIATION_MAX_ATTEMPTS ? 'failed' : 'pending' } }, { timestamps: false });
+        throw Error('Plan rollout page failed');
+    }
+}
 
-        if (exhausted) {
-            await logPlatformAudit({
-                action: 'billing.reconciliation_exhausted',
-                entityType: 'Subscription',
-                entityId: subscription._id,
-                shop_id: subscription.shopId,
-                message: 'Subscription reconciliation exhausted automatic retries',
-                reason: subscription.reconciliation.lastError,
-                severity: 'critical',
-                metadata: {
-                    operationId: subscription.reconciliation.operationId,
-                    reconciliationType: subscription.reconciliation.reconciliationType,
-                    attempts
+const bump = (work, key, n = 1) => { work.summary[key] = (work.summary[key] || 0) + n; };
+
+async function productsPage({ work, session, shopId, plan, now }) {
+    const base = { shop_id: shopId, isDeleted: { $ne: true } };
+    if (work.cursor) base._id = { $gt: work.cursor };
+    const products = await Product.find(base).sort({ _id: 1 }).limit(PAGE)
+        .select('status isActive updatedAt planArchive coverMediaId images videos variants.image publicationStatus publishAt')
+        .session(session).lean();
+    const limit = plan.limits.productCount;
+    const imageLimit = plan.limits.imagesPerProduct;
+    const retained = new Set(work.retainedProductIds.map(String));
+    const finishing = products.length < PAGE;
+    if (work.stage === 'selection') {
+        // Incremental top K. Memory depends on the approved cap, never total catalog size.
+        if (limit !== null) {
+            if (!Number.isSafeInteger(limit) || limit < retained.size || limit > 10000) throw Error('Retention review required');
+            const compare = (a,b) => Number(retained.has(String(b._id))) - Number(retained.has(String(a._id))) ||
+                compareProductsForRetention(a,b);
+            const candidates = products.filter(p => p.status !== 'Archived' || p.planArchive?.active).map(p => ({
+                _id:p._id, status:p.planArchive?.active ? p.planArchive.previousStatus : p.status, updatedAt:p.updatedAt
+            }));
+            work.best = [...(work.best || []), ...candidates].sort(compare).slice(0, limit);
+            if (finishing) {
+                work.keep = work.best.map(p => String(p._id));
+                if ([...retained].some(id => !work.keep.includes(id))) throw Error('Selected listing unavailable');
+                delete work.best;
+            }
+        }
+    } else {
+        const keep = new Set(work.keep || []);
+        const updates = [];
+        for (const p of products) {
+            const selected = limit === null || keep.has(String(p._id));
+            const set = {};
+            if (work.stage === 'restore') {
+                if (!selected || !p.planArchive?.active) continue;
+                Object.assign(set, { status: p.planArchive.previousStatus || 'Draft',
+                    isActive: p.planArchive.previousIsActive !== false, 'planArchive.active': false,
+                    'planArchive.archivedAt': null, 'planArchive.planKey': '', 'planArchive.reconciliationId': '' });
+                bump(work,'restored');
+            } else {
+                if (!selected && p.status !== 'Archived' && !p.planArchive?.active) {
+                    Object.assign(set, { status: 'Archived', isActive: false, 'planArchive.active': true,
+                        'planArchive.previousStatus': p.status, 'planArchive.previousIsActive': p.isActive !== false,
+                        'planArchive.planKey': plan.slug, 'planArchive.archivedAt': now,
+                        'planArchive.reconciliationId': work.operationId });
+                    bump(work, 'archived');
                 }
-            });
+                if (p.publicationStatus === 'scheduled' && (!selected || !getPlanFeatureValue(plan, 'scheduledProductPublishing'))) {
+                    Object.assign(set, { publicationStatus: 'draft', publishAt: null, schedulePlanBlockedAt: now,
+                        schedulePlanBlockedReason: 'Plan restriction', 'planPausedPublication.active': true,
+                        'planPausedPublication.publishAt': p.publishAt, 'planPausedPublication.pausedAt': now,
+                        'planPausedPublication.planKey': plan.slug });
+                    bump(work, 'paused');
+                }
+                const sources = getUniqueMediaSources(p);
+                const restricted = imageLimit !== null && sources.length > imageLimit;
+                set.entitlementMedia = { restricted, visibleSources: restricted ? sources.slice(0,imageLimit) : sources,
+                    restrictedAt: restricted ? now : null, planKey: restricted ? plan.slug : '' };
+                if (restricted) bump(work, 'mediaRestricted');
+            }
+            updates.push({ updateOne: { filter: { _id:p._id, shop_id:shopId }, update:{ $set:set } } });
         }
-        throw error;
+        if (updates.length) await Product.bulkWrite(updates, { session, ordered:true });
+        if (work.stage === 'archive' && products.length && !getPlanFeatureValue(plan, 'lowStockAlerts')) {
+            await Product.updateMany({ shop_id:shopId, _id: { $in:products.map(p=>p._id) } },
+                { $set: { 'variants.$[v].inventory.lowStockAlertActive':false,
+                    'variants.$[v].inventory.lowStockAlertStatus':'not_triggered',
+                    'variants.$[v].inventory.lowStockAlertSentAt':null } },
+                { session, arrayFilters: [{ 'v.inventory.lowStockAlertStatus': { $in:['queued','failed'] } }] });
+        }
     }
-};
+    return products;
+}
 
-const processPendingSubscriptionReconciliations = async ({
-    limit = 20,
-    now = new Date()
-} = {}) => {
-    const pending = await Subscription.find({
-        'reconciliation.reconciliationType': { $ne: 'downgrade' },
-        'reconciliation.status': { $in: ['pending', 'failed'] },
-        $or: [
-            { 'reconciliation.nextRetryAt': null },
-            { 'reconciliation.nextRetryAt': { $lte: now } }
-        ],
-        $expr: {
-            $lt: [
-                '$reconciliation.attempts',
-                { $ifNull: ['$reconciliation.maxAttempts', RECONCILIATION_MAX_ATTEMPTS] }
-            ]
+const stages = ['selection','archive','restore','staff','sales','discounts','banners','campaigns','shop'];
+async function featurePage({ work, session, shopId, plan, now }) {
+    const allowed = key => getPlanFeatureValue(plan, key);
+    if (work.stage === 'shop') {
+        const domain = allowed('customDomain'), badge = allowed('trustSystem');
+        const result = await Shop.updateOne({ _id:shopId }, { $set:{
+            'customDomain.planInactive':!domain, 'customDomain.planInactiveAt':domain ? null : now,
+            badgePlanInactive:!badge, badgePlanInactiveAt:badge ? null : now
+        } }, { session });
+        if (!result.matchedCount) throw Error('Shop unavailable');
+        return [];
+    }
+    const model = { staff:User, sales:ScheduledSale, discounts:Promotion, banners:Banner, campaigns:CustomerEmailCampaign }[work.stage];
+    const filter = model === CustomerEmailCampaign ? { shopId } : { shop_id:shopId };
+    if (work.cursor) filter._id = { $gt:work.cursor };
+    if (model === User) {
+        if (plan.limits.staffAccounts !== 0) return [];
+        Object.assign(filter, { role:'VendorStaff', status:'Active' });
+    }
+    if (model === ScheduledSale && allowed('scheduledSales')) return [];
+    if (model === CustomerEmailCampaign && allowed('emailCampaigns')) return [];
+    const rows = await model.find(filter).select('_id membership_id account_id').sort({ _id:1 }).limit(PAGE).session(session).lean();
+    if (!rows.length) return [];
+    const group = { ...filter, _id:{ $in:rows.map(p=>p._id) } };
+    async function apply(where, fields, inc) {
+        const result = await model.updateMany({ ...group, ...where }, { $set:fields, ...(inc && { $inc:inc }) }, { session });
+        bump(work, work.stage, result.modifiedCount);
+    }
+    if (model === User) {
+        const fields = { status:'Suspended', planSuspendedAt:now, planSuspendedFor:plan.slug };
+        for (const row of rows) {
+            if (!row.membership_id || !row.account_id) throw Error('Staff links require review');
+            const result = await ShopMembership.updateOne({ _id:row.membership_id, account_id:row.account_id,
+                legacyUser_id:row._id, shop_id:shopId, role:'VendorStaff', status:'Active' }, { $set:fields }, { session });
+            if (!result.matchedCount) throw Error('Staff links require review');
         }
-    }).select('_id').sort({ 'reconciliation.nextRetryAt': 1, updatedAt: 1 }).limit(limit).lean();
+        await apply({}, fields, { sessionVersion:1 });
+    } else if (model === ScheduledSale) {
+        const closed = { processingState:'completed', processingCompletedAt:now };
+        await apply({ status:'scheduled' }, { ...closed, status:'plan_blocked' });
+        await apply({ status:'active' }, { ...closed, status:'ended', endsAt:now });
+    } else if (model === CustomerEmailCampaign) {
+        // Never requeue or claim an in-flight provider handoff here.
+        await apply({ status:{ $in:['queued','failed'] } }, { status:'cancelled', lastError:'Plan restricted' });
+    } else {
+        const field = model === Banner ? 'endsAt' : 'expiresAt';
+        if (!allowed(model === Banner ? 'scheduledBanners' : 'coupons')) {
+            await apply({ isActive:true }, { isActive:false, planInactiveAt:now, planInactiveFor:plan.slug, planPreviousActive:true });
+        } else {
+            await apply({ planPreviousActive:true, $or:[{ [field]:null },{ [field]:{ $gt:now } }] },
+                { isActive:true, planInactiveAt:null, planInactiveFor:'', planPreviousActive:false });
+        }
+    }
+    return rows;
+}
 
-    let completed = 0;
-    let failed = 0;
-    for (const item of pending) {
+async function scheduleSubscriptionReconciliation({ subscriptionId, shopId, operationId, planKey, reconciliationType }) {
+    return transaction(async session => {
+        const sub = await Subscription.findOne({ shopId, ...(subscriptionId && { _id:subscriptionId }),
+            activePlanSlug:planKey }).session(session);
+        if (!sub) return null;
+        const plan = await VendorPlan.findOne({ _id:sub.planId, slug:planKey }).session(session).lean();
+        if (!plan) throw Error('Plan definition required');
+        if (sub.planWork?.operationId === operationId || (sub.planWork?.targetPlanSlug === planKey &&
+            sub.planWork?.targetRevision === plan.configRevision)) return sub;
+        sub.planWork = createPlanWork({ plan, operationId, reconciliationType });
+        await sub.save({ session });
+        return sub;
+    });
+}
+
+const due = now => ({ 'planWork.status':{ $in:['pending','running','failed'] },
+    'planWork.nextRetryAt':{ $lte:now }, 'planWork.attempts':{ $lt:RECONCILIATION_MAX_ATTEMPTS } });
+async function claimPage(subscriptionId, now = new Date()) {
+    return Subscription.findOneAndUpdate({ _id:subscriptionId, ...due(now) }, {
+        $set:{ 'planWork.status':'running', 'planWork.lease':randomUUID(),
+            'planWork.nextRetryAt':new Date(+now + LEASE), 'planWork.lastAttemptAt':now },
+        $inc:{ 'planWork.attempts':1 }
+    }, { returnDocument:'after', writeConcern:{ w:'majority' } }).lean();
+}
+
+function ownerOf(claim) {
+    return { _id:claim._id, shopId:claim.shopId, 'planWork.operationId':claim.planWork.operationId,
+        'planWork.lease':claim.planWork.lease, 'planWork.status':'running' };
+}
+async function runClaim(claim, now = new Date()) {
+    const owner = ownerOf(claim);
+    const result = await transaction(async session => {
+        const sub = await Subscription.findOne({ ...owner, 'planWork.nextRetryAt':{ $gt:now } }).session(session).lean();
+        if (!sub) return null;
+        const work = sub.planWork;
+        work.summary ??= {};
+        const plan = await VendorPlan.findOneAndUpdate({ _id:sub.planId, slug:sub.activePlanSlug,
+            configRevision:work.targetRevision }, { $inc:{ salesRevision:1 } },
+            { session, timestamps:false, returnDocument:'after' }).lean();
+        if (!plan || work.targetPlanSlug !== sub.activePlanSlug || !stages.includes(work.stage)) throw Error('Target review required');
+        const context = { session, shopId:sub.shopId, plan:mergePlan(plan), work, now };
+        const page = await (stages.indexOf(work.stage) < 3 ? productsPage : featurePage)(context);
+        work.processed += page.length;
+        work.cursor = page.at(-1)?._id || null;
+        if (page.length < PAGE) {
+            work.cursor = null;
+            work.stage = stages[stages.indexOf(work.stage) + 1] || 'done';
+        }
+        work.attempts = 0;
+        work.lease = null;
+        work.lastError = '';
+        work.status = work.stage === 'done' ? 'completed' : 'pending';
+        work.nextRetryAt = work.status === 'completed' ? null : new Date();
+        if (work.status === 'completed') {
+            work.completedAt = new Date();
+            delete work.keep;
+            await logPlatformAudit({ session, strict:true, action:'billing.reconciliation_completed', entityType:'Subscription',
+                entityId:sub._id, shop_id:sub.shopId, message:'Plan reconciliation completed',
+                metadata:{ operationId:work.operationId, summary:work.summary } });
+        }
+        const final = await Subscription.updateOne({ ...owner, 'planWork.nextRetryAt':{ $gt:new Date() } },
+            { $set:{ planWork:work } }, { session });
+        if (!final.matchedCount) throw Error('Lease lost');
+        return work;
+    });
+    if (result) await Promise.allSettled([cache.delPattern('storefront:*:' + claim.shopId + ':*'),
+        cache.delPattern('admin:dashboard-overview:' + claim.shopId + ':*'), cache.del('subscription:usage:' + claim.shopId)]);
+    return result;
+}
+async function executePendingSubscriptionReconciliation({ subscriptionId, now = new Date() }) {
+    const claim = await claimPage(subscriptionId, now);
+    if (!claim) return null;
+    try { return await runClaim(claim, now); }
+    catch {
+        const attempt = claim.planWork.attempts;
+        await Subscription.updateOne(ownerOf(claim), { $set:{ 'planWork.status':'failed', 'planWork.lease':null,
+            'planWork.lastError':'PAGE_FAILED', 'planWork.nextRetryAt':attempt < RECONCILIATION_MAX_ATTEMPTS ?
+                getReconciliationRetryAt(attempt, now) : null } });
+        throw Error('Reconciliation page requires retry or review');
+    }
+}
+
+async function processPendingSubscriptionReconciliations({ limit = 20, now = new Date() } = {}) {
+    let completed = 0, failed = 0;
+    const plans = await VendorPlan.find({ 'rollout.status':'pending','rollout.nextRetryAt':{ $lte:now } })
+        .sort({ 'rollout.nextRetryAt':1, _id:1 }).limit(4).select('_id').lean();
+    for (const plan of plans) {
+        try { await dispatchRollout(plan._id, now); } catch { failed++; }
+    }
+    const exhausted = await Subscription.find({ 'planWork.status':'running', 'planWork.nextRetryAt':{ $lte:now },
+        'planWork.attempts':{ $gte:RECONCILIATION_MAX_ATTEMPTS } }).limit(PAGE).lean();
+    for (const sub of exhausted) {
+        await Subscription.updateOne(ownerOf(sub), { $set:{ 'planWork.status':'failed', 'planWork.nextRetryAt':null,
+            'planWork.lastError':'LEASE_EXHAUSTED', 'planWork.lease':null } });
+        failed++;
+    }
+    const rows = await Subscription.find(due(now)).select('_id').sort({ 'planWork.nextRetryAt':1, _id:1 })
+        .limit(Math.max(1, Math.min(PAGE, limit))).lean();
+    for (const row of rows) {
         try {
-            const result = await executePendingSubscriptionReconciliation({
-                subscriptionId: item._id,
-                now
-            });
-            if (result) completed += 1;
-        } catch {
-            failed += 1;
-        }
+            const work = await executePendingSubscriptionReconciliation({ subscriptionId:row._id, now:new Date(Math.max(+now, Date.now())) });
+            if (work?.status === 'completed') completed++;
+        } catch { failed++; }
     }
-    return { processed: pending.length, completed, failed };
-};
-
-module.exports = {
-    RECONCILIATION_MAX_ATTEMPTS,
-    getReconciliationRetryAt,
-    compareProductsForRetention,
-    getUniqueMediaSources,
-    buildRetentionSelection,
-    reconcileProducts,
-    reconcileShopPlan,
-    scheduleSubscriptionReconciliation,
-    executePendingSubscriptionReconciliation,
-    processPendingSubscriptionReconciliations
-};
+    return { processed:rows.length, completed, failed };
+}
+module.exports = { RECONCILIATION_MAX_ATTEMPTS, getReconciliationRetryAt, compareProductsForRetention,
+    getUniqueMediaSources, buildRetentionSelection, createPlanWork, scheduleRollout, dispatchRollout, claimPage, runClaim,
+    scheduleSubscriptionReconciliation, executePendingSubscriptionReconciliation, processPendingSubscriptionReconciliations };

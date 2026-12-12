@@ -51,7 +51,7 @@ async function staffGrant(user, membership) {
 }
 
 function accessible(shop, role) {
-    return !!shop && ((shop.isActive === true && shop.approvalStatus !== 'Suspended') ||
+    return !!shop && !shop.restrictions?.security && !shop.restrictions?.manual && ((shop.isActive === true && shop.approvalStatus !== 'Suspended') ||
         (['VendorAdmin', 'VendorStaff'].includes(role) && (isVerificationSuspension(shop) || isBillingSuspension(shop))));
 }
 
@@ -92,7 +92,7 @@ async function resolve(token, tenant) {
     const membership = platform ? null : await ShopMembership.findById(data.membershipId).lean();
     if (!linked(account, user, membership) || (tenant && !equal(tenant, user.shop_id))) invalid();
     if (!platform) {
-        const shop = await Shop.findById(user.shop_id).select('isActive approvalStatus suspensionReason verification').lean();
+        const shop = await Shop.findById(user.shop_id).select('isActive approvalStatus suspensionReason restrictions verification').lean();
         if (!accessible(shop, user.role)) invalid();
     }
     const grant = await staffGrant(user, membership);

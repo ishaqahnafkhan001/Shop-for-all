@@ -1,6 +1,6 @@
 const { TRIAL_DAYS } = require('../config/subscriptionPlans');
 const {
-    getPlanBySlugOrNameOrDefault,
+    listPurchasablePlans,
     getPlanSlug
 } = require('../services/billing/billingPlanService');
 
@@ -77,9 +77,7 @@ const serializePublicPlan = (plan) => {
 
 exports.getPublicPlans = async (req, res) => {
     try {
-        const plans = await Promise.all(
-            ['beginner', 'starter', 'growth', 'pro'].map(getPlanBySlugOrNameOrDefault)
-        );
+        const plans = await listPurchasablePlans();
 
         return res.status(200).json({
             success: true,

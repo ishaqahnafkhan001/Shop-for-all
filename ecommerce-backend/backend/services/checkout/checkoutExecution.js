@@ -36,6 +36,7 @@ const issueRecoveryCookie = (req, res, proof, expiresAt) => {
 };
 const fault = code => Object.assign(new Error(code), { code });
 const errors = {
+    SUBSCRIPTION_INACTIVE: [403, 'This store is not accepting new orders.'],
     CHECKOUT_NOT_PLACED: [409, 'The previous purchase did not commit.'],
     CHECKOUT_CONTACT_INVALID: [400, 'Enter a valid checkout email.'],
     INVALID_CHECKOUT: [400, 'Check your order details and try again.'],

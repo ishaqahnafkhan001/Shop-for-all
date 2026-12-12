@@ -85,7 +85,6 @@ const getPlanByNameOrDefault = async (planName = 'Starter') => {
     const normalizedSlug = normalizePlanSlug(planName);
     const rawSlug = slugifyPlanName(rawValue);
     const storedPlan = await VendorPlan.findOne({
-        isActive: { $ne: false },
         $or: [
             { name: rawValue },
             { slug: rawSlug },
@@ -139,7 +138,42 @@ const calculatePlanPrice = async (planOrName = 'Starter', billingCycle = 'monthl
         : Number(plan.monthlyPrice || 0);
 };
 
+// Existing-term lookups may read a retired definition. New commercial
+// selections must have a real, currently available catalog record.
+async function requirePurchasablePlan(ref, session = null, fence = false) {
+    const key = String(ref || '').trim().toLowerCase();
+    const byId = mongoose.isObjectIdOrHexString(ref);
+    const invalid = () => Object.assign(new Error('Plan unavailable for new purchases.'), {
+        statusCode: 409, code: 'PLAN_UNAVAILABLE'
+    });
+    if (!byId && !Object.hasOwn(PLAN_DEFINITIONS, key)) throw invalid();
+    const filter = { ...(byId ? { _id: ref } : { slug: key }), isActive: true };
+    // Fence a concurrent price edit or retirement within the invoice or
+    // transition transaction. Read-only discovery does not write a counter.
+    if (fence && !session?.inTransaction()) throw new Error('Plan selection requires a transaction.');
+    const plan = fence
+        ? await VendorPlan.findOneAndUpdate(filter, { $inc: { salesRevision: 1 } },
+            { timestamps: false, new: true, session }).lean()
+        : await VendorPlan.findOne(filter).lean().session(session);
+    if (!plan || !Object.hasOwn(PLAN_DEFINITIONS, plan.slug) || plan.currency !== 'BDT' ||
+        !plan.name || !Number.isSafeInteger(plan.configRevision) || plan.configRevision < 1) throw invalid();
+    return mergePlan(plan);
+}
+
+async function listPurchasablePlans() {
+    const plans = await Promise.all(Object.keys(PLAN_DEFINITIONS).map(async key => {
+        try { return await requirePurchasablePlan(key); }
+        catch (error) {
+            if (error.code === 'PLAN_UNAVAILABLE') return null;
+            throw error;
+        }
+    }));
+    return plans.filter(Boolean);
+}
+
 module.exports = {
+    requirePurchasablePlan,
+    listPurchasablePlans,
     DEFAULT_PLAN_DEFINITIONS,
     PLAN_SLUG_TO_NAME,
     slugifyPlanName,

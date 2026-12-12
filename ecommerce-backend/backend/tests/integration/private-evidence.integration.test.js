@@ -140,7 +140,7 @@ test('manual payment proof accepts an uploaded file only and requires recent pla
     const owner = ctx.vendorAClient();
     const admin = ctx.superAdminClient();
     const path = '/api/admin/billing/invoices';
-    const invoice = (await owner.unsafePost(path, { planName: 'Starter', billingCycle: 'monthly' })).body.data;
+    const invoice = (await owner.unsafePost(path, { planName: 'Pro', billingCycle: 'monthly' })).body.data;
     const fields = { provider: 'manual_bkash', amount: invoice.amount, transactionId: 'fixture-' + invoice.id };
     const route = path + '/' + invoice.id + '/submit-payment';
     assert.equal((await owner.unsafePost(route, { ...fields, screenshotUrl: 'https://legacy.invalid/manual' })).status, 400);

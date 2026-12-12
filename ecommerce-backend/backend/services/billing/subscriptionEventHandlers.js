@@ -2,8 +2,7 @@ const cache = require('../cacheService');
 const { subscribe } = require('../events/domainEventBus');
 const { createNotification } = require('../notificationService');
 const {
-    scheduleSubscriptionReconciliation,
-    executePendingSubscriptionReconciliation
+    scheduleSubscriptionReconciliation
 } = require('./subscriptionReconciliationService');
 const { getSubscriptionUsage } = require('./subscriptionUsageService');
 const { evaluateUsageWarnings } = require('./subscriptionWarningService');
@@ -114,17 +113,7 @@ const initializeSubscriptionEventHandlers = () => {
                 reconciliationType,
                 operationId: event.eventId
             });
-            if (!subscription) return null;
-            try {
-                return await executePendingSubscriptionReconciliation({
-                    subscriptionId: subscription._id
-                });
-            } catch {
-                return {
-                    status: 'failed',
-                    retryAt: subscription.reconciliation?.nextRetryAt || null
-                };
-            }
+            return subscription ? { status: subscription.planWork?.status } : null;
         }
     });
 

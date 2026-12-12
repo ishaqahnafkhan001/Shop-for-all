@@ -154,6 +154,7 @@ exports.createOrder = async (req, res) => {
         const inventoryLogs = [];
 
         // ✅ Process each item
+        const admission = await require('../services/billing/orderAccess').authorizeSale(shopId, session, promotionCode);
         const saleContext = { productIds: items.map(item => item.productId || item.product), checkDeadline };
         for (const item of items) {
             checkDeadline();
@@ -186,7 +187,7 @@ exports.createOrder = async (req, res) => {
             const beforeStock = stockUpdate.beforeStock;
             const afterStock = stockUpdate.afterStock;
 
-            const scheduledSalePrice = await getScheduledSaleLinePrice({
+            const scheduledSalePrice = admission.scheduledSales && await getScheduledSaleLinePrice({
                 saleContext,
                 shopId,
                 product,
@@ -288,6 +289,7 @@ exports.createOrder = async (req, res) => {
         }));
         await InventoryLog.insertMany(logsWithRef, { session });
 
+        await admission.fence();
         return {
             order: order, proofUntil: proof.proofUntil,
             afterCommit: [

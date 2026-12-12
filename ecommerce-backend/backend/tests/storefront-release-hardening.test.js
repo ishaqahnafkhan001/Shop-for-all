@@ -714,6 +714,14 @@ for (const audience of ['guest', 'customer']) for (const [override, expected] of
       findOne: () => query(user),
       findById: () => query(user)
     },
+    require(id) {
+      assert.equal(id, '../services/billing/orderAccess');
+      return { authorizeSale: async (tenant, tx) => {
+        assert.equal(tenant, shopId);
+        assert.equal(tx, session);
+        return { scheduledSales: true, fence: async () => assert.equal(committed, false) };
+      } };
+    },
     Product: {
       findOne: filter => {
         queries.push(filter);

@@ -9,8 +9,7 @@ import {
 } from "lucide-react";
 import VendorSignup from "./VendorSignup";
 import {
-    DEFAULT_TRIAL_DAYS, footerColumns, getFaqItems, navLinks, platformModules,
-    pricingPlans as fallbackPricingPlans
+    DEFAULT_TRIAL_DAYS, footerColumns, getFaqItems, navLinks, platformModules
 } from "./landingContent";
 import styles from "./landing.module.css";
 
@@ -109,7 +108,8 @@ function PlanCard({ plan, onChoose }) {
 
 export default function LandingPageClient({ plans = [], trialDays = DEFAULT_TRIAL_DAYS }) {
     const [selectedPlanSlug, setSelectedPlanSlug] = useState("beginner");
-    const pricingPlans = plans.length ? plans : fallbackPricingPlans;
+    const pricingPlans = plans;
+    const canRegister = plans.some(plan => getPlanSlug(plan) === "beginner");
     const selectedPlan = pricingPlans.find((plan) => getPlanSlug(plan) === selectedPlanSlug) || pricingPlans[0];
 
     const selectPlan = (planSlug) => {
@@ -164,12 +164,13 @@ export default function LandingPageClient({ plans = [], trialDays = DEFAULT_TRIA
                             <span className={styles.trialIcon}><Check size={18} /></span>
                             <div>
                                 <strong>{trialDays} days free on Beginner</strong>
-                                <p>{selectedPlanSlug === "beginner" ? "No payment details needed to start." : `Your selected ${selectedPlan.name} plan starts after payment verification.`}</p>
+                                <p>{!selectedPlan || selectedPlanSlug === "beginner" ? "No payment details needed to start." : `Your selected ${selectedPlan.name} plan starts after payment verification.`}</p>
                             </div>
                         </div>
                         <p className={styles.signupLogin}>Already have a store? <Link href="/login">Log in</Link></p>
                     </div>
-                    <VendorSignup selectedPlanSlug={selectedPlanSlug} />
+                    {canRegister ? <VendorSignup selectedPlanSlug={selectedPlanSlug} />
+                        : <p role="status">New store registration is currently unavailable. Please try again later.</p>}
                 </section>
 
                 <section id="features" className={styles.featuresSection} aria-labelledby="features-title">
@@ -198,6 +199,7 @@ export default function LandingPageClient({ plans = [], trialDays = DEFAULT_TRIA
                         <p>Every plan starts with a {trialDays}-day Beginner trial. Pick a paid plan when you’re ready.</p>
                     </div>
                     <div className={styles.planGrid}>
+                        {!pricingPlans.length && <p role="status">Plan prices are currently unavailable.</p>}
                         {pricingPlans.map((plan) => <PlanCard key={getPlanSlug(plan)} plan={plan} onChoose={selectPlan} />)}
                     </div>
                 </section>

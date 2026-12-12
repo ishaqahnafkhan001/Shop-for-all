@@ -107,7 +107,7 @@ const getSessionShopPayload = async (shopOrId, role) => {
     const shop = typeof shopOrId === 'object' && shopOrId._id
         ? shopOrId
         : await Shop.findById(shopOrId)
-            .select('shopName subdomain plan featureFlags isActive approvalStatus suspensionReason verification.status verification.verifiedAt')
+            .select('shopName subdomain plan featureFlags isActive approvalStatus suspensionReason restrictions verification.status verification.verifiedAt')
             .lean();
 
     if (!shop) return { shop: null, effectiveFeatures: {}, planAccess: null };
@@ -774,7 +774,7 @@ exports.login = async (req, res) => {
         let shop = null;
 
         if (subdomain) {
-            shop = await findShopByTenantIdentifier(subdomain, '_id shopName subdomain isActive approvalStatus suspensionReason plan featureFlags');
+            shop = await findShopByTenantIdentifier(subdomain, '_id shopName subdomain isActive approvalStatus suspensionReason restrictions plan featureFlags');
             if (!shop) return res.status(404).json({ error: 'Shop not found' });
         }
 
@@ -782,7 +782,7 @@ exports.login = async (req, res) => {
             account_id: account._id,
             status: 'Active',
             ...(shop ? { shop_id: shop._id } : {})
-        }).populate('legacyUser_id').populate('shop_id', 'shopName subdomain isActive approvalStatus suspensionReason plan featureFlags');
+        }).populate('legacyUser_id').populate('shop_id', 'shopName subdomain isActive approvalStatus suspensionReason restrictions plan featureFlags');
 
         memberships = memberships.filter(item => linked(account, item.legacyUser_id, item) &&
             accessible(item.shop_id, item.role) && (value.audience !== 'customer' || item.role === 'Customer'));
@@ -968,7 +968,7 @@ exports.getMe = async (req, res) => {
 
         if (user.shop_id) {
             const shop = await Shop.findById(user.shop_id)
-                .select('shopName subdomain plan featureFlags isActive approvalStatus suspensionReason verification.status verification.verifiedAt')
+                .select('shopName subdomain plan featureFlags isActive approvalStatus suspensionReason restrictions verification.status verification.verifiedAt')
                 .lean();
 
             if (shop) {

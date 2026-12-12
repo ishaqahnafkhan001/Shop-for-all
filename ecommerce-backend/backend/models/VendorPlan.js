@@ -37,7 +37,7 @@ const vendorPlanSchema = new mongoose.Schema({
         imagesPerProduct: { type: Number, min: 1, max: 30, default: 5 },
         staffAccounts: { type: Number, min: 0, default: 1 },
         productCount: { type: Number, min: 0, default: 100 },
-        activityLogRetentionDays: { type: Number, min: 1, max: 3650, default: 7 }
+        activityLogRetentionDays: { type: Number, min: 7, max: 3650, default: 7 }
     },
     features: {
         aiProductCreation: { type: Boolean, default: false },
@@ -103,6 +103,8 @@ const vendorPlanSchema = new mongoose.Schema({
         type: Date,
         default: null
     },
+    rollout: { type: mongoose.Schema.Types.Mixed, default: null },
+    salesRevision: { type: Number, default: 0 },
     configRevision: {
         type: Number,
         min: 1,

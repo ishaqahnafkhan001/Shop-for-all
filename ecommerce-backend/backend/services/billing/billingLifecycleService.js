@@ -2,6 +2,7 @@ const Subscription = require('../../models/Subscription');
 const {
     addDays,
     markPastDue,
+    cancelSubscription,
     enterGracePeriod,
     suspendForBilling,
     BILLING_SUSPENSION_REASON
@@ -63,7 +64,11 @@ const processRecords = async (records, transition, resultKey, summary) => {
     for (const subscription of records) {
         try {
             const result = await transition(subscription);
-            if (result) summary[resultKey] += 1;
+            if (result) {
+                const outcome = result.status === 'suspended' ? 'suspended'
+                    : result.status === 'past_due' ? 'movedToPastDue' : resultKey;
+                summary[outcome] += 1;
+            }
         } catch (error) {
             summary.failures.push({
                 subscriptionId: String(subscription._id),
@@ -108,24 +113,45 @@ const runBillingLifecycleCheck = async ({
         suspended: 0,
         legacyPendingProcessed: 0,
         downgrades: null,
+        cancelled: 0,
+        cursors: {},
         failures: []
     };
 
     try {
+        // Persist a separate stable cursor for each class on the fenced
+        // scheduler lease. Invalid historical rows cannot monopolize a page.
+        const scan = async (name, query) => {
+            const cursor = lock.lease?.lastSummary?.cursors?.[name];
+            const end = cursor?.end || (await Subscription.findOne(query.getFilter())
+                .select('_id').sort({ _id: -1 }).lean())?._id;
+            if (!end) return [];
+            query.where('_id').lte(end);
+            if (cursor?.after) query.where('_id').gt(cursor.after);
+            const rows = await query.sort({ _id: 1 }, { override: true });
+            const after = rows.at(-1)?._id;
+            summary.cursors[name] = rows.length === getBatchSize(batchSize) && String(after) !== String(end)
+                ? { after, end } : null;
+            return rows;
+        };
         const [
+            cancellations,
             expiredTrials,
             expiredActive,
             expiredLegacyPending,
             pastDue,
             graceExpired
         ] = await Promise.all([
-            findExpiredTrials(now, batchSize),
-            findExpiredActiveSubscriptions(now, batchSize),
-            findExpiredLegacyPendingPayments(now, batchSize),
-            findPastDueSubscriptions(now, batchSize),
-            findGraceExpiredSubscriptions(now, batchSize)
+            scan('cancel', Subscription.find({ status: { $ne: 'cancelled' },
+                cancelEffectiveAt: { $type: 'date', $lte: now } }).limit(getBatchSize(batchSize))),
+            scan('trial', findExpiredTrials(now, batchSize)),
+            scan('active', findExpiredActiveSubscriptions(now, batchSize)),
+            scan('pending', findExpiredLegacyPendingPayments(now, batchSize)),
+            scan('pastDue', findPastDueSubscriptions(now, batchSize)),
+            scan('grace', findGraceExpiredSubscriptions(now, batchSize))
         ]);
 
+        await processRecords(cancellations, sub => cancelSubscription(sub, { req, now }), 'cancelled', summary);
         await processRecords(
             expiredTrials,
             subscription => enterGracePeriod(subscription, { req, now }),
@@ -144,7 +170,7 @@ const runBillingLifecycleCheck = async ({
                 const access = resolveSubscriptionAccess({ subscription, now });
                 if (access.isTrialActive || access.isOperational) return null;
                 summary.legacyPendingProcessed += 1;
-                if (subscription.trialStartedAt || subscription.trialEndsAt) {
+                if (!subscription.activatedAt && subscription.trialStartedAt) {
                     return enterGracePeriod(subscription, { req, now });
                 }
                 return markPastDue(subscription, { req, now });

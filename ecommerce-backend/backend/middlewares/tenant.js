@@ -76,7 +76,7 @@ const getRequestedTenant = (req) => {
 const readVerifiedTenant = async (query) => {
     // Domain ownership and availability must come from the database on each attempt.
     const shop = await Shop.findOne(query)
-        .select('_id shopName subdomain customDomain isActive approvalStatus suspensionReason verification createdAt');
+        .select('_id shopName subdomain customDomain isActive approvalStatus suspensionReason restrictions verification createdAt');
     if (!shop) return null;
     const checked = await ensureShopVerificationStatus(shop);
     return checked.shop;

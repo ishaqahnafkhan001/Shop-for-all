@@ -261,6 +261,7 @@ exports.createPublicOrder = async (req, res) => {
 
         let subtotalPaisa = 0;
 
+        const admission = await require('../services/billing/orderAccess').authorizeSale(shop._id, session, promotionCode);
         const saleContext = { productIds: items.map(item => item.productId || item.product), checkDeadline };
         for (const item of items) {
             checkDeadline();
@@ -316,7 +317,7 @@ exports.createPublicOrder = async (req, res) => {
 
             const beforeStock = stockUpdate.beforeStock;
 
-            const scheduledSalePrice = await getScheduledSaleLinePrice({
+            const scheduledSalePrice = admission.scheduledSales && await getScheduledSaleLinePrice({
                 saleContext,
                 shopId: shop._id,
                 product,
@@ -469,6 +470,7 @@ exports.createPublicOrder = async (req, res) => {
             await InventoryLog.insertMany(logsWithRef, { session });
         }
 
+        await admission.fence();
         return {
             order: newOrder, proofUntil: proof.proofUntil,
             afterCommit: [
@@ -745,6 +747,7 @@ exports.trackPublicOrder = async (req, res) => {
             shopId = shop._id;
         }
 
+        if (!await require('../services/billing/orderAccess').decision(shopId, 'tracking')) return orderError(req, res, 403, 'ORDER_ACCESS_RESTRICTED', 'Order access unavailable.');
         const orderQuery = buildPublicOrderQuery(orderLookup, shopId);
 
         const order = await Order.findOne(orderQuery)

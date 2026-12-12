@@ -12,7 +12,6 @@ const { logPlatformAudit } = require('../services/platformAuditLogService');
 const { createNotification } = require('../services/notificationService');
 const { saveWithEvidence } = require('../services/assets/resourceEvidence');
 const {
-    VERIFICATION_SUSPENSION_REASON,
     buildStatusPayload,
     ensureShopVerificationStatus,
     getDefaultDeadline,
@@ -82,7 +81,7 @@ const getVerificationSummary = async () => {
         VendorVerification.countDocuments({ status: 'pending' }),
         VendorVerification.countDocuments({ status: 'approved' }),
         VendorVerification.countDocuments({ status: 'rejected' }),
-        Shop.countDocuments({ approvalStatus: 'Suspended', isActive: false, suspensionReason: VERIFICATION_SUSPENSION_REASON }),
+        Shop.countDocuments({ approvalStatus: 'Suspended', isActive: false, 'restrictions.verification': true }),
         VendorVerification.countDocuments({ status: { $ne: 'approved' }, verificationDeadline: { $lt: now } }),
         VendorVerification.countDocuments({ status: { $ne: 'approved' }, verificationDeadline: { $gte: now, $lte: soon } })
     ]);
@@ -384,11 +383,13 @@ exports.verifyVendorPhoneOtp = async (req, res) => {
             shop.set('verification.phoneVerified', true);
             shop.set('verification.phoneVerifiedAt', now);
             const verification = await VendorVerification.findOne({ shop_id: shop._id }).session(session);
-            if (verification?.status === 'approved' && shop.approvalStatus === 'Suspended' &&
-                shop.isActive === false && shop.suspensionReason === VERIFICATION_SUSPENSION_REASON) {
-                shop.approvalStatus = 'Approved';
-                shop.isActive = true;
-                shop.suspensionReason = '';
+            if (verification?.status === 'approved' && shop.restrictions?.verification) {
+                shop.set('restrictions.verification', false);
+                if (!shop.restrictions.manual && !shop.restrictions.security) {
+                    shop.approvalStatus = 'Approved';
+                    shop.isActive = true;
+                    shop.suspensionReason = '';
+                }
             }
             const overall = await syncShopVendorVerifiedFlag({ shop, verification, session });
             return { success: true, phone, shop, verification, overall };
@@ -462,7 +463,7 @@ exports.getVendorVerifications = async (req, res) => {
                 $or: [
                     { approvalStatus: 'Suspended' },
                     { isActive: false },
-                    { suspensionReason: VERIFICATION_SUSPENSION_REASON }
+                    { 'restrictions.verification': true }
                 ]
             });
         }

@@ -3,6 +3,8 @@ const { Schema } = mongoose;
 
 const customerEmailCampaignSchema = new Schema({
     shopId: { type: Schema.Types.ObjectId, ref: 'Shop', required: true, index: true },
+    operationId: { type: String, immutable: true, select: false },
+    inputFingerprint: { type: String, immutable: true, select: false },
     sentBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     type: {
         type: String,
@@ -34,5 +36,9 @@ const customerEmailCampaignSchema = new Schema({
 }, { timestamps: true });
 
 customerEmailCampaignSchema.index({ shopId: 1, createdAt: -1 });
+
+customerEmailCampaignSchema.index({ shopId: 1, operationId: 1 }, {
+    unique: true, name: 'campaign_operation_v1', partialFilterExpression: { operationId: { $type: 'string' } }
+});
 
 module.exports = mongoose.model('CustomerEmailCampaign', customerEmailCampaignSchema);

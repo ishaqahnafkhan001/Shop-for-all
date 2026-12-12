@@ -24,17 +24,11 @@ const addDays = (date, days) => {
 
 const getDefaultDeadline = (shop) => addDays(shop?.createdAt || new Date(), VERIFICATION_DEADLINE_DAYS);
 
-const isVerificationSuspension = (shop) => (
-    Boolean(shop) &&
-    shop.approvalStatus === 'Suspended' &&
-    shop.isActive === false &&
-    shop.suspensionReason === VERIFICATION_SUSPENSION_REASON
-);
+const isVerificationSuspension = shop => shop?.restrictions?.verification === true;
 
-const isManuallySuspended = (shop) => (
-    Boolean(shop) &&
-    (shop.approvalStatus === 'Suspended' || shop.isActive === false) &&
-    shop.suspensionReason !== VERIFICATION_SUSPENSION_REASON
+const isManuallySuspended = shop => Boolean(
+    shop?.restrictions?.manual || shop?.restrictions?.security ||
+    ((shop?.approvalStatus === 'Suspended' || shop?.isActive === false) && !isVerificationSuspension(shop))
 );
 
 const getDaysLeft = (deadline) => {
@@ -159,6 +153,8 @@ const ensureShopVerificationStatus = async (shopOrId, options = {}) => {
     }
 
     if (expired) {
+        if (isManuallySuspended(shop)) shop.set('restrictions.manual', true);
+        shop.set('restrictions.verification', true);
         shop.approvalStatus = 'Suspended';
         shop.isActive = false;
         if (shouldSetVerificationSuspensionReason) {
@@ -183,7 +179,7 @@ const ensureShopVerificationStatus = async (shopOrId, options = {}) => {
     if (verification.isModified()) await verification.save();
     if (shop.isModified()) {
         // Tenant resolution loads a partial Shop document. Save only verification-related fields.
-        await shop.save({ pathsToSave: ['verification', 'isActive', 'approvalStatus', 'suspensionReason', 'updatedAt'] });
+        await shop.save({ pathsToSave: ['verification', 'isActive', 'approvalStatus', 'suspensionReason', 'restrictions', 'updatedAt'] });
     }
 
     if (shouldSetVerificationSuspensionReason) {
@@ -263,17 +259,16 @@ const approveVerification = async ({
 
     const phoneVerified = Boolean(shop.verification?.phoneVerified);
     if (isVerificationSuspension(shop)) {
-        if (phoneVerified) {
+        if (phoneVerified && !isManuallySuspended(shop)) {
             shop.approvalStatus = 'Approved';
             shop.isActive = true;
             shop.suspensionReason = '';
         }
+        if (phoneVerified) shop.set('restrictions.verification', false);
     }
 
-    await Promise.all([
-        verification.save({ session }),
-        shop.save({ session })
-    ]);
+    await verification.save({ session });
+    await shop.save({ session });
     const overall = await syncShopVendorVerifiedFlag({ shop, verification, session });
 
     if (!skipSideEffects) await Promise.all([
@@ -337,15 +332,15 @@ const rejectVerification = async ({
     };
 
     if (expired || isVerificationSuspension(shop)) {
+        if (isManuallySuspended(shop)) shop.set('restrictions.manual', true);
+        else shop.suspensionReason = VERIFICATION_SUSPENSION_REASON;
+        shop.set('restrictions.verification', true);
         shop.approvalStatus = 'Suspended';
         shop.isActive = false;
-        shop.suspensionReason = VERIFICATION_SUSPENSION_REASON;
     }
 
-    await Promise.all([
-        verification.save({ session }),
-        shop.save({ session })
-    ]);
+    await verification.save({ session });
+    await shop.save({ session });
 
     if (!skipSideEffects) await Promise.all([
         logAudit({

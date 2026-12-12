@@ -255,8 +255,9 @@ test('trial entitlements use the active Beginner plan, not the intended paid pla
 });
 
 test('billing suspension is recognized without matching verification suspension', () => {
-    assert.equal(isBillingSuspension({ suspensionReason: 'Billing trial expired' }), true);
-    assert.equal(isBillingSuspension({ suspensionReason: 'Payment verification required' }), true);
+    assert.equal(isBillingSuspension({ restrictions: { billing: true } }), true);
+    assert.equal(isBillingSuspension({ suspensionReason: 'Billing trial expired' }), false);
+    assert.equal(isBillingSuspension({ suspensionReason: 'Payment verification required' }), false);
     assert.equal(isBillingSuspension({ suspensionReason: 'Manual policy violation' }), false);
 });
 

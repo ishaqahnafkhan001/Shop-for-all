@@ -167,7 +167,7 @@ test('worker runs lock-protected lifecycle and handlers recheck before side effe
     assert.match(campaign, /assertJobEntitlementStillValid/);
     assert.match(courier, /await eligible\(shop, order, session\)/);
     assert.match(courier, /await verifyRequest\(intent, current, order, session, shop\)/);
-    assert.match(read('services/orders/shipmentIntent.js'), /resolveSubscriptionAccess[\s\S]*isOperational/);
+    assert.match(read('services/orders/shipmentIntent.js'), /allowsSubscriptionAction[\s\S]*action: 'fulfillment'[\s\S]*hold\(\)/);
     assert.match(courier, /await begin\(job, claimed.intent\)[\s\S]*adapter.submit/);
     assert.match(lowStock, /assertJobEntitlementStillValid/);
 });

@@ -30,6 +30,9 @@ const paymentTransactionSchema = new mongoose.Schema({
         lowercase: true,
         default: ''
     },
+    termsDigest: String,
+    receiptDigest: { type: String, select: false },
+    amountPaisa: Number,
     provider: {
         type: String,
         enum: ['manual_bkash', 'manual_nagad', 'manual_bank', 'other'],

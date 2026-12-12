@@ -42,6 +42,10 @@ const invoiceSchema = new mongoose.Schema({
         unique: true,
         trim: true
     },
+    quoteVersion: Number,
+    planRevision: Number,
+    amountPaisa: Number,
+    quotedAt: Date,
     amount: {
         type: Number,
         required: true,
@@ -75,7 +79,7 @@ const invoiceSchema = new mongoose.Schema({
         maxlength: 1000,
         default: ''
     }
-}, { timestamps: true });
+}, { timestamps: true, optimisticConcurrency: true });
 
 invoiceSchema.index({ shopId: 1, status: 1 });
 invoiceSchema.index({ dueDate: 1, status: 1 });

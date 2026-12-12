@@ -9,7 +9,7 @@ exports.blockVerificationSuspendedShop = async (req, res, next) => {
         const id = current(req)?.shopId;
         if (!id) return res.status(403).json({ code: 'SHOP_CONTEXT_REQUIRED' });
         const read = () => Promise.all([
-            Shop.findById(id).select('createdAt verification suspensionReason isActive approvalStatus').lean(),
+            Shop.findById(id).select('createdAt verification suspensionReason restrictions isActive approvalStatus').lean(),
             VendorVerification.findOne({ shop_id: id }).select('status verificationDeadline').lean()
         ]);
         const [shop, record] = await read().catch(error => {

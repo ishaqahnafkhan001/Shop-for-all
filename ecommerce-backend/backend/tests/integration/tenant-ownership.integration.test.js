@@ -119,7 +119,7 @@ test('a selected CSV, foreign mutation, cache and asset retirement stay in the o
 
 test('platform review rejects a payment linked to another tenant subscription without committing either side', async t => {
     const ctx = await createLaunchSafetyContext(t), client = ctx.vendorAClient();
-    const invoice = (await client.unsafePost('/api/admin/billing/invoices', { planName: 'Starter', billingCycle: 'monthly' })).body.data;
+    const invoice = (await client.unsafePost('/api/admin/billing/invoices', { planName: 'Pro', billingCycle: 'monthly' })).body.data;
     const payment = (await client.unsafePost('/api/admin/billing/invoices/' + invoice.id + '/submit-payment', {
         provider: 'manual_bkash', amount: invoice.amount, transactionId: 'synthetic-scope' })).body.data;
     const foreign = await Subscription.findOne({ shopId: ctx.data.shops.shopB._id }).lean();

@@ -1,58 +1,94 @@
 const Invoice = require('../../models/Invoice');
 const Subscription = require('../../models/Subscription');
-const { calculatePlanPrice, getPlanSlug, normalizePlanName } = require('./billingPlanService');
+const { createHash, randomUUID } = require('node:crypto');
+const { PLAN_ORDER } = require('../../config/subscriptionPlans');
+const { parseTaka, toTaka } = require('../finance/money');
+const { requirePurchasablePlan } = require('./billingPlanService');
+const { getEffectivePlanRef } = require('./subscriptionAccessResolver');
 
-const pad = (value) => String(value).padStart(2, '0');
+const generateInvoiceNumber = () => 'INV-' + randomUUID().toUpperCase();
 
-const generateInvoiceNumber = () => {
-    const now = new Date();
-    const date = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}`;
-    const suffix = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`.toUpperCase();
-    return `INV-${date}-${suffix}`;
-};
+function amountInPaisa(value) {
+    const amount = parseTaka(value);
+    if (amount <= 0) throw new Error('A positive payment amount is required.');
+    return amount;
+}
 
-const createInvoice = async ({
-    shopId,
-    subscriptionId,
-    planId = null,
-    planName = '',
-    planSlug = '',
-    upgradeIntentId = null,
-    billingCycle = 'monthly',
-    amount,
-    dueDate,
-    notes = '',
-    requestKey,
-    session
-}) => {
-    if (!shopId || !subscriptionId) throw new Error('Subscription not found');
-    const subscription = await Subscription.findOne({ _id: subscriptionId, shopId }).session(session || null);
+function digestTerms(invoice) {
+    return createHash('sha256').update(JSON.stringify([
+        invoice._id, invoice.shopId, invoice.subscriptionId, invoice.planId, invoice.planSlug, invoice.planName,
+        invoice.amountPaisa, invoice.amount, invoice.billingCycle, invoice.currency, invoice.dueDate,
+        invoice.quoteVersion, invoice.planRevision, invoice.quotedAt, invoice.upgradeIntentId || null
+    ])).digest('hex');
+}
+
+function assertPurchase(subscription, target) {
+    const current = getEffectivePlanRef({ subscription });
+    if (!current || !PLAN_ORDER.includes(target)) throw new Error('Subscription requires review.');
+    if (subscription.pendingPlanEffectiveAt || subscription.cancelEffectiveAt || subscription.status === 'cancelled') {
+        throw new Error('Resolve the scheduled change or cancellation before paying.');
+    }
+    if (PLAN_ORDER.indexOf(target) < PLAN_ORDER.indexOf(current)) {
+        throw new Error('Schedule the downgrade and wait for it to take effect before purchasing.');
+    }
+    if (subscription.restrictions?.manual || subscription.restrictions?.security ||
+        subscription.restrictions?.verification ||
+        (subscription.status === 'suspended' && !subscription.restrictions?.billing)) {
+        throw new Error('Independent subscription restriction requires review.');
+    }
+}
+
+function payablePrice(plan, cycle) {
+    if (!['monthly', 'yearly'].includes(cycle)) throw new Error('A supported billing cycle is required.');
+    return amountInPaisa(cycle === 'yearly' ? plan.yearlyPrice : plan.monthlyPrice);
+}
+
+async function validateInvoice(invoice, subscription, { session = null, reviewing = false } = {}) {
+    if (!subscription || String(invoice.subscriptionId) !== String(subscription._id) ||
+        String(invoice.shopId) !== String(subscription.shopId)) throw new Error('Invoice ownership mismatch.');
+    assertPurchase(subscription, invoice.planSlug);
+    if (invoice.quoteVersion !== 1 || invoice.currency !== 'BDT' || !invoice.quotedAt ||
+        !invoice.dueDate || !(invoice.dueDate > invoice.quotedAt) ||
+        (!reviewing && invoice.dueDate <= new Date()) ||
+        invoice.amountPaisa !== amountInPaisa(invoice.amount)) throw new Error('Invoice is expired or requires review.');
+    const plan = await requirePurchasablePlan(invoice.planId, session, Boolean(session));
+    if (plan.slug !== invoice.planSlug || plan.name !== invoice.planName ||
+        plan.configRevision !== invoice.planRevision ||
+        payablePrice(plan, invoice.billingCycle) !== invoice.amountPaisa) {
+        throw new Error('The plan or quote changed. Request review before paying.');
+    }
+    return plan;
+}
+
+async function createInvoice({
+    shopId, subscriptionId, planId, planName, planSlug, upgradeIntentId = null,
+    billingCycle, amount, dueDate, notes = '', requestKey, session
+}) {
+    if (!shopId || !subscriptionId || !session?.inTransaction()) throw new Error('Subscription transaction required.');
+    const subscription = await Subscription.findOne({ _id: subscriptionId, shopId }).session(session);
     if (!subscription) throw new Error('Subscription not found');
-
-    const finalAmount = amount ?? await calculatePlanPrice(planId || 'Starter', billingCycle);
-    const finalPlanName = planName || normalizePlanName(planSlug || 'Starter');
-    const finalPlanSlug = planSlug || getPlanSlug(finalPlanName);
+    if (subscription.paymentReviewStatus === 'pending_approval') throw new Error('Payment review in progress.');
+    const plan = await requirePurchasablePlan(planId || planSlug || planName, session, true);
+    if ((planName && planName !== plan.name) || (planSlug && planSlug !== plan.slug)) {
+        throw new Error('Invoice label does not match the plan.');
+    }
+    assertPurchase(subscription, plan.slug);
+    const amountPaisa = payablePrice(plan, billingCycle);
+    if (amount !== undefined && amountInPaisa(amount) !== amountPaisa) throw new Error('Amount must match current price.');
+    const quotedAt = new Date();
+    const deadline = dueDate === undefined ? new Date(+quotedAt + 3 * 86400000) : new Date(dueDate);
+    if (!(deadline > quotedAt)) throw new Error('A future invoice deadline is required.');
     const [invoice] = await Invoice.create([{
-        shopId,
-        subscriptionId,
-        planId,
-        planName: finalPlanName,
-        planSlug: finalPlanSlug,
-        upgradeIntentId,
-        invoiceNumber: generateInvoiceNumber(),
-        requestKey,
-        amount: Number(finalAmount || 0),
-        billingCycle,
-        status: 'unpaid',
-        dueDate: dueDate || new Date(),
-        notes
+        shopId, subscriptionId, planId: plan._id, planName: plan.name, planSlug: plan.slug,
+        quoteVersion: 1, planRevision: plan.configRevision, quotedAt,
+        upgradeIntentId, invoiceNumber: generateInvoiceNumber(), requestKey,
+        amountPaisa, amount: toTaka(amountPaisa), billingCycle, status: 'unpaid', dueDate: deadline, notes
     }], { session });
-
     subscription.lastInvoiceId = invoice._id;
+    subscription.billingRevision += 1;
     await subscription.save({ session });
-
     return invoice;
-};
+}
 
 function scopedInvoice(invoiceId, { shopId, session }) {
     if (!shopId || !invoiceId) throw new Error('Invoice not found');
@@ -112,6 +148,7 @@ const expireInvoice = async (invoiceId, options = {}) => {
 };
 
 module.exports = {
+    digestTerms, amountInPaisa, validateInvoice, assertPurchase, payablePrice,
     generateInvoiceNumber,
     createInvoice,
     markInvoiceSubmitted,

@@ -7,7 +7,7 @@ const Order = require('../../models/Order');
 const Shop = require('../../models/Shop');
 const Job = require('../../models/Job');
 const Subscription = require('../../models/Subscription');
-const { resolveSubscriptionAccess } = require('../billing/subscriptionAccessResolver');
+const { allowsSubscriptionAction } = require('../billing/subscriptionAccessResolver');
 const { getCourierSummary, COURIER_CREDENTIAL_SELECT } = require('../courierConfigService');
 const { toLocalBDPhone } = require('../../utils/phoneUtils');
 const { enqueueJob } = require('../jobQueueService');
@@ -33,7 +33,7 @@ async function eligible(shop, order, session) {
         shop.approvalStatus !== 'Approved' || order.isDeleted ||
         !['Pending', 'Confirmed', 'Processing'].includes(order.status)) hold();
     const subscription = await Subscription.findOne({ shopId: shop._id }).session(session || null).lean();
-    if (!subscription || !resolveSubscriptionAccess({ subscription, shop }).isOperational) hold();
+    if (!subscription || !allowsSubscriptionAction({ subscription, shop, action: 'fulfillment' })) hold();
     // This is an existing obligation. Fence concurrent suspension but accept a
     // renewal when current access still permits work. Never create a plan here.
     if (session) {

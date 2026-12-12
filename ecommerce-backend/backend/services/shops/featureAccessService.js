@@ -68,8 +68,8 @@ const getEffectivePlanRef = (shop, subscription) => {
     return resolveEffectivePlanRef({ shop, subscription });
 };
 
-const getPlanFeatures = async (shop, subscription = null) => {
-    const plan = await getPlanByIdOrNameOrDefault(getEffectivePlanRef(shop, subscription));
+const getPlanFeatures = async (shop, subscription = null, currentPlan = null) => {
+    const plan = currentPlan || await getPlanByIdOrNameOrDefault(getEffectivePlanRef(shop, subscription));
     return FEATURE_KEYS.reduce((features, featureName) => {
         features[featureName] = getPlanFeatureValue(plan, featureName);
         return features;
@@ -133,7 +133,7 @@ const getShopFeatureStatuses = async (shopOrId) => {
     const shop = isShopRecord(shopOrId)
         ? shopOrId
         : await Shop.findById(shopOrId)
-            .select('isActive approvalStatus suspensionReason plan featureFlags')
+            .select('isActive approvalStatus suspensionReason restrictions verification plan featureFlags')
             .lean();
 
     if (!shop || isVerificationSuspension(shop)) {

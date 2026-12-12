@@ -303,6 +303,12 @@ const shopSchema = new mongoose.Schema({
         isVendorVerified: { type: Boolean, default: false },
         verifiedAt: Date
     },
+    saleFence: { type: Number, default: 0, select: false },
+    restrictions: {
+        manual: { type: Boolean, default: false },
+        verification: { type: Boolean, default: false },
+        security: { type: Boolean, default: false }
+    },
     suspensionReason: {
         type: String,
         trim: true,
@@ -310,6 +316,10 @@ const shopSchema = new mongoose.Schema({
     },
     plan: {
         name: { type: String, default: 'Starter' },
+        activePlanSlug: String,
+        activePlanName: String,
+        intendedPlanName: String,
+        intendedPlanSlug: String,
         status: {
             type: String,
             enum: ['Trialing', 'Active', 'PastDue', 'Cancelled'],

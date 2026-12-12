@@ -1,3 +1,4 @@
+const { existingOrder } = require('../services/billing/orderAccess');
 const express = require('express');
 const router = express.Router();
 const multer = require('multer');
@@ -680,7 +681,7 @@ router.post(
     protect,
     authorize('VendorAdmin', 'VendorStaff'),
     requirePermission('returns'),
-    blockBillingSuspendedShop,
+    existingOrder('return'),
     returnProofUpload,
     createReturn
 );
@@ -690,7 +691,7 @@ router.patch(
     protect,
     authorize('VendorAdmin', 'VendorStaff'),
     requirePermission('returns'),
-    blockBillingSuspendedShop,
+    existingOrder('return'),
     updateReturnStatus
 );
 
@@ -699,7 +700,7 @@ router.patch(
     protect,
     authorize('VendorAdmin', 'VendorStaff'),
     requirePermission('returns'),
-    blockBillingSuspendedShop,
+    existingOrder('refund'),
     updateReturnRefund
 );
 
@@ -1028,7 +1029,7 @@ router.patch(
     protect,
     authorize('VendorAdmin', 'VendorStaff'),
     requirePermission('orders'),
-    blockBillingSuspendedShop,
+    existingOrder('cancellation'),
     blockVerificationSuspendedShop,
     cancelOrder
 );
@@ -1038,7 +1039,7 @@ router.patch(
     protect,
     authorize('VendorAdmin', 'VendorStaff'),
     requirePermission('orders'),
-    blockBillingSuspendedShop,
+    existingOrder('fulfillment'),
     blockVerificationSuspendedShop,
     updateOrderStatus
 );
@@ -1048,7 +1049,7 @@ router.post(
     protect,
     authorize('VendorAdmin', 'VendorStaff'),
     requirePermission('orders'),
-    blockBillingSuspendedShop,
+    existingOrder('fulfillment'),
     blockVerificationSuspendedShop,
     syncOrderToPathao
 );
@@ -1058,7 +1059,7 @@ router.post(
     protect,
     authorize('VendorAdmin', 'VendorStaff'),
     requirePermission('orders'),
-    blockBillingSuspendedShop,
+    existingOrder('fulfillment'),
     blockVerificationSuspendedShop,
     createCourierShipment
 );

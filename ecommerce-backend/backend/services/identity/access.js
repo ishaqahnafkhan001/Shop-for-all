@@ -72,7 +72,7 @@ async function restrict(req) {
     if (kind !== 'operational' || !['VendorStaff', 'VendorAdmin'].includes(actor.role)) return null;
     // Read only. Never create an entitlement or normalize a shop to authorize a write.
     const [shop, subscription, record] = await Promise.all([
-        Shop.findById(actor.shopId).select('createdAt verification suspensionReason plan isActive approvalStatus').lean(),
+        Shop.findById(actor.shopId).select('createdAt verification suspensionReason restrictions plan isActive approvalStatus').lean(),
         getCurrentSubscriptionForShop(actor.shopId),
         VendorVerification.findOne({ shop_id: actor.shopId }).select('status verificationDeadline').lean()
     ]);

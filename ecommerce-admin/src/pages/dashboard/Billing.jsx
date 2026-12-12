@@ -262,12 +262,29 @@ const UsageCard = ({ label, used, limit, helper, icon: Icon, displayValue }) => 
     );
 };
 
+const purchasesPaused = subscription => Boolean(
+    subscription?.pendingPlanEffectiveAt || subscription?.cancelEffectiveAt ||
+    subscription?.status === 'cancelled' || subscription?.paymentReviewStatus === 'pending_approval'
+);
+
 const BillingBanner = ({ subscription, latestInvoice }) => {
     if (!subscription) return null;
 
     const pendingApproval =
         subscription.paymentReviewStatus === 'pending_approval' ||
         subscription.status === 'pending_approval';
+
+    if (subscription.status === 'cancelled' || subscription.cancelEffectiveAt) {
+        return (
+            <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">
+                <p className="font-bold">{subscription.status === 'cancelled'
+                    ? 'Your subscription is cancelled.'
+                    : 'Your subscription ends on ' + formatDate(subscription.cancelEffectiveAt) + '.'}</p>
+                <p>Contact billing support before sending any payment. Your billing history is still available.</p>
+                {pendingApproval && <p>Your submitted payment is awaiting review.</p>}
+            </div>
+        );
+    }
 
     if (pendingApproval) {
         return (
@@ -280,7 +297,9 @@ const BillingBanner = ({ subscription, latestInvoice }) => {
                     <div>
                         <p className="font-black text-indigo-950">Payment is being reviewed</p>
                         <p className="mt-1 text-sm leading-6 text-indigo-800/80">
-                            Your submission is with the Super Admin. Your current plan access remains available while verification is in progress.
+                            {subscription.isOperational
+                                ? 'Your current term continues through its existing deadline. A pending payment does not extend it.'
+                                : 'New sales remain paused while your payment is reviewed. Do not submit another payment.'}
                         </p>
                     </div>
                 </div>
@@ -318,7 +337,7 @@ const BillingBanner = ({ subscription, latestInvoice }) => {
         );
     }
 
-    if (['past_due', 'grace', 'suspended'].includes(subscription.status)) {
+    if (['past_due', 'grace', 'suspended', 'period_expired', 'grace_expired', 'trial_expired', 'pending_approval_expired'].includes(subscription.status)) {
         return (
             <div className="relative overflow-hidden rounded-[22px] border border-amber-200/80 bg-gradient-to-r from-amber-50 via-orange-50/50 to-white p-5">
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -434,7 +453,7 @@ const PlanCard = ({
             <button
                 type="button"
                 onClick={() => onSelectPlan(plan)}
-                disabled={Boolean(creatingPlan) || subscription?.paymentReviewStatus === 'pending_approval'}
+                disabled={Boolean(creatingPlan) || purchasesPaused(subscription) || (isDowngrade && subscription?.status !== 'active')}
                 className={[
                     'mt-6 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-black outline-none transition',
                     'focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed',
@@ -476,9 +495,9 @@ const downloadInvoice = invoice => {
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 
-const isPayableInvoice = invoice => ['unpaid', 'rejected'].includes(invoice.status) && (!invoice.dueDate || new Date(invoice.dueDate).getTime() >= Date.now());
+const isPayableInvoice = invoice => ['unpaid', 'rejected'].includes(invoice.status) && invoice.dueDate && new Date(invoice.dueDate).getTime() > Date.now();
 
-const InvoiceList = ({ invoices, onPay }) => (
+const InvoiceList = ({ invoices, onPay, paused }) => (
     <div>
         <div className="hidden overflow-x-auto md:block">
             <table className="w-full min-w-[760px] text-left text-sm">
@@ -514,7 +533,7 @@ const InvoiceList = ({ invoices, onPay }) => (
                             <td className="px-5 py-4 text-slate-600">{formatDate(invoice.paidAt)}</td>
                             <td className="px-5 py-4 text-right">
                                 <button type="button" onClick={() => downloadInvoice(invoice)} className="mr-3 text-xs font-bold text-indigo-700">Download {invoice.status === 'paid' ? 'receipt' : 'invoice'}</button>
-                                {isPayableInvoice(invoice) && (
+                                {!paused && isPayableInvoice(invoice) && (
                                     <button
                                         type="button"
                                         onClick={() => onPay(invoice)}
@@ -564,7 +583,7 @@ const InvoiceList = ({ invoices, onPay }) => (
                         </div>
 
                         <button type="button" onClick={() => downloadInvoice(invoice)} className="mt-3 text-xs font-bold text-indigo-700">Download {invoice.status === 'paid' ? 'receipt' : 'invoice'}</button>
-                        {isPayableInvoice(invoice) && (
+                        {!paused && isPayableInvoice(invoice) && (
                             <button
                                 type="button"
                                 onClick={() => onPay(invoice)}
@@ -874,7 +893,7 @@ const Billing = () => {
         setDowngradePending(true);
 
         try {
-            await API.post('/admin/billing/downgrade/cancel');
+            await API.post('/admin/billing/downgrade/cancel', { operationId: subscription?.reconciliation?.operationId });
             toast.success('Scheduled downgrade cancelled');
             await load();
         } catch (err) {
@@ -902,6 +921,7 @@ const Billing = () => {
     const submitPayment = async (event) => {
         event.preventDefault();
 
+        if (purchasesPaused(subscription)) return;
         if (!selectedInvoice || !['unpaid', 'rejected'].includes(selectedInvoice.status)) {
             toast.error('Choose an unpaid invoice first');
             return;
@@ -983,6 +1003,7 @@ const Billing = () => {
     }
 
     const currentPlanName =
+        (subscription?.status === 'active' && subscription.activePlanName) ||
         billingDisplay.displayPlan ||
         current?.displayPlan ||
         current?.plan?.name ||
@@ -1047,7 +1068,7 @@ const Billing = () => {
                                     <p className="mt-1 text-sm leading-6 text-amber-800/80">
                                         It takes effect on{' '}
                                         {formatDate(subscription.pendingPlanEffectiveAt)}.
-                                        Your retained data remains stored.
+                                        Your retained data remains stored. Wait for this change or cancel it before making a payment.
                                     </p>
                                 </div>
                             </div>
@@ -1299,6 +1320,7 @@ const Billing = () => {
                         <InvoiceList
                             invoices={invoices}
                             onPay={selectInvoiceForPayment}
+                            paused={purchasesPaused(subscription)}
                         />
                         <PaginationBar pagination={pages.invoices} label="invoices" onPrevious={() => setInvoicePage(value => value - 1)} onNext={() => setInvoicePage(value => value + 1)} />
                     </Panel>
@@ -1484,7 +1506,7 @@ const Billing = () => {
 
                             <button
                                 type="submit"
-                                disabled={submitting || !selectedInvoiceId}
+                                disabled={submitting || !selectedInvoiceId || purchasesPaused(subscription)}
                                 className="mt-5 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 text-sm font-black text-white shadow-lg shadow-indigo-600/15 outline-none transition hover:bg-indigo-700 focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:shadow-none"
                             >
                                 {submitting ? (

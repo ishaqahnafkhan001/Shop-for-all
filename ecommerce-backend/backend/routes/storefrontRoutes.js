@@ -1,3 +1,4 @@
+const { existingOrder } = require('../services/billing/orderAccess');
 // storefrontRoutes.js
 
 const express = require('express');
@@ -221,6 +222,7 @@ router.post(
 router.get(
     '/:subdomain/my-orders',
     resolveTenant,
+    existingOrder('tracking'),
     protect,
     getMyOrders
 );
@@ -228,6 +230,7 @@ router.get(
 router.get(
     '/:subdomain/my-orders/:orderId',
     resolveTenant,
+    existingOrder('tracking'),
     protect,
     getOrderById
 );
@@ -239,6 +242,7 @@ router.get(
 router.get(
     '/:subdomain/track-order/:orderId',
     resolveTenant,
+    existingOrder('tracking'),
     publicOrderLookupLimiter,
     trackPublicOrder
 );
@@ -246,6 +250,7 @@ router.get(
 router.post(
     '/:subdomain/orders/:orderId/access/send-otp',
     resolveTenant,
+    existingOrder('tracking'),
     publicOrderLookupLimiter,
     sendTrackedOrderAccessOtp
 );
@@ -253,6 +258,7 @@ router.post(
 router.post(
     '/:subdomain/orders/:orderId/access/verify-otp',
     resolveTenant,
+    existingOrder('tracking'),
     publicOrderLookupLimiter,
     verifyTrackedOrderAccessOtp
 );
@@ -260,6 +266,7 @@ router.post(
 router.post(
     '/:subdomain/orders/:orderId/cancel',
     resolveTenant,
+    existingOrder('cancellation'),
     publicOrderActionLimiter,
     cancelTrackedOrder
 );
@@ -267,6 +274,7 @@ router.post(
 router.post(
     '/:subdomain/orders/:orderId/returns',
     resolveTenant,
+    existingOrder('return'),
     publicOrderActionLimiter,
     returnProofUpload,
     createTrackedReturnRequest
