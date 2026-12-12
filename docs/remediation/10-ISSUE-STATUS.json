@@ -3281,7 +3281,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "T · Tenant isolation and ownership",
     "rootCause": "Import uses a separate write path without the ordinary product media checks.",
@@ -3376,6 +3376,47 @@
       "evidence": [
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
+      "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch04": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "CSV import skips managed-image ownership validation",
+      "rootCause": "Import uses a separate write path without the ordinary product media checks.",
+      "implementedCorrection": "CSV preview and commit use the same public managed-source checks as product editing.",
+      "currentBehavior": "CSV preview and commit use the same public managed-source checks as product editing.",
+      "modifiedFiles": [
+        "ecommerce-backend/backend/controllers/categoryController.js",
+        "ecommerce-backend/backend/controllers/productController.js",
+        "ecommerce-backend/backend/controllers/publicController.js",
+        "ecommerce-backend/backend/models/CatalogImport.js",
+        "ecommerce-backend/backend/models/ProductSubmission.js",
+        "ecommerce-backend/backend/services/assets/publicMedia.js",
+        "ecommerce-backend/backend/services/categories/categoryService.js",
+        "ecommerce-backend/backend/services/orderPrivacyService.js",
+        "ecommerce-backend/backend/services/products/catalogImport.js",
+        "ecommerce-backend/backend/services/products/productDraftPhotos.js",
+        "ecommerce-backend/backend/services/products/productMediaRetention.js",
+        "ecommerce-backend/backend/services/products/productMediaService.js",
+        "ecommerce-backend/backend/services/products/productSubmissionService.js",
+        "ecommerce-backend/backend/services/publicProductSerializer.js"
+      ],
+      "positiveAndNegativeCoverage": "Valid media passed. Private, signed, malformed, unowned or changed media failed without committing edits.",
+      "regressionFiles": [
+        "ecommerce-backend/backend/tests/integration/catalog-workspace.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/product-editor.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/public-media.integration.test.js",
+        "ecommerce-backend/backend/tests/storefront-effective-theme.test.js",
+        "ecommerce-backend/backend/tests/storefront-preview-data.test.js"
+      ],
+      "executedEvidence": [
+        "batch-04/08A-PUBLIC-MEDIA.md",
+        "batch-04/11-SECURITY-REGRESSION-REPORT.md",
+        "batch-04/verification-results.json"
+      ],
+      "migration": "No historical rewrite. Inventory legacy CDN paths, source ownership, references and cache invalidation.",
+      "residualRisk": "Direct CDN availability and downstream redirects require independent provider validation.",
+      "independentReview": "Outstanding. Local engineering evidence only.",
       "formalAcceptance": "NOT_ACCEPTED"
     }
   },
@@ -3592,7 +3633,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "T · Tenant isolation and ownership",
     "rootCause": "Public endpoints return different projections and apply the media policy inconsistently.",
@@ -3704,6 +3745,47 @@
       "evidence": [
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
+      "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch04": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Product cards expose internal media state and disagree on restricted images",
+      "rootCause": "Public endpoints return different projections and apply the media policy inconsistently.",
+      "implementedCorrection": "Public product, category and related projections use approved images and suppress internal media state.",
+      "currentBehavior": "Public product, category and related projections use approved images and suppress internal media state.",
+      "modifiedFiles": [
+        "ecommerce-backend/backend/controllers/categoryController.js",
+        "ecommerce-backend/backend/controllers/productController.js",
+        "ecommerce-backend/backend/controllers/publicController.js",
+        "ecommerce-backend/backend/models/CatalogImport.js",
+        "ecommerce-backend/backend/models/ProductSubmission.js",
+        "ecommerce-backend/backend/services/assets/publicMedia.js",
+        "ecommerce-backend/backend/services/categories/categoryService.js",
+        "ecommerce-backend/backend/services/orderPrivacyService.js",
+        "ecommerce-backend/backend/services/products/catalogImport.js",
+        "ecommerce-backend/backend/services/products/productDraftPhotos.js",
+        "ecommerce-backend/backend/services/products/productMediaRetention.js",
+        "ecommerce-backend/backend/services/products/productMediaService.js",
+        "ecommerce-backend/backend/services/products/productSubmissionService.js",
+        "ecommerce-backend/backend/services/publicProductSerializer.js"
+      ],
+      "positiveAndNegativeCoverage": "Permitted public sources remained visible. Restricted and foreign managed assets and plan data were excluded.",
+      "regressionFiles": [
+        "ecommerce-backend/backend/tests/integration/catalog-workspace.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/product-editor.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/public-media.integration.test.js",
+        "ecommerce-backend/backend/tests/storefront-effective-theme.test.js",
+        "ecommerce-backend/backend/tests/storefront-preview-data.test.js"
+      ],
+      "executedEvidence": [
+        "batch-04/08A-PUBLIC-MEDIA.md",
+        "batch-04/11-SECURITY-REGRESSION-REPORT.md",
+        "batch-04/verification-results.json"
+      ],
+      "migration": "No historical rewrite. Inventory legacy CDN paths, source ownership, references and cache invalidation.",
+      "residualRisk": "Direct CDN availability and downstream redirects require independent provider validation.",
+      "independentReview": "Outstanding. Local engineering evidence only.",
       "formalAcceptance": "NOT_ACCEPTED"
     }
   },
@@ -3830,7 +3912,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "A · Authorization and identity",
     "rootCause": "A retryable administrative action lacks an explicit target state and atomic identity synchronization.",
@@ -3920,6 +4002,52 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch04": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Customers can be unsuspended by a retried suspension",
+      "rootCause": "A retryable administrative action lacks an explicit target state and atomic identity synchronization.",
+      "implementedCorrection": "Customer moderation takes an explicit scoped target and a revision. It preserves the other memberships of the account.",
+      "currentBehavior": "Customer moderation takes an explicit scoped target and a revision. It preserves the other memberships of the account.",
+      "modifiedFiles": [
+        "ecommerce-admin/src/auth/LoginForm.jsx",
+        "ecommerce-admin/src/pages/dashboard/customers/CustomerList.jsx",
+        "ecommerce-backend/backend/controllers/authController.js",
+        "ecommerce-backend/backend/controllers/identityTransitionController.js",
+        "ecommerce-backend/backend/controllers/userController.js",
+        "ecommerce-backend/backend/middlewares/auth.js",
+        "ecommerce-backend/backend/migrations/identityReview.js",
+        "ecommerce-backend/backend/models/Account.js",
+        "ecommerce-backend/backend/models/ShopMembership.js",
+        "ecommerce-backend/backend/models/StaffPermission.js",
+        "ecommerce-backend/backend/models/User.js",
+        "ecommerce-backend/backend/scripts/migrate-accounts-memberships.js",
+        "ecommerce-backend/backend/services/identity/access.js",
+        "ecommerce-backend/backend/services/identity/actorTransitions.js",
+        "ecommerce-backend/backend/services/identity/keys.js",
+        "ecommerce-backend/backend/services/identity/proofMac.js",
+        "ecommerce-backend/backend/services/identity/revisions.js",
+        "ecommerce-backend/backend/services/identity/session.js"
+      ],
+      "positiveAndNegativeCoverage": "Retries did not toggle access. Stale transitions failed and a deliberate reactivation required a new login.",
+      "regressionFiles": [
+        "ecommerce-admin/tests/actor-workspaces.browser.cjs",
+        "ecommerce-backend/backend/tests/identity-migration-retired.test.js",
+        "ecommerce-backend/backend/tests/integration/account-transitions.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/platform-plan.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/session-authority.integration.test.js",
+        "ecommerce-backend/backend/tests/platform-plan-policy.test.js"
+      ],
+      "executedEvidence": [
+        "batch-04/01-IDENTITY-ARCHITECTURE.md",
+        "batch-04/11-SECURITY-REGRESSION-REPORT.md",
+        "batch-04/verification-results.json"
+      ],
+      "migration": "006-identity, fresh login, count-only conflict review and separately approved remediation.",
+      "residualRisk": "Legacy account links, role conflicts and interrupted rollouts require controlled reconciliation.",
+      "independentReview": "Outstanding. Local engineering evidence only.",
+      "formalAcceptance": "NOT_ACCEPTED"
     }
   },
   {
@@ -3930,7 +4058,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "T · Tenant isolation and ownership",
     "rootCause": "Delivery rights are not intersected with the underlying order and customer access rules.",
@@ -4049,6 +4177,47 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch04": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Notification recipients can see data outside their business permissions",
+      "rootCause": "Delivery rights are not intersected with the underlying order and customer access rules.",
+      "implementedCorrection": "Current grant, topic and recipient narrow both inbox reads and mutations. Staff never inherit arbitrary stored metadata.",
+      "currentBehavior": "Current grant, topic and recipient narrow both inbox reads and mutations. Staff never inherit arbitrary stored metadata.",
+      "modifiedFiles": [
+        "ecommerce-backend/backend/controllers/authController.js",
+        "ecommerce-backend/backend/controllers/inventory.js",
+        "ecommerce-backend/backend/controllers/notificationController.js",
+        "ecommerce-backend/backend/controllers/platformNotificationController.js",
+        "ecommerce-backend/backend/controllers/superAdminController.js",
+        "ecommerce-backend/backend/controllers/supportController.js",
+        "ecommerce-backend/backend/middlewares/supportAuth.js",
+        "ecommerce-backend/backend/routes/inventory.js",
+        "ecommerce-backend/backend/scripts/check-notification-config.js",
+        "ecommerce-backend/backend/services/notificationService.js",
+        "ecommerce-backend/backend/services/orders/orderAnalyticsService.js",
+        "ecommerce-backend/backend/services/orders/orderQueryService.js",
+        "ecommerce-backend/backend/services/shopEventNotificationService.js",
+        "ecommerce-backend/backend/services/support/supportNotificationService.js",
+        "ecommerce-backend/backend/services/vendorNotificationEmailService.js"
+      ],
+      "positiveAndNegativeCoverage": "Permitted event categories appeared. Legacy text, stale grants, counts and bulk mutations were checked.",
+      "regressionFiles": [
+        "ecommerce-backend/backend/tests/integration/authority-boundaries.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/platform-plan.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/response-privacy.integration.test.js",
+        "ecommerce-backend/backend/tests/platform-plan-policy.test.js"
+      ],
+      "executedEvidence": [
+        "batch-04/07-RESPONSE-PRIVACY.md",
+        "batch-04/11-SECURITY-REGRESSION-REPORT.md",
+        "batch-04/verification-results.json"
+      ],
+      "migration": "No data rewrite. Re-evaluate existing grants and metadata at read time.",
+      "residualRisk": "Earlier exports, external messages and retained copies require independent review.",
+      "independentReview": "Outstanding. Local engineering evidence only.",
+      "formalAcceptance": "NOT_ACCEPTED"
     }
   },
   {
@@ -4059,7 +4228,7 @@
     "originalReleaseGate": true,
     "validationStatus": "BLOCKED",
     "classification": "REQUIRES_RUNTIME_VERIFICATION",
-    "implementationStatus": "BLOCKED",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "W · Worker durability and external integrations",
     "rootCause": "A delivery failure is redirected to a global recipient.",
@@ -4148,6 +4317,37 @@
       "evidence": [
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
+      "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch04": {
+      "previousStatus": "BLOCKED",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Low-stock messages can fall back to a platform mailbox",
+      "rootCause": "A delivery failure is redirected to a global recipient.",
+      "implementedCorrection": "Low-stock email only goes to the active linked owners of the job shop. No platform mailbox fallback remains.",
+      "currentBehavior": "Low-stock email only goes to the active linked owners of the job shop. No platform mailbox fallback remains.",
+      "modifiedFiles": [
+        "ecommerce-backend/backend/services/customerEmailCampaignService.js",
+        "ecommerce-backend/backend/services/inventoryLowStockAlertService.js",
+        "ecommerce-backend/backend/services/notificationService.js",
+        "ecommerce-backend/backend/services/shopEventNotificationService.js",
+        "ecommerce-backend/backend/services/support/supportNotificationService.js",
+        "ecommerce-backend/backend/services/vendorNotificationEmailService.js"
+      ],
+      "positiveAndNegativeCoverage": "One correct recipient was observed, then no further delivery after suspension even with an administrative fallback configured.",
+      "regressionFiles": [
+        "ecommerce-backend/backend/tests/integration/authority-boundaries.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/response-privacy.integration.test.js",
+        "ecommerce-backend/backend/tests/security-hardening.test.js"
+      ],
+      "executedEvidence": [
+        "batch-04/07-RESPONSE-PRIVACY.md",
+        "batch-04/11-SECURITY-REGRESSION-REPORT.md",
+        "batch-04/verification-results.json"
+      ],
+      "migration": "No backfill. Review stale queued work under current recipient rules.",
+      "residualRisk": "Delivery already submitted cannot be recalled. Live queue supervision and recipient audit are outstanding.",
+      "independentReview": "Outstanding. Local engineering evidence only.",
       "formalAcceptance": "NOT_ACCEPTED"
     }
   },
@@ -5302,7 +5502,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "T · Tenant isolation and ownership",
     "rootCause": "An actor reference serves staff audit and customer transaction purposes without a field-level privacy policy.",
@@ -5409,6 +5609,47 @@
       "evidence": [
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
+      "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch04": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Inventory reports include customer contacts outside the customer module",
+      "rootCause": "An actor reference serves staff audit and customer transaction purposes without a field-level privacy policy.",
+      "implementedCorrection": "Inventory projections omit buyer contacts, free text and internal identifiers unrelated to stock. Product joins match the tenant.",
+      "currentBehavior": "Inventory projections omit buyer contacts, free text and internal identifiers unrelated to stock. Product joins match the tenant.",
+      "modifiedFiles": [
+        "ecommerce-backend/backend/controllers/authController.js",
+        "ecommerce-backend/backend/controllers/inventory.js",
+        "ecommerce-backend/backend/controllers/notificationController.js",
+        "ecommerce-backend/backend/controllers/platformNotificationController.js",
+        "ecommerce-backend/backend/controllers/superAdminController.js",
+        "ecommerce-backend/backend/controllers/supportController.js",
+        "ecommerce-backend/backend/middlewares/supportAuth.js",
+        "ecommerce-backend/backend/routes/inventory.js",
+        "ecommerce-backend/backend/scripts/check-notification-config.js",
+        "ecommerce-backend/backend/services/notificationService.js",
+        "ecommerce-backend/backend/services/orders/orderAnalyticsService.js",
+        "ecommerce-backend/backend/services/orders/orderQueryService.js",
+        "ecommerce-backend/backend/services/shopEventNotificationService.js",
+        "ecommerce-backend/backend/services/support/supportNotificationService.js",
+        "ecommerce-backend/backend/services/vendorNotificationEmailService.js"
+      ],
+      "positiveAndNegativeCoverage": "A restricted staff member saw stock but neither buyer details nor the other shop’s item.",
+      "regressionFiles": [
+        "ecommerce-backend/backend/tests/integration/authority-boundaries.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/platform-plan.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/response-privacy.integration.test.js",
+        "ecommerce-backend/backend/tests/platform-plan-policy.test.js"
+      ],
+      "executedEvidence": [
+        "batch-04/07-RESPONSE-PRIVACY.md",
+        "batch-04/11-SECURITY-REGRESSION-REPORT.md",
+        "batch-04/verification-results.json"
+      ],
+      "migration": "No data rewrite. Re-evaluate existing grants and metadata at read time.",
+      "residualRisk": "Earlier exports, external messages and retained copies require independent review.",
+      "independentReview": "Outstanding. Local engineering evidence only.",
       "formalAcceptance": "NOT_ACCEPTED"
     }
   },
@@ -6153,7 +6394,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "T · Tenant isolation and ownership",
     "rootCause": "One session serializer serves shoppers and dashboard operators.",
@@ -6246,6 +6487,47 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch04": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Customer sessions include private merchant plan and usage details",
+      "rootCause": "One session serializer serves shoppers and dashboard operators.",
+      "implementedCorrection": "Login and restoration use buyer-only fields and omit plan, feature and usage objects.",
+      "currentBehavior": "Login and restoration use buyer-only fields and omit plan, feature and usage objects.",
+      "modifiedFiles": [
+        "ecommerce-backend/backend/controllers/authController.js",
+        "ecommerce-backend/backend/controllers/inventory.js",
+        "ecommerce-backend/backend/controllers/notificationController.js",
+        "ecommerce-backend/backend/controllers/platformNotificationController.js",
+        "ecommerce-backend/backend/controllers/superAdminController.js",
+        "ecommerce-backend/backend/controllers/supportController.js",
+        "ecommerce-backend/backend/middlewares/supportAuth.js",
+        "ecommerce-backend/backend/routes/inventory.js",
+        "ecommerce-backend/backend/scripts/check-notification-config.js",
+        "ecommerce-backend/backend/services/notificationService.js",
+        "ecommerce-backend/backend/services/orders/orderAnalyticsService.js",
+        "ecommerce-backend/backend/services/orders/orderQueryService.js",
+        "ecommerce-backend/backend/services/shopEventNotificationService.js",
+        "ecommerce-backend/backend/services/support/supportNotificationService.js",
+        "ecommerce-backend/backend/services/vendorNotificationEmailService.js"
+      ],
+      "positiveAndNegativeCoverage": "Shopper sessions excluded merchant data and legitimate merchant access retained it.",
+      "regressionFiles": [
+        "ecommerce-backend/backend/tests/integration/authority-boundaries.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/platform-plan.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/response-privacy.integration.test.js",
+        "ecommerce-backend/backend/tests/platform-plan-policy.test.js"
+      ],
+      "executedEvidence": [
+        "batch-04/07-RESPONSE-PRIVACY.md",
+        "batch-04/11-SECURITY-REGRESSION-REPORT.md",
+        "batch-04/verification-results.json"
+      ],
+      "migration": "No data rewrite. Re-evaluate existing grants and metadata at read time.",
+      "residualRisk": "Earlier exports, external messages and retained copies require independent review.",
+      "independentReview": "Outstanding. Local engineering evidence only.",
+      "formalAcceptance": "NOT_ACCEPTED"
     }
   },
   {
@@ -6256,7 +6538,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "A · Authorization and identity",
     "rootCause": "Credential and session lifetimes are independent.",
@@ -6364,6 +6646,48 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch04": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Password changes leave issued sessions valid",
+      "rootCause": "Credential and session lifetimes are independent.",
+      "implementedCorrection": "Account and user epochs now advance with credential replacement. All old membership sessions are rejected after password change.",
+      "currentBehavior": "Account and user epochs now advance with credential replacement. All old membership sessions are rejected after password change.",
+      "modifiedFiles": [
+        "ecommerce-admin/src/auth/PasswordResetForm.jsx",
+        "ecommerce-backend/backend/controllers/authController.js",
+        "ecommerce-backend/backend/controllers/vendorVerificationController.js",
+        "ecommerce-backend/backend/migrations/006-identity.json",
+        "ecommerce-backend/backend/models/Account.js",
+        "ecommerce-backend/backend/models/PasswordReset.js",
+        "ecommerce-backend/backend/routes/authRoutes.js",
+        "ecommerce-backend/backend/services/identity/access.js",
+        "ecommerce-backend/backend/services/identity/actorTransitions.js",
+        "ecommerce-backend/backend/services/identity/keys.js",
+        "ecommerce-backend/backend/services/identity/proofMac.js",
+        "ecommerce-backend/backend/services/identity/revisions.js",
+        "ecommerce-backend/backend/services/identity/session.js",
+        "ecommerce-backend/backend/services/passwordResetService.js",
+        "ecommerce-storefront/src/components/account/CustomerTabs.jsx",
+        "ecommerce-storefront/src/components/account/PasswordResetFlow.jsx"
+      ],
+      "positiveAndNegativeCoverage": "A user with two workspaces changed the password, signed in with the replacement and lost both prior sessions.",
+      "regressionFiles": [
+        "ecommerce-backend/backend/tests/integration/credential-recovery.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/otp-key-rotation.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/session-authority.integration.test.js",
+        "ecommerce-backend/backend/tests/password-reset.test.js"
+      ],
+      "executedEvidence": [
+        "batch-04/02-SESSION-AND-PASSWORD-SECURITY.md",
+        "batch-04/11-SECURITY-REGRESSION-REPORT.md",
+        "batch-04/verification-results.json"
+      ],
+      "migration": "006-identity before verified phone claims. Discard earlier outstanding reset proofs.",
+      "residualRisk": "Identity adjudication, delivery behavior, enrollment and recovery communications require operational verification.",
+      "independentReview": "Outstanding. Local engineering evidence only.",
+      "formalAcceptance": "NOT_ACCEPTED"
     }
   },
   {
@@ -6374,7 +6698,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "A · Authorization and identity",
     "rootCause": "No conditional single-use claim or transaction spans the writes.",
@@ -6458,6 +6782,48 @@
       "evidence": [
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
+      "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch04": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Password reset consumption is separate from credential writes",
+      "rootCause": "No conditional single-use claim or transaction spans the writes.",
+      "implementedCorrection": "A reset proof is claimed in the transaction that changes the authoritative password and revokes every mirror.",
+      "currentBehavior": "A reset proof is claimed in the transaction that changes the authoritative password and revokes every mirror.",
+      "modifiedFiles": [
+        "ecommerce-admin/src/auth/PasswordResetForm.jsx",
+        "ecommerce-backend/backend/controllers/authController.js",
+        "ecommerce-backend/backend/controllers/vendorVerificationController.js",
+        "ecommerce-backend/backend/migrations/006-identity.json",
+        "ecommerce-backend/backend/models/Account.js",
+        "ecommerce-backend/backend/models/PasswordReset.js",
+        "ecommerce-backend/backend/routes/authRoutes.js",
+        "ecommerce-backend/backend/services/identity/access.js",
+        "ecommerce-backend/backend/services/identity/actorTransitions.js",
+        "ecommerce-backend/backend/services/identity/keys.js",
+        "ecommerce-backend/backend/services/identity/proofMac.js",
+        "ecommerce-backend/backend/services/identity/revisions.js",
+        "ecommerce-backend/backend/services/identity/session.js",
+        "ecommerce-backend/backend/services/passwordResetService.js",
+        "ecommerce-storefront/src/components/account/CustomerTabs.jsx",
+        "ecommerce-storefront/src/components/account/PasswordResetFlow.jsx"
+      ],
+      "positiveAndNegativeCoverage": "Concurrent redemption had one winner. Injected failures after proof, account and mirror writes restored prior state.",
+      "regressionFiles": [
+        "ecommerce-backend/backend/tests/integration/credential-recovery.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/otp-key-rotation.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/session-authority.integration.test.js",
+        "ecommerce-backend/backend/tests/password-reset.test.js"
+      ],
+      "executedEvidence": [
+        "batch-04/02-SESSION-AND-PASSWORD-SECURITY.md",
+        "batch-04/11-SECURITY-REGRESSION-REPORT.md",
+        "batch-04/verification-results.json"
+      ],
+      "migration": "006-identity before verified phone claims. Discard earlier outstanding reset proofs.",
+      "residualRisk": "Identity adjudication, delivery behavior, enrollment and recovery communications require operational verification.",
+      "independentReview": "Outstanding. Local engineering evidence only.",
       "formalAcceptance": "NOT_ACCEPTED"
     }
   },
@@ -6611,7 +6977,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "A · Authorization and identity",
     "rootCause": "A merchant provisions identity credentials instead of granting membership by invitation.",
@@ -6702,6 +7068,48 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch04": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Staff provisioning couples owners to a global account password",
+      "rootCause": "A merchant provisions identity credentials instead of granting membership by invitation.",
+      "implementedCorrection": "Shop owners issue scoped invitations. Recipients authenticate independently or establish their own credentials before grants exist.",
+      "currentBehavior": "Shop owners issue scoped invitations. Recipients authenticate independently or establish their own credentials before grants exist.",
+      "modifiedFiles": [
+        "ecommerce-admin/src/pages/SupportInvite.jsx",
+        "ecommerce-admin/src/pages/dashboard/StaffPermissions.jsx",
+        "ecommerce-backend/backend/controllers/supportController.js",
+        "ecommerce-backend/backend/controllers/userController.js",
+        "ecommerce-backend/backend/migrations/006-identity.json",
+        "ecommerce-backend/backend/models/StaffInvitation.js",
+        "ecommerce-backend/backend/models/SuperAdminInvitation.js",
+        "ecommerce-backend/backend/models/SupportStaffInvitation.js",
+        "ecommerce-backend/backend/routes/authRoutes.js",
+        "ecommerce-backend/backend/services/staff/invitations.js",
+        "ecommerce-backend/backend/services/staff/staffCapacityService.js",
+        "ecommerce-backend/backend/services/support/supportNotificationService.js",
+        "ecommerce-backend/backend/validations/userValidation.js"
+      ],
+      "positiveAndNegativeCoverage": "Existing and new owners accepted. Expiry, revocation, duplication, rollback and concurrent quota exhaustion were checked.",
+      "regressionFiles": [
+        "ecommerce-admin/tests/staff-invitations.browser.cjs",
+        "ecommerce-admin/tests/super-admin-registration.browser.cjs",
+        "ecommerce-backend/backend/tests/integration/job-retention.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/staff-management.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/super-admin-registration.integration.test.js",
+        "ecommerce-backend/backend/tests/staff-management.test.js",
+        "ecommerce-backend/backend/tests/support-center.test.js"
+      ],
+      "executedEvidence": [
+        "batch-04/03-STAFF-INVITATION-IMPLEMENTATION.md",
+        "batch-04/11-SECURITY-REGRESSION-REPORT.md",
+        "batch-04/verification-results.json"
+      ],
+      "migration": "Apply 006-identity and retire old invite links and queued link payloads. Reissue manually under current authority.",
+      "residualRisk": "Actual transport and quota reconciliation on historical shops are unverified.",
+      "independentReview": "Outstanding. Local engineering evidence only.",
+      "formalAcceptance": "NOT_ACCEPTED"
     }
   },
   {
@@ -6712,7 +7120,7 @@
     "originalReleaseGate": false,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "A · Authorization and identity",
     "rootCause": "No membership selection flow.",
@@ -6801,6 +7209,52 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch04": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Users with several merchant roles cannot select a shop on admin login",
+      "rootCause": "No membership selection flow.",
+      "implementedCorrection": "Admin login returns only eligible workspaces after authentication and checks the chosen membership again.",
+      "currentBehavior": "Admin login returns only eligible workspaces after authentication and checks the chosen membership again.",
+      "modifiedFiles": [
+        "ecommerce-admin/src/auth/LoginForm.jsx",
+        "ecommerce-admin/src/pages/dashboard/customers/CustomerList.jsx",
+        "ecommerce-backend/backend/controllers/authController.js",
+        "ecommerce-backend/backend/controllers/identityTransitionController.js",
+        "ecommerce-backend/backend/controllers/userController.js",
+        "ecommerce-backend/backend/middlewares/auth.js",
+        "ecommerce-backend/backend/migrations/identityReview.js",
+        "ecommerce-backend/backend/models/Account.js",
+        "ecommerce-backend/backend/models/ShopMembership.js",
+        "ecommerce-backend/backend/models/StaffPermission.js",
+        "ecommerce-backend/backend/models/User.js",
+        "ecommerce-backend/backend/scripts/migrate-accounts-memberships.js",
+        "ecommerce-backend/backend/services/identity/access.js",
+        "ecommerce-backend/backend/services/identity/actorTransitions.js",
+        "ecommerce-backend/backend/services/identity/keys.js",
+        "ecommerce-backend/backend/services/identity/proofMac.js",
+        "ecommerce-backend/backend/services/identity/revisions.js",
+        "ecommerce-backend/backend/services/identity/session.js"
+      ],
+      "positiveAndNegativeCoverage": "Mobile and desktop login reached an eligible workspace. A stale or customer-only choice did not grant merchant access.",
+      "regressionFiles": [
+        "ecommerce-admin/tests/actor-workspaces.browser.cjs",
+        "ecommerce-backend/backend/tests/identity-migration-retired.test.js",
+        "ecommerce-backend/backend/tests/integration/account-transitions.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/platform-plan.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/session-authority.integration.test.js",
+        "ecommerce-backend/backend/tests/platform-plan-policy.test.js"
+      ],
+      "executedEvidence": [
+        "batch-04/01-IDENTITY-ARCHITECTURE.md",
+        "batch-04/11-SECURITY-REGRESSION-REPORT.md",
+        "batch-04/verification-results.json"
+      ],
+      "migration": "006-identity, fresh login, count-only conflict review and separately approved remediation.",
+      "residualRisk": "Legacy account links, role conflicts and interrupted rollouts require controlled reconciliation.",
+      "independentReview": "Outstanding. Local engineering evidence only.",
+      "formalAcceptance": "NOT_ACCEPTED"
     }
   },
   {
@@ -6811,7 +7265,7 @@
     "originalReleaseGate": false,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "A · Authorization and identity",
     "rootCause": "Recovery audience predates narrower platform roles.",
@@ -6905,6 +7359,48 @@
       "evidence": [
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
+      "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch04": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Most platform roles lack self-service password recovery",
+      "rootCause": "Recovery audience predates narrower platform roles.",
+      "implementedCorrection": "Password recovery supports active platform identities without requiring a vendor shop.",
+      "currentBehavior": "Password recovery supports active platform identities without requiring a vendor shop.",
+      "modifiedFiles": [
+        "ecommerce-admin/src/auth/PasswordResetForm.jsx",
+        "ecommerce-backend/backend/controllers/authController.js",
+        "ecommerce-backend/backend/controllers/vendorVerificationController.js",
+        "ecommerce-backend/backend/migrations/006-identity.json",
+        "ecommerce-backend/backend/models/Account.js",
+        "ecommerce-backend/backend/models/PasswordReset.js",
+        "ecommerce-backend/backend/routes/authRoutes.js",
+        "ecommerce-backend/backend/services/identity/access.js",
+        "ecommerce-backend/backend/services/identity/actorTransitions.js",
+        "ecommerce-backend/backend/services/identity/keys.js",
+        "ecommerce-backend/backend/services/identity/proofMac.js",
+        "ecommerce-backend/backend/services/identity/revisions.js",
+        "ecommerce-backend/backend/services/identity/session.js",
+        "ecommerce-backend/backend/services/passwordResetService.js",
+        "ecommerce-storefront/src/components/account/CustomerTabs.jsx",
+        "ecommerce-storefront/src/components/account/PasswordResetFlow.jsx"
+      ],
+      "positiveAndNegativeCoverage": "A linked support actor recovered access. Inconsistent identities and mismatched audiences received no authority.",
+      "regressionFiles": [
+        "ecommerce-backend/backend/tests/integration/credential-recovery.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/otp-key-rotation.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/session-authority.integration.test.js",
+        "ecommerce-backend/backend/tests/password-reset.test.js"
+      ],
+      "executedEvidence": [
+        "batch-04/02-SESSION-AND-PASSWORD-SECURITY.md",
+        "batch-04/11-SECURITY-REGRESSION-REPORT.md",
+        "batch-04/verification-results.json"
+      ],
+      "migration": "006-identity before verified phone claims. Discard earlier outstanding reset proofs.",
+      "residualRisk": "Identity adjudication, delivery behavior, enrollment and recovery communications require operational verification.",
+      "independentReview": "Outstanding. Local engineering evidence only.",
       "formalAcceptance": "NOT_ACCEPTED"
     }
   },
@@ -7079,7 +7575,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "A · Authorization and identity",
     "rootCause": "A shared policy covers production and local development.",
@@ -7166,6 +7662,50 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch04": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Development origins remain allowed with production credentials",
+      "rootCause": "A shared policy covers production and local development.",
+      "implementedCorrection": "Production origins, forwarded headers and host policy are bounded. Development-only origins cannot use the production trust rules.",
+      "currentBehavior": "Production origins, forwarded headers and host policy are bounded. Development-only origins cannot use the production trust rules.",
+      "modifiedFiles": [
+        "ecommerce-admin/src/App.jsx",
+        "ecommerce-admin/src/api/api.js",
+        "ecommerce-admin/src/context/AuthContext.jsx",
+        "ecommerce-admin/vite.config.js",
+        "ecommerce-backend/backend/app.js",
+        "ecommerce-backend/backend/middlewares/csrf.js",
+        "ecommerce-backend/backend/middlewares/httpSecurity.js",
+        "ecommerce-backend/backend/middlewares/tenant.js",
+        "ecommerce-storefront/src/api/api.js",
+        "ecommerce-storefront/src/app/api/[...path]/route.js",
+        "ecommerce-storefront/src/context/AuthContext.js",
+        "ecommerce-storefront/src/lib/storefrontProxy.mjs",
+        "ecommerce-storefront/src/lib/storefrontServer.js",
+        "packages/http/browser.mjs"
+      ],
+      "positiveAndNegativeCoverage": "Local browser cookies and legitimate origins worked. Unapproved origins and malformed forwarding were rejected.",
+      "regressionFiles": [
+        "ecommerce-admin/tests/actor-workspaces.browser.cjs",
+        "ecommerce-admin/tests/checkout-recovery.browser.cjs",
+        "ecommerce-admin/tests/http-boundary.browser.cjs",
+        "ecommerce-admin/tests/storage-disabled-checkout.browser.cjs",
+        "ecommerce-backend/backend/tests/csrf.test.js",
+        "ecommerce-backend/backend/tests/custom-domain.test.js",
+        "ecommerce-backend/backend/tests/http-security.test.js",
+        "ecommerce-backend/backend/tests/integration/http-security.integration.test.js"
+      ],
+      "executedEvidence": [
+        "batch-04/10-HTTP-AND-BROWSER-SECURITY.md",
+        "batch-04/11-SECURITY-REGRESSION-REPORT.md",
+        "batch-04/verification-results.json"
+      ],
+      "migration": "Coordinate exact origins, trusted proxy configuration, signing material and client rollout.",
+      "residualRisk": "Real HTTPS, forwarding, merchant DNS, custom-domain cookies and multiple browsers remain unobserved.",
+      "independentReview": "Outstanding. Local engineering evidence only.",
+      "formalAcceptance": "NOT_ACCEPTED"
     }
   },
   {
@@ -7176,7 +7716,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "IN_PROGRESS",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "T · Tenant isolation and ownership",
     "rootCause": "A regular delivery signature is treated as an expiring grant.",
@@ -7270,6 +7810,54 @@
         "batch-03/05-COD-COLLECTION-AND-REMITTANCE.md",
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
+      "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch04": {
+      "previousStatus": "OPEN",
+      "currentStatus": "IN_PROGRESS",
+      "sourceAtEntry": "Document expiry metadata does not change the signed media URL",
+      "rootCause": "A regular delivery signature is treated as an expiring grant.",
+      "implementedCorrection": "New verification evidence requires a current, session-bound grant and authenticated server delivery. Legacy provider links are withheld.",
+      "currentBehavior": "New verification evidence requires a current, session-bound grant and authenticated server delivery. Legacy provider links are withheld.",
+      "modifiedFiles": [
+        "ecommerce-admin/src/api/privateEvidence.js",
+        "ecommerce-admin/src/pages/superadmin/VendorVerifications.jsx",
+        "ecommerce-backend/backend/controllers/billingController.js",
+        "ecommerce-backend/backend/controllers/returnController.js",
+        "ecommerce-backend/backend/controllers/supportController.js",
+        "ecommerce-backend/backend/controllers/vendorVerificationController.js",
+        "ecommerce-backend/backend/middlewares/privateUploads.js",
+        "ecommerce-backend/backend/middlewares/vendorVerificationGuard.js",
+        "ecommerce-backend/backend/migrations/007-private-assets.json",
+        "ecommerce-backend/backend/models/PaymentTransaction.js",
+        "ecommerce-backend/backend/models/PrivateAsset.js",
+        "ecommerce-backend/backend/models/ReturnRequest.js",
+        "ecommerce-backend/backend/models/SupportMessage.js",
+        "ecommerce-backend/backend/models/VendorVerification.js",
+        "ecommerce-backend/backend/routes/authRoutes.js",
+        "ecommerce-backend/backend/services/assets/privateAssets.js",
+        "ecommerce-backend/backend/services/assets/resourceEvidence.js",
+        "ecommerce-backend/backend/services/billing/paymentVerificationService.js",
+        "ecommerce-backend/backend/services/returns/returnProofService.js",
+        "ecommerce-backend/backend/services/vendorVerificationPrivacyService.js",
+        "ecommerce-backend/backend/workers/index.js"
+      ],
+      "positiveAndNegativeCoverage": "Authorized owners and elevated reviewers read bytes. Tampered, expired, revoked and wrong-session asset grants were denied.",
+      "regressionFiles": [
+        "ecommerce-admin/tests/private-evidence.browser.cjs",
+        "ecommerce-backend/backend/tests/integration/asset-lifecycle.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/private-evidence.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/tenant-ownership.integration.test.js",
+        "ecommerce-backend/backend/tests/security-hardening.test.js"
+      ],
+      "executedEvidence": [
+        "batch-04/08-PRIVATE-MEDIA-SECURITY.md",
+        "batch-04/11-SECURITY-REGRESSION-REPORT.md",
+        "batch-04/verification-results.json"
+      ],
+      "migration": "007-private-assets. Review old public links, revoke previous copies and approve retention and restoration before release.",
+      "residualRisk": "Previously issued provider URLs may remain retrievable outside the application until separately revoked.",
+      "independentReview": "Outstanding. Local engineering evidence only.",
       "formalAcceptance": "NOT_ACCEPTED"
     }
   },
@@ -7391,6 +7979,54 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch04": {
+      "previousStatus": "BLOCKED",
+      "currentStatus": "BLOCKED",
+      "sourceAtEntry": "Support attachments and return evidence lack explicit private delivery",
+      "rootCause": "Private evidence shares the pattern for public media.",
+      "implementedCorrection": "Private ticket and return evidence is encrypted and linked to the live parent. Staff assignment, internal notes and returns capability constrain reads.",
+      "currentBehavior": "Private ticket and return evidence is encrypted and linked to the live parent. Staff assignment, internal notes and returns capability constrain reads.",
+      "modifiedFiles": [
+        "ecommerce-admin/src/api/privateEvidence.js",
+        "ecommerce-admin/src/pages/superadmin/VendorVerifications.jsx",
+        "ecommerce-backend/backend/controllers/billingController.js",
+        "ecommerce-backend/backend/controllers/returnController.js",
+        "ecommerce-backend/backend/controllers/supportController.js",
+        "ecommerce-backend/backend/controllers/vendorVerificationController.js",
+        "ecommerce-backend/backend/middlewares/privateUploads.js",
+        "ecommerce-backend/backend/middlewares/vendorVerificationGuard.js",
+        "ecommerce-backend/backend/migrations/007-private-assets.json",
+        "ecommerce-backend/backend/models/PaymentTransaction.js",
+        "ecommerce-backend/backend/models/PrivateAsset.js",
+        "ecommerce-backend/backend/models/ReturnRequest.js",
+        "ecommerce-backend/backend/models/SupportMessage.js",
+        "ecommerce-backend/backend/models/VendorVerification.js",
+        "ecommerce-backend/backend/routes/authRoutes.js",
+        "ecommerce-backend/backend/services/assets/privateAssets.js",
+        "ecommerce-backend/backend/services/assets/resourceEvidence.js",
+        "ecommerce-backend/backend/services/billing/paymentVerificationService.js",
+        "ecommerce-backend/backend/services/returns/returnProofService.js",
+        "ecommerce-backend/backend/services/vendorVerificationPrivacyService.js",
+        "ecommerce-backend/backend/workers/index.js"
+      ],
+      "positiveAndNegativeCoverage": "Authorized reads and support download succeeded. Wrong tenants, direct identifiers and missing access were denied.",
+      "regressionFiles": [
+        "ecommerce-admin/tests/private-evidence.browser.cjs",
+        "ecommerce-backend/backend/tests/integration/asset-lifecycle.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/private-evidence.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/tenant-ownership.integration.test.js",
+        "ecommerce-backend/backend/tests/security-hardening.test.js"
+      ],
+      "executedEvidence": [
+        "batch-04/08-PRIVATE-MEDIA-SECURITY.md",
+        "batch-04/11-SECURITY-REGRESSION-REPORT.md",
+        "batch-04/verification-results.json"
+      ],
+      "migration": "007-private-assets. Review old public links, revoke previous copies and approve retention and restoration before release.",
+      "residualRisk": "Prior provider copies and cache invalidation remain unverified. External custody and release acceptance are blocked.",
+      "independentReview": "Outstanding. Local engineering evidence only.",
+      "formalAcceptance": "NOT_ACCEPTED"
     }
   },
   {
@@ -7401,7 +8037,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "T · Tenant isolation and ownership",
     "rootCause": "Provider writes precede business validation without compensation for controller rejections.",
@@ -7490,6 +8126,54 @@
       "evidence": [
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
+      "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch04": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Return media is persisted before order access and eligibility checks",
+      "rootCause": "Provider writes precede business validation without compensation for controller rejections.",
+      "implementedCorrection": "Return access, delivered status, ownership and active claim eligibility precede staging. Commit requires a live parent reference.",
+      "currentBehavior": "Return access, delivered status, ownership and active claim eligibility precede staging. Commit requires a live parent reference.",
+      "modifiedFiles": [
+        "ecommerce-admin/src/api/privateEvidence.js",
+        "ecommerce-admin/src/pages/superadmin/VendorVerifications.jsx",
+        "ecommerce-backend/backend/controllers/billingController.js",
+        "ecommerce-backend/backend/controllers/returnController.js",
+        "ecommerce-backend/backend/controllers/supportController.js",
+        "ecommerce-backend/backend/controllers/vendorVerificationController.js",
+        "ecommerce-backend/backend/middlewares/privateUploads.js",
+        "ecommerce-backend/backend/middlewares/vendorVerificationGuard.js",
+        "ecommerce-backend/backend/migrations/007-private-assets.json",
+        "ecommerce-backend/backend/models/PaymentTransaction.js",
+        "ecommerce-backend/backend/models/PrivateAsset.js",
+        "ecommerce-backend/backend/models/ReturnRequest.js",
+        "ecommerce-backend/backend/models/SupportMessage.js",
+        "ecommerce-backend/backend/models/VendorVerification.js",
+        "ecommerce-backend/backend/routes/authRoutes.js",
+        "ecommerce-backend/backend/services/assets/privateAssets.js",
+        "ecommerce-backend/backend/services/assets/resourceEvidence.js",
+        "ecommerce-backend/backend/services/billing/paymentVerificationService.js",
+        "ecommerce-backend/backend/services/returns/returnProofService.js",
+        "ecommerce-backend/backend/services/vendorVerificationPrivacyService.js",
+        "ecommerce-backend/backend/workers/index.js"
+      ],
+      "positiveAndNegativeCoverage": "A valid request committed the evidence. Ineligible orders, concurrent duplicate claims and a staged failure did not create reusable evidence.",
+      "regressionFiles": [
+        "ecommerce-admin/tests/private-evidence.browser.cjs",
+        "ecommerce-backend/backend/tests/integration/asset-lifecycle.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/private-evidence.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/tenant-ownership.integration.test.js",
+        "ecommerce-backend/backend/tests/security-hardening.test.js"
+      ],
+      "executedEvidence": [
+        "batch-04/08-PRIVATE-MEDIA-SECURITY.md",
+        "batch-04/11-SECURITY-REGRESSION-REPORT.md",
+        "batch-04/verification-results.json"
+      ],
+      "migration": "007-private-assets. Review old public links, revoke previous copies and approve retention and restoration before release.",
+      "residualRisk": "Legacy URLs and provider caches remain outside application controls. File safety and storage retention need operational approval.",
+      "independentReview": "Outstanding. Local engineering evidence only.",
       "formalAcceptance": "NOT_ACCEPTED"
     }
   },
@@ -7938,7 +8622,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "S · Subscription and entitlement management",
     "rootCause": "Recovery access and operational access share the same principal without a mandatory write policy.",
@@ -8041,6 +8725,53 @@
       "evidence": [
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
+      "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch04": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Stock mutation lacks the subscription check during billing recovery",
+      "rootCause": "Recovery access and operational access share the same principal without a mandatory write policy.",
+      "implementedCorrection": "Before stock mutation the server now checks operational subscription state and verification eligibility without writing.",
+      "currentBehavior": "Before stock mutation the server now checks operational subscription state and verification eligibility without writing.",
+      "modifiedFiles": [
+        "ecommerce-backend/backend/controllers/analyticsEventController.js",
+        "ecommerce-backend/backend/controllers/growthController.js",
+        "ecommerce-backend/backend/controllers/inventory.js",
+        "ecommerce-backend/backend/controllers/onboardingController.js",
+        "ecommerce-backend/backend/middlewares/auth.js",
+        "ecommerce-backend/backend/middlewares/csrf.js",
+        "ecommerce-backend/backend/middlewares/httpSecurity.js",
+        "ecommerce-backend/backend/middlewares/permission.js",
+        "ecommerce-backend/backend/middlewares/platformAuthorization.js",
+        "ecommerce-backend/backend/middlewares/privateUploads.js",
+        "ecommerce-backend/backend/middlewares/role.js",
+        "ecommerce-backend/backend/middlewares/supportAuth.js",
+        "ecommerce-backend/backend/middlewares/tenant.js",
+        "ecommerce-backend/backend/middlewares/vendorVerificationGuard.js",
+        "ecommerce-backend/backend/models/AnalyticsEvent.js",
+        "ecommerce-backend/backend/routes/analyticsEventRoutes.js",
+        "ecommerce-backend/backend/routes/inventory.js",
+        "ecommerce-backend/backend/services/identity/access.js",
+        "ecommerce-backend/backend/services/orders/orderAnalyticsService.js",
+        "ecommerce-storefront/src/app/[subdomain]/checkout/page.jsx",
+        "ecommerce-storefront/src/utils/analyticsTracker.js"
+      ],
+      "positiveAndNegativeCoverage": "Authorized inventory paths remained available. Expired billing and missing staff capability produced no collection changes.",
+      "regressionFiles": [
+        "ecommerce-backend/backend/tests/integration/authority-boundaries.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/tenant-ownership.integration.test.js",
+        "ecommerce-backend/backend/tests/onboarding.test.js",
+        "ecommerce-backend/backend/tests/security-hardening.test.js"
+      ],
+      "executedEvidence": [
+        "batch-04/04-AUTHORIZATION-POLICY.md",
+        "batch-04/11-SECURITY-REGRESSION-REPORT.md",
+        "batch-04/verification-results.json"
+      ],
+      "migration": "No history repair. Recover missing subscriptions separately and review historical telemetry.",
+      "residualRisk": "Deferred entitlement policy reconciliation and historical reporting comparison remain outstanding.",
+      "independentReview": "Outstanding. Local engineering evidence only.",
       "formalAcceptance": "NOT_ACCEPTED"
     }
   },
@@ -8249,7 +8980,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "IN_PROGRESS",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "V · Testing and production operations",
     "rootCause": "Activity collection has no distinction between browser claims and verified server events.",
@@ -8338,6 +9069,53 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch04": {
+      "previousStatus": "OPEN",
+      "currentStatus": "IN_PROGRESS",
+      "sourceAtEntry": "Anonymous telemetry accepts unverified business and identity references",
+      "rootCause": "Activity collection has no distinction between browser claims and verified server events.",
+      "implementedCorrection": "Public analytics accepts bounded validated observations. Tenant product references are checked. Placed orders come from orders.",
+      "currentBehavior": "Public analytics accepts bounded validated observations. Tenant product references are checked. Placed orders come from orders.",
+      "modifiedFiles": [
+        "ecommerce-backend/backend/controllers/analyticsEventController.js",
+        "ecommerce-backend/backend/controllers/growthController.js",
+        "ecommerce-backend/backend/controllers/inventory.js",
+        "ecommerce-backend/backend/controllers/onboardingController.js",
+        "ecommerce-backend/backend/middlewares/auth.js",
+        "ecommerce-backend/backend/middlewares/csrf.js",
+        "ecommerce-backend/backend/middlewares/httpSecurity.js",
+        "ecommerce-backend/backend/middlewares/permission.js",
+        "ecommerce-backend/backend/middlewares/platformAuthorization.js",
+        "ecommerce-backend/backend/middlewares/privateUploads.js",
+        "ecommerce-backend/backend/middlewares/role.js",
+        "ecommerce-backend/backend/middlewares/supportAuth.js",
+        "ecommerce-backend/backend/middlewares/tenant.js",
+        "ecommerce-backend/backend/middlewares/vendorVerificationGuard.js",
+        "ecommerce-backend/backend/models/AnalyticsEvent.js",
+        "ecommerce-backend/backend/routes/analyticsEventRoutes.js",
+        "ecommerce-backend/backend/routes/inventory.js",
+        "ecommerce-backend/backend/services/identity/access.js",
+        "ecommerce-backend/backend/services/orders/orderAnalyticsService.js",
+        "ecommerce-storefront/src/app/[subdomain]/checkout/page.jsx",
+        "ecommerce-storefront/src/utils/analyticsTracker.js"
+      ],
+      "positiveAndNegativeCoverage": "Valid observations populated analytics. Foreign references and client-asserted business events were rejected.",
+      "regressionFiles": [
+        "ecommerce-backend/backend/tests/integration/authority-boundaries.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/tenant-ownership.integration.test.js",
+        "ecommerce-backend/backend/tests/onboarding.test.js",
+        "ecommerce-backend/backend/tests/security-hardening.test.js"
+      ],
+      "executedEvidence": [
+        "batch-04/04-AUTHORIZATION-POLICY.md",
+        "batch-04/11-SECURITY-REGRESSION-REPORT.md",
+        "batch-04/verification-results.json"
+      ],
+      "migration": "No history repair. Recover missing subscriptions separately and review historical telemetry.",
+      "residualRisk": "Old telemetry remains excluded. Consent, event deduplication and measurement reconciliation still need a separate decision.",
+      "independentReview": "Outstanding. Local engineering evidence only.",
+      "formalAcceptance": "NOT_ACCEPTED"
     }
   },
   {
@@ -8348,7 +9126,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "A · Authorization and identity",
     "rootCause": "Proof completion lacks an atomic commit and uniqueness constraint.",
@@ -8437,6 +9215,48 @@
       "evidence": [
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
+      "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch04": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Phone verification can leave three identity records inconsistent",
+      "rootCause": "Proof completion lacks an atomic commit and uniqueness constraint.",
+      "implementedCorrection": "One transaction consumes the bound code and updates Account, owner and shop, with a canonical unique verified phone index.",
+      "currentBehavior": "One transaction consumes the bound code and updates Account, owner and shop, with a canonical unique verified phone index.",
+      "modifiedFiles": [
+        "ecommerce-admin/src/auth/PasswordResetForm.jsx",
+        "ecommerce-backend/backend/controllers/authController.js",
+        "ecommerce-backend/backend/controllers/vendorVerificationController.js",
+        "ecommerce-backend/backend/migrations/006-identity.json",
+        "ecommerce-backend/backend/models/Account.js",
+        "ecommerce-backend/backend/models/PasswordReset.js",
+        "ecommerce-backend/backend/routes/authRoutes.js",
+        "ecommerce-backend/backend/services/identity/access.js",
+        "ecommerce-backend/backend/services/identity/actorTransitions.js",
+        "ecommerce-backend/backend/services/identity/keys.js",
+        "ecommerce-backend/backend/services/identity/proofMac.js",
+        "ecommerce-backend/backend/services/identity/revisions.js",
+        "ecommerce-backend/backend/services/identity/session.js",
+        "ecommerce-backend/backend/services/passwordResetService.js",
+        "ecommerce-storefront/src/components/account/CustomerTabs.jsx",
+        "ecommerce-storefront/src/components/account/PasswordResetFlow.jsx"
+      ],
+      "positiveAndNegativeCoverage": "A valid challenge updated all projections. Concurrent competing claims, wrong owner, replay and partial-write rollback were exercised.",
+      "regressionFiles": [
+        "ecommerce-backend/backend/tests/integration/credential-recovery.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/otp-key-rotation.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/session-authority.integration.test.js",
+        "ecommerce-backend/backend/tests/password-reset.test.js"
+      ],
+      "executedEvidence": [
+        "batch-04/02-SESSION-AND-PASSWORD-SECURITY.md",
+        "batch-04/11-SECURITY-REGRESSION-REPORT.md",
+        "batch-04/verification-results.json"
+      ],
+      "migration": "006-identity before verified phone claims. Discard earlier outstanding reset proofs.",
+      "residualRisk": "Identity adjudication, delivery behavior, enrollment and recovery communications require operational verification.",
+      "independentReview": "Outstanding. Local engineering evidence only.",
       "formalAcceptance": "NOT_ACCEPTED"
     }
   },
@@ -8645,7 +9465,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "A · Authorization and identity",
     "rootCause": "No transaction or durable recovery marker spans provisioning.",
@@ -8722,6 +9542,48 @@
       "evidence": [
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
+      "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch04": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Support invitation acceptance is not atomic",
+      "rootCause": "No transaction or durable recovery marker spans provisioning.",
+      "implementedCorrection": "Support enrollment checks the current inviter and commits account, actor, profile, proof and audit together.",
+      "currentBehavior": "Support enrollment checks the current inviter and commits account, actor, profile, proof and audit together.",
+      "modifiedFiles": [
+        "ecommerce-admin/src/pages/SupportInvite.jsx",
+        "ecommerce-admin/src/pages/dashboard/StaffPermissions.jsx",
+        "ecommerce-backend/backend/controllers/supportController.js",
+        "ecommerce-backend/backend/controllers/userController.js",
+        "ecommerce-backend/backend/migrations/006-identity.json",
+        "ecommerce-backend/backend/models/StaffInvitation.js",
+        "ecommerce-backend/backend/models/SuperAdminInvitation.js",
+        "ecommerce-backend/backend/models/SupportStaffInvitation.js",
+        "ecommerce-backend/backend/routes/authRoutes.js",
+        "ecommerce-backend/backend/services/staff/invitations.js",
+        "ecommerce-backend/backend/services/staff/staffCapacityService.js",
+        "ecommerce-backend/backend/services/support/supportNotificationService.js",
+        "ecommerce-backend/backend/validations/userValidation.js"
+      ],
+      "positiveAndNegativeCoverage": "Authorized acceptance succeeded. Duplicate, expired and revoked invitations and failed provisioning remained inert.",
+      "regressionFiles": [
+        "ecommerce-admin/tests/staff-invitations.browser.cjs",
+        "ecommerce-admin/tests/super-admin-registration.browser.cjs",
+        "ecommerce-backend/backend/tests/integration/job-retention.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/staff-management.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/super-admin-registration.integration.test.js",
+        "ecommerce-backend/backend/tests/staff-management.test.js",
+        "ecommerce-backend/backend/tests/support-center.test.js"
+      ],
+      "executedEvidence": [
+        "batch-04/03-STAFF-INVITATION-IMPLEMENTATION.md",
+        "batch-04/11-SECURITY-REGRESSION-REPORT.md",
+        "batch-04/verification-results.json"
+      ],
+      "migration": "Apply 006-identity and retire old invite links and queued link payloads. Reissue manually under current authority.",
+      "residualRisk": "Actual transport and quota reconciliation on historical shops are unverified.",
+      "independentReview": "Outstanding. Local engineering evidence only.",
       "formalAcceptance": "NOT_ACCEPTED"
     }
   },
@@ -8829,6 +9691,52 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch04": {
+      "previousStatus": "BLOCKED",
+      "currentStatus": "BLOCKED",
+      "sourceAtEntry": "Session binding assumes legacy and membership shop records agree",
+      "rootCause": "No equality invariant compares both shop IDs and role sources on this path.",
+      "implementedCorrection": "The resolver checks every reciprocal link, current role and grant before setting tenant authority. Legacy auto-linking is retired.",
+      "currentBehavior": "The resolver checks every reciprocal link, current role and grant before setting tenant authority. Legacy auto-linking is retired.",
+      "modifiedFiles": [
+        "ecommerce-admin/src/auth/LoginForm.jsx",
+        "ecommerce-admin/src/pages/dashboard/customers/CustomerList.jsx",
+        "ecommerce-backend/backend/controllers/authController.js",
+        "ecommerce-backend/backend/controllers/identityTransitionController.js",
+        "ecommerce-backend/backend/controllers/userController.js",
+        "ecommerce-backend/backend/middlewares/auth.js",
+        "ecommerce-backend/backend/migrations/identityReview.js",
+        "ecommerce-backend/backend/models/Account.js",
+        "ecommerce-backend/backend/models/ShopMembership.js",
+        "ecommerce-backend/backend/models/StaffPermission.js",
+        "ecommerce-backend/backend/models/User.js",
+        "ecommerce-backend/backend/scripts/migrate-accounts-memberships.js",
+        "ecommerce-backend/backend/services/identity/access.js",
+        "ecommerce-backend/backend/services/identity/actorTransitions.js",
+        "ecommerce-backend/backend/services/identity/keys.js",
+        "ecommerce-backend/backend/services/identity/proofMac.js",
+        "ecommerce-backend/backend/services/identity/revisions.js",
+        "ecommerce-backend/backend/services/identity/session.js"
+      ],
+      "positiveAndNegativeCoverage": "Valid cross-workspace access succeeded. Conflicting links, missing grants and unlinked history were denied. Read-only review detected conflicts.",
+      "regressionFiles": [
+        "ecommerce-admin/tests/actor-workspaces.browser.cjs",
+        "ecommerce-backend/backend/tests/identity-migration-retired.test.js",
+        "ecommerce-backend/backend/tests/integration/account-transitions.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/platform-plan.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/session-authority.integration.test.js",
+        "ecommerce-backend/backend/tests/platform-plan-policy.test.js"
+      ],
+      "executedEvidence": [
+        "batch-04/01-IDENTITY-ARCHITECTURE.md",
+        "batch-04/11-SECURITY-REGRESSION-REPORT.md",
+        "batch-04/verification-results.json"
+      ],
+      "migration": "006-identity, fresh login, count-only conflict review and separately approved remediation.",
+      "residualRisk": "Historical records still need separately authorized ownership review.",
+      "independentReview": "Outstanding. Local engineering evidence only.",
+      "formalAcceptance": "NOT_ACCEPTED"
     }
   },
   {
@@ -8839,7 +9747,7 @@
     "originalReleaseGate": true,
     "validationStatus": "BLOCKED",
     "classification": "REQUIRES_RUNTIME_VERIFICATION",
-    "implementationStatus": "BLOCKED",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "A · Authorization and identity",
     "rootCause": "Old-format principals follow a different lifecycle policy.",
@@ -8935,6 +9843,52 @@
         "batch-03/05-COD-COLLECTION-AND-REMITTANCE.md",
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
+      "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch04": {
+      "previousStatus": "BLOCKED",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Legacy session format has incomplete revocation coverage",
+      "rootCause": "Old-format principals follow a different lifecycle policy.",
+      "implementedCorrection": "Only versioned, pinned sessions are accepted. Explicit recent authentication and current revisions also govern platform access.",
+      "currentBehavior": "Only versioned, pinned sessions are accepted. Explicit recent authentication and current revisions also govern platform access.",
+      "modifiedFiles": [
+        "ecommerce-admin/src/auth/LoginForm.jsx",
+        "ecommerce-admin/src/pages/dashboard/customers/CustomerList.jsx",
+        "ecommerce-backend/backend/controllers/authController.js",
+        "ecommerce-backend/backend/controllers/identityTransitionController.js",
+        "ecommerce-backend/backend/controllers/userController.js",
+        "ecommerce-backend/backend/middlewares/auth.js",
+        "ecommerce-backend/backend/migrations/identityReview.js",
+        "ecommerce-backend/backend/models/Account.js",
+        "ecommerce-backend/backend/models/ShopMembership.js",
+        "ecommerce-backend/backend/models/StaffPermission.js",
+        "ecommerce-backend/backend/models/User.js",
+        "ecommerce-backend/backend/scripts/migrate-accounts-memberships.js",
+        "ecommerce-backend/backend/services/identity/access.js",
+        "ecommerce-backend/backend/services/identity/actorTransitions.js",
+        "ecommerce-backend/backend/services/identity/keys.js",
+        "ecommerce-backend/backend/services/identity/proofMac.js",
+        "ecommerce-backend/backend/services/identity/revisions.js",
+        "ecommerce-backend/backend/services/identity/session.js"
+      ],
+      "positiveAndNegativeCoverage": "New sessions survived retained-key rotation. Legacy tokens, retired keys and reactivated stale sessions were refused.",
+      "regressionFiles": [
+        "ecommerce-admin/tests/actor-workspaces.browser.cjs",
+        "ecommerce-backend/backend/tests/identity-migration-retired.test.js",
+        "ecommerce-backend/backend/tests/integration/account-transitions.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/platform-plan.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/session-authority.integration.test.js",
+        "ecommerce-backend/backend/tests/platform-plan-policy.test.js"
+      ],
+      "executedEvidence": [
+        "batch-04/01-IDENTITY-ARCHITECTURE.md",
+        "batch-04/11-SECURITY-REGRESSION-REPORT.md",
+        "batch-04/verification-results.json"
+      ],
+      "migration": "006-identity, fresh login, count-only conflict review and separately approved remediation.",
+      "residualRisk": "Legacy account links, role conflicts and interrupted rollouts require controlled reconciliation.",
+      "independentReview": "Outstanding. Local engineering evidence only.",
       "formalAcceptance": "NOT_ACCEPTED"
     }
   },
@@ -9322,7 +10276,7 @@
     "originalReleaseGate": false,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "A · Authorization and identity",
     "rootCause": "Client cache lifetime is independent of the CSRF cookie.",
@@ -9418,6 +10372,50 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch04": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Cached CSRF tokens cause a failed write after expiry or rotation",
+      "rootCause": "Client cache lifetime is independent of the CSRF cookie.",
+      "implementedCorrection": "A single session-scoped refresh retries only a pre-handler CSRF rejection. Concurrent requests share refresh work.",
+      "currentBehavior": "A single session-scoped refresh retries only a pre-handler CSRF rejection. Concurrent requests share refresh work.",
+      "modifiedFiles": [
+        "ecommerce-admin/src/App.jsx",
+        "ecommerce-admin/src/api/api.js",
+        "ecommerce-admin/src/context/AuthContext.jsx",
+        "ecommerce-admin/vite.config.js",
+        "ecommerce-backend/backend/app.js",
+        "ecommerce-backend/backend/middlewares/csrf.js",
+        "ecommerce-backend/backend/middlewares/httpSecurity.js",
+        "ecommerce-backend/backend/middlewares/tenant.js",
+        "ecommerce-storefront/src/api/api.js",
+        "ecommerce-storefront/src/app/api/[...path]/route.js",
+        "ecommerce-storefront/src/context/AuthContext.js",
+        "ecommerce-storefront/src/lib/storefrontProxy.mjs",
+        "ecommerce-storefront/src/lib/storefrontServer.js",
+        "packages/http/browser.mjs"
+      ],
+      "positiveAndNegativeCoverage": "Two writes after key rotation committed one guarded transition. Foreign-origin and stale-session cases were rejected.",
+      "regressionFiles": [
+        "ecommerce-admin/tests/actor-workspaces.browser.cjs",
+        "ecommerce-admin/tests/checkout-recovery.browser.cjs",
+        "ecommerce-admin/tests/http-boundary.browser.cjs",
+        "ecommerce-admin/tests/storage-disabled-checkout.browser.cjs",
+        "ecommerce-backend/backend/tests/csrf.test.js",
+        "ecommerce-backend/backend/tests/custom-domain.test.js",
+        "ecommerce-backend/backend/tests/http-security.test.js",
+        "ecommerce-backend/backend/tests/integration/http-security.integration.test.js"
+      ],
+      "executedEvidence": [
+        "batch-04/10-HTTP-AND-BROWSER-SECURITY.md",
+        "batch-04/11-SECURITY-REGRESSION-REPORT.md",
+        "batch-04/verification-results.json"
+      ],
+      "migration": "Coordinate exact origins, trusted proxy configuration, signing material and client rollout.",
+      "residualRisk": "Real HTTPS, forwarding, merchant DNS, custom-domain cookies and multiple browsers remain unobserved.",
+      "independentReview": "Outstanding. Local engineering evidence only.",
+      "formalAcceptance": "NOT_ACCEPTED"
     }
   },
   {
@@ -9510,6 +10508,40 @@
       "evidence": [
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
+      "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch04": {
+      "previousStatus": "BLOCKED",
+      "currentStatus": "BLOCKED",
+      "sourceAtEntry": "Courier data encryption can depend on the login signing key",
+      "rootCause": "Storage encryption and session keys can share a rotation lifecycle.",
+      "implementedCorrection": "New courier credentials bind field, tenant, environment and version under an independent encryption ring. Old login-key fallback is gone.",
+      "currentBehavior": "New courier credentials bind field, tenant, environment and version under an independent encryption ring. Old login-key fallback is gone.",
+      "modifiedFiles": [
+        "ecommerce-backend/backend/services/courierConfigService.js",
+        "ecommerce-backend/backend/services/identity/keys.js",
+        "ecommerce-backend/backend/services/identity/proofMac.js",
+        "ecommerce-backend/backend/services/orders/orderAccessService.js",
+        "ecommerce-backend/backend/services/orders/shippingRateService.js",
+        "ecommerce-backend/backend/services/pathaoService.js",
+        "ecommerce-backend/backend/services/pathaoSyncJobService.js",
+        "ecommerce-backend/backend/services/redx/redxService.js",
+        "ecommerce-backend/backend/utils/secretCrypto.js"
+      ],
+      "positiveAndNegativeCoverage": "Retained-key reads succeeded. Tamper, field swap, tenant swap and missing keys were rejected.",
+      "regressionFiles": [
+        "ecommerce-backend/backend/tests/credential-separation.test.js",
+        "ecommerce-backend/backend/tests/integration/otp-key-rotation.integration.test.js",
+        "ecommerce-backend/backend/tests/shipping-configuration.test.js"
+      ],
+      "executedEvidence": [
+        "batch-04/09-CREDENTIAL-AND-KEY-MANAGEMENT.md",
+        "batch-04/11-SECURITY-REGRESSION-REPORT.md",
+        "batch-04/verification-results.json"
+      ],
+      "migration": "Provision independent key rings. Re-enroll legacy credentials or approve scoped migration and rollback separately.",
+      "residualRisk": "Re-enrollment or a separately approved historical recovery is required. Provider qualification has not occurred.",
+      "independentReview": "Outstanding. Local engineering evidence only.",
       "formalAcceptance": "NOT_ACCEPTED"
     }
   },
@@ -10318,7 +11350,7 @@
     "originalReleaseGate": false,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "A · Authorization and identity",
     "rootCause": "Proxy scope is independent of the storefront API contract.",
@@ -10409,6 +11441,50 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch04": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "The storefront forwards a broader API surface than the shopper needs",
+      "rootCause": "Proxy scope is independent of the storefront API contract.",
+      "implementedCorrection": "The storefront proxy accepts named shopper routes and methods only. It restricts headers, cookies and signed forwarding.",
+      "currentBehavior": "The storefront proxy accepts named shopper routes and methods only. It restricts headers, cookies and signed forwarding.",
+      "modifiedFiles": [
+        "ecommerce-admin/src/App.jsx",
+        "ecommerce-admin/src/api/api.js",
+        "ecommerce-admin/src/context/AuthContext.jsx",
+        "ecommerce-admin/vite.config.js",
+        "ecommerce-backend/backend/app.js",
+        "ecommerce-backend/backend/middlewares/csrf.js",
+        "ecommerce-backend/backend/middlewares/httpSecurity.js",
+        "ecommerce-backend/backend/middlewares/tenant.js",
+        "ecommerce-storefront/src/api/api.js",
+        "ecommerce-storefront/src/app/api/[...path]/route.js",
+        "ecommerce-storefront/src/context/AuthContext.js",
+        "ecommerce-storefront/src/lib/storefrontProxy.mjs",
+        "ecommerce-storefront/src/lib/storefrontServer.js",
+        "packages/http/browser.mjs"
+      ],
+      "positiveAndNegativeCoverage": "Public storefront checkout and reports worked. Dashboard routes and invalid host or method combinations were rejected.",
+      "regressionFiles": [
+        "ecommerce-admin/tests/actor-workspaces.browser.cjs",
+        "ecommerce-admin/tests/checkout-recovery.browser.cjs",
+        "ecommerce-admin/tests/http-boundary.browser.cjs",
+        "ecommerce-admin/tests/storage-disabled-checkout.browser.cjs",
+        "ecommerce-backend/backend/tests/csrf.test.js",
+        "ecommerce-backend/backend/tests/custom-domain.test.js",
+        "ecommerce-backend/backend/tests/http-security.test.js",
+        "ecommerce-backend/backend/tests/integration/http-security.integration.test.js"
+      ],
+      "executedEvidence": [
+        "batch-04/10-HTTP-AND-BROWSER-SECURITY.md",
+        "batch-04/11-SECURITY-REGRESSION-REPORT.md",
+        "batch-04/verification-results.json"
+      ],
+      "migration": "Coordinate exact origins, trusted proxy configuration, signing material and client rollout.",
+      "residualRisk": "Real HTTPS, forwarding, merchant DNS, custom-domain cookies and multiple browsers remain unobserved.",
+      "independentReview": "Outstanding. Local engineering evidence only.",
+      "formalAcceptance": "NOT_ACCEPTED"
     }
   },
   {
@@ -10495,6 +11571,50 @@
       "evidence": [
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
+      "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch04": {
+      "previousStatus": "BLOCKED",
+      "currentStatus": "BLOCKED",
+      "sourceAtEntry": "Late session checks can replace a more recent sign-in",
+      "rootCause": "No generation counter or cancellation coordinates outstanding session reads with mutations.",
+      "implementedCorrection": "The clients invalidate obsolete restoration results using session generations and distinguish network failure from authenticated state.",
+      "currentBehavior": "The clients invalidate obsolete restoration results using session generations and distinguish network failure from authenticated state.",
+      "modifiedFiles": [
+        "ecommerce-admin/src/App.jsx",
+        "ecommerce-admin/src/api/api.js",
+        "ecommerce-admin/src/context/AuthContext.jsx",
+        "ecommerce-admin/vite.config.js",
+        "ecommerce-backend/backend/app.js",
+        "ecommerce-backend/backend/middlewares/csrf.js",
+        "ecommerce-backend/backend/middlewares/httpSecurity.js",
+        "ecommerce-backend/backend/middlewares/tenant.js",
+        "ecommerce-storefront/src/api/api.js",
+        "ecommerce-storefront/src/app/api/[...path]/route.js",
+        "ecommerce-storefront/src/context/AuthContext.js",
+        "ecommerce-storefront/src/lib/storefrontProxy.mjs",
+        "ecommerce-storefront/src/lib/storefrontServer.js",
+        "packages/http/browser.mjs"
+      ],
+      "positiveAndNegativeCoverage": "State ordering and concurrent authenticated browser actions were exercised. Complete cross-tab and offline coverage remains outstanding.",
+      "regressionFiles": [
+        "ecommerce-admin/tests/actor-workspaces.browser.cjs",
+        "ecommerce-admin/tests/checkout-recovery.browser.cjs",
+        "ecommerce-admin/tests/http-boundary.browser.cjs",
+        "ecommerce-admin/tests/storage-disabled-checkout.browser.cjs",
+        "ecommerce-backend/backend/tests/csrf.test.js",
+        "ecommerce-backend/backend/tests/custom-domain.test.js",
+        "ecommerce-backend/backend/tests/http-security.test.js",
+        "ecommerce-backend/backend/tests/integration/http-security.integration.test.js"
+      ],
+      "executedEvidence": [
+        "batch-04/10-HTTP-AND-BROWSER-SECURITY.md",
+        "batch-04/11-SECURITY-REGRESSION-REPORT.md",
+        "batch-04/verification-results.json"
+      ],
+      "migration": "Coordinate exact origins, trusted proxy configuration, signing material and client rollout.",
+      "residualRisk": "Exercise delayed restoration across production origins, multiple tabs and connectivity changes under representative browser policies.",
+      "independentReview": "Outstanding. Local engineering evidence only.",
       "formalAcceptance": "NOT_ACCEPTED"
     }
   },
@@ -12553,7 +13673,7 @@
     "originalReleaseGate": false,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "F · Frontend and publishing synchronization",
     "rootCause": "File URL lifetime follows rendering instead of file selection and removal.",
@@ -12639,6 +13759,34 @@
       "evidence": [
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
+      "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch04": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Return proof previews create new object URLs on every render",
+      "rootCause": "File URL lifetime follows rendering instead of file selection and removal.",
+      "implementedCorrection": "Preview URLs are allocated by selected file and released when that selection or component is retired.",
+      "currentBehavior": "Preview URLs are allocated by selected file and released when that selection or component is retired.",
+      "modifiedFiles": [
+        "ecommerce-admin/src/api/privateEvidence.js",
+        "ecommerce-admin/src/pages/dashboard/Returns.jsx",
+        "ecommerce-storefront/src/app/[subdomain]/track/page.jsx",
+        "ecommerce-storefront/src/hooks/useReturnPreviews.js"
+      ],
+      "positiveAndNegativeCoverage": "Lifecycle doubles verified reuse, removal and unmount on both return forms. Browser support downloads were tested separately.",
+      "regressionFiles": [
+        "ecommerce-admin/tests/private-evidence.browser.cjs",
+        "ecommerce-backend/backend/tests/return-preview-lifecycle.test.js"
+      ],
+      "executedEvidence": [
+        "batch-04/08B-PRIVATE-MEDIA-INTEGRATIONS.md",
+        "batch-04/11-SECURITY-REGRESSION-REPORT.md",
+        "batch-04/verification-results.json"
+      ],
+      "migration": "No persistent migration. Release both clients together.",
+      "residualRisk": "Real-device memory profiling and upload cancellation remain operational checks.",
+      "independentReview": "Outstanding. Local engineering evidence only.",
       "formalAcceptance": "NOT_ACCEPTED"
     }
   },
@@ -15425,7 +16573,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "T · Tenant isolation and ownership",
     "rootCause": "The combined response applies a single permission to multiple sensitive sections.",
@@ -15544,6 +16692,47 @@
       "evidence": [
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
+      "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch04": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Shop summaries bundle billing, risk and audit details for support readers",
+      "rootCause": "The combined response applies a single permission to multiple sensitive sections.",
+      "implementedCorrection": "Shop summaries, search and previews project by platform capability. SuperAdmin events require dedicated access.",
+      "currentBehavior": "Shop summaries, search and previews project by platform capability. SuperAdmin events require dedicated access.",
+      "modifiedFiles": [
+        "ecommerce-backend/backend/controllers/authController.js",
+        "ecommerce-backend/backend/controllers/inventory.js",
+        "ecommerce-backend/backend/controllers/notificationController.js",
+        "ecommerce-backend/backend/controllers/platformNotificationController.js",
+        "ecommerce-backend/backend/controllers/superAdminController.js",
+        "ecommerce-backend/backend/controllers/supportController.js",
+        "ecommerce-backend/backend/middlewares/supportAuth.js",
+        "ecommerce-backend/backend/routes/inventory.js",
+        "ecommerce-backend/backend/scripts/check-notification-config.js",
+        "ecommerce-backend/backend/services/notificationService.js",
+        "ecommerce-backend/backend/services/orders/orderAnalyticsService.js",
+        "ecommerce-backend/backend/services/orders/orderQueryService.js",
+        "ecommerce-backend/backend/services/shopEventNotificationService.js",
+        "ecommerce-backend/backend/services/support/supportNotificationService.js",
+        "ecommerce-backend/backend/services/vendorNotificationEmailService.js"
+      ],
+      "positiveAndNegativeCoverage": "Platform readers received a directory but were denied unrelated billing, abuse, verification, audit and inbox data.",
+      "regressionFiles": [
+        "ecommerce-backend/backend/tests/integration/authority-boundaries.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/platform-plan.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/response-privacy.integration.test.js",
+        "ecommerce-backend/backend/tests/platform-plan-policy.test.js"
+      ],
+      "executedEvidence": [
+        "batch-04/07-RESPONSE-PRIVACY.md",
+        "batch-04/11-SECURITY-REGRESSION-REPORT.md",
+        "batch-04/verification-results.json"
+      ],
+      "migration": "No data rewrite. Re-evaluate existing grants and metadata at read time.",
+      "residualRisk": "Earlier exports, external messages and retained copies require independent review.",
+      "independentReview": "Outstanding. Local engineering evidence only.",
       "formalAcceptance": "NOT_ACCEPTED"
     }
   },
@@ -17682,7 +18871,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "A · Authorization and identity",
     "rootCause": "The route layer assumes a permission hierarchy the resolver does not implement.",
@@ -17771,6 +18960,47 @@
       "evidence": [
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
+      "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch04": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Support leads and technical support lack the ticket reader grant used by detail views",
+      "rootCause": "The route layer assumes a permission hierarchy the resolver does not implement.",
+      "implementedCorrection": "Read-all support roles can open ticket details. Assigned-only actors have narrower query and note scopes.",
+      "currentBehavior": "Read-all support roles can open ticket details. Assigned-only actors have narrower query and note scopes.",
+      "modifiedFiles": [
+        "ecommerce-backend/backend/controllers/authController.js",
+        "ecommerce-backend/backend/controllers/inventory.js",
+        "ecommerce-backend/backend/controllers/notificationController.js",
+        "ecommerce-backend/backend/controllers/platformNotificationController.js",
+        "ecommerce-backend/backend/controllers/superAdminController.js",
+        "ecommerce-backend/backend/controllers/supportController.js",
+        "ecommerce-backend/backend/middlewares/supportAuth.js",
+        "ecommerce-backend/backend/routes/inventory.js",
+        "ecommerce-backend/backend/scripts/check-notification-config.js",
+        "ecommerce-backend/backend/services/notificationService.js",
+        "ecommerce-backend/backend/services/orders/orderAnalyticsService.js",
+        "ecommerce-backend/backend/services/orders/orderQueryService.js",
+        "ecommerce-backend/backend/services/shopEventNotificationService.js",
+        "ecommerce-backend/backend/services/support/supportNotificationService.js",
+        "ecommerce-backend/backend/services/vendorNotificationEmailService.js"
+      ],
+      "positiveAndNegativeCoverage": "Read-all and assigned-reader tests covered counts, own ticket, foreign assignment and internal notes.",
+      "regressionFiles": [
+        "ecommerce-backend/backend/tests/integration/authority-boundaries.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/platform-plan.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/response-privacy.integration.test.js",
+        "ecommerce-backend/backend/tests/platform-plan-policy.test.js"
+      ],
+      "executedEvidence": [
+        "batch-04/07-RESPONSE-PRIVACY.md",
+        "batch-04/11-SECURITY-REGRESSION-REPORT.md",
+        "batch-04/verification-results.json"
+      ],
+      "migration": "No data rewrite. Re-evaluate existing grants and metadata at read time.",
+      "residualRisk": "Earlier exports, external messages and retained copies require independent review.",
+      "independentReview": "Outstanding. Local engineering evidence only.",
       "formalAcceptance": "NOT_ACCEPTED"
     }
   },
@@ -18021,7 +19251,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "IN_PROGRESS",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "T · Tenant isolation and ownership",
     "rootCause": "The URL is a reference to an external source whose ownership, retention and integrity are unverified.",
@@ -18121,6 +19351,54 @@
         "batch-03/05-COD-COLLECTION-AND-REMITTANCE.md",
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
+      "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch04": {
+      "previousStatus": "OPEN",
+      "currentStatus": "IN_PROGRESS",
+      "sourceAtEntry": "Payment proof links leave platform custody",
+      "rootCause": "The URL is a reference to an external source whose ownership, retention and integrity are unverified.",
+      "implementedCorrection": "Manual payment submissions reject external screenshot links. A private file binds to its scoped payment and invoice and requires elevated review.",
+      "currentBehavior": "Manual payment submissions reject external screenshot links. A private file binds to its scoped payment and invoice and requires elevated review.",
+      "modifiedFiles": [
+        "ecommerce-admin/src/api/privateEvidence.js",
+        "ecommerce-admin/src/pages/superadmin/VendorVerifications.jsx",
+        "ecommerce-backend/backend/controllers/billingController.js",
+        "ecommerce-backend/backend/controllers/returnController.js",
+        "ecommerce-backend/backend/controllers/supportController.js",
+        "ecommerce-backend/backend/controllers/vendorVerificationController.js",
+        "ecommerce-backend/backend/middlewares/privateUploads.js",
+        "ecommerce-backend/backend/middlewares/vendorVerificationGuard.js",
+        "ecommerce-backend/backend/migrations/007-private-assets.json",
+        "ecommerce-backend/backend/models/PaymentTransaction.js",
+        "ecommerce-backend/backend/models/PrivateAsset.js",
+        "ecommerce-backend/backend/models/ReturnRequest.js",
+        "ecommerce-backend/backend/models/SupportMessage.js",
+        "ecommerce-backend/backend/models/VendorVerification.js",
+        "ecommerce-backend/backend/routes/authRoutes.js",
+        "ecommerce-backend/backend/services/assets/privateAssets.js",
+        "ecommerce-backend/backend/services/assets/resourceEvidence.js",
+        "ecommerce-backend/backend/services/billing/paymentVerificationService.js",
+        "ecommerce-backend/backend/services/returns/returnProofService.js",
+        "ecommerce-backend/backend/services/vendorVerificationPrivacyService.js",
+        "ecommerce-backend/backend/workers/index.js"
+      ],
+      "positiveAndNegativeCoverage": "Authorized reviewer access succeeded. Foreign invoices, old links and unauthorized sessions exposed no bytes.",
+      "regressionFiles": [
+        "ecommerce-admin/tests/private-evidence.browser.cjs",
+        "ecommerce-backend/backend/tests/integration/asset-lifecycle.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/private-evidence.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/tenant-ownership.integration.test.js",
+        "ecommerce-backend/backend/tests/security-hardening.test.js"
+      ],
+      "executedEvidence": [
+        "batch-04/08-PRIVATE-MEDIA-SECURITY.md",
+        "batch-04/11-SECURITY-REGRESSION-REPORT.md",
+        "batch-04/verification-results.json"
+      ],
+      "migration": "007-private-assets. Review old public links, revoke previous copies and approve retention and restoration before release.",
+      "residualRisk": "Historical proof custody and attribution plus operator retention approval remain outstanding.",
+      "independentReview": "Outstanding. Local engineering evidence only.",
       "formalAcceptance": "NOT_ACCEPTED"
     }
   }

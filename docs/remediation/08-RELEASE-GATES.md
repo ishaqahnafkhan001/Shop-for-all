@@ -1,5 +1,19 @@
 # Release gates
 
+## Batch 4 decision · 12 December 2026
+
+**BLOCKED.** The [current report](batch-04/13-BATCH-04-SUMMARY.md), [regression evidence](batch-04/11-SECURITY-REGRESSION-REPORT.md) and [outstanding gates](batch-04/12-REMAINING-BLOCKERS.md) supersede prior checkpoint decisions. Keep all 108 original launch flags. There are zero formal verifications.
+
+|Gate|Local observation|Release requirement|
+|---|---|---|
+|Identity|Current membership, session versions and atomic recovery exercised|Review historical conflicts and contacts, approve 006 and rehearsed reauthentication|
+|Tenant and HTTP|Real isolated API, Chrome and worker regressions passed|Independently review indirect ownership, TLS, proxy, custom domains and browser restoration|
+|Evidence and keys|Encrypted registry and rotation tests passed|Approve 007, escrow restore, legacy custody, key inventory and provider qualification|
+|Finance|COD only, dual authorization tested with a verifier double|Keep production approval and live dispatch disabled pending operational evidence, dispute and provider approval|
+|Database and CI|437 indexes, authenticated local role tests, isolated builds and workload passed|Rehearse restoration and supervised workers, observe hosted CI, advisory and independent security checks|
+
+The local offline heuristic returned five synthetic candidates. No cloud scan occurred. CO-05 stays contained. Earlier records below are historical.
+
 ## Batch 3 decision · 12 December 2026
 
 **BLOCKED.** The [Batch 3 blockers](batch-03/10-REMAINING-RELEASE-BLOCKERS.md) and [local evidence](batch-03/09-REGRESSION-VERIFICATION.md) supersede earlier current-state assessments. Preserve all original 108 pre-launch flags and zero formal verifications.

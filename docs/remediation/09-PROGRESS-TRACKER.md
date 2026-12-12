@@ -1,5 +1,17 @@
 # Production remediation tracker · 12 December 2026
 
+## Batch 4 · Release BLOCKED
+
+[Acceptance report](batch-04/13-BATCH-04-SUMMARY.md) · [Machine-readable evidence](batch-04/verification-results.json) · [Register](10-ISSUE-STATUS.json) · [Remaining blockers](batch-04/12-REMAINING-BLOCKERS.md)
+
+The current review covers 153 original findings and preserves 108 launch flags. Thirty register rows include new batch04 assessments. Twenty-three moved to FIXED_PENDING_REVIEW, three to IN_PROGRESS and four retain explicit blockers following partial corrections. The prior 20 pending findings remain pending independent review. CO-05 remains contained.
+
+|OPEN|BLOCKED|IN_PROGRESS|CONTAINED|FIXED_PENDING_REVIEW|VERIFIED|
+|---:|---:|---:|---:|---:|---:|
+|87|12|10|1|43|0|
+
+Checkpoints 888d3ab, e03f5e8, dbfc64a and 16adb08 cover identity, authorization, private evidence and local verification. The final isolated suites passed 879 backend, 67 admin, 276 integration and 17 browser cases, including all 13 original P0 cases within integration. Hosted CI, provider acceptance and cloud scanning remain outstanding. Earlier entries below describe prior revisions.
+
 ## Batch 3 · Release BLOCKED
 
 [Batch summary](batch-03/11-BATCH-03-SUMMARY.md) · [Evidence](batch-03/verification-results.json) · [Issue register](10-ISSUE-STATUS.json) · [Release blockers](batch-03/10-REMAINING-RELEASE-BLOCKERS.md)
