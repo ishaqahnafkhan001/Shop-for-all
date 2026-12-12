@@ -369,7 +369,7 @@ test('research drafts receive only exact-model facts carrying provider citations
     const lines = ['Acme X10 | Supports two inputs. [1]', 'Acme X10 Pro | Has four inputs. [2]', 'Acme X10 | Uncited rumor.'];
     const text = lines.join('\n');
     const result = await generateProductContentSuggestion({
-        body: { title: 'Acme X10', sellerFacts: { brand: 'Acme', model: 'X10' }, requestedSections: ['description'] },
+        body: { title: 'Acme X10', webSearchEnabled: true, sellerFacts: { brand: 'Acme', model: 'X10' }, requestedSections: ['description'] },
         providerOptions: { config: { apiKey: 'mock', model: 'gpt-4.1-mini', operationTimeoutMs: 3000, attemptTimeoutMs: 2000, outputTokens: 2000 },
             clientFactory: () => ({ responses: { create: async body => {
                 inputs.push(body);
@@ -392,7 +392,8 @@ test('research drafts receive only exact-model facts carrying provider citations
 });
 
 test('web search switch controls tool use for multipart and JSON without skipping the draft', async () => {
-    for (const [setting, expected] of [['false', false], [false, false], ['true', true], [true, true], [undefined, true]]) {
+    // Missing values grant no permission for an additional paid search.
+    for (const [setting, expected] of [['false', false], [false, false], ['true', true], [true, true], [undefined, false], ['yes', false], [1, false]]) {
         const requests = [];
         const result = await generateProductContentSuggestion({
             body: { title: 'Cotton shirt', requestedSections: ['description'], webSearchEnabled: setting },

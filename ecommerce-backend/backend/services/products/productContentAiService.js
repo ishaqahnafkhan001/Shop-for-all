@@ -537,11 +537,11 @@ const buildPrompt = (context = {}, imageCount = 0, { strictRetry = false } = {})
 
 const getProviderFailureCode = error => classifyProviderError(error);
 
-const callProvider = ({ prompt, imageParts, session, sections }) => {
+const callProvider = ({ prompt, imageParts, session, sections, repair = false }) => {
     const fields = [...new Set(sections.flatMap(section => section === 'seo' ? ['seoTitle', 'seoDescription'] : section === 'sellingPoints' ? ['whyBuy'] : [section]))];
     const schema = { ...PRODUCT_CONTENT_RESPONSE_SCHEMA, required: fields,
         properties: Object.fromEntries([...fields, 'imageAnalysis', 'confidenceNotes'].map(key => [key, PRODUCT_CONTENT_RESPONSE_SCHEMA.properties[key]])) };
-    return session.generate({ prompt: `${prompt}\nReturn only the requested sections: ${fields.join(', ')}. Other content must be omitted, except optional imageAnalysis and confidenceNotes.`, imageParts, schema, temperature: .25, topP: .8, maxOutputTokens: getAiConfig().productOutputTokens, feature: PROMPT_ID });
+    return session.generate({ prompt: `${prompt}\nReturn only the requested sections: ${fields.join(', ')}. Other content must be omitted, except optional imageAnalysis and confidenceNotes.`, imageParts, schema, temperature: .25, topP: .8, maxOutputTokens: getAiConfig().productOutputTokens, feature: PROMPT_ID, repair });
 };
 
 const hasUsefulSellingPoints = (suggestion = {}, context = {}) => {
@@ -635,7 +635,8 @@ const generateProductContentSuggestion = async ({ body = {}, file = null, files 
     if (!context.title && !usedImage) {
         throw Object.assign(new Error('Add a readable product photo or enter a product title.'), { code: 'INSUFFICIENT_PRODUCT_CONTEXT' });
     }
-    const searchEnabled = body.webSearchEnabled === undefined || body.webSearchEnabled === true || body.webSearchEnabled === 'true';
+    // Omission and legacy description requests authorize writing only.
+    const searchEnabled = body.webSearchEnabled === true || body.webSearchEnabled === 'true';
     const researchRequested = searchEnabled && Boolean(context.title || context.sellerFacts.model) && context.requestedSections.some(section => section !== 'imageAlt');
     let researchStatus = 'skipped';
     let webFacts = [];
@@ -652,14 +653,10 @@ const generateProductContentSuggestion = async ({ body = {}, file = null, files 
                 'For a generic item, mismatched identity, or absent official documentation, return NO_MATCH. Otherwise give up to five useful exact-model facts. On each separate line output: Exact model | One short supported fact followed immediately by an inline web citation. Never invent a citation.',
                 JSON.stringify(identity)
             ].join('\n');
-            try {
-                webFacts = await session.generate({ prompt: researchPrompt, imageParts, feature: PROMPT_ID, research: true, listingContext: context, maxOutputTokens: 900 });
-                webFacts = webFacts.filter(entry => matchesSellerModel(entry.model, context.sellerFacts));
-                researchStatus = webFacts.length ? 'cited' : 'no_match';
-            } catch (error) {
-                if (session.signal.aborted || ['AI_NOT_CONFIGURED', 'AI_PROVIDER_AUTH_FAILED', 'AI_MODEL_NOT_FOUND', 'AI_PROVIDER_RATE_LIMITED'].includes(error.code)) throw error;
-                researchStatus = 'unavailable';
-            }
+            // A failed or ambiguous call cannot authorize another dispatch.
+            webFacts = await session.generate({ prompt: researchPrompt, imageParts, feature: PROMPT_ID, research: true, listingContext: context, maxOutputTokens: 900 });
+            webFacts = webFacts.filter(entry => matchesSellerModel(entry.model, context.sellerFacts));
+            researchStatus = webFacts.length ? 'cited' : 'no_match';
         }
         context.webFacts = webFacts;
         const prompt = buildPrompt(context, imageCount);
@@ -684,11 +681,12 @@ const generateProductContentSuggestion = async ({ body = {}, file = null, files 
         parseErrorCode = error.code || 'AI_RESPONSE_PARSE_FAILED';
     }
 
-    if ((!cleaned || !hasUsefulSellingPoints(cleaned, context)) && session.remainingMs() >= 3000) {
+    if (operation?.feature !== 'legacy.product_description' &&
+        (!cleaned || !hasUsefulSellingPoints(cleaned, context)) && session.remainingMs() >= 3000) {
         try {
             const retryText = await callProvider({
                 prompt: withBrandVoice(buildPrompt(context, imageCount, { strictRetry: true }), operation?.preferences),
-                imageParts, session, sections: context.requestedSections
+                imageParts, session, sections: context.requestedSections, repair: true
             });
             const retryCleaned = fillSupportedFields(parseAndCleanProviderText(retryText), context);
             if (hasUsefulSellingPoints(retryCleaned, context)) {
@@ -704,6 +702,12 @@ const generateProductContentSuggestion = async ({ body = {}, file = null, files 
             }
             cleaned = retryCleaned;
         } catch (error) {
+            if (['AI_PROVIDER_TIMEOUT', 'AI_OPERATION_CANCELLED', 'AI_PROVIDER_CONNECTION_FAILED',
+                'AI_PROVIDER_UNAVAILABLE', 'AI_PROVIDER_ERROR'].includes(error.code)) {
+                throw Object.assign(new Error('Product repair outcome is uncertain.'), {
+                    code: 'AI_PROVIDER_FAILED', causeCode: error.code
+                });
+            }
             parseErrorCode = parseErrorCode || error.code || 'AI_RESPONSE_PARSE_FAILED';
         }
     }

@@ -27,7 +27,7 @@ test('installed SDK receives AbortSignal and local deadline aborts its fetch', a
         options.signal.addEventListener('abort', () => { transportAborted = true; reject(new DOMException('Aborted', 'AbortError')); }, { once: true });
     }));
     const attempts = [];
-    await assert.rejects(withProviderSession({ config: { ...config, operationTimeoutMs: 30 }, onAttempt: value => attempts.push(value) }, session => session.generate(args)), { code: 'AI_PROVIDER_TIMEOUT' });
+    await assert.rejects(withProviderSession({ config: { ...config, operationTimeoutMs: 30 }, transport: globalThis.fetch, onAttempt: value => attempts.push(value) }, session => session.generate(args)), { code: 'AI_PROVIDER_TIMEOUT' });
     assert.equal(transportAborted, true);
     assert.equal(attempts[0].outcome, 'unknown'); assert.equal(attempts[0].totalTokens, null);
 });
@@ -92,7 +92,7 @@ test('installed SDK uses Responses JSON schema, inline images, no storage and no
         request = { url: String(url), body: JSON.parse(options.body) };
         return Response.json({ object: 'response', status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text: '{"description":"Useful"}' }] }], usage: { input_tokens: 5, output_tokens: 3, total_tokens: 8 } });
     });
-    const result = await withProviderSession({ config }, session => session.generate({ ...args, imagePart: { mimeType: 'image/jpeg', data: 'syntheticBase64' } }));
+    const result = await withProviderSession({ config, transport: globalThis.fetch }, session => session.generate({ ...args, imagePart: { mimeType: 'image/jpeg', data: 'syntheticBase64' } }));
     assert.match(result, /Useful/);
     assert.equal(request.url, 'https://api.openai.com/v1/responses');
     assert.equal(request.body.store, false);
@@ -106,7 +106,7 @@ test('installed SDK uses Responses JSON schema, inline images, no storage and no
     for (const status of [429, 500]) {
         let calls = 0;
         t.mock.method(globalThis, 'fetch', async () => { calls++; return Response.json({ error: { message: 'Private error', type: 'test' } }, { status }); });
-        await assert.rejects(withProviderSession({ config }, session => session.generate(args)), error => !error.message.includes('Private error'));
+        await assert.rejects(withProviderSession({ config, transport: globalThis.fetch }, session => session.generate(args)), error => !error.message.includes('Private error'));
         assert.equal(calls, 1);
     }
 });
