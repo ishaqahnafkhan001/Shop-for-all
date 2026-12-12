@@ -22,7 +22,11 @@ async function setup(t) {
     const refs = { idempotencyKey, checkoutSessionId };
     const close = (overrides = {}, actor = client) => actor.unsafePost(root + '/recovery',
         { ...refs, closeIfUnstarted: true, ...overrides });
-    const submit = () => client.unsafePost('/api/public/orders', { ...payload, ...refs, phoneVerificationToken });
+    const body = { ...payload, ...refs, phoneVerificationToken };
+    const review = await client.unsafePost(root + '/quote', body);
+    assert.equal(review.status, 200, review.text);
+    const accepted = { ...body, checkoutQuote: review.body.quote.token };
+    const submit = () => client.unsafePost('/api/public/orders', accepted);
     return { ctx, client, root, refs, close, submit };
 }
 

@@ -180,5 +180,9 @@ export function getProductPresentation(product, selectedAttributes = {}) {
         ? Math.round(((productDiscountPrice - scheduledSalePrice) / productDiscountPrice) * 100)
         : productDiscount;
 
-    return { availableAttributes, currentVariant, displayStock: displayFinalPrice === null ? 0 : displayStock, baseOriginalPrice, displayFinalPrice, displayDiscount };
+    // A stock-only product projection may omit pricing altogether. Preserve
+    // its actual matched balance without turning absence into a free offer.
+    const stockOnly = baseOriginalPrice == null && !product?.pricingHold && !currentVariant?.pricingHold;
+    return { availableAttributes, currentVariant, displayStock: displayFinalPrice == null && !stockOnly ? 0 : displayStock,
+        baseOriginalPrice, displayFinalPrice, displayDiscount };
 }
