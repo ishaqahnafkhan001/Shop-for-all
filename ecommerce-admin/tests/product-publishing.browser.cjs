@@ -1,17 +1,15 @@
 /* Requires isolated browser, frontend and MongoDB processes. Direct execution is blocked. */
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { spawn } = require('node:child_process');
+const { browserFixture, openBrowser } = require('./helpers/isolatedBrowser.cjs');
 const { Writable } = require('node:stream');
 const path = require('node:path');
 const { createLaunchSafetyContext, Product } = require('../../ecommerce-backend/backend/tests/helpers/launchSafetyHarness');
 
 test('smart publishing navigates before completion, refreshes filters, restores IndexedDB media, handles concurrent saves and lost responses', { timeout: 120000 }, async t => {
-    process.env.CORS_ORIGINS = 'http://localhost:5181';
-    process.env.ADMIN_APP_URL = 'http://localhost:5181';
-    const cleanups = [];
-    const ctx = await createLaunchSafetyContext({ after: callback => cleanups.push(callback) });
-    const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+    const fixture = await browserFixture(t);
+    const { origin } = fixture;
+    const ctx = await createLaunchSafetyContext(fixture);
     const cloudinary = require('../../ecommerce-backend/backend/node_modules/cloudinary').v2;
     const originalUpload = cloudinary.uploader.upload_stream;
     const originalDestroy = cloudinary.uploader.destroy;
@@ -21,25 +19,11 @@ test('smart publishing navigates before completion, refreshes filters, restores 
         write(_chunk, _encoding, done) { done(); },
         final(done) { const n = ++uploadCount; const video = !options.format; callback(null, { public_id: `test/product-${n}`, secure_url: `https://example.com/upload-${n}.${video ? 'mp4' : 'webp'}`, resource_type: video ? 'video' : 'image', bytes: 100 }); done(); }
     });
-    const vite = spawn(process.execPath, [path.resolve(__dirname, '../node_modules/vite/bin/vite.js'), '--host', 'localhost', '--port', '5181', '--strictPort'], {
-        cwd: path.resolve(__dirname, '..'), env: { ...process.env, VITE_API_URL: `${ctx.baseUrl.replace('127.0.0.1', 'localhost')}/api` }, stdio: ['ignore', 'pipe', 'pipe']
-    });
-    let viteLog = '';
-    vite.stdout.on('data', chunk => { viteLog += chunk; });
-    vite.stderr.on('data', chunk => { viteLog += chunk; });
-    const browser = await chromium.launch({ channel: 'chrome', headless: true });
-    t.after(async () => {
-        await browser.close();
-        vite.kill('SIGTERM');
+    const browser = await openBrowser(fixture, ctx);
+    fixture.after(() => {
         cloudinary.uploader.upload_stream = originalUpload;
         cloudinary.uploader.destroy = originalDestroy;
-        for (const cleanup of cleanups.reverse()) await cleanup();
     });
-    for (let i = 0; i < 100; i++) {
-        if (vite.exitCode !== null) throw new Error(viteLog);
-        try { if ((await fetch('http://localhost:5181')).ok) break; } catch { /* wait for Vite */ }
-        await new Promise(resolve => setTimeout(resolve, 100));
-    }
     const context = await browser.newContext({ timezoneId: 'Asia/Dhaka', viewport: { width: 1440, height: 1000 } });
     await context.addInitScript(() => {
         const create = URL.createObjectURL.bind(URL);
@@ -59,7 +43,6 @@ test('smart publishing navigates before completion, refreshes filters, restores 
     const png = await require('../../ecommerce-backend/backend/node_modules/sharp')({ create: { width: 16, height: 16, channels: 3, background: '#9944ff' } }).png().toBuffer();
     await page.route('https://example.com/**', route => route.fulfill({ contentType: 'image/png', body: png }));
     await page.route('https://res.cloudinary.com/**', route => route.fulfill({ contentType: 'image/png', body: png }));
-    const origin = 'http://localhost:5181';
     // Cookies for the API are sent by same-site requests through localhost too.
     await context.addCookies([{ name: 'token', value: token, domain: 'localhost', path: '/', httpOnly: true, sameSite: 'Lax' }]);
 
@@ -184,15 +167,23 @@ test('smart publishing navigates before completion, refreshes filters, restores 
     await page.waitForURL('**/dashboard/products');
     await waitFor(async () => await Product.countDocuments({ title: 'Background product three' }) === 1);
     // Client-side router navigation retains the manager and current catalog parameters.
+    const beforeFilter = catalogQueries.length;
     await page.evaluate(() => { history.pushState(null, '', '/dashboard/products?search=Background&status=Draft&sort=nameAsc'); window.dispatchEvent(new PopStateEvent('popstate')); });
     await page.getByPlaceholder('Search by product name…').fill('Background');
-    await waitFor(() => catalogQueries.some(url => url.includes('search=Background') && url.includes('status=Draft') && url.includes('sort=nameAsc')));
+    // Previous visits may have used the same filters. Wait for this visit's
+    // debounced result and the rendered page, not an earlier request.
+    const filtered = url => url.includes('search=Background') && url.includes('status=Draft') && url.includes('sort=nameAsc');
+    const secondPage = url => url.includes('page=2') && filtered(url);
+    await waitFor(() => catalogQueries.slice(beforeFilter).some(filtered));
+    await page.getByText('Page 1 of 2 · 14 products', { exact: true }).waitFor();
     await page.getByRole('button', { name: 'Next', exact: true }).click();
-    await waitFor(() => catalogQueries.some(url => url.includes('page=2') && url.includes('search=Background') && url.includes('status=Draft') && url.includes('sort=nameAsc')));
+    await waitFor(() => catalogQueries.slice(beforeFilter).some(secondPage));
+    await page.getByText('Page 2 of 2 · 14 products', { exact: true }).waitFor();
     const queriesBeforeSuccess = catalogQueries.length;
     releaseSecond();
     await waitFor(async () => (await ProductSubmission.findOne({ key: secondKey }))?.state === 'completed');
-    await waitFor(() => catalogQueries.length > queriesBeforeSuccess);
+    await page.getByText('Page 2 of 2 · 15 products', { exact: true }).waitFor();
+    assert(catalogQueries.length > queriesBeforeSuccess);
     assert(page.url().includes('status=Draft'));
     assert(page.url().includes('sort=nameAsc'));
     assert(catalogQueries.slice(queriesBeforeSuccess).some(url => url.includes('page=2') && url.includes('search=Background') && url.includes('status=Draft') && url.includes('sort=nameAsc')));
@@ -293,6 +284,6 @@ test('smart publishing navigates before completion, refreshes filters, restores 
     await activity().locator('article').first().waitFor({ state: 'visible' });
     await page.waitForTimeout(350); // Let the existing sidebar's viewport transition finish.
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-    await page.screenshot({ path: '/tmp/product-publishing-mobile.png', fullPage: true });
+    await page.screenshot({ path: path.join(fixture.temp, 'product-publishing-mobile.png'), fullPage: true });
     assert.deepEqual(errors.slice(errorsBefore), []);
 });

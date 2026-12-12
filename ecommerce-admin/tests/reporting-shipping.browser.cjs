@@ -1,45 +1,21 @@
 /* Requires isolated browser, frontend and MongoDB processes. Direct execution is blocked. */
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { spawn } = require('node:child_process');
+const { browserFixture, openBrowser } = require('./helpers/isolatedBrowser.cjs');
 const path = require('node:path');
 const fs = require('node:fs');
+const { collectedCod } = require('../../ecommerce-backend/backend/tests/helpers/codFixture');
 const ReturnRequest = require('../../ecommerce-backend/backend/models/ReturnRequest');
 const FinancialFact = require('../../ecommerce-backend/backend/models/FinancialFact');
 const { createLaunchSafetyContext, Order, Product } = require('../../ecommerce-backend/backend/tests/helpers/launchSafetyHarness');
 
-const waitFor = async (check, message) => {
-    for (let attempt = 0; attempt < 300; attempt++) {
-        if (await check()) return;
-        await new Promise(resolve => setTimeout(resolve, 100));
-    }
-    assert.fail(message);
-};
-
 test('report pages reconcile, handle failed requests, save merchant rates and quote actual checkout districts', { timeout: 180000 }, async t => {
-    const adminOrigin = 'http://localhost:5187', storefrontOrigin = 'http://launchshopa.localhost:3197';
-    process.env.CORS_ORIGINS = `${adminOrigin},${storefrontOrigin}`;
-    process.env.ADMIN_APP_URL = adminOrigin;
-    const cleanup = [];
-    const ctx = await createLaunchSafetyContext({ after: action => cleanup.push(action) });
-    const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
-    const processes = [];
-    const start = (cwd, script, args, env) => {
-        const child = spawn(process.execPath, [script, ...args], { cwd, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
-        let log = '';
-        child.stdout.on('data', chunk => { log += chunk; });
-        child.stderr.on('data', chunk => { log += chunk; });
-        processes.push(child);
-        return () => { if (child.exitCode !== null) throw new Error(log); };
-    };
-    const browser = await chromium.launch({ channel: 'chrome', headless: true });
-    t.after(async () => { await browser.close(); processes.forEach(child => child.kill('SIGTERM')); for (const action of cleanup.reverse()) await action(); });
-    const api = `${ctx.baseUrl.replace('127.0.0.1', 'localhost')}/api`;
-    const adminPath = path.resolve(__dirname, '..');
-    const checkAdmin = start(adminPath, path.join(adminPath, 'node_modules/vite/bin/vite.js'), ['--host', 'localhost', '--port', '5187', '--strictPort'], { VITE_API_URL: api });
-    await waitFor(async () => { checkAdmin(); try { return (await fetch(adminOrigin)).ok; } catch { return false; } }, 'Admin did not start');
+    const fixture = await browserFixture(t, { storefront: true });
+    const { origin: adminOrigin, storefrontOrigin } = fixture;
+    const ctx = await createLaunchSafetyContext(fixture);
+    const browser = await openBrowser(fixture, ctx);
     const { orderA } = ctx.data.orders;
-    await Order.updateOne({ _id: orderA._id }, { $set: { status: 'Delivered', 'shipping.deliveredAt': new Date(Date.now() - 3600000) } });
+    await Order.updateOne({ _id: orderA._id }, { $set: { status: 'Delivered', payment: collectedCod(orderA.pricing.total * 100), 'shipping.deliveredAt': new Date() } });
     const context = await browser.newContext({ timezoneId: 'Asia/Dhaka', viewport: { width: 1440, height: 1000 } });
     await context.addCookies([{ name: 'token', value: ctx.vendorAClient().jar.token, domain: 'localhost', path: '/', httpOnly: true, sameSite: 'Lax' }]);
     const page = await context.newPage();
@@ -110,11 +86,8 @@ test('report pages reconcile, handle failed requests, save merchant rates and qu
     await page.getByRole('button', { name: 'Save delivery charges' }).click();
     await page.getByRole('status').filter({ hasText: 'Delivery charges saved' }).waitFor();
     assert.equal((await ctx.vendorAClient().get('/api/admin/shipping/rates')).body.data.insideCharge, 60);
-    const output = '/tmp/shop-reporting-browser'; fs.mkdirSync(output, { recursive: true });
+    const output = path.join(fixture.temp, 'shop-reporting-browser'); fs.mkdirSync(output, { recursive: true });
     await page.screenshot({ path: `${output}/shipping-settings.png`, fullPage: true });
-    const storefrontPath = path.resolve(__dirname, '../../ecommerce-storefront');
-    const checkStorefront = start(storefrontPath, path.join(storefrontPath, 'node_modules/next/dist/bin/next'), ['dev', '--webpack', '-p', '3197'], { API_URL: api, NEXT_PUBLIC_API_URL: api, NEXT_PUBLIC_USE_DIRECT_API: 'false' });
-    await waitFor(async () => { checkStorefront(); try { return (await fetch('http://localhost:3197')).status < 500; } catch { return false; } }, 'Storefront did not start');
     const storefront = await browser.newContext({ viewport: { width: 390, height: 844 } });
     const item = ctx.data.products.productA;
     await storefront.addInitScript(({ product, variant }) => localStorage.setItem('shopforall_cart_launchshopa', JSON.stringify([{ ...product, variantId: variant._id, selectedVariant: variant, quantity: 1, finalPrice: 1200, sellingPrice: 1200, cartPrice: 1200 }])), JSON.parse(JSON.stringify(item)));

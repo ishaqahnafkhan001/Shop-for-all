@@ -1,7 +1,7 @@
 /* Requires isolated browser, frontend and MongoDB processes. Direct execution is blocked. */
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { spawn } = require('node:child_process');
+const { browserFixture, openBrowser } = require('./helpers/isolatedBrowser.cjs');
 const { randomUUID } = require('node:crypto');
 const { Writable } = require('node:stream');
 const fs = require('node:fs');
@@ -17,14 +17,11 @@ const waitFor = async (predicate, message = 'Expected browser state did not arri
 };
 
 test('Product Activity restores scoped unfinished work, reconciles safely, discards locally, synchronizes tabs and manages focus', { timeout: 180000 }, async t => {
-    const origin = 'http://localhost:5183';
-    process.env.CORS_ORIGINS = origin;
-    process.env.ADMIN_APP_URL = origin;
-    const cleanups = [];
-    const ctx = await createLaunchSafetyContext({ after: callback => cleanups.push(callback) });
+    const fixture = await browserFixture(t);
+    const { origin } = fixture;
+    const ctx = await createLaunchSafetyContext(fixture);
     const ProductSubmission = require('../../ecommerce-backend/backend/models/ProductSubmission');
     const Collection = require('../../ecommerce-backend/backend/models/Collection');
-    const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
     const cloudinary = require('../../ecommerce-backend/backend/node_modules/cloudinary').v2;
     const upload = cloudinary.uploader.upload_stream;
     const destroy = cloudinary.uploader.destroy;
@@ -41,29 +38,13 @@ test('Product Activity restores scoped unfinished work, reconciles safely, disca
             done();
         }
     });
-    const vite = spawn(process.execPath, [path.resolve(__dirname, '../node_modules/vite/bin/vite.js'), '--host', 'localhost', '--port', '5183', '--strictPort'], {
-        cwd: path.resolve(__dirname, '..'),
-        env: { ...process.env, VITE_API_URL: `${ctx.baseUrl.replace('127.0.0.1', 'localhost')}/api` },
-        stdio: ['ignore', 'pipe', 'pipe']
-    });
-    let viteLog = '';
-    vite.stdout.on('data', chunk => { viteLog += chunk; });
-    vite.stderr.on('data', chunk => { viteLog += chunk; });
-    const browser = await chromium.launch({ channel: 'chrome', headless: true });
-    t.after(async () => {
+    const browser = await openBrowser(fixture, ctx);
+    fixture.after(() => {
         releaseCheck?.();
         releaseSave?.();
-        await browser.close();
-        vite.kill('SIGTERM');
         cloudinary.uploader.upload_stream = upload;
         cloudinary.uploader.destroy = destroy;
-        for (const cleanup of cleanups.reverse()) await cleanup();
     });
-    for (let attempt = 0; attempt < 100; attempt++) {
-        if (vite.exitCode !== null) throw new Error(viteLog);
-        try { if ((await fetch(origin)).ok) break; } catch { /* Vite is starting. */ }
-        await new Promise(resolve => setTimeout(resolve, 100));
-    }
     const context = await browser.newContext({ timezoneId: 'Asia/Dhaka', viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' });
     const tokenA = ctx.vendorAClient().jar.token;
     const tokenB = ctx.vendorBClient().jar.token;
@@ -221,6 +202,7 @@ test('Product Activity restores scoped unfinished work, reconciles safely, disca
     releaseCheck();
     await waitFor(async () => !(await processing.getByRole('button', { name: /Check Status|Checking/ }).isDisabled()));
     await page.unroute(`**/api/admin/product-submissions/${ids.processing}`);
+    await processing.getByText('Your save is still processing. Product Activity will check for confirmation automatically.', { exact: true }).first().waitFor();
     assert.equal(productPosts, postsBeforeRefresh);
     assert.equal(await processing.getByRole('link', { name: 'Review & Retry', exact: true }).count(), 0);
     const uncertainBefore = await readRecord(page, ids.unknown);
@@ -233,8 +215,12 @@ test('Product Activity restores scoped unfinished work, reconciles safely, disca
     assert.equal(productPosts, postsBeforeRefresh);
 
     // The backend receipt is the only authority for moving an uncertain record to Saved.
+    const poll = page.waitForResponse(response => response.request().method() === 'GET'
+        && response.url().endsWith(`/api/admin/product-submissions/${ids.processing}`));
     await ProductSubmission.updateOne({ key: ids.processing }, { $set: { state: 'completed', productId: ctx.data.products.productA.product._id } });
     await drawer.getByRole('tab', { name: /^Recently Saved/ }).click();
+    assert.equal((await poll).status(), 200);
+    assert.equal(productPosts, postsBeforeRefresh);
     await card(drawer, seeded.processing.title).getByRole('link', { name: /View Product/i }).waitFor();
     assert.equal((await readRecord(page, ids.processing)).snapshot, undefined);
     await drawer.getByRole('tab', { name: /^Unfinished/ }).click();
@@ -256,9 +242,17 @@ test('Product Activity restores scoped unfinished work, reconciles safely, disca
     assert.equal(await ProductSubmission.countDocuments(), receiptCountBeforeDiscard);
     assert.equal(productDeletes, 0);
 
+    // Switching recoveries reuses the Add Product route. The previous form
+    // can still have a visible #title while React resolves the new receipt.
+    const openRecovery = async key => {
+        const title = seeded[key].title;
+        await card(drawer, title).getByRole('link', { name: 'Review & Retry', exact: true }).click();
+        await page.waitForURL(`${origin}/dashboard/products/add?recover=${ids[key]}`);
+        await page.getByRole('status').filter({ hasText: `Recovered ${title}. Review your entries and save again.` }).waitFor();
+        await page.locator('#title').waitFor();
+    };
     // Missing files are named and valid preserved fields remain editable after confirmed rejection.
-    await card(drawer, seeded.missing.title).getByRole('link', { name: 'Review & Retry', exact: true }).click();
-    await page.locator('#title').waitFor();
+    await openRecovery('missing');
     assert.equal(await page.locator('#title').inputValue(), seeded.missing.title);
     await page.getByText(/lost-front\.png/).first().waitFor();
     assert.equal(await page.locator('#description').inputValue(), 'A full preserved cotton product with independent color variants.');
@@ -271,8 +265,7 @@ test('Product Activity restores scoped unfinished work, reconciles safely, disca
     // A separate failed UUID restores every form section and corrects through the original receipt.
     drawer = await openActivity(page);
     await drawer.getByRole('tab', { name: /^Unfinished/ }).click();
-    await card(drawer, seeded.full.title).getByRole('link', { name: 'Review & Retry', exact: true }).click();
-    await page.locator('#title').waitFor();
+    await openRecovery('full');
     assert.equal(await page.locator('#title').inputValue(), seeded.full.title);
     assert.equal(await page.locator('#defaultStock').inputValue(), '4');
     assert.equal(await page.locator('#lowStockThreshold').inputValue(), '0');
@@ -411,7 +404,7 @@ test('Product Activity restores scoped unfinished work, reconciles safely, disca
     await drawer.waitFor();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     assert(await drawer.evaluate(element => { const box = element.getBoundingClientRect(); return box.width <= innerWidth && box.height <= innerHeight; }));
-    await page.screenshot({ path: '/tmp/product-activity-mobile.png', fullPage: true });
+    await page.screenshot({ path: path.join(fixture.temp, 'product-activity-mobile.png'), fullPage: true });
     await closeActivity(page);
 
     // Expired credentials leave the original recovery intact and do not trigger a POST.

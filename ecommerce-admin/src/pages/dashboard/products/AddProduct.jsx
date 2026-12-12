@@ -362,7 +362,8 @@ const AddProductForm = ({ recovery, localDraft, readOnly = false }) => {
 
     const removeImageFile = (index) => {
         setImageFiles(prev => prev.filter((_, itemIndex) => itemIndex !== index));
-        setCoverImageIndex(prev => Math.max(0, Math.min(prev > index ? prev - 1 : prev, imageFiles.length - 2)));
+        // Match Edit Product: removing the cover promotes the first image.
+        setCoverImageIndex(current => current > index ? current - 1 : current === index ? 0 : current);
         remapVariantImages(current => current === index ? null : current > index ? current - 1 : current);
     };
 

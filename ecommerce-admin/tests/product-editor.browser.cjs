@@ -1,19 +1,16 @@
 /* Requires isolated browser, frontend and MongoDB processes. Direct execution is blocked. */
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { spawn } = require('node:child_process');
+const { browserFixture, openBrowser } = require('./helpers/isolatedBrowser.cjs');
 const { randomBytes } = require('node:crypto');
 const { Writable } = require('node:stream');
-const path = require('node:path');
 const sharp = require('../../ecommerce-backend/backend/node_modules/sharp');
 const { createLaunchSafetyContext, Product } = require('../../ecommerce-backend/backend/tests/helpers/launchSafetyHarness');
 
 test('actual Add/Edit UI saves, reloads and retains input across media/metadata/failure interactions', { timeout: 120000 }, async t => {
-    process.env.CORS_ORIGINS = 'http://localhost:5179';
-    process.env.ADMIN_APP_URL = 'http://localhost:5179';
-    const cleanups = [];
-    const ctx = await createLaunchSafetyContext({ after: callback => cleanups.push(callback) });
-    const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+    const fixture = await browserFixture(t);
+    const { origin } = fixture;
+    const ctx = await createLaunchSafetyContext(fixture);
     const cloudinary = require('../../ecommerce-backend/backend/node_modules/cloudinary').v2;
     const originalUpload = cloudinary.uploader.upload_stream;
     const originalDestroy = cloudinary.uploader.destroy;
@@ -38,25 +35,11 @@ test('actual Add/Edit UI saves, reloads and retains input across media/metadata/
             }
         });
     };
-    const vite = spawn(process.execPath, [path.resolve(__dirname, '../node_modules/vite/bin/vite.js'), '--host', 'localhost', '--port', '5179', '--strictPort'], {
-        cwd: path.resolve(__dirname, '..'), env: { ...process.env, VITE_API_URL: `${ctx.baseUrl.replace('127.0.0.1', 'localhost')}/api` }, stdio: ['ignore', 'pipe', 'pipe']
-    });
-    let viteLog = '';
-    vite.stdout.on('data', chunk => { viteLog += chunk; });
-    vite.stderr.on('data', chunk => { viteLog += chunk; });
-    const browser = await chromium.launch({ channel: 'chrome', headless: true });
-    t.after(async () => {
-        await browser.close();
-        vite.kill('SIGTERM');
+    const browser = await openBrowser(fixture, ctx);
+    fixture.after(() => {
         cloudinary.uploader.upload_stream = originalUpload;
         cloudinary.uploader.destroy = originalDestroy;
-        for (const cleanup of cleanups.reverse()) await cleanup();
     });
-    for (let i = 0; i < 100; i++) {
-        if (vite.exitCode !== null) throw new Error(viteLog);
-        try { if ((await fetch('http://localhost:5179')).ok) break; } catch { /* wait for Vite */ }
-        await new Promise(resolve => setTimeout(resolve, 100));
-    }
     const context = await browser.newContext({ timezoneId: 'Asia/Dhaka', viewport: { width: 1440, height: 1000 } });
     await context.addInitScript(() => {
         const create = URL.createObjectURL.bind(URL);
@@ -76,7 +59,6 @@ test('actual Add/Edit UI saves, reloads and retains input across media/metadata/
     const png = await sharp({ create: { width: 16, height: 16, channels: 3, background: '#9944ff' } }).png().toBuffer();
     await page.route('https://example.com/**', route => route.fulfill({ contentType: 'image/png', body: png }));
     await page.route('https://res.cloudinary.com/**', route => route.fulfill({ contentType: 'image/png', body: png }));
-    const origin = 'http://localhost:5179';
     // Cookies for the API are sent by same-site requests through localhost too.
     await context.addCookies([{ name: 'token', value: token, domain: 'localhost', path: '/', httpOnly: true, sameSite: 'Lax' }]);
     await page.goto(`${origin}/dashboard/products/add`);
@@ -104,6 +86,7 @@ test('actual Add/Edit UI saves, reloads and retains input across media/metadata/
     await page.getByRole('button', { name: 'Make cover', exact: true }).last().click();
     await page.getByRole('button', { name: 'Remove product image 3', exact: true }).click();
     assert.equal(await page.locator('img[src^="blob:"]').first().getAttribute('src'), firstPreview);
+    assert.equal(await page.getByAltText('Product image 1', { exact: true }).locator('..').getByRole('button', { name: 'Cover', exact: true }).count(), 1);
     for (let i = 0; i < 4; i++) await page.getByRole('button', { name: 'Make cover', exact: true }).first().click();
     const beforeOrder = await page.getByAltText('Product image 1', { exact: true }).getAttribute('src');
     await page.getByRole('button', { name: 'Right', exact: true }).first().click();
