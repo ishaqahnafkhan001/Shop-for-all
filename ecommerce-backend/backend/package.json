@@ -16,6 +16,8 @@
   "main": "app.js",
   "scripts": {
     "start": "node app.js",
+    "dev:isolated": "node scripts/dev-isolated.cjs",
+    "dev:smoke": "node scripts/dev-isolated.cjs --smoke",
     "bootstrap:super-admin": "node scripts/bootstrap-super-admin.js",
     "check:redis": "node scripts/check-redis.js",
     "check:notifications": "node scripts/check-notification-config.js",

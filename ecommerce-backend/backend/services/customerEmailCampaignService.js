@@ -38,7 +38,10 @@ const buildStoreBaseUrl = (shop = {}) => {
     return `${appDomain.includes('localhost') ? 'http' : 'https'}://${shop.subdomain}.${appDomain}`;
 };
 
-const createCampaignJob = async ({ shopId, sentBy, type, subject, message = '', productId = null }) => {
+const createCampaignJob = async ({ shopId, sentBy, type, subject, operationId, message = '', productId = null }) => {
+    if (typeof operationId !== 'string' || !/^[a-f0-9-]{36}$/.test(operationId)) {
+        throw Object.assign(new Error('A campaign operation ID is required.'), { statusCode: 400 });
+    }
     const cleanSubject = cleanText(subject, 160);
     const cleanMessage = cleanText(message, 5000);
     if (!cleanSubject || (type === 'plain' && !cleanMessage)) {
@@ -46,6 +49,24 @@ const createCampaignJob = async ({ shopId, sentBy, type, subject, message = '', 
         error.statusCode = 400;
         throw error;
     }
+    const inputFingerprint = crypto.createHash('sha256').update(JSON.stringify([
+        String(sentBy), type, cleanSubject, cleanMessage, productId ? String(productId) : null
+    ])).digest('hex');
+    const replay = async () => {
+        const campaign = await CustomerEmailCampaign.findOne({ shopId, operationId }).select('+inputFingerprint');
+        if (!campaign) return null;
+        if (campaign.inputFingerprint !== inputFingerprint) {
+            throw Object.assign(new Error('Campaign operation ID conflicts with existing input.'), { statusCode: 409 });
+        }
+        const job = await Job.findOne({ shop_id: shopId, queue: 'customer-email',
+            idempotencyKey: 'customer_email:' + campaign._id }).select('_id');
+        if (!job || !campaign.recipientSnapshotReady) {
+            throw Object.assign(new Error('Campaign preparation is pending or needs review. Check history.'), { statusCode: 409 });
+        }
+        return { campaign, job, replayed: true };
+    };
+    const previous = await replay();
+    if (previous) return previous;
     const shop = await Shop.findById(shopId).select('shopName subdomain customDomain').lean();
     if (!shop) {
         const error = new Error('Shop not found.');
@@ -86,12 +107,21 @@ const createCampaignJob = async ({ shopId, sentBy, type, subject, message = '', 
         error.statusCode = 503;
         throw error;
     }
-    const campaign = await CustomerEmailCampaign.create({
-        shopId, sentBy, type, subject: cleanSubject, message: cleanMessage,
-        storeName: shop.shopName || 'Store', senderEmail: getFromEmail('admin'), storeBaseUrl: buildStoreBaseUrl(shop),
-        productId: product?._id || null, productSnapshot: product,
-        recipientCount: customers.length, recipientSnapshotReady: false, status: 'preparing'
-    });
+    let campaign;
+    try {
+        campaign = await CustomerEmailCampaign.create({
+            shopId, sentBy, operationId, inputFingerprint, type, subject: cleanSubject, message: cleanMessage,
+            storeName: shop.shopName || 'Store', senderEmail: getFromEmail('admin'), storeBaseUrl: buildStoreBaseUrl(shop),
+            productId: product?._id || null, productSnapshot: product,
+            recipientCount: customers.length, recipientSnapshotReady: false, status: 'preparing'
+        });
+    } catch (error) {
+        if (error.code === 11000 && error.keyPattern?.operationId) {
+            const existing = await replay();
+            if (existing) return existing;
+        }
+        throw error;
+    }
     try {
         for (let offset = 0; offset < customers.length; offset += 500) {
             await CustomerEmailRecipient.insertMany(customers.slice(offset, offset + 500).map(customer => ({
@@ -101,18 +131,21 @@ const createCampaignJob = async ({ shopId, sentBy, type, subject, message = '', 
                 provider: isResendEnabled() ? 'resend' : 'smtp'
             })), { ordered: true });
         }
-        campaign.recipientSnapshotReady = true;
-        campaign.status = 'queued';
-        await campaign.save();
-        const job = await enqueueJob({
-            queue: 'customer-email',
-            name: type === 'product' ? 'customers.product_campaign' : 'customers.bulk_email',
-            shop_id: shopId, payload: { campaignId: campaign._id },
-            idempotencyKey: `customer_email:${campaign._id}`, maxAttempts: 10
-        });
-        return { campaign, job };
+        return await CustomerEmailCampaign.db.transaction(async session => {
+            const ready = await CustomerEmailCampaign.findOneAndUpdate({
+                _id: campaign._id, shopId, status: 'preparing', recipientSnapshotReady: false
+            }, { $set: { recipientSnapshotReady: true, status: 'queued' } }, { session, returnDocument: 'after' });
+            if (!ready) throw new Error('Campaign preparation ownership changed.');
+            const job = await enqueueJob({
+                queue: 'customer-email', session,
+                name: type === 'product' ? 'customers.product_campaign' : 'customers.bulk_email',
+                shop_id: shopId, payload: { campaignId: campaign._id },
+                idempotencyKey: 'customer_email:' + campaign._id, maxAttempts: 10
+            });
+            return { campaign: ready, job };
+        }, { writeConcern: { w: 'majority' } });
     } catch (error) {
-        await CustomerEmailCampaign.updateOne({ _id: campaign._id, shopId },
+        await CustomerEmailCampaign.updateOne({ _id: campaign._id, shopId, status: 'preparing' },
             { $set: { status: 'failed', lastError: 'Could not prepare campaign recipients.' } });
         throw error;
     }
@@ -198,7 +231,7 @@ const classifySendError = (error, recipient) => {
     if (code === 'invalid_idempotent_request') return 'uncertain';
     if (recipient.provider === 'resend' && status >= 400 && status < 500 &&
         status !== 429 && code !== 'concurrent_idempotent_requests') return 'failed';
-    if (recipient.provider === 'resend' &&
+    if (recipient.provider === 'resend' && status === 429 &&
         Date.now() - new Date(recipient.firstSubmissionAt || recipient.claimedAt).getTime() < RETRY_WINDOW_MS &&
         recipient.attempts < MAX_ATTEMPTS) return 'retryable';
     return 'uncertain';
@@ -221,7 +254,12 @@ const processCustomerEmailCampaignJob = async (job) => {
     const campaign = await CustomerEmailCampaign.findOne({ _id: job.payload?.campaignId, shopId: job.shop_id });
     if (!campaign) throw new Error('Customer email campaign not found');
     const revoked = { cancelled: true, reason: 'Campaign authorization unavailable' };
-    if (!await campaignAuthority(campaign)) return revoked;
+    const revoke = async () => {
+        await CustomerEmailCampaign.updateOne({ _id: campaign._id, shopId: job.shop_id, status: { $in: ['queued', 'sending'] } },
+            { $set: { status: 'cancelled', lastError: revoked.reason } });
+        return revoked;
+    };
+    if (!await campaignAuthority(campaign)) return revoke();
     if (!campaign.recipientSnapshotReady) {
         await CustomerEmailCampaign.updateOne({ _id: campaign._id, shopId: job.shop_id },
             { $set: { status: 'needs_attention', lastError: 'Legacy campaign has no consented recipient snapshot; create a new campaign.' } });
@@ -238,26 +276,29 @@ const processCustomerEmailCampaignJob = async (job) => {
         { $set: { status: 'sending', lastError: '' } }
     );
 
+    const now = new Date();
     const rows = await CustomerEmailRecipient.find({
         shopId: job.shop_id, campaignId: campaign._id,
-        status: { $in: ['queued', 'retryable', 'submitting'] }
-    }).sort({ createdAt: 1 });
-    await CustomerEmailRecipient.updateMany(
-        {
-            shopId: job.shop_id, campaignId: campaign._id, attempts: { $gte: MAX_ATTEMPTS },
-            $or: [{ status: 'retryable' }, { status: 'submitting', claimedAt: { $lte: new Date(Date.now() - 5 * 60 * 1000) } }]
-        },
-        { $set: { status: 'uncertain', lastError: 'Automatic retry budget exhausted; review provider outcome.' } }
-    );
-    let processed = 0;
+        $or: [
+            { status: 'queued' }, { status: 'retryable', nextAttemptAt: { $lte: now } },
+            { status: 'submitting', claimedAt: { $lte: new Date(+now - 300000) } }
+        ]
+    }).sort({ createdAt: 1, _id: 1 }).limit(5);
     for (const row of rows) {
         if (!(await hasFeature(job.shop_id, 'emailCampaigns'))) {
             await CustomerEmailCampaign.updateOne({ _id: campaign._id, shopId: job.shop_id },
                 { $set: { status: 'cancelled', lastError: 'Campaign stopped because the email feature is unavailable.' } });
             return { cancelled: true, reason: 'Email campaign feature is unavailable.' };
         }
-        if (!await campaignAuthority(campaign)) return revoked;
+        if (!await campaignAuthority(campaign)) return revoke();
         await assertJobEntitlementStillValid({ job, feature: 'emailCampaigns' });
+        if (row.status === 'submitting' || row.attempts >= MAX_ATTEMPTS) {
+            // An abandoned handoff needs provider review even inside the deduplication window.
+            await CustomerEmailRecipient.updateOne({ _id: row._id, shopId: job.shop_id, campaignId: campaign._id,
+                status: row.status, attempts: row.attempts, claimedAt: row.claimedAt },
+            { $set: { status: 'uncertain', lastError: 'Provider outcome requires review.' } });
+            continue;
+        }
         const recipient = await claimRecipient(row, new Date());
         if (!recipient) continue;
         const scope = { _id: recipient._id, shopId: job.shop_id, campaignId: campaign._id, claimId: recipient.claimId };
@@ -265,8 +306,6 @@ const processCustomerEmailCampaignJob = async (job) => {
             campaign.senderEmail !== getFromEmail('admin')) {
             await CustomerEmailRecipient.updateOne(scope,
                 { $set: { status: 'uncertain', lastError: 'Mail provider or sender changed after campaign was queued.' }, $unset: { claimId: '' } });
-            processed += 1;
-            if (processed % 10 === 0) await refreshCampaignCounts(campaign);
             continue;
         }
         const customer = await User.findOne({
@@ -275,8 +314,6 @@ const processCustomerEmailCampaignJob = async (job) => {
         if (!customer) {
             await CustomerEmailRecipient.updateOne(scope,
                 { $set: { status: 'suppressed', lastError: 'Marketing consent absent or customer unavailable.' }, $unset: { claimId: '' } });
-            processed += 1;
-            if (processed % 10 === 0) await refreshCampaignCounts(campaign);
             continue;
         }
         try {
@@ -308,31 +345,23 @@ const processCustomerEmailCampaignJob = async (job) => {
                 $unset: { claimId: '' }
             });
         }
-        processed += 1;
-        if (processed % 10 === 0) await refreshCampaignCounts(campaign);
     }
     const progress = await refreshCampaignCounts(campaign);
-    if (progress.pending && Number(job.attempts || 0) < Number(job.maxAttempts || 10)) {
-        throw new Error('Campaign has recipients awaiting a safe retry.');
-    }
-    if (progress.pending) {
-        await CustomerEmailRecipient.updateMany(
-            { shopId: job.shop_id, campaignId: campaign._id, status: { $in: ['queued', 'retryable', 'submitting'] } },
-            { $set: { status: 'uncertain', lastError: 'Automatic retry budget exhausted; check provider outcome before resending.' }, $unset: { claimId: '' } }
-        );
-        await refreshCampaignCounts(campaign);
-    }
+    if (progress.pending) return { pending: true, delayMs: rows.length ? 1000 : 15000 };
 };
 
 const recoverStaleCampaignQueueing = async ({ limit = 20 } = {}) => {
     const cutoff = new Date(Date.now() - 5 * 60 * 1000);
-    await CustomerEmailCampaign.updateMany(
-        { status: { $in: ['preparing', 'queued'] }, recipientSnapshotReady: false, updatedAt: { $lte: cutoff } },
+    const interrupted = { operationId: { $type: 'string' }, status: { $in: ['preparing', 'queued'] },
+        recipientSnapshotReady: false, updatedAt: { $lte: cutoff } };
+    const ids = await CustomerEmailCampaign.find(interrupted).sort({ updatedAt: 1, _id: 1 }).limit(limit).select('_id').lean();
+    if (ids.length) await CustomerEmailCampaign.updateMany(
+        { ...interrupted, _id: { $in: ids.map(row => row._id) } },
         { $set: { status: 'needs_attention', lastError: 'Recipient snapshot was interrupted; recreate this campaign.' } }
     );
     const campaigns = await CustomerEmailCampaign.find({
-        status: { $in: ['queued', 'sending'] }, recipientSnapshotReady: true, updatedAt: { $lte: cutoff }
-    }).sort({ createdAt: 1 }).limit(limit).select('_id shopId type').lean();
+        operationId: { $type: 'string' }, status: { $in: ['queued', 'sending'] }, recipientSnapshotReady: true, updatedAt: { $lte: cutoff }
+    }).sort({ updatedAt: 1, _id: 1 }).limit(limit).select('_id shopId type').lean();
     for (const campaign of campaigns) {
         const scope = {
             shop_id: campaign.shopId,
@@ -354,12 +383,13 @@ const recoverStaleCampaignQueueing = async ({ limit = 20 } = {}) => {
             );
             continue;
         }
-        if (existing) continue;
-        await enqueueJob({
-            ...scope,
-            payload: { campaignId: campaign._id },
-            maxAttempts: 10
-        });
+        // A new campaign and its job share one commit. A missing job is an
+        // inconsistency, never authorization to recreate a delivery.
+        const patch = !existing || existing.status === 'cancelled'
+            ? { status: 'needs_attention', lastError: 'Campaign delivery needs review.' }
+            : { updatedAt: new Date() };
+        await CustomerEmailCampaign.updateOne({ _id: campaign._id, shopId: campaign.shopId,
+            status: { $in: ['queued', 'sending'] }, updatedAt: { $lte: cutoff } }, { $set: patch });
     }
     return { checked: campaigns.length };
 };

@@ -6,7 +6,7 @@ const getAiHealth = async () => {
     const config = getAiConfig();
     const since = new Date(Date.now() - 86400000);
     try {
-        const [outcomes, staleOperations, lastAccepted] = await Promise.all([
+        const [outcomes, staleOperations, lastAccepted, exposure] = await Promise.all([
             Ledger.aggregate([
                 { $match: { createdAt: { $gte: since }, accountingVersion: 2 } },
                 { $unwind: '$attempts' },
@@ -18,12 +18,15 @@ const getAiHealth = async () => {
             Ledger.countDocuments({ accountingVersion: 2, status: { $in: ['reserving', 'in_progress', 'outcome_ready'] },
                 deadline: { $lt: new Date() } }).maxTimeMS(2000),
             Ledger.findOne({ accountingVersion: 2, createdAt: { $gte: since }, status: 'completed', source: { $in: ['provider', 'mixed'] }, 'provenance.provider': config.provider })
-                .sort({ createdAt: -1 }).select('accountingAcknowledgedAt').maxTimeMS(2000).lean()
+                .sort({ createdAt: -1 }).select('accountingAcknowledgedAt').maxTimeMS(2000).lean(),
+            require('../../models/AiSpendBudget').findById('platform').maxTimeMS(2000).lean()
         ]);
         const counts = Object.fromEntries(outcomes.map(row => [row._id, row.count]));
         return { provider: config.provider, model: config.model, configured: Boolean(config.apiKey), accountingEnabled: config.accountingVersion === 2,
-            state: !config.apiKey ? 'unconfigured' : config.accountingVersion !== 2 ? 'cutover_required'
+            state: config.invalid ? 'invalid_config' : !config.apiKey ? 'unconfigured' : !config.spendingPolicy ? 'budget_disabled' : config.accountingVersion !== 2 ? 'cutover_required'
                 : staleOperations || counts.unknown || counts.failed ? 'needs_attention' : counts.response ? 'recent_responses_observed' : 'no_recent_attempts',
+            spending: { cumulativeExposureMicros: exposure?.exposureMicros || 0,
+                inflightOrHeld: exposure?.active?.length || 0, approvedCeilingMicros: config.spendingPolicy?.platformMicros || null },
             windowHours: 24, staleOperations, attempts: counts,
             lastProviderResponseAt: outcomes.find(row => row._id === 'response')?.lastAt || null,
             lastAcceptedGenerationAt: lastAccepted?.accountingAcknowledgedAt || null,

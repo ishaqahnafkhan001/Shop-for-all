@@ -3,6 +3,11 @@
 process.env.OPENAI_API_KEY = 'synthetic-test-key';
 process.env.OPENAI_MODEL = 'gpt-synthetic-test';
 process.env.AI_ACCOUNTING_VERSION = '2';
+// Synthetic ceilings used solely by the isolated mocked SDK.
+process.env.AI_SPENDING_POLICY = JSON.stringify({
+    approved: true, model: 'gpt-synthetic-test', tenantMicros: 400, platformMicros: 500,
+    tenantConcurrency: 8, platformConcurrency: 8, draftMicros: 3, repairMicros: 3, researchMicros: 5
+});
 
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
@@ -156,4 +161,81 @@ test('PL-27 a refused ledger claim fails closed before the SDK and cannot debit 
     assert.equal(row.settlement, 'released');
     assert.equal((await quota()).used, 0);
     assert.equal((await quota()).reserved, 0);
+});
+
+test('PL-25 real multipart replay rejects changed or reordered image bytes before provider dispatch', async t => {
+    const { input, submit } = await fixture(t);
+    const sharp = require('sharp');
+    const make = background => sharp({ create: { width: 8, height: 8, channels: 3, background } }).png().toBuffer();
+    const red = await make('red'), blue = await make('blue');
+    const body = input();
+    const form = (a, b) => {
+        const data = new FormData();
+        for (const [key, value] of Object.entries(body)) data.append(key, typeof value === 'string' ? value : JSON.stringify(value));
+        for (const file of [a, b]) data.append('images', new Blob([file], { type: 'image/png' }), 'fixture.png');
+        return data;
+    };
+    let calls = 0;
+    t.mock.method(Responses.prototype, 'create', async () => { calls++; return complete(); });
+    const first = await submit(form(red, blue));
+    assert.equal(first.status, 200, first.body?.code);
+    assert.equal((await submit(form(red, blue))).body.replayed, true);
+    for (const value of [form(blue, red), form(red, red)]) {
+        const conflict = await submit(value);
+        assert.equal(conflict.status, 409);
+        assert.equal(conflict.body.code, 'AI_REQUEST_INPUT_CONFLICT');
+    }
+    assert.equal(calls, 1);
+});
+
+test('PL-27 cumulative platform and tenant ceilings, unknown concurrency and rollback use separate durable counters', async t => {
+    const { data } = await createLaunchSafetyContext(t);
+    const { admitSpend, settleSpend } = require('../../services/ai/spendBudget');
+    const Budget = require('../../models/AiSpendBudget');
+    const { shopA, shopB } = data.shops;
+    const policy = { ...require('../../config/ai').getAiConfig().spendingPolicy,
+        tenantMicros: 6, platformMicros: 9, tenantConcurrency: 1, platformConcurrency: 2 };
+    const attempt = () => ({ attemptId: randomUUID(), phase: 'draft', model: policy.model });
+    const claim = async () => true;
+    const dispatch = (shop, input) => admitSpend({ shopId: shop._id, policy, attempt: input, claim });
+    const finish = (shop, input, outcome) => settleSpend({ shopId: shop._id, attempt: { ...input, outcome }, record: async () => true });
+    const denied = { code: 'AI_BUDGET_UNAVAILABLE' };
+    await assert.rejects(admitSpend({ shopId: shopA._id, policy: null, attempt: attempt(), claim }), denied);
+    await assert.rejects(admitSpend({ shopId: shopA._id, policy, attempt: attempt(), claim: async () => {
+        throw new Error('Lost ledger claim');
+    } }), /Lost ledger claim/);
+    assert.equal((await Budget.findById('platform')).exposureMicros, 0);
+    const a = [attempt(), attempt()];
+    const results = await Promise.allSettled(a.map(value => dispatch(shopA, value)));
+    assert.equal(results.filter(r => r.status === 'fulfilled').length, 1);
+    await finish(shopA, a[results.findIndex(r => r.status === 'fulfilled')], 'failed');
+    const next = attempt();
+    await dispatch(shopA, next);
+    await finish(shopA, next, 'response');
+    await assert.rejects(dispatch(shopA, attempt()), denied);
+    assert.equal((await Budget.findById('platform')).exposureMicros, 6);
+    const b = attempt();
+    await dispatch(shopB, b);
+    await finish(shopB, b, 'unknown');
+    const blocked = await Budget.findById('platform');
+    assert.deepEqual([...blocked.active], [b.attemptId]);
+    assert.equal(blocked.unknown, 1);
+    assert.equal(blocked.exposureMicros, 9);
+    assert.equal(blocked.attempts, 3);
+    await assert.rejects(dispatch(shopB, attempt()), denied);
+    assert.equal((await Budget.findById('tenant:' + shopB._id)).attempts, 1);
+});
+
+test('PL-27 missing usage and billable failed response consume full conservative exposure without consuming success credits', async t => {
+    const { input, submit, quota, ledger } = await fixture(t);
+    const Budget = require('../../models/AiSpendBudget');
+    t.mock.method(Responses.prototype, 'create', async () => ({ status: 'incomplete' }));
+    const body = input();
+    await submit(body);
+    const record = await ledger(body);
+    assert.equal(record.attempts[0].reservedMicros, 3);
+    assert.equal(record.attempts[0].totalTokens, null);
+    assert.equal((await Budget.findById('platform')).exposureMicros, 3);
+    assert.equal((await Budget.findById('tenant:' + record.shopId)).exposureMicros, 3);
+    assert.equal((await quota()).used, 0);
 });

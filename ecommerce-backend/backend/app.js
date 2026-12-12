@@ -6,7 +6,6 @@ const cookieParser = require('cookie-parser');
 const cors = require('cors');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
-const mongoose = require('mongoose');
 
 const connectDB = require('./config/db');
 
@@ -118,18 +117,29 @@ app.use(express.json({
 app.use(cookieParser());
 app.use(sanitizeRequest);
 
-app.use(generalLimiter);
-
-app.get('/api/health', (req, res) => {
-    res.status(200).json({
+// Platform probes are independent of application traffic limits. Keep
+// responses minimal and never publish worker identities or queue details.
+const { databaseReady, workerReady } = require('./services/workers/health');
+app.get('/api/live', (req, res) => res.set('Cache-Control', 'no-store').json({ success: true }));
+app.get('/api/worker-ready', async (req, res) => {
+    const ok = await workerReady();
+    res.set('Cache-Control', 'no-store').status(ok ? 200 : 503).json({ success: ok });
+});
+app.get('/api/health', readiness);
+app.get('/api/ready', readiness);
+async function readiness(req, res) {
+    res.set('Cache-Control', 'no-store');
+    if (!await databaseReady()) return res.status(503).json({ success: false, status: 'unavailable' });
+    return res.status(200).json({
         success: true,
         status: 'ok',
         timestamp: new Date().toISOString(),
         uptime: Math.round(process.uptime()),
-        database: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected'
+        database: 'connected'
     });
-});
+}
 
+app.use(generalLimiter);
 app.use(csrfProtection);
 app.use(bindStorefront);
 
@@ -170,7 +180,8 @@ const PORT = process.env.PORT || 5000;
 
 const startServer = async () => {
     await connectDB();
-    app.listen(PORT, '0.0.0.0', () => {
+    const host = process.env.NODE_ENV === 'development' && process.env.SFA_ISOLATED_DEV === '1' ? '127.0.0.1' : '0.0.0.0';
+    app.listen(PORT, host, () => {
         console.log(
             `🚀 Server running in ${
                 process.env.NODE_ENV || 'development'

@@ -57,7 +57,7 @@ const beginAiGeneration = async ({ req, feature }) => {
     } catch (error) {
         if (error?.code !== 11000) throw error;
         let existing = await AiGenerationRequest.findOne({ shopId: req.tenantId, feature, requestId }).lean();
-        if (existing?.inputHash && existing.inputHash !== inputHash) throw accountingError('AI_REQUEST_INPUT_CONFLICT', 'This operation ID belongs to different input. Regenerate to start a new operation.', 409);
+        if (!existing?.inputHash || existing.inputHash !== inputHash) throw accountingError('AI_REQUEST_INPUT_CONFLICT', 'This operation ID belongs to different input. Regenerate to start a new operation.', 409);
         existing = await reconcileAiOperation(existing);
         const duplicate = duplicateState(existing);
         if (existing?.status === 'completed') duplicate.usage = await getWeeklyAiUsage({ shopId: req.tenantId, limit: context.limits.aiProductCreationsPerWeek });
@@ -106,7 +106,7 @@ const failAiGeneration = async ({ req, state, error }) => {
         const known = ['AI_NOT_CONFIGURED', 'AI_PROVIDER_BAD_REQUEST', 'AI_PROVIDER_AUTH_FAILED', 'AI_MODEL_NOT_FOUND',
             'AI_PROVIDER_RATE_LIMITED', 'AI_RESPONSE_EMPTY', 'AI_RESPONSE_PARSE_FAILED', 'INSUFFICIENT_PRODUCT_CONTEXT',
             'AI_RESPONSE_REFUSED', 'AI_RESPONSE_INCOMPLETE', 'AI_INVALID_INPUT', 'AI_INVALID_INTERVAL',
-            'AI_ATTEMPT_LIMIT', 'AI_ATTEMPT_NOT_AUTHORIZED'].includes(code);
+            'AI_ATTEMPT_LIMIT', 'AI_ATTEMPT_NOT_AUTHORIZED', 'AI_BUDGET_UNAVAILABLE'].includes(code);
         await AiGenerationRequest.updateOne({ ...stateIdentity(req, state), status: 'in_progress', fence: state.fence }, {
             $set: { status: 'outcome_ready', outcome: 'failed', settlement: 'released', source: 'none',
                 safeErrorCode: String(error?.code || 'AI_PROVIDER_FAILED').slice(0, 80),

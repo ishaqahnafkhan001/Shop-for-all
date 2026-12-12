@@ -27,6 +27,9 @@ const jobSchema = new Schema({
         default: null,
         index: true
     },
+    inputFingerprint: { type: String, immutable: true, select: false },
+    handoffAt: { type: Date, select: false },
+    requestedAt: { type: Date, immutable: true, select: false },
     entitlementVersion: {
         type: Number,
         min: 0,

@@ -338,6 +338,16 @@ test('restart safely reuses a Resend idempotency key but never replays a stale S
         payload: { accountId: '507f1f77bcf86cd799439099', deliveryId: '507f1f77bcf86cd799439012' } });
     try {
         await processVendorWelcomeDelivery(job(VENDOR_WELCOME_EMAIL_JOB), {
+            sendEmail: async () => { throw new Error('Uncertain email must not replay'); }
+        });
+        assert.equal(finalStatus, 'uncertain');
+        assert.equal(claimCount, 0);
+        await processVendorWelcomeDelivery(job(VENDOR_WELCOME_EMAIL_JOB), {
+            confirmNonAcceptance: async scope => {
+                assert.equal(scope.shopId, context.shop._id);
+                assert.equal(scope.channel, 'email');
+                return true;
+            },
             sendEmail: async request => { submittedKey = request.idempotencyKey; return { id: 'mail-id' }; }
         });
         assert.equal(submittedKey, 'registration/welcome/frozen-key');

@@ -103,7 +103,8 @@ const materializeAuditIntent = async (outbox) => {
     );
 
     await PlatformAuditOutbox.updateOne(
-        { _id: materializable._id },
+        { _id: materializable._id, status: materializable.status, attempts: materializable.attempts,
+            lockedAt: materializable.lockedAt ?? null },
         {
             $set: {
                 status: 'completed',
@@ -133,7 +134,7 @@ const runCriticalGovernanceAction = async ({ mutate, audit }) => {
     try {
         await materializeAuditIntent(outbox);
     } catch (err) {
-        console.error('[PlatformAuditOutbox] Audit materialization deferred:', err.message);
+        console.error('[PlatformAuditOutbox] Audit materialization deferred.');
     }
     return result;
 };
@@ -156,7 +157,7 @@ const claimNextAuditIntent = async () => {
             $set: { status: 'processing', lockedAt: now },
             $inc: { attempts: 1 }
         },
-        { new: true, sort: { createdAt: 1 } }
+        { returnDocument: 'after', sort: { nextAttemptAt: 1, createdAt: 1, _id: 1 } }
     ).select('+audit');
 };
 
@@ -169,13 +170,13 @@ const processNextAuditIntent = async () => {
     } catch (err) {
         const delayMs = Math.min(60 * 60 * 1000, 30 * 1000 * (2 ** Math.max(0, outbox.attempts - 1)));
         await PlatformAuditOutbox.updateOne(
-            { _id: outbox._id },
+            { _id: outbox._id, status: 'processing', attempts: outbox.attempts, lockedAt: outbox.lockedAt },
             {
                 $set: {
                     status: 'failed',
                     lockedAt: null,
                     nextAttemptAt: new Date(Date.now() + delayMs),
-                    lastError: String(err.message || err).slice(0, 1000)
+                    lastError: 'Audit materialization failed.'
                 }
             }
         );

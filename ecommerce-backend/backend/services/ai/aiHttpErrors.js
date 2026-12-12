@@ -8,6 +8,7 @@ const MESSAGES = Object.freeze({
     AI_REQUEST_INPUT_CONFLICT: [409, 'The input changed. Choose Regenerate to start a new operation.'],
     AI_RESULT_NOT_ACCEPTED: [409, 'This operation expired or is recovering. Retry the same operation.'],
     AI_REQUEST_FAILED: [409, 'This operation failed. Choose Regenerate to start a new operation.'],
+    AI_BUDGET_UNAVAILABLE: [503, 'AI generation is temporarily unavailable. Please contact support.'],
     AI_NOT_CONFIGURED: [503, 'AI generation is temporarily unavailable. Please contact support.']
 });
 const sendAiOperationError = (res, error) => {

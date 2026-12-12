@@ -9,7 +9,7 @@ const canonicalize = (value) => {
     return typeof value === 'string' ? value.normalize('NFC') : value;
 };
 const hashSnapshot = (value) => createHash('sha256').update(JSON.stringify(canonicalize(value))).digest('hex');
-const JSON_FIELDS = new Set(['tags', 'variants', 'features', 'specifications', 'comments', 'requestedSections', 'requestedFields', 'productIds']);
+const JSON_FIELDS = new Set(['tags', 'variants', 'features', 'specifications', 'comments', 'requestedSections', 'requestedFields', 'productIds', 'imageUrls', 'imageOrder']);
 const SET_FIELDS = new Set(['tags', 'requestedSections', 'requestedFields', 'productIds']);
 const normalizeRequestInput = (body = {}) => Object.fromEntries(Object.entries(body)
     .filter(([key]) => !['requestId', 'generationRequestId'].includes(key))
@@ -27,7 +27,14 @@ const normalizeRequestInput = (body = {}) => Object.fromEntries(Object.entries(b
     }));
 const hashRequest = (req, feature) => {
     const input = normalizeRequestInput(req.body);
-    return hashSnapshot({ contract: 4, provider: 'openai', feature, input, image: req.file?.buffer
-        ? { mime: req.file.mimetype, digest: createHash('sha256').update(req.file.buffer).digest('hex') } : null });
+    const describe = file => {
+        if (!Buffer.isBuffer(file?.buffer)) throw Object.assign(new Error('Invalid upload.'), { code: 'AI_INVALID_INPUT' });
+        return { mime: file.mimetype, digest: createHash('sha256').update(file.buffer).digest('hex') };
+    };
+    const image = req.files?.image || (req.file ? [req.file] : []);
+    const images = Array.isArray(req.files) ? req.files : req.files?.images || [];
+    return hashSnapshot({ contract: 5, provider: 'openai', feature,
+        actor: String(req.user?._id || req.user?.id || ''), input,
+        image: image.map(describe), images: images.map(describe) });
 };
 module.exports = { canonicalize, hashSnapshot, hashRequest, normalizeRequestInput };

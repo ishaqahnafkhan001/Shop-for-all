@@ -107,7 +107,7 @@ const notifySuperAdmins = async ({ shopId, title, message, entityId, severity = 
 
 const processBadgeAnalysisJob = async (job) => {
     const applicationId = job.payload?.applicationId;
-    const application = await BadgeApplication.findById(applicationId);
+    const application = await BadgeApplication.findOne({ _id: applicationId, shopId: job.shop_id, analysisJobId: job._id });
     if (!application) throw new Error('Badge application not found');
     if (!(await hasFeature(application.shopId, 'trustSystem'))) {
         application.status = 'pending_analysis';
@@ -196,7 +196,7 @@ const markBadgeAnalysisFailed = async (job, error) => {
     const applicationId = job.payload?.applicationId;
     if (!applicationId) return;
 
-    const application = await BadgeApplication.findById(applicationId);
+    const application = await BadgeApplication.findOne({ _id: applicationId, shopId: job.shop_id, analysisJobId: job._id });
     if (!application) return;
 
     application.status = 'pending_analysis';
@@ -214,7 +214,7 @@ const markBadgeAnalysisFailed = async (job, error) => {
 
 const getBadgeJobStatus = async (application) => {
     if (!application?.analysisJobId) return null;
-    return Job.findById(application.analysisJobId).select('status attempts lastError createdAt updatedAt').lean();
+    return Job.findOne({ _id: application.analysisJobId, shop_id: application.shopId }).select('status attempts lastError createdAt updatedAt').lean();
 };
 
 module.exports = {

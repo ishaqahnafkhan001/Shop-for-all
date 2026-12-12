@@ -118,7 +118,7 @@ const notifyNewOrder = ({ shop_id, order, customer }) => {
             });
         } catch (error) {
             logger.warn('notification_enqueue_failed', { shopId: shop_id, orderId: order._id, error });
-            await sendNewOrderNotificationNow({ shop_id, order, customer });
+            // Ambiguous enqueue must never bypass durable delivery ownership.
         }
     });
 };
@@ -135,7 +135,7 @@ const notifyCustomerRegistered = ({ shop_id, customer }) => {
             });
         } catch (error) {
             logger.warn('notification_enqueue_failed', { shopId: shop_id, customerId: customer._id, error });
-            await sendCustomerRegisteredNotificationNow({ shop_id, customer });
+            // Preserve the original job if the enqueue acknowledgement was lost.
         }
     });
 };

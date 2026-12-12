@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import API from '../../../api/api';
@@ -10,6 +10,7 @@ const CustomerCampaignModal = ({
     recipientCount = 0,
     shopName = 'Your store'
 }) => {
+    const attempt = useRef(null);
     const [subject, setSubject] = useState('');
     const [message, setMessage] = useState('');
     const [productId, setProductId] = useState('');
@@ -89,11 +90,17 @@ const CustomerCampaignModal = ({
             const endpoint = mode === 'product'
                 ? '/admin/customers/product-email-campaigns'
                 : '/admin/customers/email-campaigns';
+            const signature = JSON.stringify([mode, subject, message, productId]);
+            if (attempt.current?.signature !== signature) {
+                attempt.current = { signature, id: crypto.randomUUID() };
+            }
             const response = await API.post(endpoint, {
+                operationId: attempt.current.id,
                 subject,
                 message,
                 ...(mode === 'product' ? { productId } : {})
             });
+            attempt.current = null;
             toast.success(`Campaign queued for ${response.data?.data?.recipientCount ?? 0} consented customers.`);
             API.get('/admin/customers/email-campaigns').then(({ data }) => {
                 setCampaigns(data.data || []);

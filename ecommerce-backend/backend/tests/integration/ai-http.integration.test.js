@@ -1,6 +1,11 @@
 process.env.OPENAI_API_KEY = 'synthetic-test-key';
 process.env.OPENAI_MODEL = 'gpt-synthetic-test';
 process.env.AI_ACCOUNTING_VERSION = '2';
+// Synthetic ceilings used solely by the isolated mocked SDK.
+process.env.AI_SPENDING_POLICY = JSON.stringify({
+    approved: true, model: 'gpt-synthetic-test', tenantMicros: 400, platformMicros: 500,
+    tenantConcurrency: 8, platformConcurrency: 8, draftMicros: 3, repairMicros: 3, researchMicros: 5
+});
 process.env.REDIS_URL = '';
 const assert = require('node:assert/strict');
 const test = require('node:test');

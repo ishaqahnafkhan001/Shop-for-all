@@ -171,7 +171,7 @@ function validateInput(args, env) {
     return env.SFA_TEST_MONGOD;
 }
 
-async function run() {
+async function run(onReplica = exercise) {
     const binary = validateInput(process.argv.slice(2), process.env);
     if (!(await fs.stat(binary)).isFile()) throw Error('Expected a trusted binary');
     const port = await availablePort();
@@ -227,7 +227,7 @@ async function run() {
         assert.equal((await marker(admin).updateOne({ _id: owner.nonce, pid: priorPid }, { $set: { pid: owner.pid } })).matchedCount, 1);
         safeEnvironment({ NODE_ENV: 'test', SFA_TEST_OWNER: JSON.stringify(owner) });
         await verifyReplica(admin, owner);
-        const report = await exercise(admin, owner, 'sfa_fixture_' + randomBytes(12).toString('hex'));
+        const report = await onReplica(admin, owner, 'sfa_fixture_' + randomBytes(12).toString('hex'));
         phase = 'cleanup';
         return report;
     } finally {
@@ -248,4 +248,4 @@ if (require.main === module) run().then(report => console.log(JSON.stringify(rep
     process.exitCode = 1;
 });
 
-module.exports = { validateInput };
+module.exports = { validateInput, withOwnedReplica: run, grants, clientFor };

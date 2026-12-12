@@ -1,6 +1,7 @@
 const { randomUUID } = require('node:crypto');
 const OpenAI = require('openai');
 const { getAiConfig } = require('../../config/ai');
+const { admitSpend, settleSpend } = require('./spendBudget');
 const { hashSnapshot } = require('./aiOperationIdentity');
 
 const providerError = (code, status) => Object.assign(new Error('AI generation is temporarily unavailable.'), { code, status });
@@ -88,7 +89,7 @@ const awaitWithAbort = (promise, signal) => new Promise((resolve, reject) => {
     if (signal.aborted) abort();
     Promise.resolve(promise).then(resolve, reject).finally(() => signal.removeEventListener('abort', abort));
 });
-const reserveAttempt = async (operation, attempt, previous) => {
+const reserveAttempt = async (operation, attempt, previous, policy) => {
     if (!operation?.recordId || !operation?.reservation?.shopId) throw providerError('AI_ATTEMPT_NOT_AUTHORIZED');
     const Ledger = require('../../models/AiGenerationRequest');
     const expectedFeature = operation.feature === 'legacy.product_description' ? 'product.content' : operation.feature;
@@ -120,16 +121,21 @@ const reserveAttempt = async (operation, attempt, previous) => {
         filter[prefix + 'outputTokens'] = { $gte: 0, $lte: previous.reservedOutputTokens };
         filter[prefix + 'reportedToolCalls'] = { $gte: 0, $lte: previous.reservedToolCalls };
     }
-    const result = await Ledger.updateOne(filter, { $push: { attempts: attempt } }, { writeConcern: { w: 'majority' } });
-    if (result.modifiedCount !== 1) throw providerError('AI_ATTEMPT_NOT_AUTHORIZED');
+    await admitSpend({ shopId: operation.reservation.shopId, attempt, policy, claim: async session => {
+        const result = await Ledger.updateOne(filter, { $push: { attempts: attempt } }, { session });
+        if (result.modifiedCount !== 1) throw providerError('AI_ATTEMPT_NOT_AUTHORIZED');
+    } });
 };
 
 const recordAttempt = async (operation, attempt) => {
     if (!operation?.recordId || !operation?.reservation?.shopId) return;
     const Ledger = require('../../models/AiGenerationRequest');
-    await Ledger.updateOne({ _id: operation.recordId, shopId: operation.reservation.shopId,
-        accountingVersion: 2, 'attempts.attemptId': attempt.attemptId }, { $set: { 'attempts.$': attempt } },
-        { writeConcern: { w: 'majority' } });
+    await settleSpend({ shopId: operation.reservation.shopId, attempt, record: async session => {
+        const result = await Ledger.updateOne({ _id: operation.recordId, shopId: operation.reservation.shopId,
+            accountingVersion: 2, attempts: { $elemMatch: { attemptId: attempt.attemptId, endedAt: null } } },
+        { $set: { 'attempts.$': attempt } }, { session });
+        return result.modifiedCount === 1;
+    } });
 };
 
 const bindContext = async (operation, snapshot) => {
@@ -188,7 +194,7 @@ const createProviderSession = ({ operation, signal, config = getAiConfig(), clie
                 schema, temperature, topP, maxOutputTokens, research, listingContext
             }), attemptController.signal);
             if (operation?.recordId) {
-                await awaitWithAbort(reserveAttempt(operation, attempt, previous), attemptController.signal);
+                await awaitWithAbort(reserveAttempt(operation, attempt, previous, config.spendingPolicy), attemptController.signal);
             }
             admitted = true;
             await awaitWithAbort(Promise.resolve().then(() => onAttemptStarted({ ...attempt })), attemptController.signal);

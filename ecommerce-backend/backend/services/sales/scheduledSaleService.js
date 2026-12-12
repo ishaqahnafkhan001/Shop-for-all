@@ -519,7 +519,7 @@ const getScheduledSaleLinePrice = async ({ shopId, product, variant, session, sa
 
 const processScheduledSaleStates = async ({ limit = 50 } = {}) => {
     const now = new Date();
-    const workerId = `sale-worker:${process.pid}:${now.getTime()}`;
+    const workerId = 'sale-worker:' + require('node:crypto').randomUUID();
     const staleLockDate = new Date(Date.now() - 5 * 60 * 1000);
     const touched = [];
     const max = Math.min(Math.max(Number(limit) || 50, 1), 200);
@@ -529,6 +529,7 @@ const processScheduledSaleStates = async ({ limit = 50 } = {}) => {
             {
                 $and: [
                     { status: { $in: ['scheduled', 'active'] } },
+                    { $or: [{ processingState: { $ne: 'failed' } }, { processingStartedAt: { $lte: staleLockDate } }] },
                     {
                         $or: [
                             { status: 'scheduled', startsAt: { $lte: now } },

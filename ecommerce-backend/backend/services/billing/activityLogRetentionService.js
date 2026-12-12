@@ -1,45 +1,45 @@
 const AuditLog = require('../../models/AuditLog');
 const { getShopPlanAccess } = require('./planAccessService');
 
+const { fairScan } = require('../workers/fairScan');
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const getActivityLogCutoff = (retentionDays, now = new Date()) => (
     new Date(new Date(now).getTime() - (Number(retentionDays) * DAY_MS))
 );
 
-const cleanupExpiredActivityLogs = async ({ batchSize = 500, now = new Date() } = {}) => {
-    const oldestPossibleCutoff = getActivityLogCutoff(7, now);
-    const candidates = await AuditLog.find({ createdAt: { $lt: oldestPossibleCutoff } })
-        .select('_id shop_id createdAt')
-        .sort({ createdAt: 1 })
-        .limit(Math.min(Math.max(Number(batchSize) || 500, 1), 2000))
-        .lean();
-    if (!candidates.length) return { scanned: 0, deleted: 0 };
-
-    const byShop = candidates.reduce((acc, log) => {
-        const key = String(log.shop_id);
-        if (!acc.has(key)) acc.set(key, []);
-        acc.get(key).push(log);
-        return acc;
-    }, new Map());
-    const expiredIds = [];
-
-    for (const [shopId, logs] of byShop) {
-        try {
-            const access = await getShopPlanAccess(shopId);
-            const cutoff = getActivityLogCutoff(access.limits.activityLogRetentionDays, now);
-            logs.forEach(log => {
-                if (new Date(log.createdAt) < cutoff) expiredIds.push(log._id);
-            });
-        } catch (_error) {
-            // Orphaned logs are preserved for explicit administrative cleanup.
+const cleanupExpiredActivityLogs = async ({ batchSize = 500, now = new Date() } = {}) => fairScan({
+    key: 'activity-retention', Model: AuditLog, select: '_id shop_id createdAt',
+    filter: { createdAt: { $lt: getActivityLogCutoff(7, now) } },
+    limit: Math.min(Math.max(Number(batchSize) || 500, 1), 2000),
+    async visit(rows) {
+        const shops = new Map();
+        for (const row of rows) {
+            const key = String(row.shop_id);
+            if (!shops.has(key)) shops.set(key, []);
+            shops.get(key).push(row._id);
         }
+        let deleted = 0, held = 0;
+        for (const [shopId, ids] of shops) {
+            try {
+                const access = await getShopPlanAccess(shopId);
+                const days = access.limits.activityLogRetentionDays;
+                if (!Number.isInteger(days) || days < 7 || days > 3650 || !access.subscription) {
+                    held += ids.length;
+                    continue;
+                }
+                const result = await AuditLog.deleteMany({
+                    shop_id: shopId, _id: { $in: ids }, createdAt: { $lt: getActivityLogCutoff(days, now) }
+                });
+                deleted += result.deletedCount;
+            } catch {
+                // Orphaned rows and unavailable policy remain for review.
+                held += ids.length;
+            }
+        }
+        return { deleted, held };
     }
-
-    if (!expiredIds.length) return { scanned: candidates.length, deleted: 0 };
-    const result = await AuditLog.deleteMany({ _id: { $in: expiredIds } });
-    return { scanned: candidates.length, deleted: result.deletedCount || 0 };
-};
+});
 
 module.exports = {
     DAY_MS,

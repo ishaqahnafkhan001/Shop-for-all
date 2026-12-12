@@ -82,10 +82,12 @@ test('CO-33 inventory delivery resolves authorized owners at send time and never
     const prior = process.env.ADMIN_EMAIL_USER;
     t.after(() => { if (!prior) delete process.env.ADMIN_EMAIL_USER; else process.env.ADMIN_EMAIL_USER = prior; });
     process.env.ADMIN_EMAIL_USER = 'other-inbox@example.invalid';
-    const job = await require('../../models/Job').create({
+    const { enqueueJob, claimNextJob } = require('../../services/jobQueueService');
+    await enqueueJob({ idempotencyKey: 'inventory-recipient-test',
         shop_id: vendorA.user.shop_id, name: service.LOW_STOCK_ALERT_JOB, queue: service.LOW_STOCK_ALERT_QUEUE,
         payload: { productId: product._id, variantId: variant._id, beforeStock: 101, afterStock: variant.stock, threshold:100 }
     });
+    const job = await claimNextJob({ queues: [service.LOW_STOCK_ALERT_QUEUE] });
     assert.equal(await service.processLowStockAlertJob(job), true);
     assert.deepEqual(sent, [[vendorA.email]]);
     await require('../../models/ShopMembership').updateOne({ _id: vendorA.membership._id }, { $set:{ status:'Suspended' } });

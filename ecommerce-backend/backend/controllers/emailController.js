@@ -169,7 +169,8 @@ exports.setCustomerMarketingSuppression = async (req, res) => {
 exports.createCustomerEmailCampaign = async (req, res) => {
     try {
         const { subject, message } = req.body;
-        const { campaign, job } = await createCampaignJob({
+        const { campaign, job, replayed } = await createCampaignJob({
+            operationId: req.body.operationId,
             shopId: req.tenantId,
             sentBy: req.user._id,
             type: 'plain',
@@ -177,7 +178,7 @@ exports.createCustomerEmailCampaign = async (req, res) => {
             message
         });
 
-        await logAudit({
+        if (!replayed) await logAudit({
             req,
             shop_id: req.tenantId,
             action: 'customer.email_campaign_queued',
@@ -212,7 +213,8 @@ exports.createCustomerEmailCampaign = async (req, res) => {
 exports.createProductEmailCampaign = async (req, res) => {
     try {
         const { subject, message, productId } = req.body;
-        const { campaign, job } = await createCampaignJob({
+        const { campaign, job, replayed } = await createCampaignJob({
+            operationId: req.body.operationId,
             shopId: req.tenantId,
             sentBy: req.user._id,
             type: 'product',
@@ -221,7 +223,7 @@ exports.createProductEmailCampaign = async (req, res) => {
             productId
         });
 
-        await logAudit({
+        if (!replayed) await logAudit({
             req,
             shop_id: req.tenantId,
             action: 'customer.product_email_campaign_queued',

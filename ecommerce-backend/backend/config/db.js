@@ -7,10 +7,8 @@ mongoose.set('bufferCommands', false);
 const connectDB = async (open = mongoose.connect.bind(mongoose),
     mongoUri = process.env.MONGO_URI || process.env.MONGODB_URI) => {
 
+    if (!mongoUri) throw new Error('MONGO_URI is not configured. For a new disposable database use npm run dev:isolated.');
     try {
-        if (!mongoUri) {
-            throw new Error('MONGO_URI is not configured');
-        }
 
         const conn = await open(mongoUri, {
             autoIndex: false,
