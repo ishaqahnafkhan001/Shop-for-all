@@ -8,7 +8,8 @@ on:
 jobs:
   backend:
     name: Backend tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
     defaults:
       run:
         working-directory: ecommerce-backend/backend
@@ -32,13 +33,28 @@ jobs:
       - name: Install storefront dependencies for component tests
         working-directory: ecommerce-storefront
         run: npm ci
-      - name: Test
-        run: npm test
-        env:
-          NODE_ENV: test
-          JWT_SECRET: test-jwt-secret
-          CSRF_SECRET: test-csrf-secret
-          MONGO_URI: mongodb://127.0.0.1:27017/scaleup-test
+      - name: Prepare disposable replica binary
+        id: mongo
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          archive=mongodb-linux-x86_64-ubuntu2204-7.0.14.tgz
+          url="https://fastdl.mongodb.org/linux/$archive"
+          curl --fail --silent --show-error --retry 3 -o "$archive" "$url"
+          curl --fail --silent --show-error --retry 3 -o "$archive.sha256" "$url.sha256"
+          printf '%s  %s\n' "$(cut -d' ' -f1 "$archive.sha256")" "$archive" | sha256sum -c -
+          tar -xzf "$archive" "${archive%.tgz}/bin/mongod"
+          echo "SFA_TEST_MONGOD=$RUNNER_TEMP/${archive%.tgz}/bin/mongod" >> "$GITHUB_ENV"
+      - name: Backend and shared component tests
+        if: ${{ !cancelled() }}
+        run: node ../../scripts/verification/check.cjs backend
+      - name: Integration on a private replica
+        if: ${{ !cancelled() && steps.mongo.outcome == 'success' }}
+        run: npm run test:integration:local
+      - name: Fresh schema and index gate
+        if: ${{ !cancelled() && steps.mongo.outcome == 'success' }}
+        run: npm run test:integration:indexes
 
   admin:
     name: Admin build
@@ -58,9 +74,13 @@ jobs:
       - name: Install
         run: npm ci
       - name: Lint
-        run: npm run lint
+        run: node ../scripts/verification/check.cjs lint-admin
+      - name: Admin regression tests
+        if: ${{ !cancelled() }}
+        run: node ../scripts/verification/check.cjs admin
       - name: Build
-        run: npm run build
+        if: ${{ !cancelled() }}
+        run: bash ../scripts/verification/build-offline.sh build-admin
 
   storefront:
     name: Storefront build
@@ -80,6 +100,7 @@ jobs:
       - name: Install
         run: npm ci
       - name: Lint
-        run: npm run lint
+        run: node ../scripts/verification/check.cjs lint-storefront
       - name: Build
-        run: npm run build
+        if: ${{ !cancelled() }}
+        run: bash ../scripts/verification/build-offline.sh build-storefront

@@ -1,112 +1,30 @@
-# Testing
+# Verification
 
-This repo has three deployable apps:
+Use a clean checkout, Node 22 and one `npm ci` in each of `ecommerce-backend/backend`, `ecommerce-admin` and `ecommerce-storefront`. Keep the two local shared packages linked to this checkout. Do not copy local environment files. Run each gate separately so failures remain visible.
 
-- Backend: `ecommerce-backend/backend`
-- Admin: `ecommerce-admin`
-- Storefront: `ecommerce-storefront`
+```bash
+node scripts/verification/check.cjs backend
+node scripts/verification/check.cjs admin
+node scripts/verification/check.cjs lint-admin
+node scripts/verification/check.cjs lint-storefront
+node scripts/verification/check.cjs build-admin
+node scripts/verification/check.cjs build-storefront
+```
 
-## Local Commands
+Build tasks require fresh output directories. Use a fresh checkout for repeats. The verifier supplies local API URLs, a Node network guard and local font fixtures for a webpack production build. Discard the output. These are verification artifacts.
 
-Backend:
+## MongoDB integration and index checks
+
+Set `SFA_TEST_MONGOD` in the calling shell to the absolute path of a trusted MongoDB 7 executable. CI uses 7.0.14. Unset `MONGO_URI_TEST`. A database connection string, Docker service, Atlas, external provider or .env file is never required. Older instructions to supply a URI or start a shared server are obsolete.
 
 ```bash
 cd ecommerce-backend/backend
-cp .env.test.example .env.test
-npm ci
-npm test
-```
-
-Admin:
-
-```bash
-cd ecommerce-admin
-npm ci
-npm run lint
-npm run build
-```
-
-Storefront:
-
-```bash
-cd ecommerce-storefront
-npm ci
-npm run lint
-npm run build
-```
-
-## CI
-
-GitHub Actions runs:
-
-- Backend `npm ci` and `npm test`
-- Admin `npm ci`, `npm run lint`, and `npm run build`
-- Storefront `npm ci`, `npm run lint`, and `npm run build`
-
-No Playwright or E2E dependency is added yet. Add browser E2E only after dependency approval.
-
-## Test Database
-
-Use a separate MongoDB database for integration tests. Never run tests against production data.
-
-## Backend Launch-Safety Integration Tests
-
-The launch-safety suite exercises real Express routes against a real MongoDB test database. It covers tenant isolation, checkout/order tampering, Store Builder sanitization, RBAC, CSRF, and public API privacy.
-
-Store Builder coverage includes the shared theme contract, all registered section types, pure bootstrap reads, complete selected-content hydration, optimistic concurrency, persisted draft/live isolation, revision restore, and tenant-owned media promotion/cleanup. See `docs/store-builder-architecture.md` for the data flow and operational model.
-
-Run from `ecommerce-backend/backend`:
-
-```bash
-npm test
-npm run test:mongo:up
 npm run test:integration:local
-npm run test:mongo:down
+npm run test:integration:indexes
+# Run a single suite by its basename
+npm run test:integration:local -- tenant-isolation.integration.test.js
 ```
 
-Or run the full local launch gate, including static tests, local Mongo startup, integration tests, and cleanup:
+The runner starts a loopback-only disposable replica, verifies ownership before use and rechecks it before collection cleanup. It passes synthetic credentials to isolated processes, prevents external transports and removes its own temporary database directory at exit. Do not run fixture helpers against a separate server. On an ownership failure, stop and inspect the runner. Never bypass the checks.
 
-```bash
-npm run test:launch:local
-```
-
-Requirements:
-
-- `MONGO_URI_TEST` is required for `npm run test:integration`.
-- The database must be disposable. The integration harness deletes all collections before and after each test.
-- The database name must include `test`; otherwise the harness refuses to run cleanup.
-- Checkout/order tests use MongoDB transactions. Use MongoDB Atlas or a local replica set.
-- A standalone local MongoDB server may fail transaction tests even when normal static tests pass.
-- If using Atlas, create a separate test database and never reuse production or staging data.
-
-### Local Docker Replica Set
-
-The repository includes a test-only Compose file at `docker-compose.test-mongo.yml`.
-
-From `ecommerce-backend/backend`:
-
-```bash
-npm run test:mongo:up
-npm run test:integration:local
-npm run test:mongo:down
-```
-
-Details:
-
-- MongoDB is exposed on local port `27018` to avoid colliding with a normal dev MongoDB on `27017`.
-- The test URI is:
-  `mongodb://127.0.0.1:27018/shop_for_all_launch_test?directConnection=true&replicaSet=rs0`
-- `npm run test:mongo:down` uses `docker compose down -v`, so test data is removed.
-- This database is for tests only. Do not point the app, admin, or storefront at it for development data.
-
-### Atlas Alternative
-
-If Docker is not available, create a separate Atlas database just for launch-gate tests and run:
-
-```bash
-MONGO_URI_TEST="mongodb+srv://USER:PASSWORD@CLUSTER.mongodb.net/shop_for_all_launch_test?retryWrites=true&w=majority" npm run test:integration
-```
-
-The database name must include `test`, and it must be disposable because the suite clears all collections.
-
-If `MONGO_URI_TEST` is missing, the suite exits with setup instructions instead of silently skipping coverage.
+The index gate must pass independently. Some HTTP fixtures exercise application behavior even when existing index declarations conflict. Their warnings do not waive a failed index gate. The eight browser scripts remain blocked pending a browser-specific isolated runner and dependency setup. See [recorded results and limitations](remediation/05-REGRESSION-BASELINE.md) and the [Store Builder contract](store-builder-architecture.md).

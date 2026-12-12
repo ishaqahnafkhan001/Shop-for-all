@@ -1,5 +1,6 @@
 const Joi = require('joi');
 const Order = require('../models/Order');
+const { shipmentAmount } = require('../services/orders/codPolicy');
 const Shop = require('../models/Shop');
 const { enqueueJob, requeueJobs } = require('../services/jobQueueService');
 const {
@@ -42,7 +43,7 @@ const shipmentSchema = Joi.object({
         instruction: Joi.string().trim().max(500).allow('').optional(),
         isClosedBox: Joi.boolean().optional(),
         declaredValue: Joi.alternatives().try(Joi.number().min(0), Joi.string().trim()).optional(),
-        cashCollectionAmount: Joi.alternatives().try(Joi.number().min(0), Joi.string().trim()).optional()
+        cashCollectionAmount: Joi.alternatives().try(Joi.number().min(0).strict(), Joi.string()).optional()
     }).default({})
 });
 
@@ -235,7 +236,7 @@ exports.createCourierShipment = async (req, res) => {
 
         const { id } = req.params;
         const shop = await getShop(req.tenantId);
-        const order = await Order.findOne({ _id: id, shop_id: req.tenantId, isDeleted: false });
+        const order = await Order.findOne({ _id: id, shop_id: req.tenantId, isDeleted: false }).select('+payment.verifiedCollection');
         if (!order) return res.status(404).json({ success: false, error: 'Order not found' });
 
         if (order.courierShipment?.trackingId || order.isPathaoSynced) {
@@ -246,6 +247,7 @@ exports.createCourierShipment = async (req, res) => {
         }
 
         if (value.provider === 'redx') {
+            value.shipmentInput.cashCollectionAmount = shipmentAmount(order, value.shipmentInput.cashCollectionAmount);
             const redx = getCourierSummary(shop).redx;
             if (!redx.configured || !redx.enabled) {
                 return res.status(400).json({ success: false, error: 'RedX is not configured for this shop.' });

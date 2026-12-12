@@ -17,6 +17,11 @@ const sanitizeOrderForCustomer = (order) => {
     if (Array.isArray(clean.items)) {
         clean.items = clean.items.map(sanitizeOrderItemForCustomer);
     }
+    if (clean.payment) {
+        clean.payment = { ...clean.payment };
+        delete clean.payment.verifiedCollection;
+        delete clean.payment.codLiabilityPaisa;
+    }
 
     return clean;
 };

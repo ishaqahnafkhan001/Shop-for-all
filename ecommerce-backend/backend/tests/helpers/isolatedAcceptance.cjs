@@ -1,37 +1,37 @@
 'use strict';
 
-// Explicit opt-in only. Run against the task-owned, tmpfs Docker replica set.
-// Never use this preload with a shared developer/staging/production database.
-const expected = 'mongodb://127.0.0.1:27028/atelier_acceptance_c085454b_test?directConnection=true&replicaSet=rs0';
-if (process.env.NODE_ENV !== 'test' || process.env.SFA_ISOLATED_ACCEPTANCE !== 'c085454b' || process.env.MONGO_URI_TEST !== expected) {
-  throw new Error('Isolated acceptance requires the verified task-owned loopback replica set.');
-}
+// Installed in both the Node test runner and each isolated test process.
+require('./ownedMongo.cjs').safeEnvironment(process.env);
 // app.js uses dotenv.config(); fixture processes must never load real credentials.
 const dotenv = require('dotenv');
 dotenv.config = dotenv.configDotenv = () => ({
   parsed: {}
 });
-const mongoose = require('mongoose');
-const connect = mongoose.connect.bind(mongoose);
-mongoose.connect = (uri, ...args) => {
-  if (uri !== expected) throw new Error('Unexpected MongoDB target blocked.');
-  return connect(uri, ...args);
-};
+const deny = () => { throw new Error('Fixture transport required in isolated tests.'); };
+require('mongoose').connect = deny;
 const local = host => ['127.0.0.1', 'localhost', '::1', '[::1]'].includes(String(host).toLowerCase());
 const net = require('node:net');
 const socketConnect = net.Socket.prototype.connect;
 net.Socket.prototype.connect = function (...args) {
   const first = Array.isArray(args[0]) ? args[0][0] : args[0];
   const host = typeof first === 'object' ? first.host || first.hostname || 'localhost' : typeof args[1] === 'string' ? args[1] : 'localhost';
+  if (first?.path || (typeof first === 'string' && !/^\d+$/.test(first))) deny();
   if (!local(host)) throw new Error('External network transport blocked during isolated acceptance.');
   return socketConnect.apply(this, args);
 };
+require('node:dgram').createSocket = deny;
 const fetchLocal = globalThis.fetch;
 globalThis.fetch = (input, ...args) => {
   const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
   if (!local(url.hostname)) throw new Error('External HTTP transport blocked during isolated acceptance.');
   return fetchLocal(input, ...args);
 };
+// Fail closed by default. Individual tests install deterministic transport
+// responses on these same SDK boundaries for successful and uncertain effects.
+require('axios').defaults.adapter = deny; // Pathao and REDX, including axios.create()
+require('openai/resources/responses/responses').Responses.prototype.create = deny;
+const { uploader } = require('cloudinary').v2;
+uploader.upload = uploader.upload_stream = uploader.destroy = deny;
 // Mock at the established notification transport boundaries; no worker starts.
 require('../../services/mail/mailService').sendMail = async () => ({
   provider: 'test',

@@ -6,6 +6,7 @@ const ReturnRequest = require('../../models/ReturnRequest');
 const { getSalesReport } = require('../../services/orders/salesReportService');
 const { getDashboardOverviewResponse, getLowStockRows } = require('../../services/orders/orderAnalyticsService');
 const { reportInterval } = require('../../services/orders/reportingMetrics');
+const { collectedCod } = require('../helpers/codFixture');
 
 test('Overview, Analytics and Growth reconcile delivered lines, coupons, refunds and archived history', async t => {
     const ctx = await createLaunchSafetyContext(t);
@@ -130,7 +131,7 @@ test('partial refunds preserve delivery, reject repeat/excess returns and invali
     const { shopA } = ctx.data.shops, { orderA } = ctx.data.orders, { productA } = ctx.data.products;
     const line = { productId: productA.product._id, variantId: productA.variant._id, title: 'Two units', quantity: 2, price: 1000, buyingPrice: 400, total: 2000, couponDiscount: 100 };
     const deliveredAt = new Date(Date.now() - 3600000);
-    await Order.updateOne({ _id: orderA._id }, { $set: { items: [line], status: 'Delivered', 'shipping.deliveredAt': deliveredAt, pricing: { subtotal: 2000, discount: 100, shipping: 80, total: 1980 } } });
+    await Order.updateOne({ _id: orderA._id }, { $set: { items: [line], status: 'Delivered', payment: collectedCod(198000), 'shipping.deliveredAt': deliveredAt, pricing: { subtotal: 2000, discount: 100, shipping: 80, total: 1980 } } });
     const before = await getDashboardOverviewResponse(shopA._id);
     assert.equal(before.data.stats.totalRevenue, 1900);
     const createReturn = () => ReturnRequest.create({ shop_id: shopA._id, order_id: orderA._id, customer_id: orderA.customer,
@@ -181,7 +182,7 @@ test('concurrent refunds of different products serialize on their order and fini
         { productId: productA.product._id, variantId: productA.variant._id, title: 'First', quantity: 1, price: 1000, total: 1000, buyingPrice: 400, couponDiscount: 0 },
         { productId: second.product._id, variantId: second.variant._id, title: 'Second', quantity: 1, price: 500, total: 500, buyingPrice: 200, couponDiscount: 0 },
     ];
-    await Order.updateOne({ _id: orderA._id }, { $set: { status: 'Delivered', 'shipping.deliveredAt': new Date(Date.now() - 3600000), items: lines, pricing: { subtotal: 1500, discount: 0, shipping: 80, total: 1580 } } });
+    await Order.updateOne({ _id: orderA._id }, { $set: { status: 'Delivered', payment: collectedCod(158000), 'shipping.deliveredAt': new Date(Date.now() - 3600000), items: lines, pricing: { subtotal: 1500, discount: 0, shipping: 80, total: 1580 } } });
     const requests = await ReturnRequest.create(lines.map(line => ({ shop_id: shopA._id, order_id: orderA._id, customer_id: orderA.customer,
         reason: 'Concurrent return', status: 'Approved', items: [{ ...line, refundAmount: line.total }], refund: { status: 'Pending', amount: line.total } })));
     for (const request of requests) {

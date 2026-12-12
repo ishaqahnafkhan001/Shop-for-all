@@ -1,4 +1,5 @@
 const axios = require('axios');
+const { shipmentAmount } = require('../orders/codPolicy');
 const { toLocalBDPhone } = require('../../utils/phoneUtils');
 const { decryptSecret } = require('../../utils/secretCrypto');
 
@@ -78,15 +79,6 @@ const getCustomerPhone = (phone) => {
     return localPhone;
 };
 
-const getCashCollectionAmount = (order, overrideValue) => {
-    if (overrideValue !== undefined && overrideValue !== null && overrideValue !== '') {
-        return Math.max(0, Number(overrideValue) || 0);
-    }
-    return order.payment?.method === 'COD' && order.payment?.status !== 'Paid'
-        ? Math.max(0, Number(order.pricing?.total || 0))
-        : 0;
-};
-
 const getDeclaredValue = (order, overrideValue) => {
     if (overrideValue !== undefined && overrideValue !== null && overrideValue !== '') {
         return Math.max(0, Number(overrideValue) || 0);
@@ -123,7 +115,7 @@ const buildRedxParcelPayload = ({ shop, order, shipmentInput = {} }) => {
         delivery_area_id: toRedxId(deliveryAreaId, 'RedX delivery area ID'),
         customer_address: [order.shipping?.address?.addressLine, order.shipping?.address?.city].filter(Boolean).join(', '),
         merchant_invoice_id: String(order._id),
-        cash_collection_amount: getCashCollectionAmount(order, shipmentInput.cashCollectionAmount),
+        cash_collection_amount: shipmentAmount(order, shipmentInput.cashCollectionAmount),
         parcel_weight: getParcelWeight(shipmentInput.parcelWeight),
         instruction: String(shipmentInput.instruction || '').trim(),
         value: getDeclaredValue(order, shipmentInput.declaredValue),
@@ -196,8 +188,8 @@ const getRedxPickupStoreInfo = async ({ shop, pickupStoreId, token = '' }) => {
 };
 
 const createRedxParcel = async ({ shop, order, shipmentInput = {} }) => {
+    const payload = buildRedxParcelPayload({ shop, order, shipmentInput });
     try {
-        const payload = buildRedxParcelPayload({ shop, order, shipmentInput });
         const { data } = await getClient(shop).post('/parcel', payload);
         if (!data?.tracking_id) {
             throw new Error('RedX did not return a tracking ID');

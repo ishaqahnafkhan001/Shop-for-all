@@ -3,10 +3,10 @@ const {
     isPlatformRole
 } = require('../config/platformPermissions');
 
-const RECENT_AUTH_MAX_AGE_MS = Math.max(
-    60 * 1000,
-    Number(process.env.PLATFORM_RECENT_AUTH_MAX_AGE_MS) || 15 * 60 * 1000
-);
+const configuredAge = Number(process.env.PLATFORM_RECENT_AUTH_MAX_AGE_MS);
+const RECENT_AUTH_MAX_AGE_MS = Number.isSafeInteger(configuredAge) && configuredAge > 0
+    ? Math.max(60 * 1000, configuredAge)
+    : 15 * 60 * 1000;
 
 const requirePlatformRole = (req, res, next) => {
     if (!req.user) {
@@ -15,7 +15,7 @@ const requirePlatformRole = (req, res, next) => {
     if (!isPlatformRole(req.user.role)) {
         return res.status(403).json({ success: false, code: 'PLATFORM_ACCESS_DENIED', error: 'Platform access denied.' });
     }
-    next();
+    return next();
 };
 
 const requirePlatformPermission = (permission) => (req, res, next) => {
@@ -30,12 +30,13 @@ const requirePlatformPermission = (permission) => (req, res, next) => {
             error: `Missing platform permission: ${permission}`
         });
     }
-    next();
+    return next();
 };
 
 const requireRecentAuthentication = (req, res, next) => {
-    const authTime = Number(req.user?.authTime || 0);
-    if (!authTime || Date.now() - authTime > RECENT_AUTH_MAX_AGE_MS) {
+    const authTime = req.user?.authTime;
+    const age = Date.now() - authTime;
+    if (!Number.isSafeInteger(authTime) || authTime <= 0 || age < 0 || age > RECENT_AUTH_MAX_AGE_MS) {
         return res.status(403).json({
             success: false,
             code: 'RECENT_AUTH_REQUIRED',
@@ -43,10 +44,23 @@ const requireRecentAuthentication = (req, res, next) => {
             maxAgeSeconds: Math.floor(RECENT_AUTH_MAX_AGE_MS / 1000)
         });
     }
-    next();
+    return next();
 };
 
+const requireBilling = requirePlatformPermission('billing.subscriptions.modify');
+
+// Enforce at the mutation boundary even when a caller enters via shop governance.
+const authorizePlanChange = (req, res, change) => requirePlatformRole(req, res, () => {
+    if (!req.user.accountId || !req.user._id || typeof req.user.role !== 'string'
+        || !Number.isSafeInteger(req.platformAuthTime) || req.platformAuthTime !== req.user.authTime) {
+        return res.status(403).json({ success: false, code: 'RECENT_AUTH_REQUIRED',
+            error: 'Sign in again to change a subscription.' });
+    }
+    return requireBilling(req, res, () => requireRecentAuthentication(req, res, change));
+});
+
 module.exports = {
+    authorizePlanChange,
     RECENT_AUTH_MAX_AGE_MS,
     requirePlatformPermission,
     requirePlatformRole,

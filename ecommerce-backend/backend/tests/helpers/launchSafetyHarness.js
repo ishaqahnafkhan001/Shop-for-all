@@ -3,7 +3,7 @@ const crypto = require('node:crypto');
 const { once } = require('node:events');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
-const mongoose = require('mongoose');
+const { connectTestDatabase, clearCollections, closeTestDatabase } = require('./ownedMongo.cjs');
 
 const Account = require('../../models/Account');
 const AnalyticsEvent = require('../../models/AnalyticsEvent');
@@ -26,7 +26,6 @@ const { normalizeBDPhone } = require('../../utils/phoneUtils');
 
 const DEFAULT_PASSWORD = 'LaunchPass@123';
 const TEST_JWT_SECRET = 'launch-safety-test-secret';
-const TEST_CSRF_SECRET = 'launch-safety-csrf-secret';
 
 const buildStoredPlan = (plan) => ({
     ...plan,
@@ -64,80 +63,29 @@ const setShopPlan = async ({ shopId, plan, status = 'active' }) => {
     );
 };
 
-const getDatabaseName = (uri) => {
-    const clean = String(uri || '').split('?')[0].replace(/\/+$/, '');
-    return clean.slice(clean.lastIndexOf('/') + 1);
-};
-
-const assertSafeTestDatabase = (uri) => {
-    if (!uri) {
-        throw new Error([
-            'MONGO_URI_TEST is required for launch-safety integration tests.',
-            'Example:',
-            '  MONGO_URI_TEST="mongodb://127.0.0.1:27017/shop_for_all_launch_test" npm run test:integration',
-            'Use a disposable database only. The integration harness deletes all collections before and after each test.',
-            'Checkout/order tests use MongoDB transactions, so use MongoDB Atlas or a local replica set. A standalone local MongoDB may fail transaction tests.'
-        ].join('\n'));
-    }
-
-    const dbName = getDatabaseName(uri);
-    if (!dbName || !/test/i.test(dbName)) {
-        throw new Error([
-            `Refusing to run integration cleanup against non-test database "${dbName}".`,
-            'MONGO_URI_TEST must point to a disposable database whose name includes "test".',
-            'Example:',
-            '  MONGO_URI_TEST="mongodb://127.0.0.1:27017/shop_for_all_launch_test" npm run test:integration',
-            'Never point launch-safety tests at production, staging, or a shared developer database.'
-        ].join('\n'));
-    }
-};
-
-const connectTestDatabase = async () => {
-    const uri = process.env.MONGO_URI_TEST;
-    assertSafeTestDatabase(uri);
-
-    process.env.NODE_ENV = 'test';
-    process.env.JWT_SECRET = process.env.JWT_SECRET || TEST_JWT_SECRET;
-    process.env.CSRF_SECRET = process.env.CSRF_SECRET || TEST_CSRF_SECRET;
-
-    if (mongoose.connection.readyState !== 0) {
-        await mongoose.disconnect();
-    }
-
-    try {
-        await mongoose.connect(uri, {
-            serverSelectionTimeoutMS: 5000
-        });
-    } catch (error) {
-        throw new Error([
-            `Unable to connect to MONGO_URI_TEST (${getDatabaseName(uri)}).`,
-            `MongoDB error: ${error.message}`,
-            'Start a disposable MongoDB test database before running launch-safety integration tests.',
-            'Example:',
-            '  MONGO_URI_TEST="mongodb://127.0.0.1:27017/shop_for_all_launch_test" npm run test:integration',
-            'Checkout/order tests use transactions, so use MongoDB Atlas or a local replica set. A standalone local MongoDB may fail transaction tests.'
-        ].join('\n'));
-    }
-};
-
 const clearDatabase = async () => {
-    assertSafeTestDatabase(process.env.MONGO_URI_TEST);
-
-    const collections = await mongoose.connection.db.collections();
-    await Promise.all(collections.map(collection => collection.deleteMany({})));
+    await clearCollections();
     require('../../services/cacheService').resetMemoryCacheForTests();
     require('../../middlewares/tenant').resetTenantCacheForTests();
 };
 
-const closeTestDatabase = async () => {
-    if (mongoose.connection.readyState !== 0) {
-        await mongoose.disconnect();
-    }
-};
-
 const startTestServer = async () => {
     const app = require('../../app');
-    const server = app.listen(0);
+    // A transaction must not race unfinished index builds on a fresh replica.
+    // Keep the app's existing schema conflicts visible, including in suites
+    // that require a specific index and explicitly await its initialization.
+    const models = Object.values(require('mongoose').models);
+    const initialized = await Promise.allSettled(models.map(model => model.init()));
+    for (const [i, result] of initialized.entries()) {
+        if (result.status !== 'rejected') continue;
+        const name = models[i].modelName;
+        const knownConflict = (['AnalyticsEvent', 'Job', 'SupportStaffInvitation', 'UpgradeIntent'].includes(name)
+            && [85, 86].includes(result.reason.code))
+            || (['Shop', 'VendorPlan'].includes(name) && result.reason.code === 67);
+        if (!knownConflict) throw result.reason;
+        console.warn('Existing schema index conflict:', name, result.reason.codeName);
+    }
+    const server = app.listen(0, '127.0.0.1');
     await once(server, 'listening');
     const { port } = server.address();
 
@@ -614,10 +562,10 @@ const seedLaunchSafetyData = async () => {
 
 const createLaunchSafetyContext = async (t) => {
     await connectTestDatabase();
-    await clearDatabase();
-    const server = await startTestServer();
-
+    let server;
     try {
+        await clearDatabase();
+        server = await startTestServer();
         const data = await seedLaunchSafetyData();
 
         const makeAuthedClient = (identity) => createClient(
@@ -639,15 +587,17 @@ const createLaunchSafetyContext = async (t) => {
         };
 
         t.after(async () => {
-            await server.close();
-            await clearDatabase();
-            await closeTestDatabase();
+            try {
+                await server.close();
+                await clearDatabase();
+            } finally {
+                await closeTestDatabase();
+            }
         });
 
         return context;
     } catch (error) {
-        await server.close();
-        await clearDatabase().catch(() => {});
+        await server?.close();
         await closeTestDatabase().catch(() => {});
         throw error;
     }

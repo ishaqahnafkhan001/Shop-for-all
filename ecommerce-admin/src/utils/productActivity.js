@@ -27,7 +27,7 @@ export function getProductActivityDescription(record) {
     if (status === 'attention') return 'Review the problem, correct the product, and save again.';
     if (status === 'check') {
         if (record.canRetryOriginal) return 'You can retry the original save from this browser.';
-        if (record.receiptState === 'processing' && !record.checkError) return 'Product Activity will check for confirmation automatically.';
+        if (record.receiptState === 'processing' && !record.checkError) return 'Your save is still processing. Product Activity will check for confirmation automatically.';
         return 'We have not confirmed the outcome. Check before making changes.';
     }
     if (record.state === 'preparing') return 'Preparing your saved form and attachments.';

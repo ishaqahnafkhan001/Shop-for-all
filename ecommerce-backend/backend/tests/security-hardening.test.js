@@ -905,6 +905,7 @@ test('confirmed order status email is sent through status update endpoint once',
     assert.match(pathaoSyncJobService, /toLocalBDPhone/);
     assert.match(pathaoSyncJobService, /recipient_phone:\s*normalizePathaoPhone/);
     assert.match(pathaoModal, /onConfirmBeforeSync/);
+    assert.doesNotMatch(pathaoModal, /amount_to_collect|Use 0 for prepaid/);
     assert.match(pathaoModal, /onSyncSuccess\(data\.data \|\| null\)/);
     assert.match(pathaoModal, /data\.status === 'queued'[\s\S]*?queued for processing/);
 });

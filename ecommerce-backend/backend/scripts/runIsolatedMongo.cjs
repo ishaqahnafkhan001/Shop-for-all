@@ -1,0 +1,132 @@
+'use strict';
+
+const { spawn } = require('node:child_process');
+const { randomBytes } = require('node:crypto');
+const { once } = require('node:events');
+const fs = require('node:fs/promises');
+const net = require('node:net');
+const os = require('node:os');
+const path = require('node:path');
+const { setTimeout: delay } = require('node:timers/promises');
+const { createClient, marker, replica, verifyProcess, verifyReplica } = require('../tests/helpers/ownedMongo.cjs');
+
+const root = path.resolve(__dirname, '..');
+const helper = path.join(root, 'tests/helpers/isolatedAcceptance.cjs');
+const baseEnvironment = (env, temp) => ({
+    ...(process.platform === 'win32' ? { SystemRoot: env.SystemRoot, WINDIR: env.WINDIR } : {}),
+    TEMP: temp, TMP: temp, TMPDIR: temp, HOME: temp, USERPROFILE: temp
+});
+
+async function availablePort() {
+    const server = net.createServer();
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const { port } = server.address();
+    await new Promise((resolve, reject) => server.close(err => err ? reject(err) : resolve()));
+    return port;
+}
+
+async function bootstrap(child, owner) {
+    const client = createClient(owner, 'admin');
+    try {
+        await client.connect();
+        await verifyProcess(client, owner);
+        if (child.exitCode !== null || child.signalCode !== null || child.killed) throw new Error('mongod stopped');
+        const admin = client.db('admin');
+        await admin.command({ replSetInitiate: {
+            _id: replica(owner), members: [{ _id: 0, host: 'localhost:' + owner.port }]
+        } });
+        for (let attempt = 0; attempt < 100; attempt++) {
+            const hello = await admin.command({ hello: 1 });
+            if (hello.isWritablePrimary && hello.setName === replica(owner)) {
+                owner.processId = hello.topologyVersion.processId.toHexString();
+                await verifyProcess(client, owner);
+                await marker(client).insertOne({ _id: owner.nonce, pid: owner.pid });
+                await verifyReplica(client, owner);
+                return;
+            }
+            await delay(200);
+        }
+        throw new Error('No writable primary on the disposable replica set.');
+    } finally {
+        await client.close();
+    }
+}
+
+async function testFiles(names) {
+    if (names.length === 1 && names[0] === '--indexes') {
+        return [path.join(root, 'tests/database-indexes/check-indexes.cjs')];
+    }
+    const directory = path.join(root, 'tests/integration');
+    const files = (await fs.readdir(directory, { withFileTypes: true }))
+        .filter(entry => entry.isFile() && /^[\w.-]+\.integration\.test\.js$/.test(entry.name))
+        .map(entry => entry.name).sort();
+    if (!files.length || names.some(name => !files.includes(name))) {
+        throw new Error('Expected existing integration test basenames only.');
+    }
+    return (names.length ? names : files).map(name => path.join(directory, name));
+}
+
+async function run() {
+    const binary = process.env.SFA_TEST_MONGOD;
+    if (!binary || !path.isAbsolute(binary) || !(await fs.stat(binary)).isFile()) {
+        throw new Error('Set SFA_TEST_MONGOD to the absolute path of a trusted MongoDB 7 mongod executable.');
+    }
+    if (process.env.MONGO_URI_TEST) throw new Error('Unset MONGO_URI_TEST. This runner creates its own database.');
+    const files = await testFiles(process.argv.slice(2));
+    const port = await availablePort();
+    const dbPath = await fs.mkdtemp(path.join(await fs.realpath(os.tmpdir()), 'sfa-mongo-'));
+    const created = await fs.lstat(dbPath);
+    const env = baseEnvironment(process.env, dbPath);
+    let mongo, suite, interrupted = false;
+    const running = child => child?.pid && child.exitCode === null && child.signalCode === null;
+    const stop = () => {
+        interrupted = true;
+        if (running(suite)) suite.kill();
+        if (running(mongo)) mongo.kill();
+    };
+    process.on('SIGTERM', stop);
+    process.on('SIGINT', stop);
+    try {
+        const owner = { dbPath, port, nonce: randomBytes(32).toString('hex') };
+        mongo = spawn(binary, [
+            '--bind_ip', '127.0.0.1', '--port', String(port), '--dbpath', dbPath,
+            '--replSet', replica(owner), '--wiredTigerCacheSizeGB', '0.25',
+            ...(process.platform === 'win32' ? [] : ['--nounixsocket'])
+        ], { env, cwd: dbPath, windowsHide: true, stdio: ['ignore', 'ignore', 'inherit'] });
+        await once(mongo, 'spawn');
+        owner.pid = mongo.pid;
+        await bootstrap(mongo, owner);
+        if (interrupted || !running(mongo)) throw new Error('Disposable MongoDB stopped before verification.');
+        console.log('Verified private MongoDB 7 loopback replica, process identity and run marker.');
+        const secret = () => randomBytes(32).toString('hex');
+        suite = spawn(process.execPath, [
+            '--require', helper, '--test', '--test-concurrency=1', ...files
+        ], { cwd: root, stdio: 'inherit', windowsHide: true, env: {
+            ...env, NODE_ENV: 'test', SFA_TEST_OWNER: JSON.stringify(owner),
+            JWT_SECRET: secret(), CSRF_SECRET: secret(), SMS_MOCK_MODE: 'true'
+        } });
+        mongo.once('exit', () => { if (running(suite)) stop(); });
+        const [code] = await once(suite, 'exit');
+        process.exitCode = interrupted ? 1 : (code ?? 1);
+    } finally {
+        if (running(mongo)) {
+            const exited = once(mongo, 'exit');
+            mongo.kill();
+            await exited;
+        }
+        process.off('SIGINT', stop);
+        process.off('SIGTERM', stop);
+        const current = await fs.lstat(dbPath);
+        if (!current.isDirectory() || created.dev !== current.dev || created.ino !== current.ino) {
+            throw new Error('Test directory changed. Automatic cleanup refused.');
+        }
+        await fs.rm(dbPath, { recursive: true, maxRetries: 5 });
+    }
+}
+
+if (require.main === module) run().catch(error => {
+    console.error('Isolated tests stopped:', error.message);
+    process.exitCode = 1;
+});
+module.exports = { baseEnvironment, testFiles };
