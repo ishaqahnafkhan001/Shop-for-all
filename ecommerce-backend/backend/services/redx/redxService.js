@@ -1,6 +1,7 @@
 const axios = require('axios');
 const { shipmentAmount } = require('../orders/codPolicy');
 const { toLocalBDPhone } = require('../../utils/phoneUtils');
+const { material } = require('../identity/keys');
 const { decryptSecret } = require('../../utils/secretCrypto');
 
 const API_VERSION = '/v1.0.0-beta';
@@ -20,9 +21,13 @@ const getApiBaseUrl = () => {
 const getRedxConfig = (shop) => shop?.couriers?.redx || {};
 
 const getRedxToken = (shop, tokenOverride = '') => {
-    if (tokenOverride) return tokenOverride;
+    if (tokenOverride) {
+        // Never create a provider-side store if the resulting credentials cannot be sealed.
+        material('SFA_COURIER_KEYS', 'courier-aead');
+        return tokenOverride;
+    }
     const tokenEncrypted = getRedxConfig(shop).tokenEncrypted;
-    const token = decryptSecret(tokenEncrypted);
+    const token = decryptSecret(tokenEncrypted, { shopId: shop._id, field: 'redx.token' });
     if (!token) {
         throw new Error('RedX token is not configured');
     }
@@ -31,6 +36,7 @@ const getRedxToken = (shop, tokenOverride = '') => {
 
 const getClient = (shop) => axios.create({
     baseURL: getApiBaseUrl(),
+    maxRedirects: 0,
     timeout: Number(process.env.REDX_TIMEOUT_MS || 15000),
     headers: {
         'Content-Type': 'application/json',
@@ -40,6 +46,7 @@ const getClient = (shop) => axios.create({
 
 const getClientWithToken = (shop, tokenOverride = '') => axios.create({
     baseURL: getApiBaseUrl(),
+    maxRedirects: 0,
     timeout: Number(process.env.REDX_TIMEOUT_MS || 15000),
     headers: {
         'Content-Type': 'application/json',
@@ -47,15 +54,7 @@ const getClientWithToken = (shop, tokenOverride = '') => axios.create({
     }
 });
 
-const getProviderError = (error) => {
-    const data = error?.response?.data;
-    if (!data) return error?.message || 'RedX request failed';
-    if (typeof data === 'string') return data;
-    if (data.message) return data.message;
-    if (data.error) return data.error;
-    if (data.errors) return Object.values(data.errors).flat().join(', ');
-    return 'RedX request failed';
-};
+const getProviderError = () => 'RedX request failed';
 
 const validateRedxConfig = ({ shop }) => {
     const redx = getRedxConfig(shop);

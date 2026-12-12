@@ -26,12 +26,29 @@ const submitManualPayment = async ({
     transactionId = '',
     senderNumber = '',
     screenshotUrl = '',
+    screenshot = null,
     req = null
 }) => {
     if (!['manual_bkash', 'manual_nagad', 'manual_bank', 'other'].includes(provider)) throw new Error('Invalid payment provider.');
     transactionId = String(transactionId || '').trim();
     if (!transactionId || transactionId.length > 120) throw new Error('Transaction reference is required (maximum 120 characters).');
     const paid = amountInPaisa(amount);
+    if (screenshotUrl) throw new Error('Payment links are not accepted. Upload a file.');
+    const resourceId = new (require('mongoose').Types.ObjectId)();
+    const purpose = 'payment';
+    const assets = screenshot ? require('../assets/privateAssets') : null;
+    // Stage after a scoped eligibility check and before the transaction opens
+    // its read snapshot. Recheck all eligibility and replay rules inside it.
+    let screenshotAssetId;
+    if (screenshot && !await PaymentTransaction.exists({ provider, transactionId })) {
+        const candidate = await Invoice.findOne({ _id: invoiceId, shopId, status: { $in: ['unpaid', 'rejected'] } });
+        if (!candidate || paid !== amountInPaisa(candidate.amount) || (candidate.dueDate && candidate.dueDate < new Date()) ||
+            !await Subscription.exists({ _id: candidate.subscriptionId, shopId }) ||
+            await PaymentTransaction.exists({ shopId, status: 'pending' })) {
+            throw new Error('Invoice is not eligible for a payment proof.');
+        }
+        screenshotAssetId = await assets.stage({ req, shopId, resourceId, purpose, file: screenshot });
+    }
     const result = await runCriticalGovernanceAction({
         mutate: async session => {
             const invoice = await Invoice.findOne({ _id: invoiceId, shopId }).session(session);
@@ -48,10 +65,17 @@ const submitManualPayment = async ({
             if (!['unpaid', 'rejected'].includes(invoice.status)) throw new Error('Only unpaid or rejected invoices can accept payment.');
             if (invoice.dueDate && invoice.dueDate < new Date()) throw new Error('Invoice has expired. Create a new invoice.');
             if (await PaymentTransaction.exists({ shopId, status: 'pending' }).session(session)) throw new Error('A payment is already awaiting review. Wait for its result before submitting another.');
+            if (screenshot && !screenshotAssetId) {
+                throw new Error('Resubmit the payment proof.');
+            }
             const [payment] = await PaymentTransaction.create([{
+                _id: resourceId,
                 shopId, invoiceId, planId: invoice.planId, planName: invoice.planName, planSlug: invoice.planSlug,
-                provider, amount: paid / 100, transactionId, senderNumber, screenshotUrl, status: 'pending', submittedBy: getActorId(req)
+                provider, amount: paid / 100, transactionId, senderNumber, screenshotAssetId, status: 'pending', submittedBy: getActorId(req)
             }], { session });
+            if (screenshotAssetId) {
+                await assets.commit({ assetIds: [screenshotAssetId], shopId, resourceId, purpose, session });
+            }
             invoice.status = 'submitted'; invoice.currentPaymentId = payment._id;
             await invoice.save({ session });
             await markPendingApproval({ subscription, planId: invoice.planId, planName: invoice.planName, planSlug: invoice.planSlug,
@@ -61,8 +85,14 @@ const submitManualPayment = async ({
         },
         audit: ({ payment }) => ({ req, action: 'billing.payment_submitted', entityType: 'PaymentTransaction', entityId: payment._id,
             shop_id: shopId, message: 'Manual payment submitted for Super Admin approval', metadata: { invoiceId, provider, amount: payment.amount } })
+    }).catch(async error => {
+        if (screenshotAssetId) await assets.abandon([screenshotAssetId]);
+        throw error;
     });
-    if (result.replay) return result.payment;
+    if (result.replay) {
+        if (screenshotAssetId) await assets.abandon([screenshotAssetId]);
+        return result.payment;
+    }
     const payment = result.payment;
     try { await emitDeferredSubscriptionEvent(result.subscription); }
     catch (error) { console.error('Billing subscription event failed:', error.name); }

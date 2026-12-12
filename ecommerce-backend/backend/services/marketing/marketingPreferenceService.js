@@ -4,25 +4,28 @@ const User = require('../../models/User');
 const ConsentLog = require('../../models/ConsentLog');
 const { enqueueJob } = require('../jobQueueService');
 
-const getSecret = () => {
-    const secret = process.env.MARKETING_UNSUBSCRIBE_SECRET || (process.env.NODE_ENV !== 'production' ? process.env.JWT_SECRET : '');
-    if (!secret || secret.length < 32) throw new Error('MARKETING_UNSUBSCRIBE_SECRET must be at least 32 characters');
-    return secret;
+// Retain the historical dedicated one-click key explicitly during rotation.
+// Old unsubscribe links have no expiry, so retirement requires a user-facing opt-out plan.
+const signingKeys = () => {
+    const current = process.env.MARKETING_UNSUBSCRIBE_SECRET;
+    const previous = process.env.MARKETING_UNSUBSCRIBE_PREVIOUS_SECRET;
+    const keys = previous ? [current, previous] : [current];
+    if (new Set(keys).size !== keys.length || keys.some(value => !value || Buffer.byteLength(value) < 32 ||
+        value === process.env.JWT_SECRET || value === process.env.CSRF_SECRET)) {
+        throw new Error('Marketing signing keys unavailable');
+    }
+    return keys;
 };
-
+const sign = (payload, key) => crypto.createHmac('sha256', key).update(payload).digest('base64url');
 const signToken = (data) => {
     const payload = Buffer.from(JSON.stringify(data)).toString('base64url');
-    const signature = crypto.createHmac('sha256', getSecret()).update(payload).digest('base64url');
-    return `${payload}.${signature}`;
+    return payload + '.' + sign(payload, signingKeys()[0]);
 };
 
 const parseToken = (token) => {
-    const [payload, signature] = String(token || '').split('.');
-    if (!payload || !signature || payload.length > 512) return null;
-    const expected = crypto.createHmac('sha256', getSecret()).update(payload).digest('base64url');
-    const a = Buffer.from(signature);
-    const b = Buffer.from(expected);
-    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+    const [payload, signature, extra] = String(token || '').split('.');
+    if (!payload || extra !== undefined || !signature || payload.length > 512 || !/^[A-Za-z0-9_-]{43}$/.test(signature)) return null;
+    if (!signingKeys().some(key => crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(sign(payload, key))))) return null;
     try {
         const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
         const id = data?.purpose === 'confirm_intent' ? data.intentId : data?.customerId;

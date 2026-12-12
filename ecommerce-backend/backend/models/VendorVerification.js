@@ -11,6 +11,7 @@ const verificationStatuses = [
 ];
 
 const nidDocumentSchema = new Schema({
+    assetId: { type: String, trim: true },
     publicId: { type: String, trim: true, default: '' },
     resourceType: { type: String, trim: true, default: 'image' },
     format: { type: String, trim: true, default: '' },

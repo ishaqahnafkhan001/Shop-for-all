@@ -1,3 +1,4 @@
+import { downloadPrivateEvidence } from '../../api/privateEvidence';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
@@ -510,24 +511,14 @@ const SuperAdminBilling = () => {
     };
 
     const openPaymentProof = async (payment) => {
-        const proofWindow = window.open('about:blank', '_blank');
-        if (proofWindow) {
-            proofWindow.opener = null;
-            proofWindow.document.title = 'Loading payment proof...';
-        }
         try {
             const response = await API.get(`/super-admin/billing/payments/${payment.id}/proof`, {
                 params: { reason: 'Manual payment verification' }
             });
             const url = response.data?.data?.url;
             if (!url) throw new Error('Payment proof is unavailable');
-            if (!proofWindow) {
-                toast.error('Allow popups for this dashboard to open payment proof.');
-                return;
-            }
-            proofWindow.location.replace(url);
+            await downloadPrivateEvidence(url);
         } catch (err) {
-            proofWindow?.close();
             toast.error(err.response?.data?.error || err.message || 'Failed to open payment proof');
         }
     };
@@ -827,7 +818,7 @@ const SuperAdminBilling = () => {
                                         <td className="px-5 py-4">
                                             {payment.proofAvailable ? (
                                                 <button type="button" onClick={() => openPaymentProof(payment)} className="font-bold text-indigo-600 hover:text-indigo-700">
-                                                    Open proof
+                                                    Download proof
                                                 </button>
                                             ) : '-'}
                                         </td>

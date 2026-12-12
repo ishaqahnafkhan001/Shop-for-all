@@ -1,5 +1,6 @@
 "use client";
 
+import { useReturnPreviews } from '@/hooks/useReturnPreviews';
 import React, { useMemo, useState } from 'react';
 import {
     AlertTriangle,
@@ -126,6 +127,7 @@ export default function TrackOrderPage({ params }) {
     const [returnDescription, setReturnDescription] = useState('');
     const [selectedReturnItems, setSelectedReturnItems] = useState([]);
     const [returnProofImages, setReturnProofImages] = useState([]);
+    const proofPreviews = useReturnPreviews(returnProofImages);
     const [returnProofVideo, setReturnProofVideo] = useState(null);
 
     const steps = ['Pending', 'Confirmed', 'Processing', 'Shipped', 'Delivered'];
@@ -885,7 +887,7 @@ export default function TrackOrderPage({ params }) {
                                     Add optional video
                                     <input
                                         type="file"
-                                        accept="video/mp4,video/quicktime"
+                                        accept="video/mp4"
                                         onChange={event => setReturnProofVideo(event.target.files?.[0] || null)}
                                         className="hidden"
                                     />
@@ -893,11 +895,11 @@ export default function TrackOrderPage({ params }) {
                             </div>
                             {(returnProofImages.length > 0 || returnProofVideo) && (
                                 <div className="mt-3 grid grid-cols-3 gap-2">
-                                    {returnProofImages.map((file, index) => (
+                                    {proofPreviews.map(({ file, url }, index) => (
                                         <div
                                             key={`${file.name}-${index}`}
                                             className="relative h-20 overflow-hidden rounded-xl border border-slate-200 bg-cover bg-center"
-                                            style={{ backgroundImage: `url(${URL.createObjectURL(file)})` }}
+                                            style={{ backgroundImage: `url(${url})` }}
                                             aria-label={file.name}
                                             role={atelier ? "group" : "img"}
                                         >

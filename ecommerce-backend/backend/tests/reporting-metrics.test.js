@@ -21,8 +21,8 @@ test('new coupon snapshots allocate only to eligible products and survive later 
 });
 test('delivery quotes support free rates, aliases and reject tampering, expired and cross-shop quotes', () => {
     const { normalizeSettings, resolveRate, issueQuote, verifyQuote } = require('../services/orders/shippingRateService');
-    const before = process.env.JWT_SECRET;
-    process.env.JWT_SECRET = 'isolated-shipping-unit-test';
+    const before = process.env.SFA_PROOF_KEYS;
+    process.env.SFA_PROOF_KEYS = JSON.stringify({ active: 'test', keys: { test: require('node:crypto').randomBytes(32).toString('hex') } });
     try {
         const settings = normalizeSettings({ version: 0, baseArea: 'Chittagong', insideCharge: 0, outsideCharge: 135.50 });
         assert.equal(settings.baseArea, 'Chattogram');
@@ -35,15 +35,15 @@ test('delivery quotes support free rates, aliases and reject tampering, expired 
         assert.throws(() => verifyQuote(token, 'shop-a', { ...rate, configurationVersion: 2 }));
         assert.throws(() => verifyQuote(`${token}x`, 'shop-a', rate));
         assert.throws(() => verifyQuote(`${token.split('.')[0]}.${'é'.repeat(43)}`, 'shop-a', rate), /Invalid delivery quote/);
-        const crypto = require('node:crypto');
+        const { signProof } = require('../services/identity/proofMac');
         const data = Buffer.from(JSON.stringify({ shopId: 'shop-a', ...rate, expiresAt: 1 })).toString('base64url');
-        const expired = `${data}.${crypto.createHmac('sha256', process.env.JWT_SECRET).update(`shipping-quote:${data}`).digest('base64url')}`;
+        const expired = `${data}.${signProof('shipping-quote', data)}`;
         assert.throws(() => verifyQuote(expired, 'shop-a', rate), /expired/);
         for (const value of [-1, '', null, 1.001, Infinity]) assert.throws(() => normalizeSettings({ version: 0, baseArea: 'Dhaka', insideCharge: value, outsideCharge: 120 }));
         assert.throws(() => resolveRate(settings, 'Dahka'));
     } finally {
-        if (before === undefined) delete process.env.JWT_SECRET;
-        else process.env.JWT_SECRET = before;
+        if (before === undefined) delete process.env.SFA_PROOF_KEYS;
+        else process.env.SFA_PROOF_KEYS = before;
     }
 });
 test('report dates use Dhaka boundaries, reject invalid dates and reversed ranges', () => {

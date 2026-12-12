@@ -13,7 +13,7 @@ const schema = new Schema({
     currency: { ...text, enum: ['BDT'] }, source: { ...text, enum: ['manual'] },
     expectedPaisa: integer, amountPaisa: integer, shippingPaisa: integer, taxPaisa: integer,
     returnId: Schema.Types.ObjectId, reverses: String, refundRevision: integer,
-    referenceHash: String, evidenceHash: String, proposalId: Schema.Types.ObjectId,
+    keyId: String, dedupId: String, referenceHash: String, evidenceHash: String, proposalId: Schema.Types.ObjectId,
     snapshotHash: text, sealed: { ...text, select: false }
 }, { versionKey: false, strict: 'throw' });
 

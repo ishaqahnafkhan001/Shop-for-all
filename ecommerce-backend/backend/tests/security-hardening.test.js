@@ -57,7 +57,8 @@ test('public order tracking actions are tenant scoped and phone verified', () =>
     assert.match(controller, /status:\s*'Pending'/);
     assert.match(controller, /code:\s*'ORDER_CANCEL_NOT_ALLOWED'/);
     assert.match(controller, /restoreCancelledOrderInventory/);
-    assert.match(controller, /ReturnRequest\.create/);
+    assert.match(controller, /createWithProof\(req/);
+    assert.match(read('services/returns/returnProofService.js'), /new ReturnRequest\(fields\)[\s\S]*saveWithEvidence/);
     assert.match(controller, /code:\s*'RETURN_NOT_ALLOWED'/);
     assert.match(controller, /order\.status !== 'Delivered'/);
     assert.match(controller, /RETURN_WINDOW_HOURS\s*=\s*24/);
@@ -407,10 +408,10 @@ test('vendor verification routes are protected and use NID upload middleware', (
     const cloudinary = read('config/cloudinary.js');
 
     assert.match(adminRoutes, /'\/vendor-verification\/status'[\s\S]*protect[\s\S]*authorize\('VendorAdmin', 'VendorStaff'\)[\s\S]*getVendorVerificationStatus/);
-    assert.match(adminRoutes, /'\/vendor-verification\/submit'[\s\S]*protect[\s\S]*authorize\('VendorAdmin', 'VendorStaff'\)[\s\S]*requirePermission\('settings'\)[\s\S]*vendorNidUpload[\s\S]*submitVendorVerification/);
+    assert.match(adminRoutes, /'\/vendor-verification\/submit'[\s\S]*protect[\s\S]*authorize\('VendorAdmin'\)[\s\S]*requirePermission\('settings'\)[\s\S]*vendorNidUpload[\s\S]*submitVendorVerification/);
     assert.match(adminRoutes, /'\/vendor-verification\/document\/:type'[\s\S]*getVendorVerificationDocument/);
-    assert.match(adminRoutes, /name:\s*'nidFront',\s*maxCount:\s*1/);
-    assert.match(adminRoutes, /name:\s*'nidBack',\s*maxCount:\s*1/);
+    assert.match(read('middlewares/privateUploads.js'), /name:\s*'nidFront',\s*maxCount:\s*1/);
+    assert.match(read('middlewares/privateUploads.js'), /name:\s*'nidBack',\s*maxCount:\s*1/);
     assert.match(superAdminRoutes, /router\.use\(requirePlatformRole\)/);
     assert.match(superAdminRoutes, /'\/vendor-verifications'[\s\S]*requirePlatformPermission\('compliance\.verification\.read'\)[\s\S]*getVendorVerifications/);
     assert.match(superAdminRoutes, /'\/vendor-verifications\/:id\/document\/:type'[\s\S]*requirePlatformPermission\('compliance\.documents\.view'\)[\s\S]*requireRecentAuthentication[\s\S]*getSuperAdminVendorVerificationDocument/);
@@ -421,9 +422,9 @@ test('vendor verification routes are protected and use NID upload middleware', (
     assert.match(service, /VERIFICATION_SUSPENSION_REASON/);
     assert.match(privacyService, /delete sanitized\.nidFrontUrl/);
     assert.match(privacyService, /maskNidNumber/);
-    assert.match(privacyService, /createSignedNidUrl/);
-    assert.match(cloudinary, /type:\s*'authenticated'/);
-    assert.match(cloudinary, /vendor_verifications\/nid/);
+    assert.match(privacyService, /issueVerificationAccess/);
+    assert.doesNotMatch(cloudinary, /createSignedNidUrl|migrateLegacyNidDocument|support_attachments/);
+    assert.match(read('middlewares/privateUploads.js'), /multer\.memoryStorage/);
 });
 
 test('verification suspension blocks high-impact vendor mutations only after auth', () => {
@@ -803,14 +804,14 @@ test('return proof upload is required for new admin and tracked returns', () => 
     assert.match(model, /proof:\s*\{/);
     assert.match(service, /At least one proof image is required/);
     assert.match(service, /You can upload up to 3 proof images/);
-    assert.match(adminRoutes, /returnProofUpload = upload\.fields/);
-    assert.match(adminRoutes, /name:\s*'proofImages',\s*maxCount:\s*3/);
-    assert.match(adminRoutes, /name:\s*'proofVideo',\s*maxCount:\s*1/);
+    assert.match(read('middlewares/privateUploads.js'), /const returnProofUpload = parse/);
+    assert.match(read('middlewares/privateUploads.js'), /name:\s*'proofImages',\s*maxCount:\s*3/);
+    assert.match(read('middlewares/privateUploads.js'), /name:\s*'proofVideo',\s*maxCount:\s*1/);
     assert.match(adminRoutes, /returnProofUpload[\s\S]*createReturn/);
     assert.match(storefrontRoutes, /returnProofUpload[\s\S]*createTrackedReturnRequest/);
     assert.match(returnController, /buildProofFromFiles\(req\.files \|\| \{\}\)/);
     assert.match(publicController, /buildProofFromFiles\(req\.files \|\| \{\}\)/);
-    assert.match(publicController, /ReturnRequest\.create\(\{[\s\S]*?\bproof,/);
+    assert.match(publicController, /createWithProof\(req, \{[\s\S]*?\bproof,/);
     assert.doesNotMatch(read('services/orderPrivacyService.js'), /request\.proof/);
     assert.match(adminReturns, /proofImages/);
     assert.match(adminReturns, /multipart\/form-data/);

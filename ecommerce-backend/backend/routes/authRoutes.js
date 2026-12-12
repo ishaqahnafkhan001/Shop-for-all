@@ -156,4 +156,6 @@ router.get(
 // =========================
 // Export Router
 // =========================
+router.get('/private-assets/:token', protect, require('../services/assets/privateAssets').serve);
+
 module.exports = router;

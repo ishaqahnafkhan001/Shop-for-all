@@ -147,12 +147,6 @@ const validateProductMediaBuffer = async (buffer, file) => {
     } catch { return false; }
 };
 
-const buildSupportUploadOptions = () => ({
-    folder: 'support_attachments',
-    resource_type: 'auto',
-    allowed_formats: ['jpg', 'png', 'jpeg', 'webp', 'pdf', 'mp4', 'webm']
-});
-
 const buildCatalogUploadOptions = (file, req) => ({
     folder: `shop_catalog/${String(req?.tenantId || 'unknown')}`,
     resource_type: 'image',
@@ -256,7 +250,6 @@ const essentialBrandingStorage = new CloudinaryMulterStorage(
             validateImageBuffer(buffer, file);
     }
 );
-const supportStorage = new CloudinaryMulterStorage(buildSupportUploadOptions);
 const catalogStorage = new CloudinaryMulterStorage(
     buildCatalogUploadOptions,
     (buffer, file) => ['image/jpeg', 'image/png', 'image/webp'].includes(file?.mimetype) && validateImageBuffer(buffer, file)
@@ -285,15 +278,6 @@ const allowedBrandMimeTypes = new Set([
     'image/vnd.microsoft.icon'
 ]);
 
-const allowedSupportMimeTypes = new Set([
-    'image/jpeg',
-    'image/png',
-    'image/webp',
-    'application/pdf',
-    'video/mp4',
-    'video/webm'
-]);
-
 const upload = multer({
     storage,
     limits: {
@@ -316,21 +300,6 @@ const upload = multer({
                 error.code = 'PLAN_IMAGE_LIMIT';
                 return cb(error);
             }
-        }
-
-        cb(null, true);
-    }
-});
-
-const nidUpload = multer({
-    storage: multer.memoryStorage(),
-    limits: {
-        fileSize: 5 * 1024 * 1024,
-        files: 2
-    },
-    fileFilter: (req, file, cb) => {
-        if (!allowedNidMimeTypes.has(file.mimetype)) {
-            return cb(new Error('Unsupported NID image type'));
         }
 
         cb(null, true);
@@ -384,21 +353,6 @@ const essentialBrandingUpload = multer({
     }
 });
 
-const supportUpload = multer({
-    storage: supportStorage,
-    limits: {
-        fileSize: 30 * 1024 * 1024,
-        files: 6
-    },
-    fileFilter: (req, file, cb) => {
-        if (!allowedSupportMimeTypes.has(file.mimetype)) {
-            return cb(new Error('Unsupported support attachment file type'));
-        }
-
-        cb(null, true);
-    }
-});
-
 const catalogImageUpload = multer({
     storage: catalogStorage,
     limits: {
@@ -436,65 +390,6 @@ const uploadDraftProductImage = async (file, target, recordIntent) => {
     });
 };
 
-const buildNidUploadOptions = ({ shopId, documentType }) => ({
-    folder: `vendor_verifications/nid/${shopId}`,
-    public_id: `${documentType}_${Date.now()}`,
-    resource_type: 'image',
-    type: 'authenticated',
-    format: 'webp',
-    overwrite: true,
-    transformation: [
-        { width: 1600, height: 1600, crop: 'limit' },
-        { quality: 'auto' }
-    ],
-    context: {
-        document_type: documentType,
-        purpose: 'vendor_verification'
-    }
-});
-
-const toNidDocumentMeta = (result, migratedFromLegacyUrl = '') => ({
-    publicId: result.public_id || '',
-    resourceType: result.resource_type || 'image',
-    format: result.format || 'webp',
-    bytes: result.bytes || 0,
-    uploadedAt: new Date(),
-    migratedFromLegacyUrl
-});
-
-const uploadNidDocument = async ({ file, shopId, documentType }) => {
-    if (!file?.buffer) throw new Error(`Missing ${documentType} NID image`);
-
-    const result = await streamUpload(file.buffer, buildNidUploadOptions({ shopId, documentType }));
-    return toNidDocumentMeta(result);
-};
-
-const migrateLegacyNidDocument = async ({ url, shopId, documentType }) => {
-    if (!url) throw new Error(`Missing legacy ${documentType} NID URL`);
-
-    const result = await cloudinary.uploader.upload(url, buildNidUploadOptions({ shopId, documentType }));
-    return toNidDocumentMeta(result, url);
-};
-
-const createSignedNidUrl = ({ document, expiresInSeconds = 300 }) => {
-    if (!document?.publicId) return null;
-
-    const expiresAt = Math.floor(Date.now() / 1000) + expiresInSeconds;
-    const url = cloudinary.url(document.publicId, {
-        resource_type: document.resourceType || 'image',
-        type: 'authenticated',
-        sign_url: true,
-        secure: true,
-        expires_at: expiresAt,
-        format: document.format || undefined
-    });
-
-    return {
-        url,
-        expiresAt: new Date(expiresAt * 1000)
-    };
-};
-
 module.exports = {
     cloudinary,
     uploadDraftProductImage,
@@ -502,10 +397,5 @@ module.exports = {
     brandUpload,
     essentialBrandingUpload,
     storeBuilderUpload,
-    supportUpload,
-    catalogImageUpload,
-    nidUpload,
-    uploadNidDocument,
-    migrateLegacyNidDocument,
-    createSignedNidUrl
+    catalogImageUpload
 };

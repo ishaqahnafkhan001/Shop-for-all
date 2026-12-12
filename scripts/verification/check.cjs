@@ -43,7 +43,9 @@ Object.assign(env, {
 });
 if (task === 'backend' || task === 'admin') {
     Object.assign(env, {
-        NODE_ENV: 'test', JWT_SECRET: 'test-only-session', CSRF_SECRET: 'test-only-csrf',
+        NODE_ENV: 'test', JWT_SECRET: 'test-only-session', CSRF_SECRET: require('node:crypto').randomBytes(32).toString('hex'),
+        ...Object.fromEntries(['SFA_PROOF_KEYS','SFA_SESSION_KEYS','SFA_CHECKOUT_KEYS','SFA_COURIER_KEYS','SFA_ASSET_KEYS']
+            .map(name => [name, JSON.stringify({ active:'unit', keys:{ unit:require('node:crypto').randomBytes(32).toString('hex') } })])),
         DOTENV_CONFIG_QUIET: 'true'
     });
 }

@@ -14,6 +14,7 @@ const schema = new mongoose.Schema({
     httpStatus: Number,
     assets: [{
         publicId: String,
+        url: String,
         resourceType: String,
         owner: String,
         keep: { type: Boolean, default: false },

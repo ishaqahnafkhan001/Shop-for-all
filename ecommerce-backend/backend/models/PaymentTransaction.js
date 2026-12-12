@@ -2,6 +2,7 @@ const mongoose = require('mongoose');
 
 const paymentTransactionSchema = new mongoose.Schema({
     shopId: {
+        immutable: true,
         type: mongoose.Schema.Types.ObjectId,
         ref: 'Shop',
         required: true,
@@ -49,6 +50,7 @@ const paymentTransactionSchema = new mongoose.Schema({
         trim: true,
         default: ''
     },
+    screenshotAssetId: { type: String, select: false },
     screenshotUrl: {
         type: String,
         trim: true,

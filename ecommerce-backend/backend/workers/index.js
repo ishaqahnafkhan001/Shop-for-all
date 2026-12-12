@@ -251,6 +251,7 @@ const run = async () => {
                 logger.info('activity_log_retention_processed', cleanup);
             }
             if (Date.now() >= nextStoreBuilderAssetCleanupAt) {
+                await require('../services/assets/privateAssets').sweep();
                 const cleanup = await cleanupExpiredStoreBuilderAssets({ limit: 100 });
                 nextStoreBuilderAssetCleanupAt = Date.now() + (60 * 60 * 1000);
                 logger.info('store_builder_asset_cleanup_processed', cleanup);

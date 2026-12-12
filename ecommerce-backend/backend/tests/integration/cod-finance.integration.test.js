@@ -141,10 +141,10 @@ test('no authority from a mutable status, historical amount or unsigned collecti
     const { order, start, input } = await setup(t);
     const filter = { _id: order._id };
     assert.equal((await start({ ...input, trackingId: 'synthetic', source: 'provider' })).status, 400);
-    const key = process.env.COD_EVIDENCE_KEY;
-    delete process.env.COD_EVIDENCE_KEY;
+    const key = process.env.COD_EVIDENCE_KEYS;
+    delete process.env.COD_EVIDENCE_KEYS;
     assert.equal((await start()).status, 503);
-    process.env.COD_EVIDENCE_KEY = key;
+    process.env.COD_EVIDENCE_KEYS = key;
     await Order.collection.updateOne(filter, { $set: { 'payment.status': 'Paid' } });
     assert.equal((await start()).status, 409);
     await Order.collection.updateOne(filter, { $set: { 'payment.status': 'Pending', 'pricing.total': 1 } });
@@ -163,4 +163,69 @@ test('a restored proposer needs a new proposal after account suspension', async 
     assert.equal((await finish()).status, 403);
     assert.equal(await Entry.countDocuments(), 1);
     assert.deepEqual(await Order.findById(order._id).lean(), before);
+});
+
+test('COD evidence key rollover preserves deduplication and requires an independent verifier', async t => {
+    const { start, input, finish, get, order, ctx, actors } = await setup(t);
+    const verification = require('../../services/finance/verification');
+    const prior = JSON.parse(process.env.COD_EVIDENCE_KEYS);
+    const stable = process.env.COD_EVIDENCE_DEDUP_KEY;
+    const next = require('node:crypto').randomBytes(32).toString('hex');
+    assert.equal((await start()).status, 201);
+    const row = await Entry.findOne({ order_id: order._id }).select('+sealed').lean();
+    const { authenticate, fingerprint } = require('../../services/finance/evidence');
+    assert.doesNotThrow(() => authenticate(row));
+    process.env.COD_EVIDENCE_KEYS = JSON.stringify({ active: 'next', keys: { next, ...prior.keys } });
+    assert.doesNotThrow(() => authenticate(row));
+    assert.throws(() => authenticate({ ...row, sealed: 'AAAA' + row.sealed.slice(4) }));
+    assert.throws(() => authenticate({ ...row, keyId: 'next' }));
+    assert.equal(fingerprint('evidence', input.evidence), row.evidenceHash);
+    const double = verification.verify;
+    verification.verify = async () => false;
+    assert.equal((await finish()).status, 503);
+    assert.equal(await Entry.countDocuments(), 1);
+    assert.equal((await Order.findById(order._id)).financeRevision, 1);
+    verification.verify = double;
+    assert.equal((await finish()).status, 200);
+    assert.equal((await get()).body.data.collectedPaisa, input.amountPaisa);
+    assert.equal((await Entry.findOne({ event:'approval' })).keyId, 'next');
+    const another = await deliveredOrder(ctx);
+    const route = base + '/orders/' + another._id + '/proposals';
+    const { maker } = actors;
+    const attempt = fields => maker.unsafePost(route, proposal({ amountPaisa: another.payment.codLiabilityPaisa, ...fields }));
+    assert.equal((await attempt({ evidence: input.evidence })).status, 409);
+    assert.equal((await attempt({ externalReference: input.externalReference })).status, 409);
+    process.env.COD_EVIDENCE_DEDUP_KEY = require('node:crypto').randomBytes(32).toString('hex');
+    assert.equal((await attempt({})).status, 503);
+    process.env.COD_EVIDENCE_DEDUP_KEY = stable;
+    process.env.COD_EVIDENCE_KEYS = JSON.stringify({ active:'next', keys:{ next } });
+    assert.throws(() => authenticate(row));
+    assert.equal(await Entry.countDocuments(), 2);
+});
+
+test('legacy COD identity is proven against authenticated historical ciphertext before new entries', async t => {
+    const { start, input } = await setup(t);
+    const crypto = require('node:crypto');
+    const legacy = process.env.COD_EVIDENCE_DEDUP_KEY;
+    const key = Buffer.from(legacy, 'hex');
+    const row = { _id: new Entry.base.Types.ObjectId(), order_id:new Entry.base.Types.ObjectId(), shop_id:new Entry.base.Types.ObjectId(),
+        revision:1, operationId:crypto.randomUUID(), event:'proposal', evidenceHash:crypto.createHmac('sha256',key)
+            .update(JSON.stringify(['evidence', input.evidence])).digest('hex') };
+    const nonce = crypto.randomBytes(12);
+    const cipher = crypto.createCipheriv('aes-256-gcm',key,nonce);
+    cipher.setAAD(Buffer.from(JSON.stringify(['cod-v1',row._id,row.shop_id,row.order_id,row.operationId,
+        row.revision,row.actorId,row.userId,row.role,row.sessionVersion,row.recordedAt,row.kind,
+        row.event,row.source,row.currency,row.amountPaisa,row.expectedPaisa,row.snapshotHash,
+        row.referenceHash,row.evidenceHash,row.returnId,row.shippingPaisa,row.taxPaisa,
+        row.refundRevision,row.reverses,row.proposalId])));
+    const bytes = Buffer.concat([cipher.update('synthetic'), cipher.final()]);
+    row.sealed = Buffer.concat([nonce,cipher.getAuthTag(),bytes]).toString('base64');
+    await Entry.collection.insertOne(row);
+    t.after(() => { delete process.env.COD_EVIDENCE_KEY; });
+    assert.equal((await start()).status, 503);
+    process.env.COD_EVIDENCE_KEY = process.env.COD_EVIDENCE_DEDUP_KEY = crypto.randomBytes(32).toString('hex');
+    assert.equal((await start()).status, 503);
+    process.env.COD_EVIDENCE_KEY = process.env.COD_EVIDENCE_DEDUP_KEY = legacy;
+    assert.equal((await start()).status, 409);
+    assert.equal(await Entry.countDocuments(),1);
 });

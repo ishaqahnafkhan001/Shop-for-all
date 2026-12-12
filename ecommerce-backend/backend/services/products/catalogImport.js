@@ -3,6 +3,8 @@ const allowed = new Set(['id', 'title', 'slug', 'status', 'category', 'tags', 'b
 const prepareImportRow = (row, mode) => {
     if (!row || typeof row !== 'object' || Array.isArray(row)) throw new Error('Expected a product row');
     for (const key of Object.keys(row)) if (!allowed.has(key)) throw new Error(`Unknown column: ${key}`);
+    if (row.image != null && typeof row.image !== 'string') throw new Error('Use a public image URL.');
+    if (mode === 'update' && row.image?.trim()) throw new Error('Change images in the product editor.');
     const values = {};
     for (const [key, value] of Object.entries(row)) values[key] = String(value ?? '').trim();
     if (mode === 'update' && !/^[a-f\d]{24}$/i.test(values.id || '')) throw new Error('A valid product id is required for updates');

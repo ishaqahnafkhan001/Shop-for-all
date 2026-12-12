@@ -9,7 +9,11 @@ test('a Super Admin creates an invitation and the recipient registers and signs 
     const ctx = await createLaunchSafetyContext(fixture);
     const browser = await openBrowser(fixture, ctx);
     const issuer = await browser.newContext();
-    await issuer.addCookies([{ name: 'token', value: ctx.superAdminClient().jar.token, domain: 'localhost', path: '/', httpOnly: true, sameSite: 'Lax' }]);
+    const primary = ctx.superAdminClient();
+    assert.equal((await primary.unsafePost('/api/auth/step-up', {
+        password: ctx.data.identities.superAdmin.password
+    })).status, 200);
+    await issuer.addCookies([{ name: 'token', value: primary.jar.token, domain: 'localhost', path: '/', httpOnly: true, sameSite: 'Lax' }]);
     const page = await issuer.newPage();
     await page.goto(origin + '/super-admin/roles');
     const email = 'registration-browser@launch.example.com';

@@ -213,7 +213,7 @@ const serializePayment = (payment) => {
         amount: plain.amount,
         transactionId: plain.transactionId,
         senderNumber: plain.senderNumber,
-        screenshotUrl: plain.screenshotUrl,
+        proofAvailable: Boolean(plain.screenshotAssetId),
         status: plain.status,
         submittedBy: plain.submittedBy,
         verifiedBy: plain.verifiedBy,
@@ -618,7 +618,7 @@ exports.getVendorPayments = async (req, res) => {
 
         const [items, total] = await Promise.all([
             PaymentTransaction.find(query)
-                .select('+screenshotUrl')
+                .select('+screenshotAssetId')
                 .sort({ createdAt: -1 })
                 .skip(skip)
                 .limit(limit),
@@ -657,6 +657,7 @@ exports.submitVendorManualPayment = async (req, res) => {
             transactionId,
             senderNumber,
             screenshotUrl,
+            screenshot: req.file,
             req
         });
 
@@ -940,7 +941,7 @@ exports.getSuperAdminInvoices = async (req, res) => {
         ]);
         const payments = await PaymentTransaction.find({
             invoiceId: { $in: items.map(item => item._id) }
-        }).select('+screenshotUrl').sort({ createdAt: -1 }).lean();
+        }).select('+screenshotAssetId').sort({ createdAt: -1 }).lean();
         const shopsByInvoice = new Map(items.map(item => [String(item._id), String(item.shopId?._id || '')]));
         const paymentMap = payments.reduce((acc, payment) => {
             const key = String(payment.invoiceId);
@@ -976,7 +977,7 @@ exports.getSuperAdminPayments = async (req, res) => {
 
         const [items, total] = await Promise.all([
             PaymentTransaction.find(query)
-                .select('+screenshotUrl')
+                .select('+screenshotAssetId')
                 .populate('shopId', 'shopName subdomain')
                 .populate({
                     path: 'invoiceId',
@@ -1007,15 +1008,18 @@ exports.getSuperAdminPayments = async (req, res) => {
 exports.getSuperAdminPaymentProof = async (req, res) => {
     try {
         const payment = await PaymentTransaction.findById(req.params.id)
-            .select('shopId invoiceId +screenshotUrl');
+            .select('shopId invoiceId +screenshotAssetId');
         if (!payment) {
             return res.status(404).json({ success: false, error: 'Payment not found' });
         }
 
-        const url = String(payment.screenshotUrl || '').trim();
-        if (!/^https:\/\//i.test(url)) {
+        if (!payment.screenshotAssetId) {
             return res.status(404).json({ success: false, error: 'Payment proof is not available' });
         }
+        const { url, expiresAt } = await require('../services/assets/privateAssets').issue({
+            req, resourceId: payment._id, shopId: payment.shopId, purpose: 'payment',
+            assetId: payment.screenshotAssetId
+        });
 
         const auditIntent = await createAuditIntent({
             audit: {
@@ -1040,13 +1044,13 @@ exports.getSuperAdminPaymentProof = async (req, res) => {
         res.set('Pragma', 'no-cache');
         return res.status(200).json({
             success: true,
-            data: { url }
+            data: { url, expiresAt }
         });
     } catch (err) {
         return res.status(400).json({
             success: false,
             code: err.code || 'PAYMENT_PROOF_ACCESS_FAILED',
-            error: err.message || 'Unable to open payment proof'
+            error: 'Unable to open payment proof'
         });
     }
 };

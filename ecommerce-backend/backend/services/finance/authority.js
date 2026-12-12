@@ -28,6 +28,11 @@ async function authorize(actor, session) {
         emailVerified: true, emailVerifiedAt: { $type: 'date', $lte: new Date() } };
     const user = { _id: actor.userId, status: 'Active', role: actor.role, shop_id: null,
         membership_id: null, account_id: actor.accountId, sessionVersion: actor.sessionVersion };
+    const identity = await Account.findOne(account).select('email').session(session || null).lean();
+    if (!identity?.email || await require('../../models/ShopMembership').exists({ account_id: actor.accountId })
+        .session(session || null) || await User.exists({ account_id: actor.accountId, _id: { $ne: actor.userId } })
+        .session(session || null)) throw fault();
+    user.email = identity.email;
     for (const [Model, filter] of [[Account, account], [User, user]]) {
         const found = session
             ? (await Model.updateOne(filter, { $inc: { __v: 1 } }, { session, timestamps: false })).matchedCount

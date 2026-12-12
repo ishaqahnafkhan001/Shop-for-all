@@ -1,5 +1,5 @@
 const { parseTaka, toTaka } = require('../finance/money');
-const crypto = require('node:crypto');
+const { signProof, verifyProof } = require('../identity/proofMac');
 const Shop = require('../../models/Shop');
 const fail = message => Object.assign(new Error(message), { statusCode: 400, code: 'SHIPPING_REVIEW_REQUIRED' });
 const districts = 'Bagerhat,Bandarban,Barguna,Barishal,Bhola,Bogura,Brahmanbaria,Chandpur,Chattogram,Chuadanga,Cox\'s Bazar,Cumilla,Dhaka,Dinajpur,Faridpur,Feni,Gaibandha,Gazipur,Gopalganj,Habiganj,Jamalpur,Jashore,Jhalokati,Jhenaidah,Joypurhat,Khagrachhari,Khulna,Kishoreganj,Kurigram,Kushtia,Lakshmipur,Lalmonirhat,Madaripur,Magura,Manikganj,Meherpur,Moulvibazar,Munshiganj,Mymensingh,Naogaon,Narail,Narayanganj,Narsingdi,Natore,Netrokona,Nilphamari,Noakhali,Pabna,Panchagarh,Patuakhali,Pirojpur,Rajbari,Rajshahi,Rangamati,Rangpur,Satkhira,Shariatpur,Sherpur,Sirajganj,Sunamganj,Sylhet,Tangail,Thakurgaon'.split(',');
@@ -35,19 +35,14 @@ const resolveRate = (settings, district) => {
         configurationVersion: settings.version, originalCharge: ruleId === 'inside' ? settings.insideCharge : settings.outsideCharge,
         district: String(district).trim(), currency: 'BDT' };
 };
-const signature = value => {
-    if (!process.env.JWT_SECRET) throw new Error('Shipping quotes are unavailable');
-    return crypto.createHmac('sha256', process.env.JWT_SECRET).update(`shipping-quote:${value}`).digest('base64url');
-};
 const issueQuote = (shopId, rate) => {
     const data = Buffer.from(JSON.stringify({ shopId: String(shopId), ...rate, expiresAt: Date.now() + 15 * 60000 })).toString('base64url');
-    return `${data}.${signature(data)}`;
+    return `${data}.${signProof('shipping-quote', data)}`;
 };
 const verifyQuote = (token, shopId, rate) => {
     if (typeof token !== 'string' || token.length > 3000) throw fail('Review the delivery charge before ordering.');
     const [data, signed, extra] = token.split('.');
-    const expected = signature(data || '');
-    if (extra || !signed || Buffer.byteLength(signed) !== Buffer.byteLength(expected) || !crypto.timingSafeEqual(Buffer.from(signed), Buffer.from(expected))) throw fail('Invalid delivery quote. Refresh the delivery charge.');
+    if (extra !== undefined || !data || !verifyProof('shipping-quote', data, signed)) throw fail('Invalid delivery quote. Refresh the delivery charge.');
     let quote;
     try { quote = JSON.parse(Buffer.from(data, 'base64url').toString()); } catch { throw fail('Invalid delivery quote.'); }
     if (quote.shopId !== String(shopId) || quote.expiresAt < Date.now() || quote.configurationVersion !== rate.configurationVersion || quote.originalCharge !== rate.originalCharge || districtKey(quote.district) !== districtKey(rate.district) || quote.ruleId !== rate.ruleId) throw fail('Delivery charges changed or expired. Review the updated charge before ordering.');

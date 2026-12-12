@@ -124,6 +124,7 @@ async function write(req, session) {
         shippingPaisa: source.shippingPaisa ?? 0, taxPaisa: source.taxPaisa ?? 0,
         snapshotHash: snapshotHash(accepted(order)), refundRevision: p?.refundRevision ?? order.refundRevision ?? 0,
         returnId: source.returnId, reverses: source.reverses, proposalId: p?._id };
+    Object.assign(row, await require('./evidence').provenance(session));
     const evidenceHash = fingerprint('evidence', body.evidence);
     if (!p) {
         row.referenceHash = fingerprint('manual-reference', body.externalReference.toUpperCase());
@@ -134,6 +135,12 @@ async function write(req, session) {
         (p || row).referenceHash !== fingerprint('manual-reference', order.payment.verifiedCollection.reference.toUpperCase());
     if (priorMismatch || (p && p.evidenceHash !== evidenceHash) ||
         !await eligible(row, state, order, session)) row.event = 'hold';
+
+    if (row.event === 'approval' && await require('./verification').verify({
+        proposalId: String(p._id), operationId, checkerId: actor.accountId, shopId: String(order.shop_id),
+        orderId: String(order._id), snapshotHash: row.snapshotHash, evidenceHash, amountPaisa: row.amountPaisa,
+        currency: row.currency, kind: row.kind
+    }) !== true) throw fault('FINANCE_VERIFICATION_UNAVAILABLE', 503);
 
     const update = await Order.updateOne({ _id: order._id, shop_id: order.shop_id, isDeleted: false,
         financeRevision: body.version, status: order.status }, { $inc: { financeRevision: 1 } }, { session });

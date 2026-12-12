@@ -12,23 +12,7 @@ const ORDER_ACCESS_ACTIONS = Object.freeze({
     return: 'return'
 });
 
-const getSigningSecret = () => {
-    const secret = process.env.ORDER_ACCESS_TOKEN_SECRET || process.env.JWT_SECRET;
-    if (!secret && process.env.NODE_ENV === 'production') {
-        throw new Error('ORDER_ACCESS_TOKEN_SECRET is required in production');
-    }
-    return secret || 'development-order-access-secret';
-};
-
-const signPayload = (encodedPayload) => (
-    crypto.createHmac('sha256', getSigningSecret()).update(encodedPayload).digest('base64url')
-);
-
-const safeEqual = (left, right) => {
-    const leftBuffer = Buffer.from(String(left || ''));
-    const rightBuffer = Buffer.from(String(right || ''));
-    return leftBuffer.length === rightBuffer.length && crypto.timingSafeEqual(leftBuffer, rightBuffer);
-};
+const { signProof, verifyProof } = require('../identity/proofMac');
 
 const normalizeAllowedActions = (allowedActions = []) => (
     Array.from(new Set((Array.isArray(allowedActions) ? allowedActions : [allowedActions])
@@ -54,14 +38,14 @@ const createOrderAccessToken = ({
         exp: now + expiresInMs
     };
     const encodedPayload = Buffer.from(JSON.stringify(payload)).toString('base64url');
-    return `${encodedPayload}.${signPayload(encodedPayload)}`;
+    return `${encodedPayload}.${signProof('order-access', encodedPayload)}`;
 };
 
 const verifyOrderAccessToken = (token, { shopId, orderId, requiredAction } = {}) => {
     const parts = String(token || '').split('.');
     if (parts.length !== 2) return { valid: false, reason: 'invalid' };
     const [encodedPayload, signature] = parts;
-    if (!encodedPayload || !signature || !safeEqual(signature, signPayload(encodedPayload))) {
+    if (!encodedPayload || !signature || encodedPayload.length > 1024 || !verifyProof('order-access', encodedPayload, signature)) {
         return { valid: false, reason: 'invalid' };
     }
 

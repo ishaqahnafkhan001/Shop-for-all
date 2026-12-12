@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 
-process.env.JWT_SECRET = process.env.JWT_SECRET || 'registration-notification-test-secret';
+process.env.SFA_PROOF_KEYS = JSON.stringify({ active: 'test', keys: { test: require('node:crypto').randomBytes(32).toString('hex') } });
 process.env.PLATFORM_ROOT_DOMAIN = 'scaleup.codes';
 process.env.ADMIN_APP_URL = 'https://admin.scaleup.codes';
 

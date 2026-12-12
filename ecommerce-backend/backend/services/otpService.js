@@ -22,15 +22,7 @@ const PURPOSES = Object.freeze({
 
 const INVALID_OTP_RESPONSE = 'Invalid or expired verification code.';
 
-const getOtpSecret = () => {
-    const secret = process.env.REGISTRATION_OTP_SECRET || process.env.SMS_OTP_SECRET || process.env.JWT_SECRET;
-
-    if (!secret && process.env.NODE_ENV === 'production') {
-        throw new Error('OTP secret is not configured. Set REGISTRATION_OTP_SECRET or SMS_OTP_SECRET.');
-    }
-
-    return secret || 'development-generic-otp-secret';
-};
+const { signProof, proofCandidates, verifyProof } = require('./identity/proofMac');
 
 const generateOtp = () =>
     crypto.randomInt(0, 10 ** OTP_LIMITS.digits)
@@ -53,18 +45,9 @@ const buildOtpKey = ({ purpose, channel = 'email', identifier, metadata = {} }) 
     ...metadataKeyParts(metadata)
 ].join(':');
 
-const hashValue = (key, value) =>
-    crypto.createHmac('sha256', getOtpSecret())
-        .update(`${key}:${value}`)
-        .digest('hex');
-
-const timingSafeEqualHex = (left, right) => {
-    if (!left || !right) return false;
-    const leftBuffer = Buffer.from(String(left), 'hex');
-    const rightBuffer = Buffer.from(String(right), 'hex');
-    if (leftBuffer.length !== rightBuffer.length) return false;
-    return crypto.timingSafeEqual(leftBuffer, rightBuffer);
-};
+const otpMessage = (key, value) => JSON.stringify([key, String(value)]);
+const hashValue = (key, value) => signProof('otp-code', otpMessage(key, value));
+const verifyValue = (key, value, stored) => verifyProof('otp-code', otpMessage(key, value), stored);
 
 const secondsUntil = (date) => Math.max(0, Math.ceil((new Date(date).getTime() - Date.now()) / 1000));
 
@@ -146,7 +129,7 @@ const markOtpDeliveryFailed = async ({ identifier, channel = 'sms', purpose, met
     const key = buildOtpKey({ purpose, channel, identifier, metadata });
     const now = new Date();
     await OTP.updateOne(
-        { key, otpHash: hashValue(key, otp), consumedAt: null },
+        { key, otpHash: { $in: proofCandidates('otp-code', otpMessage(key, otp)) }, consumedAt: null },
         {
             $set: {
                 otpHash: hashValue(key, crypto.randomBytes(32).toString('hex')),
@@ -196,7 +179,7 @@ const verifyOtp = async ({
         return { success: false, error: INVALID_OTP_RESPONSE, code: 'INVALID_OTP' };
     }
 
-    if (!timingSafeEqualHex(hashValue(record.key || key, otp), record.otpHash)) {
+    if (!verifyValue(record.key || key, otp, record.otpHash)) {
         // Rejected enrollment aborts. Keep the bounded failure increment
         // outside that transaction, scoped to this exact, still-live code.
         const registration = [PURPOSES.legacyRegistration, PURPOSES.vendorRegistrationEmail,
@@ -227,7 +210,7 @@ const verifyOtp = async ({
 
     if (issueProof) {
         const token = crypto.randomBytes(32).toString('hex');
-        update.verificationTokenHash = hashValue(record.key || key, token);
+        update.verificationTokenHash = signProof('otp-grant', otpMessage(record.key || key, token));
         update.verificationTokenExpiresAt = new Date(now.getTime() + OTP_LIMITS.proofExpiresMs);
         result.verificationToken = token;
         result.expiresAt = update.verificationTokenExpiresAt;
@@ -271,7 +254,7 @@ const consumeVerifiedOtpProof = async ({
         return { success: false, error: INVALID_OTP_RESPONSE, code: 'INVALID_OTP' };
     }
 
-    const matches = timingSafeEqualHex(hashValue(record.key || key, verificationToken), record.verificationTokenHash);
+    const matches = verifyProof('otp-grant', otpMessage(record.key || key, verificationToken), record.verificationTokenHash);
     if (!matches) {
         return { success: false, error: INVALID_OTP_RESPONSE, code: 'INVALID_OTP' };
     }
@@ -297,7 +280,7 @@ module.exports = {
     consumeVerifiedOtpProof,
     createOtp,
     generateOtp,
-    hashValue,
+    hashValue, verifyValue,
     markOtpDeliveryFailed,
     verifyOtp
 };

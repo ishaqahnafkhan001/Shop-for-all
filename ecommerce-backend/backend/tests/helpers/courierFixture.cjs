@@ -2,7 +2,7 @@
 
 const axios = require('axios');
 const { createLaunchSafetyContext, Order, Shop } = require('./launchSafetyHarness');
-const { encryptSecret } = require('../../utils/secretCrypto');
+const { encryptSecret, sealPathao } = require('../../utils/secretCrypto');
 
 const redx = (cashCollectionAmount, retry = false) => ({ provider: 'redx', retry,
     shipmentInput: { deliveryArea: 'Dhaka', deliveryAreaId: '11', cashCollectionAmount } });
@@ -16,9 +16,9 @@ const courierContext = async (t, existing) => {
     const setOrder = fields => Order.updateOne(scope, { $set: fields });
     await Shop.updateOne({ _id: shopA._id }, { $set: {
         pathaoStoreId: 42, 'couriers.redx.enabled': true, 'couriers.redx.status': 'Active',
-        'couriers.redx.pickupStoreId': '42', 'couriers.redx.tokenEncrypted': encryptSecret('synthetic'),
-        pathaoCredentials: { client_id: 'synthetic', client_secret: encryptSecret('fixture'),
-            username: 'synthetic', password: encryptSecret('fixture') }
+        'couriers.redx.pickupStoreId': '42', 'couriers.redx.tokenEncrypted': encryptSecret('synthetic', { shopId: shopA._id, field:'redx.token' }),
+        pathaoCredentials: sealPathao(shopA._id, { client_id: 'synthetic', client_secret:'fixture',
+            username:'synthetic', password:'fixture', isLive:false })
     } });
     const calls = [];
     const originalAdapter = axios.defaults.adapter;

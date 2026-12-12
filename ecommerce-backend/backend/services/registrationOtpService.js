@@ -1,5 +1,3 @@
-const crypto = require('crypto');
-
 const OTP = require('../models/OTP');
 const { normalizeEmail } = require('./identityService');
 const {
@@ -8,7 +6,7 @@ const {
     createOtp,
     verifyOtp,
     generateOtp,
-    hashValue
+    hashValue, verifyValue
 } = require('./otpService');
 
 const REGISTRATION_OTP_LIMITS = Object.freeze({
@@ -18,36 +16,13 @@ const REGISTRATION_OTP_LIMITS = Object.freeze({
 });
 
 const PURPOSE = 'registration';
-const getOtpSecret = () => {
-    const secret = process.env.REGISTRATION_OTP_SECRET || process.env.JWT_SECRET;
-
-    if (!secret && process.env.NODE_ENV === 'production') {
-        throw new Error('Registration OTP secret is not configured. Set REGISTRATION_OTP_SECRET.');
-    }
-
-    return secret || 'development-registration-otp-secret';
-};
-
 const generateRegistrationOtp = () => generateOtp();
 
 const getOtpKey = (email) => `${PURPOSE}:${normalizeEmail(email)}`;
 
-const hashRegistrationOtp = (email, otp) =>
-    crypto.createHmac('sha256', getOtpSecret())
-        .update(`${getOtpKey(email)}:${otp}`)
-        .digest('hex');
-
-const verifyRegistrationOtpHash = (email, otp, expectedHash) => {
-    if (!otp || !expectedHash) return false;
-
-    const actualHash = hashRegistrationOtp(email, otp);
-    const actual = Buffer.from(actualHash, 'hex');
-    const expected = Buffer.from(String(expectedHash), 'hex');
-
-    if (actual.length !== expected.length) return false;
-
-    return crypto.timingSafeEqual(actual, expected);
-};
+const hashRegistrationOtp = (email, otp) => hashValue(getOtpKey(email), otp);
+const verifyRegistrationOtpHash = (email, otp, expectedHash) =>
+    Boolean(otp && expectedHash && verifyValue(getOtpKey(email), otp, expectedHash));
 
 const createOrReplaceRegistrationOtp = async ({ email, session }) => {
     const cleanEmail = normalizeEmail(email);

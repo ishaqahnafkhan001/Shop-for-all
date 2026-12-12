@@ -19,7 +19,6 @@ const {
 const {
     cloudinary,
     upload,
-    nidUpload,
     brandUpload,
     essentialBrandingUpload
 } = require('../config/cloudinary');
@@ -383,14 +382,7 @@ const uploadEssentialBrandingAsset = (req, res, next) => {
         });
     });
 };
-const returnProofUpload = upload.fields([
-    { name: 'proofImages', maxCount: 3 },
-    { name: 'proofVideo', maxCount: 1 }
-]);
-const vendorNidUpload = nidUpload.fields([
-    { name: 'nidFront', maxCount: 1 },
-    { name: 'nidBack', maxCount: 1 }
-]);
+const { returnProofUpload, vendorNidUpload } = require('../middlewares/privateUploads');
 
 // ======================================================
 // VENDOR ONBOARDING
@@ -523,7 +515,7 @@ router.get(
 router.post(
     '/vendor-verification/submit',
     protect,
-    authorize('VendorAdmin', 'VendorStaff'),
+    authorize('VendorAdmin'),
     requirePermission('settings'),
     vendorNidUpload,
     submitVendorVerification
@@ -532,7 +524,7 @@ router.post(
 router.get(
     '/vendor-verification/document/:type',
     protect,
-    authorize('VendorAdmin', 'VendorStaff'),
+    authorize('VendorAdmin'),
     requirePermission('settings'),
     getVendorVerificationDocument
 );

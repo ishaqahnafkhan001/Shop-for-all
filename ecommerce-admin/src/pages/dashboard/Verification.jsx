@@ -1,3 +1,5 @@
+import { useAuth } from '../../context/AuthContext';
+import { downloadPrivateEvidence } from '../../api/privateEvidence';
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'react-hot-toast';
 import { AlertTriangle, BadgeCheck, Clock, Eye, FileImage, Phone, ShieldCheck, UploadCloud } from 'lucide-react';
@@ -66,8 +68,8 @@ const DocumentPreview = ({ label, document, onOpen }) => (
                 className="flex h-40 w-full flex-col items-center justify-center rounded-lg border border-slate-200 bg-white text-sm font-bold text-slate-700 transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700"
             >
                 <Eye className="mb-2 h-7 w-7" />
-                View secure document
-                {document.requiresMigration && <span className="mt-1 text-xs font-semibold text-amber-600">Secured on first view</span>}
+                Download document
+
             </button>
         ) : (
             <div className="flex h-40 items-center justify-center rounded-lg border border-dashed border-slate-300 bg-white text-slate-400">
@@ -78,6 +80,7 @@ const DocumentPreview = ({ label, document, onOpen }) => (
 );
 
 const Verification = () => {
+    const { user } = useAuth();
     const [status, setStatus] = useState(null);
     const [loading, setLoading] = useState(true);
     const [submitting, setSubmitting] = useState(false);
@@ -129,7 +132,7 @@ const Verification = () => {
     const openDocument = async (type) => {
         try {
             const { data } = await API.get(`/admin/vendor-verification/document/${type}`);
-            if (data?.url) window.open(data.url, '_blank', 'noopener,noreferrer');
+            if (data?.url) await downloadPrivateEvidence(data.url);
         } catch (err) {
             toast.error(err.response?.data?.error || 'Unable to open secure document');
         }
@@ -175,6 +178,9 @@ const Verification = () => {
         );
     }
 
+    if (user?.role !== 'VendorAdmin') {
+        return <p className="p-6 text-sm">Only the store owner can submit or download identity documents.</p>;
+    }
     const content = getStateContent(status);
     const Icon = content.icon;
     const canSubmit = status?.canSubmit !== false;
@@ -184,7 +190,7 @@ const Verification = () => {
         <div className="mx-auto max-w-5xl space-y-6 p-4 sm:p-6 lg:p-8">
             <div>
                 <h1 className="text-2xl font-black text-slate-950">Vendor Verification</h1>
-                <p className="mt-1 text-sm text-slate-500">Verify the store owner with NID documents and phone OTP. Documents are visible only to you and Super Admin reviewers.</p>
+                <p className="mt-1 text-sm text-slate-500">Verify the store owner with NID documents and phone OTP. Only the owner and authorized reviewers can download documents.</p>
             </div>
 
             <section className={`rounded-2xl border p-5 shadow-sm ${content.tone}`}>

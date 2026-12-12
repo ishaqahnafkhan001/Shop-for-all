@@ -220,7 +220,7 @@ const serializePaymentSummary = (payment) => {
         amount: Number(plain.amount) || 0,
         transactionId: plain.transactionId || '',
         senderNumber: maskPhone(plain.senderNumber || ''),
-        proofAvailable: Boolean(plain.screenshotUrl),
+        proofAvailable: Boolean(plain.screenshotAssetId),
         status: plain.status || '',
         submittedBy: idOf(plain.submittedBy),
         verifiedBy: idOf(plain.verifiedBy),

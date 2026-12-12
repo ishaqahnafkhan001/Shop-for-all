@@ -12,7 +12,7 @@ const rateLimit = require('express-rate-limit');
 const { resolveTenant } = require('../middlewares/tenant');
 const { protect } = require('../middlewares/auth');
 const { otpRateLimiter } = require('../middlewares/otpRateLimiter');
-const { upload } = require('../config/cloudinary');
+const { returnProofUpload } = require('../middlewares/privateUploads');
 
 // =========================
 // Controllers
@@ -68,10 +68,6 @@ const {
     getPublicCollectionBySlug
 } = require('../controllers/collectionController');
 
-const returnProofUpload = upload.fields([
-    { name: 'proofImages', maxCount: 3 },
-    { name: 'proofVideo', maxCount: 1 }
-]);
 
 const publicOrderLookupLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,

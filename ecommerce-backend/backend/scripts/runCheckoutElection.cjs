@@ -59,6 +59,10 @@ async function run() {
         const env = { ...baseEnvironment(process.env, owner.dbPath),
             NODE_ENV: 'test', SFA_TEST_OWNER: JSON.stringify(owner), JWT_SECRET: secret(),
             SFA_SESSION_KEYS: JSON.stringify({ active: 'fixture', keys: { fixture: secret() } }),
+            SFA_COURIER_KEYS: JSON.stringify({ active: 'fixture', keys: { fixture: secret() } }),
+            SFA_ASSET_KEYS: JSON.stringify({ active: 'fixture', keys: { fixture: secret() } }),
+            SFA_CHECKOUT_KEYS: JSON.stringify({ active: 'fixture', keys: { fixture: secret() } }),
+            MARKETING_UNSUBSCRIBE_SECRET: secret(),
             SFA_PROOF_KEYS: JSON.stringify({ active: 'fixture', keys: { fixture: secret() } }),
             CSRF_SECRET: secret(), SMS_MOCK_MODE: 'true' };
         safeEnvironment(env);

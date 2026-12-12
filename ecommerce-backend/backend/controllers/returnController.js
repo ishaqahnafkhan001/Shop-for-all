@@ -18,6 +18,9 @@ const {
 const { enqueueLowStockAlertsForLogs } = require('../services/inventoryLowStockAlertService');
 const {
     parseMaybeJson,
+    createWithProof,
+    withoutProof,
+    withProofLinks,
     buildProofFromFiles
 } = require('../services/returns/returnProofService');
 
@@ -94,7 +97,7 @@ exports.getReturns = async (req, res) => {
 
         res.status(200).json({
             success: true,
-            data: returns,
+            data: returns.map(withoutProof),
             pagination: buildPagination({ total, page, limit })
         });
     } catch (err) {
@@ -118,7 +121,8 @@ exports.getReturnById = async (req, res) => {
             return res.status(404).json({ success: false, error: 'Return request not found' });
         }
 
-        res.status(200).json({ success: true, data: request });
+        res.set('Cache-Control', 'no-store, private');
+        res.status(200).json({ success: true, data: await withProofLinks(req, request) });
     } catch (err) {
         console.error('Get return detail error:', err);
         res.status(500).json({ success: false, error: 'Failed to load return request' });
@@ -149,7 +153,7 @@ exports.createReturn = async (req, res) => {
         const returnItems = refundValue.buildReturnItems(order, items);
         const refundAmount = refundValue.total(returnItems);
 
-        const request = await ReturnRequest.create({
+        const request = await createWithProof(req, {
             shop_id: shopId,
             order_id: order._id,
             customer_id: order.customer,
@@ -189,7 +193,7 @@ exports.createReturn = async (req, res) => {
         res.status(201).json({
             success: true,
             message: 'Return request created',
-            data: request
+            data: withoutProof(request)
         });
     } catch (err) {
         console.error('Create return error:', err);
@@ -269,7 +273,7 @@ exports.updateReturnStatus = async (req, res) => {
             })
         ]);
 
-        res.status(200).json({ success: true, message: 'Return status updated', data: request });
+        res.status(200).json({ success: true, message: 'Return status updated', data: withoutProof(request) });
     } catch (err) {
         if (session.inTransaction()) await session.abortTransaction();
         console.error('Update return status error:', err);
@@ -325,7 +329,7 @@ exports.updateReturn = async (req, res) => {
             after: updates
         });
 
-        res.status(200).json({ success: true, message: 'Return request updated', data: request });
+        res.status(200).json({ success: true, message: 'Return request updated', data: withoutProof(request) });
     } catch (err) {
         console.error('Update return error:', err);
         res.status(500).json({ success: false, error: 'Failed to update return request' });

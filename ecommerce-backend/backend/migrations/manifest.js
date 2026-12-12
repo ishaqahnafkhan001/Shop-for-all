@@ -20,7 +20,8 @@ const releases = [
     ['003-recovery', require('./003-recovery.json'), '65f4fcf710f920f859c2c30f838080de4305b142a7854f92896f91b02ae85e51'],
     ['004-finance', require('./004-finance.json'), 'bd284375be14eaceb266be63ad31bd104eca7f555c484a505ce9ed433ebf63b6'],
     ['005-shipment', require('./005-shipment.json'), '8e4f893f91398c859b8d48e1c82f653670ab4e1a726472b27c3b9914ad72bc33'],
-    ['006-identity', require('./006-identity.json'), '1f3c44715927035707b08aa4f3fb999b3a5c6cc1c51abe743f09694de8e1a455']
+    ['006-identity', require('./006-identity.json'), '1f3c44715927035707b08aa4f3fb999b3a5c6cc1c51abe743f09694de8e1a455'],
+    ['007-private-assets', require('./007-private-assets.json'), '441a9563eb6ded63b1806c78c0ea8af506239401ce8eab63150cf8bd78140909']
 ];
 
 function compile(entries) {

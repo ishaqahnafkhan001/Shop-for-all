@@ -1,6 +1,8 @@
 'use strict';
 
-const { randomUUID, createHash, createHmac } = require('node:crypto');
+const recoveryKeys = require('./recoveryKeys');
+
+const { randomUUID, createHash } = require('node:crypto');
 const { setTimeout: delay } = require('node:timers/promises');
 const mongoose = require('mongoose');
 const CheckoutAttempt = require('../../models/CheckoutAttempt');
@@ -19,8 +21,9 @@ const canonical = value => Array.isArray(value) ? value.map(canonical) :
         ? Object.fromEntries(Object.keys(value).sort().map(k => [k, canonical(value[k])]))
         : value;
 
-const recoverySecret = (shopId, sessionId, proof) => createHmac('sha256', process.env.JWT_SECRET)
-    .update(JSON.stringify(['checkout-recovery-v1', String(shopId), sessionId, proof])).digest('base64url');
+const secrets = (shopId, sessionId, proof) => recoveryKeys.candidates('guest-recovery',
+    ['checkout-recovery-v1', String(shopId), sessionId, proof], 'base64url');
+const recoverySecret = (...args) => secrets(...args)[0];
 const cookieName = sessionDigest => 'checkoutRecovery_' + sessionDigest.slice(0, 24);
 const issueRecoveryCookie = (req, res, proof, expiresAt) => {
     const production = process.env.NODE_ENV === 'production';
@@ -84,13 +87,19 @@ function identity(req, shopId, guest, statusOnly = false) {
     const sessionDigest = digest([String(shopId), checkoutSessionId]);
     const secret = guest && (statusOnly ? req.cookies?.[cookieName(sessionDigest)] :
         recoverySecret(shopId, checkoutSessionId, phoneVerificationToken));
-    if (guest && !secret) throw fault('CHECKOUT_AUTH_EXPIRED');
+    if (guest && !recoveryKeys.currentGrant(secret)) throw fault('CHECKOUT_AUTH_EXPIRED');
     const actor = guest ? digest(['guest', secret]) : digest(['customer', String(req.user.accountId), String(req.user._id)]);
     const _id = digest(['checkout', String(shopId), key]);
     // Include the complete accepted payload, including the signed quote, address,
     // line ordering, consent version and promotion. Never store the raw proof.
     const fingerprint = statusOnly ? null : digest([VERSION, _id, actor, sessionDigest, digest([phoneVerificationToken]), canonical(fields)]);
-    return { _id, key, shopId, actor, sessionDigest, fingerprint, guest };
+    const alternatives = guest && !statusOnly ? secrets(shopId, checkoutSessionId, phoneVerificationToken)
+        .slice(1).map(value => {
+            const historical = digest(['guest', value]);
+            return { actor: historical, fingerprint: digest([VERSION, _id, historical, sessionDigest,
+                digest([phoneVerificationToken]), canonical(fields)]) };
+        }) : [];
+    return { _id, key, shopId, actor, sessionDigest, fingerprint, guest, alternatives };
 }
 
 function validateCart(items) {
@@ -150,6 +159,10 @@ function execution(store) {
     async function recover(id, req, res, phase = 'read') {
         const attempt = await store.find(id);
         if (!attempt) return false;
+        if (attempt.actor !== id.actor) {
+            const prior = id.alternatives?.find(entry => entry.actor === attempt.actor);
+            if (prior) Object.assign(id, prior);
+        }
         if (attempt.version !== VERSION || attempt.actor !== id.actor || attempt.sessionDigest !== id.sessionDigest ||
             !(attempt.proofUntil > new Date())) throw fault('CHECKOUT_AUTH_EXPIRED');
         if (id.fingerprint && attempt.fingerprint !== id.fingerprint) throw fault('CHECKOUT_KEY_CONFLICT');

@@ -36,7 +36,6 @@ const {
     normalizePriority,
     derivePriority,
     buildDiagnostics,
-    getUploadedAttachments,
     createOpaqueToken,
     generateTicketNumber,
     getPublicTicketFields,
@@ -122,6 +121,44 @@ const serializeMessage = (message) => ({
     updatedAt: message.updatedAt
 });
 
+const { saveWithEvidence, linksFor } = require('../services/assets/resourceEvidence');
+const canSeeAttachments = (req, ticket) => req.user.role !== 'VendorStaff' ||
+    String(ticket.createdByUserId) === String(getActorId(req));
+
+const saveTicketMessage = async (req, ticket, fields) => {
+    const files = req.files || [];
+    const purpose = fields.isInternalNote ? 'support-internal' : 'support';
+    return saveWithEvidence({
+        req, shopId: ticket.shop_id, resourceId: ticket._id, purpose, files
+    }, async (session, attachments) => {
+        if (!ticket.isNew) {
+            ticket.$where = { shop_id: ticket.shop_id, isDeleted: false, status: { $nin: ['closed', 'cancelled'] } };
+            if (req.user.role === 'SupportAgent') ticket.$where.assignedTo = getActorId(req);
+        }
+        await ticket.save({ session });
+        const [message] = await SupportMessage.create([{
+            ...fields, ticketId: ticket._id, senderUserId: getActorId(req),
+            senderRole: req.user.role, attachments
+        }], { session });
+        return message;
+    });
+};
+
+const projectMessages = async (req, ticket, messages) => {
+    const result = [];
+    for (const item of messages) {
+        const message = serializeMessage(item);
+        const internal = item.isInternalNote || item.messageType === 'internal_note';
+        if (internal && !hasSupportPermission(req.user.role, 'support.tickets.internalNote')) continue;
+        message.attachments = canSeeAttachments(req, ticket) ? await linksFor(req, {
+            shopId: ticket.shop_id._id || ticket.shop_id, resourceId: ticket._id,
+            purpose: internal ? 'support-internal' : 'support'
+        }, item.attachments) : [];
+        result.push(message);
+    }
+    return result;
+};
+
 const getTicketWithAccess = async ({ ticketNumber, req, vendor = false }) => {
     const ticket = await SupportTicket.findOne({
         ticketNumber: String(ticketNumber || '').trim().toUpperCase(),
@@ -195,7 +232,7 @@ exports.createVendorTicket = async (req, res) => {
     });
     const ticketNumber = await generateTicketNumber();
 
-    const ticket = await SupportTicket.create({
+    const ticket = new SupportTicket({
         ticketNumber,
         shop_id: shopId,
         createdByUserId: getActorId(req),
@@ -214,15 +251,8 @@ exports.createVendorTicket = async (req, res) => {
         diagnostics: buildDiagnostics(diagnosticsInput)
     });
 
-    const attachments = getUploadedAttachments(req);
-    await SupportMessage.create({
-        ticketId: ticket._id,
-        senderUserId: getActorId(req),
-        senderRole: req.user.role,
-        messageType: 'vendor_message',
-        body: description,
-        attachments,
-        isInternalNote: false
+    await saveTicketMessage(req, ticket, {
+        messageType: 'vendor_message', body: description, isInternalNote: false
     });
 
     const assignment = DEFAULT_SUPPORT_CONFIG.autoAssignmentEnabled
@@ -290,11 +320,12 @@ exports.getVendorTicketByNumber = async (req, res) => {
         isInternalNote: false
     }).populate('senderUserId', 'fullName role').sort({ createdAt: 1 }).lean();
 
+    res.set('Cache-Control', 'no-store, private');
     res.json({
         success: true,
         data: {
             ticket: serializeTicket(ticket, { vendor: true }),
-            messages: messages.map(serializeMessage)
+            messages: await projectMessages(req, ticket, messages)
         }
     });
 };
@@ -311,22 +342,17 @@ exports.addVendorTicketMessage = async (req, res) => {
     }
 
     const body = cleanText(req.body.body || req.body.message, 10000);
-    const attachments = getUploadedAttachments(req);
+    const attachments = req.files || [];
     if (!body && attachments.length === 0) return res.status(400).json({ success: false, error: 'Message or attachment is required.' });
 
-    const message = await SupportMessage.create({
-        ticketId: ticket._id,
-        senderUserId: getActorId(req),
-        senderRole: req.user.role,
-        messageType: 'vendor_message',
-        body,
-        attachments,
-        isInternalNote: false
-    });
-
+    if (attachments.length && !canSeeAttachments(req, ticket)) {
+        return res.status(403).json({ success: false, error: 'Attachment access denied.' });
+    }
     ticket.lastVendorReplyAt = new Date();
     if (ticket.status === 'waiting_for_vendor') ticket.status = ticket.assignedTo ? 'assigned' : 'unassigned';
-    await ticket.save();
+    const message = await saveTicketMessage(req, ticket, {
+        messageType: 'vendor_message', body, isInternalNote: false
+    });
 
     if (ticket.assignedTo) {
         await notifyStaffAssigned({ ticket, staffUserId: ticket.assignedTo });
@@ -498,11 +524,12 @@ exports.getPlatformTicketByNumber = async (req, res) => {
         .limit(25)
         .lean() : [];
 
+    res.set('Cache-Control', 'no-store, private');
     res.json({
         success: true,
         data: {
             ticket: serializeTicket(ticket),
-            messages: messages.map(serializeMessage),
+            messages: await projectMessages(req, ticket, messages),
             assignmentHistory
         }
     });
@@ -518,26 +545,21 @@ exports.addPlatformTicketMessage = async (req, res) => {
     }
 
     const body = cleanText(req.body.body || req.body.message, 10000);
-    const internal = req.body.internal === true || req.body.isInternalNote === true || req.path.includes('/internal-notes');
-    const attachments = getUploadedAttachments(req);
+    const internal = [true, 'true'].includes(req.body.internal) || [true, 'true'].includes(req.body.isInternalNote) || req.path.includes('/internal-notes');
+    const attachments = req.files || [];
     if (!body && attachments.length === 0) return res.status(400).json({ success: false, error: 'Message or attachment is required.' });
-    if (internal && req.user.role === 'SupportAgent' && String(ticket.assignedTo || '') !== String(getActorId(req))) {
+    if (internal && !hasSupportPermission(req.user.role, 'support.tickets.internalNote')) {
         return res.status(403).json({ success: false, error: 'Internal note access denied.' });
     }
 
-    const message = await SupportMessage.create({
-        ticketId: ticket._id,
-        senderUserId: getActorId(req),
-        senderRole: req.user.role,
-        messageType: internal ? 'internal_note' : 'staff_message',
-        body,
-        attachments,
-        isInternalNote: internal
-    });
-
+    if (['closed', 'cancelled'].includes(ticket.status)) {
+        return res.status(400).json({ success: false, error: 'Closed tickets cannot receive replies.' });
+    }
     ticket.lastStaffReplyAt = new Date();
     if (!internal && ['assigned', 'reopened'].includes(ticket.status)) ticket.status = 'in_progress';
-    await ticket.save();
+    const message = await saveTicketMessage(req, ticket, {
+        messageType: internal ? 'internal_note' : 'staff_message', body, isInternalNote: internal
+    });
 
     if (!internal) {
         await notifyVendorTicketEvent({

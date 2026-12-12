@@ -1,45 +1,59 @@
-const crypto = require('crypto');
+'use strict';
 
-const ALGORITHM = 'aes-256-gcm';
+const crypto = require('node:crypto');
+const { material, unavailable } = require('../services/identity/keys');
 
-const getSecret = () => {
-    const secret = process.env.COURIER_SECRET || process.env.JWT_SECRET || process.env.CSRF_SECRET;
-    if (!secret && process.env.NODE_ENV === 'production') {
-        throw new Error('Courier secret is not configured');
-    }
-    return secret || 'development-courier-secret';
-};
+function binding({ shopId, field, isLive = false } = {}) {
+    if (!/^[a-f0-9]{24}$/i.test(String(shopId)) || !['pathao.client_id', 'pathao.client_secret',
+        'pathao.username', 'pathao.password', 'redx.token'].includes(field) || typeof isLive !== 'boolean') unavailable();
+    return [String(shopId).toLowerCase(), field, isLive];
+}
 
-const getKey = () => crypto.createHash('sha256').update(getSecret()).digest();
-
-const encryptSecret = (value = '', { trim = true } = {}) => {
-    const raw = String(value || '');
-    const text = trim ? raw.trim() : raw;
-    if (!text) return '';
-
+const keys = () => material('SFA_COURIER_KEYS', 'courier-aead');
+const associated = (id, context) => Buffer.from(JSON.stringify(['courier-v2', id, ...binding(context)]));
+const encryptSecret = (value, context) => {
+    if (typeof value !== 'string' || !value.trim() || Buffer.byteLength(value) > 8192) unavailable();
+    const [{ id, key }] = keys();
     const iv = crypto.randomBytes(12);
-    const cipher = crypto.createCipheriv(ALGORITHM, getKey(), iv);
-    const encrypted = Buffer.concat([cipher.update(text, 'utf8'), cipher.final()]);
-    const tag = cipher.getAuthTag();
-    return [iv.toString('base64'), tag.toString('base64'), encrypted.toString('base64')].join(':');
+    const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+    cipher.setAAD(associated(id, context));
+    const ciphertext = Buffer.concat([cipher.update(value, 'utf8'), cipher.final()]);
+    return ['v2', id, ...[iv, cipher.getAuthTag(), ciphertext].map(buffer => buffer.toString('base64url'))].join(':');
 };
 
-const decryptSecret = (value = '') => {
-    const text = String(value || '');
-    if (!text) return '';
+function decode(value, length) {
+    const bytes = Buffer.from(value, 'base64url');
+    if (!bytes.length || (length && bytes.length !== length) || bytes.toString('base64url') !== value) unavailable();
+    return bytes;
+}
 
-    const parts = text.split(':');
-    if (parts.length !== 3) return text;
-
-    const [ivValue, tagValue, encryptedValue] = parts;
-    const decipher = crypto.createDecipheriv(ALGORITHM, getKey(), Buffer.from(ivValue, 'base64'));
-    decipher.setAuthTag(Buffer.from(tagValue, 'base64'));
-    const decrypted = Buffer.concat([
-        decipher.update(Buffer.from(encryptedValue, 'base64')),
-        decipher.final()
-    ]);
-    return decrypted.toString('utf8');
+const decryptSecret = (value, context) => {
+    try {
+        if (typeof value !== 'string' || value.length > 12000) unavailable();
+        const [version, id, nonce, tag, ciphertext, extra] = value.split(':');
+        if (version !== 'v2' || extra !== undefined) unavailable();
+        const key = keys().find(entry => entry.id === id)?.key;
+        if (!key) unavailable();
+        const decipher = crypto.createDecipheriv('aes-256-gcm', key, decode(nonce, 12));
+        decipher.setAAD(associated(id, context));
+        decipher.setAuthTag(decode(tag, 16));
+        return Buffer.concat([decipher.update(decode(ciphertext)), decipher.final()]).toString('utf8');
+    } catch {
+        // Never pass a plaintext or an unversioned historical value to a provider.
+        unavailable();
+    }
 };
+
+const pathaoFields = ['client_id', 'client_secret', 'username', 'password'];
+function pathaoCredentials(shopId, fields, operation) {
+    const isLive = fields.isLive;
+    if (typeof isLive !== 'boolean') unavailable();
+    const credentials = { isLive };
+    for (const field of pathaoFields) {
+        credentials[field] = operation(fields[field], { shopId, field: 'pathao.' + field, isLive });
+    }
+    return credentials;
+}
 
 const maskSecret = (value = '') => {
     const text = String(value || '').trim();
@@ -49,6 +63,8 @@ const maskSecret = (value = '') => {
 };
 
 module.exports = {
+    sealPathao: (shopId, fields) => pathaoCredentials(shopId, fields, encryptSecret),
+    openPathao: (shopId, fields) => pathaoCredentials(shopId, fields, decryptSecret),
     decryptSecret,
     encryptSecret,
     maskSecret

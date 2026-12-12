@@ -202,7 +202,7 @@ test('actual public settings, shop-info and bootstrap handlers return identical 
         '../services/verification/publicTrustedBadgeService': { getPublicTrustedBadge: async () => null },
         '../services/sales/scheduledSaleService': { applyScheduledSalesToProducts: async ({ products }) => products },
         '../services/publicProductSerializer': { sanitizePublicProducts: data => data },
-        '../services/categories/categoryService': { mergeCategoryDetails: () => [] },
+        '../services/categories/categoryService': require('../services/categories/categoryService'),
         '../services/products/productQueryService': { normalizeSearchText: value => value || '' },
         '../utils/pagination': { buildPagination: () => ({}) },
     };

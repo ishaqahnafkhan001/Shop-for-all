@@ -45,7 +45,7 @@ if (production && !/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(process.env.PLATFORM_RO
     issues.push('PLATFORM_ROOT_DOMAIN must be a public hostname without a scheme, path, or port');
 }
 if (production) required('MARKETING_UNSUBSCRIBE_SECRET');
-const secret = process.env.MARKETING_UNSUBSCRIBE_SECRET || (!production ? process.env.JWT_SECRET : '');
+const secret = process.env.MARKETING_UNSUBSCRIBE_SECRET || '';
 if (secret && secret.length < 32) issues.push('MARKETING_UNSUBSCRIBE_SECRET must have at least 32 characters');
 try {
     const url = new URL(process.env.PUBLIC_API_URL || 'http://localhost');

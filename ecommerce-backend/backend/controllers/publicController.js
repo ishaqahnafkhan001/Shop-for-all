@@ -45,6 +45,7 @@ const { normalizeBDPhone } = require('../utils/phoneUtils');
 const { buildPublicShopVerification } = require('../services/verification/vendorVerificationStatusService');
 const {
     parseMaybeJson,
+    createWithProof,
     buildProofFromFiles
 } = require('../services/returns/returnProofService');
 const {
@@ -540,7 +541,8 @@ exports.getPublicShopDetails = async (req, res) => {
                         category: 1,
                         collections: 1,
                         coverMediaId: 1,
-                        images: { $slice: ['$images', 1] },
+                        images: PUBLIC_PRODUCT_CARD_PROJECT.images,
+                        entitlementMedia: 1,
                         pricing: PUBLIC_PRODUCT_CARD_PROJECT.pricing,
                         averageRating: 1,
                         numReviews: 1,
@@ -766,7 +768,7 @@ exports.trackPublicOrder = async (req, res) => {
         await Order.populate(order, {
             path: 'items.productId',
             match: { shop_id: shopId, isActive: true, isDeleted: false, status: 'Published' },
-            select: '_id images',
+            select: '_id images entitlementMedia',
             options: { lean: true },
             transform: (product, id) => product || id
         });
@@ -1003,7 +1005,8 @@ exports.createTrackedReturnRequest = async (req, res) => {
         }
         const refundAmount = refundValue.total(returnItems);
 
-        const request = await ReturnRequest.create({
+        req.orderAccess = { orderId: order._id, shopId, ownerId: order.customer };
+        const request = await createWithProof(req, {
             shop_id: shopId,
             order_id: order._id,
             customer_id: order.customer,

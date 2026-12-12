@@ -679,7 +679,7 @@ exports.getPlatformSettings = async (_req, res) => {
             environment: process.env.NODE_ENV || 'development',
             security: {
                 csrfConfigured: configured('CSRF_SECRET'),
-                orderAccessConfigured: configured('ORDER_ACCESS_TOKEN_SECRET'),
+                orderAccessConfigured: configured('SFA_PROOF_KEYS'),
                 storefrontProxyConfigured: configured('STOREFRONT_PROXY_SECRET'),
                 recentAuthenticationMinutes: Math.round(
                     (Number(process.env.PLATFORM_RECENT_AUTH_MAX_AGE_MS) || 15 * 60 * 1000) / 60000

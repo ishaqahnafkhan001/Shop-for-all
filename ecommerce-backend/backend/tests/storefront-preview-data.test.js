@@ -123,7 +123,7 @@ test('live bootstrap fetches Collection and CollectionShowcase selections outsid
         '../services/shops/featureAccessService': { hasFeature: async () => false },
         '../services/sales/scheduledSaleService': { applyScheduledSalesToProducts: async ({ products }) => products },
         '../services/publicProductSerializer': serializer,
-        '../services/categories/categoryService': { mergeCategoryDetails: () => [], normalizeCategoryKey: value => value },
+        '../services/categories/categoryService': require('../services/categories/categoryService'),
         '../services/products/productQueryService': { normalizeSearchText: value => value || '' },
         '../utils/pagination': { buildPagination },
     });
@@ -147,7 +147,7 @@ test('private picker requests opt into public cards without altering ordinary Ad
             getSummaryProjection: () => ({ title: 1 }), getProductSort: () => ({ createdAt: -1 }),
             buildProductListQuery: ({ shopId }) => ({ shop_id: shopId }), getCachedCategories: async () => [], addComputedProductFields: value => value,
         },
-        '../services/categories/categoryService': { mergeCategoryDetails: () => [], normalizeCategoryKey: value => value },
+        '../services/categories/categoryService': require('../services/categories/categoryService'),
         '../utils/pagination': { buildPagination },
         '../services/products/storefrontPreviewDataService': { getStorefrontPreviewCards: async args => { calls.push(args); return [{ _id: firstId, finalPrice: 0 }]; } },
     });

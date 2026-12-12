@@ -99,7 +99,7 @@ async function resolve(token, tenant) {
     if (user.role === 'VendorStaff' && !grant?.permissions) invalid();
     const current = claims({ account, user, membership, grant, authTime: data.authTime ?? 0 });
     if (Object.keys(current).some(key => key !== 'authTime' && current[key] !== data[key])) invalid();
-    return { ...current, _id: current.id, fullName: user.fullName, email: user.email,
+    return { ...current, sessionId: data.jti, _id: current.id, fullName: user.fullName, email: user.email,
         shop_id: user.shop_id, permissions: grant?.permissions || {} };
 }
 

@@ -2,7 +2,7 @@ const express = require('express');
 const rateLimit = require('express-rate-limit');
 const { protect } = require('../middlewares/auth');
 const { authorize } = require('../middlewares/role');
-const { supportUpload } = require('../config/cloudinary');
+const { supportUpload } = require('../middlewares/privateUploads');
 const {
     getVendorSupportOverview,
     createVendorTicket,

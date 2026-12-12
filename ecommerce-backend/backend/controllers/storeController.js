@@ -9,7 +9,7 @@ const mongoose = require('mongoose');
 const cache = require('../services/cacheService');
 const { getPathaoCities, getPathaoZones, getPathaoAreas, getPathaoToken,createPathaoStore,getPathaoStores } = require('../services/pathaoService');
 const { mirrorPathaoConfigOnShop } = require('../services/courierConfigService');
-const { encryptSecret } = require('../utils/secretCrypto');
+const { sealPathao } = require('../utils/secretCrypto');
 const safeStorefrontLink = require('../utils/safeStorefrontLink');
 const {
     PUBLIC_PRODUCT_CARD_PROJECT,
@@ -25,7 +25,7 @@ const { hasFeature } = require('../services/shops/featureAccessService');
 const { getShopPlanAccess } = require('../services/billing/planAccessService');
 const { applyEffectiveStoreTheme } = require('../services/storeBuilder/effectiveThemeService');
 const { buildPagination } = require('../utils/pagination');
-const { mergeCategoryDetails, normalizeCategoryKey } = require('../services/categories/categoryService');
+const { mergeCategoryDetails, normalizeCategoryKey, publicCategoryMetadata } = require('../services/categories/categoryService');
 const { normalizeSearchText } = require('../services/products/productQueryService');
 const { resolveSlugRedirect } = require('../services/seo/slugRedirectService');
 
@@ -182,6 +182,7 @@ exports.getStorefrontBootstrap = async (req, res) => {
         ]);
         if (!shop) return res.status(404).json({ error: 'Shop details not found.' });
         const cacheKey = `storefront:bootstrap:${shopId}:${JSON.stringify({
+            mediaPolicy: 2,
             revision: Number(shop.themeRevision || 0),
             updatedAt: shop.updatedAt,
             plan: planAccess.planKey,
@@ -256,7 +257,7 @@ exports.getStorefrontBootstrap = async (req, res) => {
                 isActive: true,
                 status: 'Published'
             }),
-            Category.find({ shop_id: shopId }).select('name coverImage updatedAt').lean(),
+            Category.find({ shop_id: shopId }).select('name coverImage.url coverImage.altText +coverImage.publicId updatedAt').lean(),
             Product.aggregate([
                 {
                     $match: {
@@ -369,7 +370,7 @@ exports.getStorefrontBootstrap = async (req, res) => {
                 categories: categories.filter(Boolean),
                 categoryDetails: mergeCategoryDetails({
                     names: categories,
-                    metadata: categoryMetadata,
+                    metadata: await publicCategoryMetadata(categoryMetadata, shopId),
                     counts: new Map(categoryCounts.map(item => [normalizeCategoryKey(item._id), Number(item.productCount || 0)]))
                 }),
                 collections,
@@ -515,7 +516,7 @@ exports.getStorefrontSitemapData = async (req, res) => {
                 { $group: { _id: '$category', productCount: { $sum: 1 }, updatedAt: { $max: '$updatedAt' } } },
                 { $sort: { _id: 1 } }
             ]),
-            Category.find({ shop_id: shopId }).select('name coverImage seo updatedAt').lean(),
+            Category.find({ shop_id: shopId }).select('name coverImage.url coverImage.altText +coverImage.publicId seo updatedAt').lean(),
             Collection.aggregate([
                 { $match: { shop_id: shopObjectId, isActive: true } },
                 {
@@ -551,7 +552,7 @@ exports.getStorefrontSitemapData = async (req, res) => {
         const categoryUpdatedAt = new Map(categoryRows.map(row => [normalizeCategoryKey(row._id), row.updatedAt]));
         const categories = mergeCategoryDetails({
             names: categoryRows.map(row => row._id),
-            metadata: categoryMetadata,
+            metadata: await publicCategoryMetadata(categoryMetadata, shopId),
             counts: categoryCounts
         }).map(category => ({
             ...category,
@@ -936,8 +937,8 @@ exports.linkExistingPathaoAccount = async (req, res) => {
         const { client_id, client_secret, username, password, store_id, isLive } = value;
         const shopId = req.tenantId;
 
-        const customCreds = { client_id, client_secret, username, password, isLive };
-        const token = await getPathaoToken(customCreds);
+        const customCreds = sealPathao(shopId, { client_id, client_secret, username, password, isLive });
+        const token = await getPathaoToken(customCreds, shopId);
         const linkedStore = pathaoStoreList(await getPathaoStores(token, isLive))
             .find(store => Number(store.store_id) === store_id);
         if (!linkedStore) {
@@ -950,13 +951,7 @@ exports.linkExistingPathaoAccount = async (req, res) => {
         const shop = await Shop.findById(shopId);
         if (!shop) return res.status(404).json({ success: false, error: 'Shop not found' });
         shop.pathaoStoreId = store_id;
-        shop.pathaoCredentials = {
-            client_id,
-            client_secret: encryptSecret(client_secret, { trim: false }),
-            username,
-            password: encryptSecret(password, { trim: false }),
-            isLive
-        };
+        shop.pathaoCredentials = customCreds;
         mirrorPathaoConfigOnShop(shop, {
             storeId: shop.pathaoStoreId,
             storeName: linkedStore.store_name || '',

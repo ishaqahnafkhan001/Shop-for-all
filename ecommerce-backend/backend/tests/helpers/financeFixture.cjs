@@ -16,7 +16,10 @@ async function financeActors(ctx) {
     await Account.updateMany({ _id: { $in: identities.map(i => i.account._id) } },
         { $set: { emailVerified: true, emailVerifiedAt: new Date() } });
     process.env.COD_FINANCE_GRANTS = identities.map(i => [i.account._id, i.user._id, i.user.role].join(':')).join(',');
-    process.env.COD_EVIDENCE_KEY = randomBytes(32).toString('hex');
+    process.env.COD_EVIDENCE_DEDUP_KEY = randomBytes(32).toString('hex');
+    process.env.COD_EVIDENCE_KEYS = JSON.stringify({ active: 'fixture', keys: { fixture: randomBytes(32).toString('hex') } });
+    require('../../services/finance/verification').verify = async assertion =>
+        assertion.checkerId === String(second.account._id) && assertion.currency === 'BDT' && !!assertion.proposalId;
     const [maker, checker] = identities.map(({ user, account }) => {
         const client = ctx.client();
         client.jar.token = sign({ user, account });

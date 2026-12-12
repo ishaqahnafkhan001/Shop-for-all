@@ -613,7 +613,7 @@ const Billing = () => {
         transactionId: '',
         senderNumber: '',
         amount: '',
-        screenshotUrl: ''
+        screenshot: null
     });
 
     const load = useCallback(async () => {
@@ -915,12 +915,14 @@ const Billing = () => {
         setSubmitting(true);
 
         try {
+            const payload = new FormData();
+            for (const [key, value] of Object.entries(paymentForm)) {
+                if (key !== 'amount' && value != null) payload.append(key, value);
+            }
+            payload.append('amount', String(selectedInvoice.amount));
             const response = await API.post(
                 `/admin/billing/invoices/${selectedInvoiceId}/submit-payment`,
-                {
-                    ...paymentForm,
-                    amount: Number(selectedInvoice.amount)
-                }
+                payload
             );
 
             if (response.data?.data?.status === 'rejected') {
@@ -936,7 +938,7 @@ const Billing = () => {
                 transactionId: '',
                 senderNumber: '',
                 amount: '',
-                screenshotUrl: ''
+                screenshot: null
             });
 
             await load();
@@ -1459,19 +1461,15 @@ const Billing = () => {
 
                                 <label className="block">
                                     <span className="text-xs font-extrabold uppercase tracking-[0.08em] text-slate-500">
-                                        Proof URL
+                                        Proof file (optional, up to 5 MB)
                                     </span>
                                     <input
-                                        type="url"
-                                        value={paymentForm.screenshotUrl}
-                                        onChange={(event) =>
-                                            setPaymentForm((previous) => ({
-                                                ...previous,
-                                                screenshotUrl: event.target.value
-                                            }))
-                                        }
-                                        className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-3 text-sm font-medium text-slate-800 outline-none transition placeholder:text-slate-300 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100"
-                                        placeholder="Optional screenshot or proof link"
+                                        type="file"
+                                        accept="image/jpeg,image/png,image/webp,application/pdf"
+                                        onChange={event => setPaymentForm(previous => ({
+                                            ...previous, screenshot: event.target.files?.[0] || null
+                                        }))}
+                                        className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-3 text-sm"
                                     />
                                 </label>
                             </div>

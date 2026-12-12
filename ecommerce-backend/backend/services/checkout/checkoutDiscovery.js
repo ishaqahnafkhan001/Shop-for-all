@@ -6,7 +6,7 @@ const { createOtp, verifyOtp, markOtpDeliveryFailed, PURPOSES } = require('../ot
 const sms = require('../sms/smsProviderService');
 const { normalizeBDPhone } = require('../../utils/phoneUtils');
 const { checkAuthenticatedBuyer } = require('./checkoutIdentity');
-const { latest, contactHash, confirm, matchesOrder, findOrder, receiptDigest } = require('./checkoutReconciliation');
+const { latest, contactHashes, confirm, matchesOrder, findOrder, receiptDigest } = require('./checkoutReconciliation');
 const { digest, cookieName, pending, rejectCheckout, fault } = require('./checkoutExecution');
 
 const deny = () => { throw fault('CHECKOUT_AUTH_EXPIRED'); };
@@ -25,13 +25,13 @@ async function discover(req, res, phone) {
     const shop = req.tenantId;
     const filters = { shop_id: shop, createdAt: { $gte: new Date(Date.now() - 86400000) }, ...scope(req) };
     if (phone) {
-        filters.contact = contactHash(shop, phone);
+        filters.contact = { $in: contactHashes(shop, phone) };
     } else if (req.user) {
         await checkAuthenticatedBuyer({ shopId: shop, user: req.user });
         filters.actor = digest(['customer', String(req.user.accountId), String(req.user._id)]);
     } else {
         const actors = Object.entries(req.cookies || {}).filter(([key, value]) =>
-            /^checkoutRecovery_[a-f0-9]{24}$/.test(key) && typeof value === 'string' && value.length === 43
+            /^checkoutRecovery_[a-f0-9]{24}$/.test(key) && require('./recoveryKeys').currentGrant(value)
         ).slice(0, 24).map(([, value]) => digest(['guest', value]));
         if (!actors.length) deny();
         filters.actor = { $in: actors };

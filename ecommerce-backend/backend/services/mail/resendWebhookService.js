@@ -6,23 +6,25 @@ const RegistrationWelcomeDelivery = require('../../models/RegistrationWelcomeDel
 const User = require('../../models/User');
 const { refreshCampaignCounts } = require('../customerEmailCampaignService');
 
-const verifyResendWebhook = ({ body, id, timestamp, signature, secret = process.env.RESEND_WEBHOOK_SECRET }) => {
-    if (!Buffer.isBuffer(body) || !id || !signature || !/^\d{10}$/.test(String(timestamp)) || !secret?.startsWith('whsec_')) {
-        return false;
-    }
-    if (Math.abs(Date.now() / 1000 - Number(timestamp)) > 300) return false;
-    let key;
-    try { key = Buffer.from(secret.slice(6), 'base64'); } catch { return false; }
-    if (key.length < 16) return false;
-    const expected = crypto.createHmac('sha256', key)
-        .update(`${id}.${timestamp}.${body.toString('utf8')}`).digest();
-    return String(signature).split(' ').some(item => {
-        const [version, encoded] = item.split(',');
-        if (version !== 'v1' || !encoded) return false;
-        try {
-            const received = Buffer.from(encoded, 'base64');
-            return received.length === expected.length && crypto.timingSafeEqual(received, expected);
-        } catch { return false; }
+const verifyResendWebhook = ({ body, id, timestamp, signature, secret }) => {
+    if (!Buffer.isBuffer(body) || !id || !signature || !/^\d{10}$/.test(String(timestamp)) ||
+        Math.abs(Date.now() / 1000 - Number(timestamp)) > 300) return false;
+    const current = secret ?? process.env.RESEND_WEBHOOK_SECRET;
+    const previous = secret ? null : process.env.RESEND_WEBHOOK_PREVIOUS_SECRET;
+    const configured = previous ? [current, previous] : [current];
+    const decoded = configured.map(value => {
+        if (typeof value !== 'string' || !/^whsec_[A-Za-z0-9+/]{22,172}={0,2}$/.test(value)) return null;
+        const key = Buffer.from(value.slice(6), 'base64');
+        return key.length >= 16 && key.toString('base64').replace(/=+$/, '') === value.slice(6).replace(/=+$/, '') ? key : null;
+    });
+    if (decoded.some(key => !key)) return false;
+    return decoded.some(key => {
+        const expected = crypto.createHmac('sha256', key).update(id + '.' + timestamp + '.').update(body).digest();
+        return String(signature).split(' ').some(item => {
+            if (!/^v1,[A-Za-z0-9+/]{43}=$/.test(item)) return false;
+            const actual = Buffer.from(item.slice(3), 'base64');
+            return actual.toString('base64') === item.slice(3) && crypto.timingSafeEqual(actual, expected);
+        });
     });
 };
 

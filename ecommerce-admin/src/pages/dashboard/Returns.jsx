@@ -1,3 +1,5 @@
+import { useProductImagePreviews } from '../../hooks/useProductImagePreviews';
+import { downloadPrivateEvidence } from '../../api/privateEvidence';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { RefreshCcw, Search, Eye, Trash2, Image as ImageIcon, Video, X } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -36,6 +38,7 @@ const Returns = () => {
     const [saving, setSaving] = useState(false);
     const [form, setForm] = useState({ orderId: '', reason: '', customerNote: '' });
     const [proofImages, setProofImages] = useState([]);
+    const proofPreviews = useProductImagePreviews(proofImages);
     const [proofVideo, setProofVideo] = useState(null);
     const [receiptDraft, setReceiptDraft] = useState({});
     const debouncedOrderId = useDebouncedValue(orderId, 300);
@@ -137,8 +140,14 @@ const Returns = () => {
         }
     };
 
-    const openDetails = (item) => {
-        setSelectedReturn(item);
+    const openDetails = async (item) => {
+        try {
+            const { data } = await API.get('/admin/returns/' + item._id);
+            setSelectedReturn(data.data);
+        } catch {
+            toast.error('Unable to load return details.');
+            return;
+        }
         setReceiptDraft(Object.fromEntries((item.items || []).map(line => [`${line.productId}:${line.variantId}`, { quantity: '', note: '' }])));
     };
 
@@ -336,13 +345,13 @@ const Returns = () => {
                             </label>
                             <label className="rounded-lg border border-dashed border-slate-300 p-3 text-sm font-semibold text-slate-600 hover:bg-slate-50">
                                 Add optional video
-                                <input type="file" accept="video/mp4,video/quicktime" onChange={event => setProofVideo(event.target.files?.[0] || null)} className="hidden" />
+                                <input type="file" accept="video/mp4" onChange={event => setProofVideo(event.target.files?.[0] || null)} className="hidden" />
                             </label>
                         </div>
                         <div className="mt-3 grid gap-3 sm:grid-cols-3">
-                            {proofImages.map((file, index) => (
+                            {proofPreviews.map(({ file, url }, index) => (
                                 <div key={`${file.name}-${index}`} className="relative overflow-hidden rounded-lg border border-slate-200 bg-slate-50">
-                                    <img src={URL.createObjectURL(file)} alt={file.name} className="h-24 w-full object-cover" />
+                                    <img src={url} alt={file.name} className="h-24 w-full object-cover" />
                                     <button type="button" onClick={() => setProofImages(prev => prev.filter((_, itemIndex) => itemIndex !== index))} className="absolute right-1 top-1 rounded-full bg-white p-1 text-slate-600 shadow">
                                         <X size={14} />
                                     </button>
@@ -410,26 +419,19 @@ const Returns = () => {
                                 <h3 className="text-sm font-bold text-slate-950">Proof files</h3>
                                 <div className="mt-2 grid gap-3 sm:grid-cols-3">
                                     {(selectedReturn.proof?.images || []).map((image, index) => (
-                                        <a
-                                            key={image.publicId || image.url || index}
-                                            href={image.url}
-                                            target="_blank"
-                                            rel="noreferrer"
-                                            className="overflow-hidden rounded-lg border border-slate-200 bg-slate-50"
-                                        >
-                                            <img src={image.url} alt={`Return proof ${index + 1}`} className="h-28 w-full object-cover" />
-                                        </a>
+                                        <button type="button" key={index}
+                                            className="rounded-lg border border-slate-200 px-3 py-3 text-sm font-semibold text-indigo-700"
+                                            onClick={() => downloadPrivateEvidence(image.url)}>
+                                            Download image {index + 1}
+                                        </button>
                                     ))}
                                     {selectedReturn.proof?.video?.url && (
-                                        <a
-                                            href={selectedReturn.proof.video.url}
-                                            target="_blank"
-                                            rel="noreferrer"
-                                            className="flex h-28 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-sm font-semibold text-slate-600"
-                                        >
+                                        <button type="button"
+                                            onClick={() => downloadPrivateEvidence(selectedReturn.proof.video.url)}
+                                            className="flex items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-sm font-semibold text-slate-600">
                                             <Video size={20} className="mr-2" />
-                                            View video
-                                        </a>
+                                            Download video
+                                        </button>
                                     )}
                                 </div>
                             </div>

@@ -127,7 +127,7 @@ const summarizeReturnRequest = request => request ? {
 } : null;
 
 const publicThumbnail = product => {
-    const first = text(list(product?.images)[0]);
+    const first = text(require('./assets/publicMedia').visibleMedia(product).images[0]);
     // Only published public images. Never emit a signed URL, embedded
     // credentials, proxy query, or arbitrary populated document.
     if (!first || !URL.canParse(first)) return null;

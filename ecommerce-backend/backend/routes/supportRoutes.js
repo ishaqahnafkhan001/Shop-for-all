@@ -9,7 +9,7 @@ const {
     requirePlatformSupportRole,
     requireSupportPermission
 } = require('../middlewares/supportAuth');
-const { supportUpload } = require('../config/cloudinary');
+const { supportUpload } = require('../middlewares/privateUploads');
 const {
     getPlatformSupportDashboard,
     getPlatformTickets,
@@ -60,8 +60,8 @@ router.get('/queue', requireSupportPermission('support.tickets.readAll'), getPla
 router.post('/queue/assign-next', supportActionLimiter, requireSupportPermission('support.tickets.assign'), assignNextPlatformTicket);
 
 router.get('/tickets/:ticketNumber', requireSupportPermission('support.tickets.readAssigned'), getPlatformTicketByNumber);
-router.post('/tickets/:ticketNumber/messages', supportActionLimiter, uploadAttachments, requireSupportPermission('support.tickets.reply'), addPlatformTicketMessage);
-router.post('/tickets/:ticketNumber/internal-notes', supportActionLimiter, uploadAttachments, requireSupportPermission('support.tickets.internalNote'), addPlatformTicketMessage);
+router.post('/tickets/:ticketNumber/messages', supportActionLimiter, requireSupportPermission('support.tickets.reply'), uploadAttachments, addPlatformTicketMessage);
+router.post('/tickets/:ticketNumber/internal-notes', supportActionLimiter, requireSupportPermission('support.tickets.internalNote'), uploadAttachments, addPlatformTicketMessage);
 router.patch('/tickets/:ticketNumber/status', supportActionLimiter, requireSupportPermission('support.tickets.changeStatus'), updatePlatformTicketStatus);
 router.patch('/tickets/:ticketNumber/priority', supportActionLimiter, requireSupportPermission('support.tickets.changePriority'), updatePlatformTicketPriority);
 router.post('/tickets/:ticketNumber/assign', supportActionLimiter, requireSupportPermission('support.tickets.assign'), assignPlatformTicket);

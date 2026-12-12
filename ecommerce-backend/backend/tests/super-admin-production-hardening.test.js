@@ -91,7 +91,8 @@ test('purpose-specific Super Admin serializers omit protected shop and payment f
     assert.deepEqual(collectForbiddenKeys(serializeSuperAdminShopListItem(unsafeShop)), []);
     assert.deepEqual(collectForbiddenKeys(serializeSuperAdminShopDetail(unsafeShop)), []);
     assert.deepEqual(collectForbiddenKeys(payment), []);
-    assert.equal(payment.proofAvailable, true);
+    assert.equal(payment.proofAvailable, false);
+    assert.equal(serializePaymentSummary({ screenshotAssetId: 'opaque' }).proofAvailable, true);
     assert.equal(payment.senderNumber, '013****9765');
 });
 

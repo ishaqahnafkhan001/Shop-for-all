@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 
-process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret';
+process.env.SFA_PROOF_KEYS = JSON.stringify({ active: 'test', keys: { test: require('node:crypto').randomBytes(32).toString('hex') } });
 
 const root = path.resolve(__dirname, '..');
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
@@ -22,7 +22,7 @@ test('registration OTP generation is numeric, six digit, and hashed before stora
     assert.match(otp, /^\d{6}$/);
     assert.notEqual(hash, otp);
     assert.equal(verifyRegistrationOtpHash('buyer@example.com', otp, hash), true);
-    assert.equal(verifyRegistrationOtpHash('buyer@example.com', '000000', hash), false);
+    assert.equal(verifyRegistrationOtpHash('buyer@example.com', otp === '000000' ? '111111' : '000000', hash), false);
 });
 
 test('registration OTP model stores hash, expiry, attempts, and used marker only', () => {
@@ -44,7 +44,8 @@ test('registration OTP verification rejects expired, reused, and over-attempt re
     assert.match(service, /record\.usedAt/);
     assert.match(service, /record\.expiresAt <= now/);
     assert.match(service, /record\.attempts >= REGISTRATION_OTP_LIMITS\.maxAttempts/);
-    assert.match(service, /crypto\.timingSafeEqual/);
+    assert.match(service, /verifyValue/);
+    assert.match(read('services/identity/proofMac.js'), /timingSafeEqual/);
 });
 
 test('registration controller consumes hashed OTP and does not compare plaintext records', () => {

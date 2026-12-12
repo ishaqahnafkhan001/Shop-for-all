@@ -59,23 +59,6 @@ const buildDiagnostics = (input = {}) => {
     return diagnostics;
 };
 
-const toAttachmentMeta = (file = {}) => ({
-    publicId: file.public_id || file.filename || '',
-    url: file.secure_url || file.path || '',
-    resourceType: String(file.mimetype || '').startsWith('video/') ? 'video' : (file.mimetype === 'application/pdf' ? 'raw' : 'image'),
-    mimeType: file.mimetype || '',
-    sizeBytes: Number(file.size || 0),
-    originalFilename: cleanText(file.originalname || '', 180)
-});
-
-const getUploadedAttachments = (req) => {
-    const files = Array.isArray(req.files)
-        ? req.files
-        : Object.values(req.files || {}).flat();
-
-    return files.map(toAttachmentMeta).filter(item => item.url || item.publicId);
-};
-
 const hashOpaqueToken = (token) => crypto
     .createHash('sha256')
     .update(String(token || ''), 'utf8')
@@ -127,7 +110,6 @@ module.exports = {
     normalizePriority,
     derivePriority,
     buildDiagnostics,
-    getUploadedAttachments,
     hashOpaqueToken,
     createOpaqueToken,
     generateTicketNumber,

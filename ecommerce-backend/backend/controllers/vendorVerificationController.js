@@ -10,7 +10,7 @@ const { invalidateTenantCache } = require('../middlewares/tenant');
 const { logAudit } = require('../services/auditLogService');
 const { logPlatformAudit } = require('../services/platformAuditLogService');
 const { createNotification } = require('../services/notificationService');
-const { uploadNidDocument } = require('../config/cloudinary');
+const { saveWithEvidence } = require('../services/assets/resourceEvidence');
 const {
     VERIFICATION_SUSPENSION_REASON,
     buildStatusPayload,
@@ -31,7 +31,9 @@ const { maskPhone, normalizeBDPhone } = require('../utils/phoneUtils');
 const { syncShopVendorVerifiedFlag } = require('../services/verification/vendorVerificationStatusService');
 const {
     DOCUMENT_TYPES,
-    getSignedNidDocumentUrl
+    maskNidNumber,
+    documentSummaries,
+    issueVerificationAccess
 } = require('../services/vendorVerificationPrivacyService');
 const { serializeVerificationSummary } = require('../services/superAdmin/superAdminSerializers');
 const {
@@ -112,7 +114,20 @@ exports.getVendorVerificationStatus = async (req, res) => {
             return res.status(400).json({ success: false, error: 'Shop context is required' });
         }
 
-        const { status } = await ensureShopVerificationStatus(req.tenantId, { req, owner: req.user });
+        const { status, verification } = await ensureShopVerificationStatus(req.tenantId, { req, owner: req.user });
+        if (req.user.role !== 'VendorAdmin') {
+            status.documents = null;
+            status.canSubmit = false;
+        } else if (verification) {
+            const record = await VendorVerification.findOne({ _id: verification._id, shop_id: req.tenantId })
+                .select('nidName +nidNumber +nidDocuments.front +nidDocuments.back');
+            if (record) status.documents = {
+                nidName: record.nidName || '',
+                nidNumber: maskNidNumber(record.nidNumber),
+                ...documentSummaries(record)
+            };
+        }
+        res.set('Cache-Control', 'no-store, private');
         res.status(200).json({ success: true, data: status });
     } catch (err) {
         console.error('Get vendor verification status error:', err);
@@ -130,14 +145,15 @@ exports.submitVendorVerification = async (req, res) => {
         const nidNumber = String(req.body.nidNumber || '').trim();
         const nidFrontFile = req.files?.nidFront?.[0] || null;
         const nidBackFile = req.files?.nidBack?.[0] || null;
-        const legacyNidFrontUrl = nidFrontFile ? '' : String(req.body.nidFront || '').trim();
-        const legacyNidBackUrl = nidBackFile ? '' : String(req.body.nidBack || '').trim();
+        if (req.body.nidFrontUrl || req.body.nidBackUrl) {
+            return res.status(400).json({ success: false, error: 'Upload both documents as files.' });
+        }
 
         if (!nidName || !nidNumber) {
             return res.status(400).json({ success: false, error: 'NID name and number are required' });
         }
 
-        if ((!nidFrontFile && !legacyNidFrontUrl) || (!nidBackFile && !legacyNidBackUrl)) {
+        if (!nidFrontFile || !nidBackFile) {
             return res.status(400).json({ success: false, error: 'NID front and back images are required' });
         }
 
@@ -151,28 +167,15 @@ exports.submitVendorVerification = async (req, res) => {
             return res.status(400).json({ success: false, error: 'This shop is already verified' });
         }
 
-        const [frontDocument, backDocument] = await Promise.all([
-            nidFrontFile
-                ? uploadNidDocument({ file: nidFrontFile, shopId: shop._id, documentType: DOCUMENT_TYPES.front })
-                : Promise.resolve(null),
-            nidBackFile
-                ? uploadNidDocument({ file: nidBackFile, shopId: shop._id, documentType: DOCUMENT_TYPES.back })
-                : Promise.resolve(null)
-        ]);
-
+        const previousStatus = verification.status;
         const ownerRef = getOwnerRef(req.user);
         verification.owner_id = ownerRef.owner_id;
         verification.ownerModel = ownerRef.ownerModel;
         verification.status = 'pending';
         verification.nidName = nidName;
         verification.nidNumber = nidNumber;
-        verification.nidDocuments = {
-            ...(verification.nidDocuments?.toObject ? verification.nidDocuments.toObject() : verification.nidDocuments || {}),
-            ...(frontDocument ? { front: frontDocument } : {}),
-            ...(backDocument ? { back: backDocument } : {})
-        };
-        verification.nidFrontUrl = frontDocument ? '' : legacyNidFrontUrl;
-        verification.nidBackUrl = backDocument ? '' : legacyNidBackUrl;
+        verification.nidFrontUrl = '';
+        verification.nidBackUrl = '';
         verification.submittedAt = new Date();
         verification.rejectionReason = '';
         verification.rejectedAt = null;
@@ -187,7 +190,16 @@ exports.submitVendorVerification = async (req, res) => {
             suspendedAt: shop.verification?.suspendedAt || verification.suspendedAt || null
         };
 
-        await Promise.all([verification.save(), shop.save()]);
+        await saveWithEvidence({
+            req, shopId: shop._id, resourceId: verification._id, purpose: 'verification',
+            files: [nidFrontFile, nidBackFile]
+        }, async (session, [front, back]) => {
+            const metadata = file => ({ assetId: file.assetId, bytes: file.sizeBytes, uploadedAt: new Date() });
+            verification.nidDocuments = { front: metadata(front), back: metadata(back) };
+            verification.$where = { shop_id: shop._id, status: previousStatus };
+            await verification.save({ session });
+            await shop.save({ session });
+        });
         await invalidateShopCache(shop);
 
         await Promise.all([
@@ -217,8 +229,7 @@ exports.submitVendorVerification = async (req, res) => {
             data: buildStatusPayload({ shop, verification })
         });
     } catch (err) {
-        console.error('Submit vendor verification error:', err);
-        res.status(400).json({ success: false, error: err.message || 'Failed to submit verification' });
+        res.status(400).json({ success: false, error: 'Failed to submit verification.' });
     }
 };
 
@@ -239,7 +250,7 @@ exports.getVendorVerificationDocument = async (req, res) => {
             return res.status(404).json({ success: false, error: 'Verification not found' });
         }
 
-        const signed = await getSignedNidDocumentUrl({ verification, type });
+        const signed = await issueVerificationAccess({ req, verification, type });
 
         await logAudit({
             req,
@@ -252,10 +263,10 @@ exports.getVendorVerificationDocument = async (req, res) => {
             metadata: { documentType: type }
         });
 
+        res.set('Cache-Control', 'no-store, private');
         res.status(200).json({ success: true, url: signed.url, expiresAt: signed.expiresAt });
     } catch (err) {
-        console.error('Get vendor verification document error:', err);
-        res.status(404).json({ success: false, error: err.message || 'Document not found' });
+        res.status(404).json({ success: false, error: 'Document unavailable.' });
     }
 };
 
@@ -484,7 +495,7 @@ exports.getVendorVerifications = async (req, res) => {
 
         const [verifications, total, summary] = await Promise.all([
             VendorVerification.find(query)
-                .select('+nidNumber')
+                .select('+nidNumber +nidDocuments.front +nidDocuments.back')
                 .populate('shop_id', 'shopName subdomain isActive approvalStatus suspensionReason verification createdAt')
                 .populate('owner_id', 'fullName email')
                 .populate('reviewedBy', 'fullName email')
@@ -511,7 +522,7 @@ exports.getVendorVerifications = async (req, res) => {
 exports.getVendorVerificationById = async (req, res) => {
     try {
         const verification = await VendorVerification.findById(req.params.id)
-            .select('+nidNumber')
+            .select('+nidNumber +nidDocuments.front +nidDocuments.back')
             .populate('shop_id', 'shopName subdomain isActive approvalStatus suspensionReason verification createdAt')
             .populate('owner_id', 'fullName email')
             .populate('reviewedBy', 'fullName email')
@@ -552,7 +563,7 @@ exports.getSuperAdminVendorVerificationDocument = async (req, res) => {
             });
         }
 
-        const signed = await getSignedNidDocumentUrl({ verification, type });
+        const signed = await issueVerificationAccess({ req, verification, type });
         const auditIntent = await createAuditIntent({
             audit: {
                 req,
@@ -575,10 +586,10 @@ exports.getSuperAdminVendorVerificationDocument = async (req, res) => {
 
         res.set('Cache-Control', 'no-store, private');
         res.set('Pragma', 'no-cache');
+        res.set('Cache-Control', 'no-store, private');
         res.status(200).json({ success: true, url: signed.url, expiresAt: signed.expiresAt });
     } catch (err) {
-        console.error('Get super admin verification document error:', err);
-        res.status(404).json({ success: false, error: err.message || 'Document not found' });
+        res.status(404).json({ success: false, error: 'Document unavailable.' });
     }
 };
 

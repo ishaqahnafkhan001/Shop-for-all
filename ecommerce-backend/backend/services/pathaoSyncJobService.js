@@ -33,8 +33,9 @@ const loadPathaoShop = (shopId, session) =>
 
 async function preparePathao(shop) {
     if (!shop.pathaoStoreId) throw new Error('Pathao location missing');
-    const credentials = shop.pathaoCredentials?.client_id ? shop.pathaoCredentials : null;
-    return { token: await getPathaoToken(credentials), isLive: credentials ? Boolean(credentials.isLive) : null };
+    const saved = shop.pathaoCredentials;
+    const credentials = saved && (saved.client_id || saved.client_secret || saved.username || saved.password) ? saved : null;
+    return { token: await getPathaoToken(credentials, shop._id), isLive: credentials ? Boolean(credentials.isLive) : null };
 }
 
 async function sendPathao({ order, shop, payload }, authentication) {

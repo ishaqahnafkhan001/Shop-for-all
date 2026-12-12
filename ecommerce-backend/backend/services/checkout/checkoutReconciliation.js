@@ -1,6 +1,8 @@
 'use strict';
 
-const { randomUUID, createHash, createHmac } = require('node:crypto');
+const recoveryKeys = require('./recoveryKeys');
+
+const { randomUUID, createHash } = require('node:crypto');
 const Attempt = require('../../models/CheckoutAttempt');
 const Order = require('../../models/Order');
 const { normalizeBDPhone } = require('../../utils/phoneUtils');
@@ -8,8 +10,9 @@ const { normalizeBDPhone } = require('../../utils/phoneUtils');
 const WRITE = { writeConcern: { w: 'majority' }, timeoutMS: 3500 };
 const latest = query => query.read('primary').readConcern('majority').setOptions({ timeoutMS: 3500 }).lean();
 const hash = fields => createHash('sha256').update(JSON.stringify(fields)).digest('hex');
-const contactHash = (shop, phone) => createHmac('sha256', process.env.JWT_SECRET)
-    .update(JSON.stringify(['recent-guest-contact', String(shop), normalizeBDPhone(phone)])).digest('hex');
+const contactHashes = (shop, phone) => recoveryKeys.candidates('guest-contact',
+    ['recent-guest-contact', String(shop), normalizeBDPhone(phone)]);
+const contactHash = (...args) => contactHashes(...args)[0];
 
 function receiptDigest(record) {
     return hash([record._id, String(record.shop_id), String(record.orderId), record.operationId,
@@ -122,5 +125,5 @@ async function reviewQueue(req, res) {
     return res.json({ success: true, data: rows, next: rows.length === 50 ? rows.at(-1)._id : null });
 }
 
-module.exports = { WRITE, latest, contactHash, receiptDigest, findOrder, matchesOrder, beginCommit,
+module.exports = { WRITE, latest, contactHash, contactHashes, receiptDigest, findOrder, matchesOrder, beginCommit,
     confirm, failKnown, claim, reconcileClaim, sweep, reviewQueue };

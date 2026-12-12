@@ -1,7 +1,8 @@
+process.env.SFA_COURIER_KEYS = JSON.stringify({ active: 'test', keys: { test: require('node:crypto').randomBytes(32).toString('hex') } });
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const axios = require('axios');
-const { encryptSecret } = require('../utils/secretCrypto');
+const { sealPathao } = require('../utils/secretCrypto');
 const pathao = require('../services/pathaoService');
 const redx = require('../services/redx/redxService');
 const Shop = require('../models/Shop');
@@ -77,29 +78,26 @@ test('Pathao shipment creation keeps sandbox merchant and platform URLs separate
 
 test('Pathao authentication accepts encrypted saved credentials', async () => {
     const originalPost = axios.post;
-    const originalSecret = process.env.COURIER_SECRET;
-    process.env.COURIER_SECRET = 'shipping-test-secret';
     let request;
     axios.post = async (url, payload) => {
         request = { url, payload };
         return { data: { access_token: 'test-token' } };
     };
     try {
-        const token = await pathao.getPathaoToken({
+        const shopId = '1234567890abcdef12345678';
+        const token = await pathao.getPathaoToken(sealPathao(shopId, {
             client_id: 'client',
-            client_secret: encryptSecret('client-secret'),
+            client_secret: 'client-secret',
             username: 'merchant@example.test',
-            password: encryptSecret(' merchant-password ', { trim: false }),
+            password: ' merchant-password ',
             isLive: true
-        });
+        }), shopId);
         assert.equal(token, 'test-token');
         assert.equal(request.url, 'https://api-hermes.pathao.com/aladdin/api/v1/issue-token');
         assert.equal(request.payload.client_secret, 'client-secret');
         assert.equal(request.payload.password, ' merchant-password ');
     } finally {
         axios.post = originalPost;
-        if (originalSecret === undefined) delete process.env.COURIER_SECRET;
-        else process.env.COURIER_SECRET = originalSecret;
     }
 });
 

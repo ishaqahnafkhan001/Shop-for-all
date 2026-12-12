@@ -22,6 +22,7 @@ const {
     resolveVariantImageReferences,
     getUniqueProductImageSources
 } = require('../services/products/productMediaService');
+const { sanitizePublicProducts } = require('../services/publicProductSerializer');
 const { resolveCoverMediaId, assertProductMediaReferences } = require('../services/products/productMediaService');
 const {
     generateProductContentSuggestion
@@ -75,7 +76,7 @@ const {
     reserveQuota,
     releaseQuotaSafely
 } = require('../services/billing/planQuotaReservationService');
-const { mergeCategoryDetails, normalizeCategoryKey } = require('../services/categories/categoryService');
+const { mergeCategoryDetails, normalizeCategoryKey, publicCategoryMetadata } = require('../services/categories/categoryService');
 const { assertHistoricalSlugAvailable, recordSlugRedirect } = require('../services/seo/slugRedirectService');
 
 const ALLOWED_PAGE_SIZES = [10, 20, 25, 50, 100];
@@ -474,7 +475,7 @@ exports.getShopProducts = async (req, res) => {
                 ]),
             needsEffectivePostFilter ? Promise.resolve(0) : Product.countDocuments(query),
             getCachedCategories(shopId, categoryQuery),
-            Category.find({ shop_id: shopObjectId }).select('name coverImage updatedAt').lean(),
+            Category.find({ shop_id: shopObjectId }).select('name coverImage.url coverImage.altText +coverImage.publicId updatedAt').lean(),
             Product.aggregate([
                 { $match: { ...categoryQuery, category: { $type: 'string', $ne: '' } } },
                 { $group: { _id: '$category', productCount: { $sum: 1 } } }
@@ -521,12 +522,12 @@ exports.getShopProducts = async (req, res) => {
 
         res.status(200).json({
             success: true,
-            data: pagedProducts,
+            data: isStorefrontRequest ? sanitizePublicProducts(pagedProducts) : pagedProducts,
             ...(previewProducts ? { previewProducts } : {}),
             categories: uniqueCategories, // ✨ Send the categories back to the frontend
             categoryDetails: mergeCategoryDetails({
                 names: uniqueCategories,
-                metadata: categoryMetadata,
+                metadata: isStorefrontRequest ? await publicCategoryMetadata(categoryMetadata, shopId) : categoryMetadata,
                 counts: new Map(categoryCounts.map(item => [normalizeCategoryKey(item._id), Number(item.productCount || 0)]))
             }),
             pagination: buildPagination({ total: effectiveTotal, page, limit })
@@ -1371,6 +1372,8 @@ exports.bulkImportProducts = async (req, res) => {
 
                     } else {
                         product = new Product({ shop_id: req.tenantId, title: row.title, slug: await getUniqueSlug({ shopId: req.tenantId, requestedSlug: row.slug, title: row.title, session }), description: row.description || 'Imported product. Please update the product description.', category: row.category || 'General', status: row.status || 'Draft', images: row.image ? [row.image] : [], pricing: { buyingPrice: 0, sellingPrice: 0, discount: 0 }, variants: [{ sku: row.sku || '', attributes: [], stock: row.stock ?? row.totalStock ?? 0, isActive: true }], seo: {}, lowStockThreshold: row.lowStockThreshold ?? 5 });
+                        await assertProductMediaReferences({ product, shopId: req.tenantId, session });
+                        await assertProductImageLimit(req, product);
                         const base = product.slug;
                         let suffix = 2;
                         while (documents.some(doc => doc.slug === product.slug)) product.slug = `${base}-${suffix++}`;

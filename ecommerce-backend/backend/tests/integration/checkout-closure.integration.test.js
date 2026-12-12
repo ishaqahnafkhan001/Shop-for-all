@@ -50,3 +50,22 @@ test('closure cannot supersede a real reservation or disclose a receipt', async 
     assert.equal(await Order.countDocuments({ checkoutIdempotencyKey: refs.idempotencyKey }), 1);
     assert.equal(await Attempt.countDocuments({ state: 'confirmed' }), 1);
 });
+
+test('rotation retains status, discovery, closure and exact replay only for allowed checkout proof versions', async t => {
+    const prior = process.env.SFA_CHECKOUT_KEYS;
+    t.after(() => { process.env.SFA_CHECKOUT_KEYS = prior; });
+    const { client, root, refs, close, submit } = await setup(t);
+    const accepted = await submit();
+    assert.equal(accepted.status, 201);
+    const next = require('node:crypto').randomBytes(32).toString('hex');
+    process.env.SFA_CHECKOUT_KEYS = JSON.stringify({ active:'new', keys:{ new:next, ...JSON.parse(prior).keys } });
+    assert.equal((await submit()).status, 200);
+    assert.equal((await client.unsafePost(root + '/status', refs)).body.orderId, accepted.body.orderId);
+    assert.equal((await client.unsafePost(root + '/recovery', refs)).status, 200);
+    assert.equal((await close()).status, 403);
+    process.env.SFA_CHECKOUT_KEYS = JSON.stringify({ active:'new', keys:{ new:next } });
+    assert.equal((await client.unsafePost(root + '/status', refs)).status, 403);
+    assert.equal((await client.unsafePost(root + '/recovery', refs)).status, 403);
+    assert.equal((await submit()).status, 403);
+    assert.equal(await Order.countDocuments({ checkoutIdempotencyKey: refs.idempotencyKey }), 1);
+});
