@@ -15,7 +15,7 @@ const statusOptions = ['All', 'Requested', 'Approved', 'Rejected', 'Received', '
 const nextStatuses = {
     Requested: ['Approved', 'Rejected', 'Cancelled'],
     Approved: ['Received', 'Rejected', 'Cancelled'],
-    Received: ['Refunded', 'Closed'],
+    Received: [],
     Refunded: ['Closed'],
     Rejected: ['Closed'],
     Cancelled: [],
@@ -38,7 +38,6 @@ const Returns = () => {
     const [proofImages, setProofImages] = useState([]);
     const [proofVideo, setProofVideo] = useState(null);
     const [receiptDraft, setReceiptDraft] = useState({});
-    const [refundForm, setRefundForm] = useState({ status: 'Pending', amount: '', method: '', reference: '', note: '' });
     const debouncedOrderId = useDebouncedValue(orderId, 300);
     const runAbortable = useAbortableRequest();
     const fetchIdRef = useRef(0);
@@ -127,26 +126,6 @@ const Returns = () => {
         }
     };
 
-    const updateRefund = async (event) => {
-        event.preventDefault();
-        if (!selectedReturn) return;
-        setSaving(true);
-        try {
-            const payload = {
-                ...refundForm,
-                amount: refundForm.amount === '' ? selectedReturn.refund?.amount : Number(refundForm.amount)
-            };
-            const { data } = await API.patch(`/admin/returns/${selectedReturn._id}/refund`, payload);
-            toast.success('Refund details updated');
-            setSelectedReturn(data.data);
-            fetchReturns(pagination.page);
-        } catch (err) {
-            toast.error(err.response?.data?.error || 'Failed to update refund');
-        } finally {
-            setSaving(false);
-        }
-    };
-
     const deleteReturn = async (returnId) => {
         if (!confirm('Delete this requested return? Only returns in Requested status can be deleted.')) return;
         try {
@@ -161,14 +140,6 @@ const Returns = () => {
     const openDetails = (item) => {
         setSelectedReturn(item);
         setReceiptDraft(Object.fromEntries((item.items || []).map(line => [`${line.productId}:${line.variantId}`, { quantity: '', note: '' }])));
-        setRefundForm({
-            status: item.refund?.status || 'Pending',
-            amount: item.refund?.amount ?? '',
-            shippingAmount: item.refund?.shippingAmount || 0, taxAmount: item.refund?.taxAmount || 0,
-            method: item.refund?.method || '',
-            reference: item.refund?.reference || '',
-            note: item.refund?.note || ''
-        });
     };
 
     const handleImageChange = (event) => {
@@ -475,7 +446,7 @@ const Returns = () => {
                         {['Approved', 'Received'].includes(selectedReturn.status) && !selectedReturn.receivedAt && !selectedReturn.inventoryRestoredAt && (
                             <section className="space-y-3 rounded-xl border border-slate-200 p-4">
                                 <h3 className="text-sm font-bold">Receive returned items</h3>
-                                <p className="text-sm text-slate-600">Record how many units can be sold again. Only those units are added to stock. Refunds are recorded separately below.</p>
+                                <p className="text-sm text-slate-600">Record how many units can be sold again. Only those units are added to stock. Finance reviewers record refunds separately.</p>
                                 {(selectedReturn.items || []).map(item => {
                                     const key = `${item.productId}:${item.variantId}`;
                                     return <div key={key} className="space-y-2 rounded border p-3">
@@ -489,57 +460,25 @@ const Returns = () => {
                         )}
                         {(selectedReturn.receivedAt || selectedReturn.inventoryRestoredAt) && <p className="rounded bg-emerald-50 p-3 text-sm text-emerald-900">Receipt recorded. Refund completion will not add stock again.</p>}
 
-                        <form onSubmit={updateRefund} className="space-y-3 rounded-xl border border-slate-200 p-4">
-                            <fieldset disabled={selectedReturn.refund?.status === 'Refunded'} className="space-y-3">
-                            <h3 className="text-sm font-bold text-slate-950">Manual refund record</h3>
-                            <p className="text-xs text-slate-600">Total refund includes the delivery and tax amounts entered below. The remainder is allocated to returned products. Completed records are locked.</p>
-                            <div className="grid gap-3 sm:grid-cols-2">
-                                <select
-                                    aria-label="Refund status"
-                                    value={refundForm.status}
-                                    onChange={(event) => setRefundForm(prev => ({ ...prev, status: event.target.value }))}
-                                    className="rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
-                                >
-                                    {['NotRequired', 'Pending', 'Refunded', 'Failed'].map(option => <option key={option} disabled={option === 'Refunded' && !selectedReturn.receivedAt && !selectedReturn.inventoryRestoredAt}>{option}</option>)}
-                                </select>
-                                <input
-                                    value={refundForm.amount}
-                                    onChange={(event) => setRefundForm(prev => ({ ...prev, amount: event.target.value }))}
-                                    type="number"
-                                    min="0"
-                                    step="0.01"
-                                    aria-label="Total refund amount"
-                                    placeholder="Total refund including delivery and tax"
-                                    className="rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
-                                />
-                                <input
-                                    value={refundForm.method}
-                                    onChange={(event) => setRefundForm(prev => ({ ...prev, method: event.target.value }))}
-                                    placeholder="Method, e.g. bKash"
-                                    className="rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
-                                />
-                                <input
-                                    value={refundForm.reference}
-                                    onChange={(event) => setRefundForm(prev => ({ ...prev, reference: event.target.value }))}
-                                    placeholder="Transaction/reference"
-                                    className="rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
-                                />
-                            </div>
-                            <div className="grid gap-3 sm:grid-cols-2">
-                                {['shippingAmount', 'taxAmount'].map(field => <label key={field} className="text-sm">{field === 'shippingAmount' ? 'Delivery refund (BDT)' : 'Tax refund (BDT)'}<input required type="number" step="0.01" min="0" value={refundForm[field] ?? 0} onChange={event => setRefundForm(previous => ({ ...previous, [field]: event.target.value }))} className="mt-1 w-full rounded border p-2" /></label>)}
-                            </div>
-                            <textarea
-                                value={refundForm.note}
-                                onChange={(event) => setRefundForm(prev => ({ ...prev, note: event.target.value }))}
-                                rows={2}
-                                placeholder="Internal refund note"
-                                className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
-                            />
-                            <div className="flex justify-end">
-                                <Button type="submit" isLoading={saving}>Save refund</Button>
-                            </div>
-                            </fieldset>
-                        </form>
+                        <section className="space-y-3 rounded-xl border border-slate-200 p-4">
+                            <h3 className="text-sm font-bold text-slate-950">Refund record</h3>
+                            <p className="text-sm font-semibold">{selectedReturn.refund?.status || 'Pending'}</p>
+                            {selectedReturn.refund?.status === 'Refunded' ? (
+                                <dl className="grid grid-cols-2 gap-1 text-sm">
+                                    <dt>Total refund</dt><dd>{formatMoney(selectedReturn.refund.amount)}</dd>
+                                    <dt>Delivery</dt><dd>{formatMoney(selectedReturn.refund.shippingAmount)}</dd>
+                                    <dt>Tax</dt><dd>{formatMoney(selectedReturn.refund.taxAmount)}</dd>
+                                </dl>
+                            ) : (
+                                <p className="text-sm text-slate-600">
+                                    Only authorized finance reviewers can record a completed refund. Provide the order and return IDs when requesting review.
+                                </p>
+                            )}
+                            <dl className="grid gap-1 text-xs">
+                                <dt>Order ID</dt><dd className="break-all font-mono">{selectedReturn.order_id?._id || selectedReturn.order_id}</dd>
+                                <dt>Return ID</dt><dd className="break-all font-mono">{selectedReturn._id}</dd>
+                            </dl>
+                        </section>
                     </div>
                 )}
             </Modal>

@@ -37,7 +37,7 @@ const validateBulkUpdates = (updates) => {
     return value;
 };
 
-const adjustPrice = (price, percent) => Math.round(Number(price) * (1 + percent / 100) * 100) / 100;
+const { adjustPrice } = require('../finance/money');
 
 const applyBulkProductUpdates = (product, updates) => {
     if (updates.category !== undefined) product.category = updates.category;

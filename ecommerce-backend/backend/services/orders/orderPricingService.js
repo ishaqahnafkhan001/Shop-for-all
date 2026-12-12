@@ -1,3 +1,4 @@
+const { parseTaka, toTaka, multiply, add, percentage } = require('../finance/money');
 const Promotion = require('../../models/Promotion');
 const { evaluatePromotion } = require('../promotionService');
 
@@ -5,17 +6,17 @@ const getShippingCostForZone = (zone) => (zone === 'Inside Dhaka' ? 80 : 120);
 
 const buildOrderLineItem = ({ product, variant, item, unitPriceOverride = null, scheduledSale = null }) => {
     const basePrice = variant.pricing?.price ?? variant.priceOverride ?? product.pricing.sellingPrice;
-    const discount = product.pricing.discount || 0;
-    const hasUnitPriceOverride = unitPriceOverride !== null &&
-        unitPriceOverride !== undefined &&
-        Number.isFinite(Number(unitPriceOverride));
-    const unitPrice = hasUnitPriceOverride
-        ? Math.max(0, Math.round(Number(unitPriceOverride)))
-        : Math.round(basePrice - (basePrice * discount / 100));
-    const totalItemPrice = unitPrice * item.quantity;
+    const base = parseTaka(basePrice);
+    const unit = unitPriceOverride == null
+        ? base - percentage(base, product.pricing.discount ?? 0)
+        : parseTaka(unitPriceOverride);
+    const unitPrice = toTaka(unit);
+    const subtotalPaisa = multiply(unit, item.quantity);
+    const totalItemPrice = toTaka(subtotalPaisa);
     const buyingPrice = variant.pricing?.costPrice ?? product.pricing.buyingPrice;
 
     return {
+        subtotalPaisa,
         subtotal: totalItemPrice,
         promotionItem: {
             productId: product._id,
@@ -95,6 +96,7 @@ const incrementPromotionUsage = async ({ shopId, promotionSnapshot, session }) =
 
 module.exports = {
     getShippingCostForZone,
+    add, toTaka,
     buildOrderLineItem,
     applyPromotionToTotals,
     incrementPromotionUsage

@@ -1,3 +1,4 @@
+const { parseTaka, toTaka, add, multiply, percentage } = require('./finance/money');
 const Promotion = require('../models/Promotion');
 const { guestContactDigest } = require('./checkout/checkoutIdentity');
 const Order = require('../models/Order');
@@ -138,9 +139,8 @@ exports.evaluatePromotion = async ({
         };
     }
 
-    const numericSubtotal = Number(subtotal);
-
-    if (!Number.isFinite(numericSubtotal) || numericSubtotal < 0) {
+    let subtotalPaisa;
+    try { subtotalPaisa = parseTaka(subtotal); } catch {
         return {
             valid: false,
             error: 'Invalid subtotal',
@@ -165,7 +165,7 @@ exports.evaluatePromotion = async ({
         };
     }
 
-    if (numericSubtotal < (Number(promotion.minSubtotal) || 0)) {
+    if (subtotalPaisa < parseTaka(promotion.minSubtotal ?? 0)) {
         return {
             valid: false,
             error: `Minimum subtotal is ${promotion.minSubtotal}`,
@@ -205,9 +205,7 @@ exports.evaluatePromotion = async ({
 
     const eligibleItems = items.filter(item => itemMatchesPromotion(item, promotion));
 
-    const eligibleSubtotal = eligibleItems.reduce((sum, item) => {
-        return sum + (Number(item.total) || 0);
-    }, 0);
+    const eligibleSubtotal = add(...eligibleItems.map(item => parseTaka(item.total)));
 
     if (promotion.appliesTo?.scope !== 'ALL' && eligibleSubtotal <= 0) {
         return {
@@ -218,17 +216,15 @@ exports.evaluatePromotion = async ({
         };
     }
 
-    let discountAmount = 0;
+    let discountPaisa = 0;
     let freeShipping = false;
 
     if (promotion.type === 'PERCENTAGE' || promotion.type === 'FIRST_ORDER') {
-        const percentage = Number(promotion.value) || 0;
-        discountAmount = Math.round(eligibleSubtotal * (percentage / 100));
+        discountPaisa = percentage(eligibleSubtotal, promotion.value);
     }
 
     else if (promotion.type === 'FIXED_AMOUNT') {
-        const value = Number(promotion.value) || 0;
-        discountAmount = Math.min(value, eligibleSubtotal || numericSubtotal);
+        discountPaisa = Math.min(parseTaka(promotion.value), eligibleSubtotal || subtotalPaisa);
     }
 
     else if (promotion.type === 'FREE_SHIPPING') {
@@ -238,7 +234,7 @@ exports.evaluatePromotion = async ({
     else if (promotion.type === 'BUY_X_GET_Y') {
         const buyQuantity = Number(promotion.buyXGetY?.buyQuantity) || 0;
         const getQuantity = Number(promotion.buyXGetY?.getQuantity) || 0;
-        const percent = Number(promotion.buyXGetY?.getDiscountPercent) || 100;
+        const percent = promotion.buyXGetY?.getDiscountPercent ?? 100;
 
         const totalQty = eligibleItems.reduce((sum, item) => {
             return sum + (Number(item.quantity) || 0);
@@ -249,30 +245,12 @@ exports.evaluatePromotion = async ({
             getQuantity > 0 &&
             totalQty >= buyQuantity + getQuantity
         ) {
-            const cheapestUnitPrice = eligibleItems.reduce((min, item) => {
-                const quantity = Number(item.quantity) || 1;
-                const unit = Number(item.price) || ((Number(item.total) || 0) / quantity);
-
-                if (min === null || unit < min) {
-                    return unit;
-                }
-
-                return min;
-            }, null);
-
-            discountAmount = Math.round(
-                (cheapestUnitPrice || 0) *
-                getQuantity *
-                (percent / 100)
-            );
+            const cheapestUnitPrice = Math.min(...eligibleItems.map(item => parseTaka(item.price)));
+            discountPaisa = percentage(multiply(cheapestUnitPrice, getQuantity), percent);
         }
     }
 
-    discountAmount = Math.max(
-        0,
-        Math.min(discountAmount, numericSubtotal)
-    );
-
+    const discountAmount = toTaka(Math.min(discountPaisa, subtotalPaisa));
     return {
         valid: true,
         promotion,

@@ -21,6 +21,7 @@ async function verifyPrivileges(db, mode = 'runtime') {
         const name = resource.collection;
         const permissions = grants.get(name) || new Set();
         for (const action of actions) {
+            if (['financeentries', 'financialfacts'].includes(name) && ['update', 'remove'].includes(action)) deny();
             const scopedWrite = crud.has(action) && (mode === 'runtime'
                 ? Object.hasOwn(latest.manifest, name) : name === metadata);
             const schemaWrite = mode !== 'runtime' && (

@@ -23,11 +23,11 @@ const ensureDeliveryFact = async (order, session, evidenceSource = 'existing_del
     order.deliveryFactId = fact._id;
     return fact;
 };
-const recordRefundFact = async ({ order, request, session }) => {
+const recordRefundFact = async ({ order, request, session, operationId }) => {
     const delivery = await ensureDeliveryFact(order, session);
     const fact = await append({ shopId: order.shop_id, orderId: order._id, returnId: request._id,
         kind: 'refund', occurredAt: request.refund.refundedAt,
-        snapshot: { items: financialItems(request.items), refund: { amount: request.refund.amount, shippingAmount: request.refund.shippingAmount, taxAmount: request.refund.taxAmount, refundedAt: request.refund.refundedAt }, originalItems: delivery.snapshot.items,
+        snapshot: { operationId, items: financialItems(request.items), refund: { amount: request.refund.amount, shippingAmount: request.refund.shippingAmount, taxAmount: request.refund.taxAmount, refundedAt: request.refund.refundedAt }, originalItems: delivery.snapshot.items,
             source: delivery.snapshot.source, deliveryAt: delivery.occurredAt,
             // Legacy completed returns reversed cost on settlement; retain that convention only for historical records.
             inventoryRestoredAt: !request.receivedAt ? request.inventoryRestoredAt : null }, session });
@@ -43,7 +43,7 @@ const recordRestockFact = async ({ order, request, session }) => {
             quantity: item.restockQuantity, buyingPrice: original?.costKnown ? money(original.cost) / original.quantity : null };
     });
     const fact = await append({ shopId: order.shop_id, orderId: order._id, returnId: request._id,
-        kind: 'restock', occurredAt: request.receivedAt, snapshot: { items, receivedItems: request.items.map(item => ({ productId: item.productId, variantId: item.variantId, quantity: item.quantity, restockQuantity: item.restockQuantity })), source: delivery.snapshot.source }, session });
+        kind: 'restock', occurredAt: request.receivedAt, snapshot: { items, receivedItems: request.items.map(item => ({ productId: item.productId, variantId: item.variantId, quantity: item.quantity, restockQuantity: item.restockQuantity, refundAmount: item.refundAmount })), source: delivery.snapshot.source }, session });
     request.receiptFactId = fact._id;
     return fact;
 };

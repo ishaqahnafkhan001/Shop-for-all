@@ -88,6 +88,11 @@ router.patch(['/shops/:id/plan', '/shops/:id'], (req, res, next) => {
 router.use(protect);
 router.use(requirePlatformRole);
 
+const finance = require('../services/finance/record');
+router.get('/finance/orders/:orderId', requireRecentAuthentication, finance.get);
+router.post('/finance/orders/:orderId/proposals', requireRecentAuthentication, finance.record);
+router.post('/finance/proposals/:operationId/approve', requireRecentAuthentication, finance.record);
+
 router.post('/registration-invitations', requirePlatformPermission('*'), requireRecentAuthentication, superAdminRegistration.issue);
 
 router.get('/overview', requirePlatformPermission('platform.overview.read'), getPlatformOverview);

@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { toast } from "react-hot-toast";
 
 import API from "@/api/api";
+import money from '@scaleup/storefront-theme/money';
 import { getCartItemPrice } from "@scaleup/storefront-renderer/product-data";
 
 export function useCheckoutCoupon({ cartItems, customerEmail, subdomain, subtotal }) {
@@ -53,7 +54,7 @@ export function useCheckoutCoupon({ cartItems, customerEmail, subdomain, subtota
                             collections: item.collections || [],
                             quantity: item.quantity,
                             price: unitPrice,
-                            total: unitPrice * item.quantity,
+                            total: money.toTaka(money.multiply(money.parseTaka(unitPrice), item.quantity)),
                         };
                     }),
                 }

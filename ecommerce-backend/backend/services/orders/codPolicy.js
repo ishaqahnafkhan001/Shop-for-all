@@ -2,39 +2,19 @@
 
 // Collection is a separate financial event. Neither merchant fulfillment nor a
 // courier's tracking response can verify that cash reached the merchant.
-class CollectionHold extends Error {
-    constructor(message) {
-        super(message);
-        this.code = 'COLLECTION_HOLD';
-        this.statusCode = 400;
-    }
-}
-
+const { CollectionHold, parseTaka, toTaka, add, multiply } = require('../finance/money');
 const hold = message => { throw new CollectionHold(message); };
 const invalidMoney = () => hold('A valid non-negative BDT amount with at most two decimals is required.');
-
-// Existing BDT fields stay in BDT. Only accept values that round-trip exactly
-// through integer paisa. Never coerce missing, blank or sub-paisa values to zero.
-const paisa = value => {
-    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) invalidMoney();
-    const result = Math.round(value * 100);
-    if (!Number.isSafeInteger(result) || result / 100 !== value) invalidMoney();
-    return result;
-};
-
+const paisa = value => typeof value === 'number' ? parseTaka(value) : invalidMoney();
 const inputPaisa = value => {
-    if (typeof value !== 'string') return paisa(value);
-    if (!/^\d{1,14}(?:\.\d{1,2})?$/.test(value)) invalidMoney();
-    const [whole, fraction = ''] = value.split('.');
-    const result = Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
-    if (paisa(Number(value)) !== result) invalidMoney();
-    return result;
+    const amount = parseTaka(value);
+    toTaka(amount);
+    return amount;
 };
 
 const totalPaisa = ({ subtotal, discount, shipping, tax = 0 }) => {
-    const goods = paisa(subtotal) - paisa(discount);
-    const total = goods + paisa(shipping) + paisa(tax);
-    if (goods < 0 || !Number.isSafeInteger(total) || paisa(total / 100) !== total) invalidMoney();
+    const total = add(paisa(subtotal) - paisa(discount), paisa(shipping), paisa(tax));
+    toTaka(total);
     return total;
 };
 
@@ -45,8 +25,8 @@ const validateQuote = order => {
     for (const item of items) {
         const line = paisa(item.total);
         if (!Number.isSafeInteger(item.quantity) || item.quantity < 1 ||
-            paisa(item.price) * item.quantity !== line) hold('Inconsistent COD order line.');
-        subtotal += line;
+            multiply(paisa(item.price), item.quantity) !== line) hold('Inconsistent COD order line.');
+        subtotal = add(subtotal, line);
     }
     const total = totalPaisa(pricing);
     if (subtotal !== paisa(pricing.subtotal) || paisa(pricing.total) !== total ||
@@ -105,7 +85,7 @@ const shipmentAmount = (order, override) => {
         hold('This order already has a shipment.');
     }
     if (override !== undefined && inputPaisa(override) !== due) hold('Collection amount must match the outstanding COD balance.');
-    return due / 100;
+    return toTaka(due);
 };
 
 const refundablePaisa = order => {

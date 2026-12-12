@@ -141,13 +141,14 @@ test('publication scheduling rejects timezone-free or past instants and clears a
     assert.equal(edit.publishedAt, publishedAt);
 });
 
-test('fractional stored prices display the same rounded amount as checkout without rewriting storage', async () => {
+test('fractional stored prices display the same exact amount as checkout without rewriting storage', async () => {
     const { normalizeProduct, getProductPresentation } = await import('../../../packages/storefront-renderer/normalizeProduct.js');
     const { buildOrderLineItem } = require('../services/orders/orderPricingService');
     const product = make([{ attributes: [], stock: 1 }], { pricing: { buyingPrice: 50.25, sellingPrice: 100.5, discount: 0 } });
     const presentation = getProductPresentation(normalizeProduct(product.toObject()));
     const line = buildOrderLineItem({ product, variant: product.variants[0], item: { quantity: 1 } });
     assert.equal(product.pricing.sellingPrice, 100.5);
+    assert.equal(line.orderItem.price, 100.5);
     assert.equal(product.finalPrice, line.orderItem.price);
     assert.equal(presentation.displayFinalPrice, line.orderItem.price);
 });

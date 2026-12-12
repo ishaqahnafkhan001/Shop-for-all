@@ -28,7 +28,7 @@ const {
 } = require('../services/orders/orderQueryService');
 const {
     buildOrderLineItem,
-    applyPromotionToTotals,
+    add, toTaka, applyPromotionToTotals,
     incrementPromotionUsage
 } = require('../services/orders/orderPricingService');
 const {
@@ -278,7 +278,7 @@ exports.createOrder = async (req, res) => {
             session
         });
 
-        let subtotal = 0;
+        let subtotalPaisa = 0;
         const orderItems = [];
         const promotionItems = [];
         const inventoryLogs = [];
@@ -331,7 +331,7 @@ exports.createOrder = async (req, res) => {
                 unitPriceOverride: scheduledSalePrice?.unitPrice,
                 scheduledSale: scheduledSalePrice?.scheduledSale || null
             });
-            subtotal += lineItem.subtotal;
+            subtotalPaisa = add(subtotalPaisa, lineItem.subtotalPaisa);
             promotionItems.push(lineItem.promotionItem);
             orderItems.push(lineItem.orderItem);
 
@@ -350,6 +350,7 @@ exports.createOrder = async (req, res) => {
             });
         }
 
+        const subtotal = toTaka(subtotalPaisa);
         const promotionTotals = await applyPromotionToTotals({
             shopId,
             code: promotionCode,
@@ -361,7 +362,7 @@ exports.createOrder = async (req, res) => {
         });
         const { discountAmount, shippingCost, promotionSnapshot } = promotionTotals;
 
-        const totalAmount = totalPaisa({ subtotal, discount: discountAmount, shipping: shippingCost }) / 100;
+        const totalAmount = toTaka(totalPaisa({ subtotal, discount: discountAmount, shipping: shippingCost }));
 
         // ✅ Create order
         const [order] = await Order.create([{

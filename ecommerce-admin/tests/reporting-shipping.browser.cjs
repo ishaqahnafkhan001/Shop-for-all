@@ -4,18 +4,20 @@ const assert = require('node:assert/strict');
 const { browserFixture, openBrowser } = require('./helpers/isolatedBrowser.cjs');
 const path = require('node:path');
 const fs = require('node:fs');
-const { collectedCod } = require('../../ecommerce-backend/backend/tests/helpers/codFixture');
+const { financeActors, deliveredOrder, record } = require('../../ecommerce-backend/backend/tests/helpers/financeFixture.cjs');
+const { openReview, propose, approve } = require('./helpers/financeBrowser.cjs');
 const ReturnRequest = require('../../ecommerce-backend/backend/models/ReturnRequest');
 const FinancialFact = require('../../ecommerce-backend/backend/models/FinancialFact');
-const { createLaunchSafetyContext, Order, Product } = require('../../ecommerce-backend/backend/tests/helpers/launchSafetyHarness');
+const { createLaunchSafetyContext, Product } = require('../../ecommerce-backend/backend/tests/helpers/launchSafetyHarness');
 
 test('report pages reconcile, handle failed requests, save merchant rates and quote actual checkout districts', { timeout: 180000 }, async t => {
     const fixture = await browserFixture(t, { storefront: true });
     const { origin: adminOrigin, storefrontOrigin } = fixture;
     const ctx = await createLaunchSafetyContext(fixture);
     const browser = await openBrowser(fixture, ctx);
-    const { orderA } = ctx.data.orders;
-    await Order.updateOne({ _id: orderA._id }, { $set: { status: 'Delivered', payment: collectedCod(orderA.pricing.total * 100), 'shipping.deliveredAt': new Date() } });
+    const actors = await financeActors(ctx);
+    const orderA = await deliveredOrder(ctx);
+    assert.equal((await record(actors, orderA._id, { kind: 'collection', amountPaisa: 128000 })).status, 200);
     const context = await browser.newContext({ timezoneId: 'Asia/Dhaka', viewport: { width: 1440, height: 1000 } });
     await context.addCookies([{ name: 'token', value: ctx.vendorAClient().jar.token, domain: 'localhost', path: '/', httpOnly: true, sameSite: 'Lax' }]);
     const page = await context.newPage();
@@ -70,12 +72,26 @@ test('report pages reconcile, handle failed requests, save merchant rates and qu
     await page.getByLabel('Reason for units not restocked').fill('Damaged and cannot be sold');
     await page.getByRole('button', { name: 'Record receipt and restock' }).click();
     await page.getByText('Receipt recorded. Refund completion will not add stock again.', { exact: true }).waitFor();
-    await page.getByLabel('Refund status', { exact: true }).selectOption('Refunded');
-    await page.getByLabel('Total refund amount', { exact: true }).fill('1280');
-    await page.getByLabel('Delivery refund (BDT)', { exact: true }).fill('80');
-    await page.getByRole('button', { name: 'Save refund', exact: true }).click();
-    await page.getByRole('status').filter({ hasText: 'Refund details updated' }).waitFor();
-    assert.equal(await page.getByRole('button', { name: 'Save refund', exact: true }).isDisabled(), true);
+    // Merchant receipt is independent from refund approval. The merchant
+    // cannot write a refund or close a return with unresolved disposition.
+    assert.equal(await page.getByRole('button', { name: 'Save refund', exact: true }).count(), 0);
+    assert.equal(await page.getByRole('button', { name: 'Mark Closed', exact: true }).count(), 0);
+    await page.getByText(/Only authorized finance reviewers/).waitFor();
+    const maker = await openReview(browser, adminOrigin, actors.maker, orderA._id);
+    const evidence = await propose(maker, { kind: 'refund', amount: '1280', delivery: '80', returnId: request._id });
+    assert.equal((await ReturnRequest.findById(request._id)).status, 'Received');
+    const checker = await openReview(browser, adminOrigin, actors.checker, orderA._id);
+    await checker.getByText(/Delivery BDT 80.00/).waitFor();
+    await approve(checker, evidence);
+    const completed = await ReturnRequest.findById(request._id);
+    assert.equal(completed.status, 'Refunded');
+    assert.equal(completed.refund.status, 'Refunded');
+    assert.equal(completed.refund.amount, 1280);
+    await page.reload();
+    await page.getByRole('button', { name: 'View', exact: true }).first().click();
+    await page.getByRole('button', { name: 'Mark Closed', exact: true }).waitFor();
+    assert.equal(await page.getByRole('button', { name: 'Save refund', exact: true }).count(), 0);
+    assert.equal((await page.locator('body').innerText()).includes(evidence), false);
     assert.equal((await Product.findById(ctx.data.products.productA.product._id)).variants[0].stock, initialStock);
     assert.equal((await ReturnRequest.findById(request._id)).refund.shippingAmount, 80);
     assert.equal(await FinancialFact.countDocuments({ order_id: orderA._id }), 3);

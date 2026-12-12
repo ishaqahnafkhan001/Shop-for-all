@@ -2,8 +2,8 @@ const { executeCheckout, rejectCheckout, fault } = require('../services/checkout
 const { normalizeGuestContact, createGuestCustomer, buildCheckoutIdentity } = require('../services/checkout/checkoutIdentity');
 const reportingCache = require('../services/cacheService');
 const { guestPaymentSchema } = require('../validations/orderValidation');
-const { paisa, totalPaisa } = require('../services/orders/codPolicy');
-const { snapshotCouponDiscounts, orderAmounts, money } = require('../services/orders/reportingMetrics');
+const { totalPaisa } = require('../services/orders/codPolicy');
+const { snapshotCouponDiscounts } = require('../services/orders/reportingMetrics');
 const Shop = require('../models/Shop'); // Or wherever your Shop model is
 const Product = require('../models/Product');
 
@@ -13,6 +13,8 @@ const InventoryLog = require('../models/InventoryLog');
 
 const Promotion = require('../models/Promotion');
 const ReturnRequest = require('../models/ReturnRequest');
+const refundValue = require('../services/returns/refundValue');
+const { add, toTaka, buildOrderLineItem } = require('../services/orders/orderPricingService');
 const { evaluatePromotion } = require('../services/promotionService');
 const { enqueueOrderReceipt } = require('../services/orders/orderEmailService');
 const { decrementVariantStockAtomically } = require('../services/inventoryStockService');
@@ -245,7 +247,7 @@ const buildReturnItemsFromOrder = (order, submittedItems = []) => {
             title: orderItem.title,
             sku: orderItem.sku || '',
             quantity,
-            refundAmount: money(Math.floor(orderAmounts(order).find(item => item.productId === String(orderItem.productId?._id || orderItem.productId) && item.variantId === String(orderItem.variantId)).net * quantity / orderItem.quantity))
+            refundAmount: refundValue.estimate(order, { productId: orderItem.productId, variantId: orderItem.variantId, quantity })
         };
     });
 };
@@ -336,7 +338,7 @@ exports.createPublicOrder = async (req, res) => {
         const promotionItems = [];
         const logsToInsert = [];
 
-        let calculatedSubtotal = 0;
+        let subtotalPaisa = 0;
 
         const saleContext = { productIds: items.map(item => item.productId || item.product), checkDeadline };
         for (const item of items) {
@@ -393,17 +395,6 @@ exports.createPublicOrder = async (req, res) => {
 
             const beforeStock = stockUpdate.beforeStock;
 
-            const variantPrice = variant.pricing?.price ?? variant.priceOverride;
-            const basePrice = variantPrice !== null && variantPrice !== undefined &&
-                variantPrice !== '' && Number.isFinite(Number(variantPrice))
-                ? Number(variantPrice)
-                : Number(product.pricing?.sellingPrice);
-
-            const discount = Number(product.pricing?.discount) || 0;
-
-            const productDiscountPrice = Math.round(
-                basePrice - ((basePrice * discount) / 100)
-            );
             const scheduledSalePrice = await getScheduledSaleLinePrice({
                 saleContext,
                 shopId: shop._id,
@@ -411,42 +402,14 @@ exports.createPublicOrder = async (req, res) => {
                 variant,
                 session
             });
-            const unitPrice = scheduledSalePrice?.unitPrice ?? productDiscountPrice;
-
-            const buyingPrice = Number(variant.pricing?.costPrice ?? product.pricing?.buyingPrice);
-            const itemTotal = unitPrice * quantity;
-
-            if (!Number.isFinite(unitPrice) || !Number.isFinite(itemTotal)) {
-                throw fault('INVALID_CHECKOUT');
-            }
-
-            if (!Number.isFinite(buyingPrice)) {
-                throw fault('INVALID_CHECKOUT');
-            }
-
-            itemsWithSecurePrices.push({
-                productId: product._id,
-                variantId: variant._id,
-                title: product.title,
-                sku: variant.sku,
-                attributes: variant.attributes,
-                quantity,
-                price: unitPrice,
-                buyingPrice,
-                total: itemTotal,
-                ...(scheduledSalePrice?.scheduledSale ? { scheduledSale: scheduledSalePrice.scheduledSale } : {})
+            const line = buildOrderLineItem({
+                product, variant, item, unitPriceOverride: scheduledSalePrice?.unitPrice,
+                scheduledSale: scheduledSalePrice?.scheduledSale
             });
-
-            promotionItems.push({
-                productId: product._id,
-                category: product.category,
-                collections: product.collections || [],
-                quantity,
-                price: unitPrice,
-                total: itemTotal
-            });
-
-            calculatedSubtotal += itemTotal;
+            if (!Number.isFinite(line.orderItem.buyingPrice)) throw fault('INVALID_CHECKOUT');
+            itemsWithSecurePrices.push(line.orderItem);
+            promotionItems.push(line.promotionItem);
+            subtotalPaisa = add(subtotalPaisa, line.subtotalPaisa);
 
             logsToInsert.push({
                 shop_id: shop._id,
@@ -461,9 +424,7 @@ exports.createPublicOrder = async (req, res) => {
             });
         }
 
-        if (!Number.isFinite(calculatedSubtotal)) {
-            throw fault('INVALID_CHECKOUT');
-        }
+        const calculatedSubtotal = toTaka(subtotalPaisa);
 
         // =========================
         // PROMOTION / COUPON
@@ -490,7 +451,7 @@ exports.createPublicOrder = async (req, res) => {
                 throw fault('INVALID_PROMOTION');
             }
 
-            discountAmount = promotionResult.discountAmount || 0;
+            discountAmount = promotionResult.discountAmount;
             eligibleProductIds = promotionResult.eligibleProductIds;
 
             if (promotionResult.freeShipping) {
@@ -508,9 +469,9 @@ exports.createPublicOrder = async (req, res) => {
         // =========================
         // FINAL TOTAL
         // =========================
-        const totalAmount = totalPaisa({
+        const totalAmount = toTaka(totalPaisa({
             subtotal: calculatedSubtotal, discount: discountAmount, shipping: finalShippingCost
-        }) / 100;
+        }));
 
         // =========================
         // CREATE ORDER
@@ -1118,7 +1079,7 @@ exports.createTrackedReturnRequest = async (req, res) => {
         } catch {
             return orderError(req, res, 400, 'INVALID_RETURN', 'Check return items, quantities and proof images.');
         }
-        const refundAmount = money(returnItems.reduce((sum, item) => sum + paisa(item.refundAmount), 0));
+        const refundAmount = refundValue.total(returnItems);
 
         const request = await ReturnRequest.create({
             shop_id: shopId,
@@ -1131,7 +1092,7 @@ exports.createTrackedReturnRequest = async (req, res) => {
             requestedBy: null,
             updatedBy: null,
             refund: {
-                status: refundAmount > 0 ? 'Pending' : 'NotRequired',
+                status: 'Pending',
                 amount: refundAmount
             }
         });

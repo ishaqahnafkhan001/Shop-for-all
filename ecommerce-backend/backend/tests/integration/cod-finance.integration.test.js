@@ -1,0 +1,155 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const jwt = require('jsonwebtoken');
+const { createLaunchSafetyContext, Account, User, Order } = require('../helpers/launchSafetyHarness');
+const { financeActors, deliveredOrder, record, proposal, base } = require('../helpers/financeFixture.cjs');
+const Entry = require('../../models/FinanceEntry');
+
+async function setup(t) {
+    const ctx = await createLaunchSafetyContext(t);
+    const actors = await financeActors(ctx);
+    const order = await deliveredOrder(ctx);
+    const path = base + '/orders/' + order._id;
+    const amountPaisa = order.payment.codLiabilityPaisa;
+    const input = proposal({ amountPaisa });
+    const start = (body = input, client = actors.maker) => client.unsafePost(path + '/proposals', body);
+    const finish = (client = actors.checker, body = {}) => client.unsafePost(base + '/proposals/' +
+        input.operationId + '/approve', { version: 1, reason: 'Verified against private cash receipt', evidence: input.evidence, ...body });
+    const get = () => actors.checker.get(path);
+    return { actors, order, path, amountPaisa, input, start, finish, get, ctx };
+}
+
+test('only distinct granted linked current verified finance actors can create and approve evidence', async t => {
+    const { actors, order, path, input, start, finish, get, ctx } = await setup(t);
+    const { first, maker, checker } = actors;
+    assert.equal((await ctx.client().get(path)).status, 401);
+    for (const client of [ctx.vendorAClient(), ctx.vendorBClient(), ctx.customerAClient(), ctx.superAdminClient()]) {
+        assert.equal((await start(input, client)).status, 403);
+    }
+    const ungranted = process.env.COD_FINANCE_GRANTS;
+    process.env.COD_FINANCE_GRANTS = '';
+    assert.equal((await start()).status, 403);
+    process.env.COD_FINANCE_GRANTS = ungranted;
+    const legacy = ctx.client();
+    for (const claims of [{ authTime: 1, sessionVersion: 0 }, { authTime: Date.now() }]) {
+        legacy.jar.token = jwt.sign({ id: first.user._id, accountId: first.account._id, ...claims }, process.env.JWT_SECRET);
+        assert.equal((await start(input, legacy)).status, 403);
+    }
+    await Account.updateOne({ _id: first.account._id }, { $set: { emailVerified: false } });
+    assert.equal((await start()).status, 403);
+    await Account.updateOne({ _id: first.account._id }, { $set: { emailVerified: true } });
+    assert.equal(await Entry.countDocuments(), 0);
+    assert.equal((await get()).body.data.collectedPaisa, 0);
+    assert.equal((await start()).status, 201);
+    assert.equal((await finish(maker)).status, 403);
+    assert.equal((await finish(checker, { version: 0 })).status, 409);
+    await User.updateOne({ _id: first.user._id }, { $inc: { sessionVersion: 1 } });
+    assert.equal((await finish()).status, 403);
+    assert.equal(await Entry.countDocuments(), 1);
+    assert.equal((await Order.findById(order._id)).financeRevision, 1);
+});
+
+test('cash and remittance require separate evidence, reverse in dependency order and never alter legacy payment status', async t => {
+    const { actors, order, amountPaisa, input, start, finish, get } = await setup(t);
+    const responses = await Promise.all([start(), start()]);
+    assert.deepEqual(responses.map(r => r.status).sort(), [201, 409]);
+    assert.equal((await get()).body.data.collectedPaisa, 0);
+    const approvals = await Promise.all([finish(), finish()]);
+    assert.deepEqual(approvals.map(r => r.status).sort(), [200, 409]);
+    const result = await get();
+    assert.equal(result.body.data.collectedPaisa, amountPaisa);
+    assert.equal(result.body.data.outstandingRemittancePaisa, amountPaisa);
+    const stored = await Entry.find().select('+sealed').lean();
+    for (const value of [input.externalReference, input.evidence, input.reason]) {
+        assert.equal(JSON.stringify(stored).includes(value), false);
+        for (const response of [...responses, ...approvals, result]) assert.equal(response.text.includes(value), false);
+    }
+    assert.doesNotMatch(result.text, /sealed|referenceHash|evidenceHash|actorId|userId/);
+    await assert.rejects(Entry.deleteMany({ operationId: input.operationId }), /append-only/);
+    await assert.rejects(Entry.updateOne({}, { amountPaisa: 1 }), /append-only/);
+    const remittance = await record(actors, order._id, { kind: 'remittance', amountPaisa });
+    assert.equal(remittance.status, 200);
+    assert.equal((await get()).body.data.outstandingRemittancePaisa, 0);
+    for (const reverses of [remittance.body.data.operationId, input.operationId]) {
+        assert.equal((await record(actors, order._id, { kind: 'reversal', reverses, amountPaisa })).status, 200);
+    }
+    assert.equal((await get()).body.data.collectedPaisa, 0);
+    assert.equal(await Entry.countDocuments(), 8);
+    const updated = await Order.findById(order._id).select('+payment.verifiedCollection');
+    assert.equal(updated.payment.status, 'Pending');
+    assert.equal(updated.payment.verifiedCollection, undefined);
+});
+
+test('duplicate reference and digest, stale amount, malicious fields and altered evidence fail closed', async t => {
+    const { actors, order, input, amountPaisa, start, finish, get } = await setup(t);
+    for (const extra of [{ currency: 'USD' }, { amountPaisa: 0.1 }, { shop_id: order.shop_id },
+        { evidence: 'https://example.com/not-private' }, { payment: { status: 'Paid' } }]) {
+        assert.equal((await start({ ...input, ...extra })).status, 400);
+    }
+    assert.equal((await start()).status, 201);
+    assert.equal((await finish()).status, 200);
+    for (const fields of [{ evidence: input.evidence }, { externalReference: input.externalReference.toUpperCase() }]) {
+        const outcome = await record(actors, order._id, { ...fields, kind: 'remittance', amountPaisa });
+        assert.equal(outcome.status, 409);
+    }
+    assert.equal(await Entry.countDocuments(), 2);
+    await Entry.collection.updateOne({ event: 'approval' }, { $set: { amountPaisa: 1 } });
+    assert.equal((await get()).status, 409);
+});
+
+for (const scenario of ['partial', 'excessive', 'different evidence']) {
+    test('durable review without settlement for ' + scenario, async t => {
+        const { actors, input, order, amountPaisa, start, finish, get } = await setup(t);
+        let response;
+        if (scenario === 'different evidence') {
+            assert.equal((await start()).status, 201);
+            response = await finish(actors.checker, { evidence: 'A different private test document' });
+        } else response = await start({ ...input, amountPaisa: amountPaisa + (scenario === 'partial' ? -1 : 1) });
+        assert.equal(response.status, 409);
+        assert.equal(response.body.code, 'FINANCE_REVIEW_REQUIRED');
+        const result = await get();
+        assert.equal(result.body.data.held, true);
+        assert.equal(result.body.data.collectedPaisa, 0);
+        assert.equal(await Entry.countDocuments({ event: 'hold' }), 1);
+        assert.equal((await record(actors, order._id, { amountPaisa })).status, 409);
+        assert.equal(await Entry.countDocuments({ event: 'approval' }), 0);
+    });
+}
+
+test('failure after inserting an approval rolls back its order revision and ledger together', async t => {
+    const { start, finish, get, amountPaisa } = await setup(t);
+    assert.equal((await start()).status, 201);
+    const save = Entry.prototype.save;
+    t.mock.method(Entry.prototype, 'save', async function (...args) {
+        await save.apply(this, args);
+        throw Error('Private synthetic fault');
+    }, { times: 1 });
+    const denied = await finish();
+    assert.equal(denied.status, 503);
+    assert.doesNotMatch(denied.text, /Private synthetic fault/);
+    const state = (await get()).body.data;
+    assert.equal(state.collectedPaisa, 0);
+    assert.equal(state.version, 1);
+    assert.equal((await finish()).status, 200);
+    assert.equal((await get()).body.data.collectedPaisa, amountPaisa);
+    assert.equal(await Entry.countDocuments(), 2);
+});
+
+test('no authority from a mutable status, historical amount or unsigned collection payload', async t => {
+    const { order, start, input } = await setup(t);
+    const filter = { _id: order._id };
+    assert.equal((await start({ ...input, trackingId: 'synthetic', source: 'provider' })).status, 400);
+    const key = process.env.COD_EVIDENCE_KEY;
+    delete process.env.COD_EVIDENCE_KEY;
+    assert.equal((await start()).status, 503);
+    process.env.COD_EVIDENCE_KEY = key;
+    await Order.collection.updateOne(filter, { $set: { 'payment.status': 'Paid' } });
+    assert.equal((await start()).status, 409);
+    await Order.collection.updateOne(filter, { $set: { 'payment.status': 'Pending', 'pricing.total': 1 } });
+    assert.equal((await start()).status, 409);
+    await Order.collection.updateOne(filter, { $unset: { acceptedPricing: 1 } });
+    assert.equal((await start()).status, 409);
+    assert.equal(await Entry.countDocuments(), 0);
+});

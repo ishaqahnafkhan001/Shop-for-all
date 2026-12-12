@@ -1,4 +1,5 @@
 // Shared reporting contract. Money is calculated in paisa, then presented in BDT.
+const exact = require('../finance/money');
 const VERSION = 'commerce-v2';
 const ACTIVE_ORDER_STATUSES = ['Pending', 'Confirmed', 'Processing', 'Shipped'];
 const minor = value => Math.round(Number(value || 0) * 100);
@@ -35,9 +36,9 @@ const orderAmounts = order => {
 
 const snapshotCouponDiscounts = (items, discount, eligibleProductIds) => {
     const eligible = eligibleProductIds ? new Set(eligibleProductIds.map(String)) : null;
-    const shares = allocate(minor(discount), items.map(item => !eligible || eligible.has(String(item.productId)) ? minor(item.total) : 0));
-    if (shares.reduce((sum, value) => sum + value, 0) !== minor(discount)) throw new Error('Coupon could not be allocated to eligible order items.');
-    return items.map((item, index) => ({ ...item, couponDiscount: money(shares[index]) }));
+    const shares = exact.allocate(exact.parseTaka(discount), items.map(item =>
+        !eligible || eligible.has(String(item.productId)) ? exact.parseTaka(item.total) : 0));
+    return items.map((item, index) => ({ ...item, couponDiscount: exact.toTaka(shares[index]) }));
 };
 
 const dayKey = date => new Intl.DateTimeFormat('en-CA', {

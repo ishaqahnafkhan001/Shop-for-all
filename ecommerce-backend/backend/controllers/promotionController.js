@@ -148,6 +148,9 @@ exports.validatePromotion = async (req, res) => {
         });
 
     } catch (err) {
+        if (err.code === 'COLLECTION_HOLD') {
+            return res.status(400).json({ success: false, error: 'Coupon cannot be applied to these amounts.' });
+        }
         console.error('Validate promotion error:', err);
 
         return res.status(500).json({

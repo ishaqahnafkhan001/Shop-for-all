@@ -1,3 +1,4 @@
+const { parseTaka, toTaka } = require('../finance/money');
 const crypto = require('node:crypto');
 const Shop = require('../../models/Shop');
 const fail = message => Object.assign(new Error(message), { statusCode: 400, code: 'SHIPPING_REVIEW_REQUIRED' });
@@ -17,9 +18,11 @@ const normalizeSettings = body => {
     if (!canonicalArea) throw fail('Select a supported base district.');
     const charge = value => {
         if (value === '' || value === null || value === undefined || typeof value === 'boolean') throw fail('Enter both delivery charges.');
-        const number = Number(value);
-        if (!Number.isFinite(number) || number < 0 || number > 100000 || Math.abs(number * 100 - Math.round(number * 100)) > 0.00001) throw fail('Delivery charges must be between 0 and 100000 BDT, with at most two decimals.');
-        return number;
+        try {
+            const amount = parseTaka(value);
+            if (amount <= 10000000) return toTaka(amount);
+        } catch { /* Report the same safe settings error. */ }
+        throw fail('Delivery charges must be between 0 and 100000 BDT, with at most two decimals.');
     };
     if (!Number.isInteger(body.version) || body.version < 0) throw fail('Reload delivery settings before saving.');
     return { configured: true, baseArea: canonicalArea, insideCharge: charge(body.insideCharge), outsideCharge: charge(body.outsideCharge), version: body.version + 1 };

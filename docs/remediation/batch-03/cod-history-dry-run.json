@@ -1,0 +1,54 @@
+{
+  "fixture": "synthetic",
+  "version": 1,
+  "mode": "dry-run",
+  "orderRows": 4,
+  "cases": [
+    {
+      "token": "0e45ad1a467548a8a9ecfa992a8a88c989526c0c75ef0aa277509661623ad660",
+      "reasons": [
+        "CONFLICTING_PAYMENT_AMOUNT",
+        "DELIVERED_WITHOUT_COLLECTION",
+        "REFUND_INCONSISTENCY",
+        "ZERO_COLLECTION_SHIPMENT"
+      ]
+    },
+    {
+      "token": "53404f15ad82d84ea7a15fc2096b8335ef6debd554ca9ab4fdb449213f7f0556",
+      "reasons": [
+        "UNMATCHED_ORDER",
+        "UNMATCHED_REMITTANCE"
+      ]
+    },
+    {
+      "token": "7f2c9c88400c2a154443b1dbb571d788128171027feff14af87dd0b1a8a3978a",
+      "reasons": [
+        "DELIVERED_WITHOUT_COLLECTION",
+        "DUPLICATE_SETTLEMENT_REFERENCE",
+        "LEGACY_PAYMENT_CLAIM",
+        "MISSING_COD_LIABILITY",
+        "ZERO_COLLECTION_SHIPMENT"
+      ]
+    },
+    {
+      "token": "9131a3eb42b562ab59e0b1dc0a6602c31a8cb18908f2cfeef217e23a54c5637a",
+      "reasons": [
+        "DUPLICATE_SETTLEMENT_REFERENCE",
+        "UNSUPPORTED_PAYMENT_METHOD"
+      ]
+    }
+  ],
+  "counts": {
+    "DELIVERED_WITHOUT_COLLECTION": 2,
+    "DUPLICATE_SETTLEMENT_REFERENCE": 2,
+    "LEGACY_PAYMENT_CLAIM": 1,
+    "MISSING_COD_LIABILITY": 1,
+    "ZERO_COLLECTION_SHIPMENT": 2,
+    "UNSUPPORTED_PAYMENT_METHOD": 1,
+    "CONFLICTING_PAYMENT_AMOUNT": 1,
+    "REFUND_INCONSISTENCY": 1,
+    "UNMATCHED_ORDER": 1,
+    "UNMATCHED_REMITTANCE": 1
+  },
+  "plannedWrites": 0
+}

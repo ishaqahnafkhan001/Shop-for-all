@@ -32,15 +32,6 @@ const getOrderStatusColor = (status) => {
     }
 };
 
-const getPaymentStatusColor = (status) => {
-    switch (status) {
-        case 'Paid': return 'text-green-600 bg-green-50';
-        case 'Failed':
-        case 'Refunded': return 'text-red-600 bg-red-50';
-        default: return 'text-orange-600 bg-orange-50'; // Pending
-    }
-};
-
 const DetailRow = ({ label, value, mono = false }) => (
     <div className="flex items-start justify-between gap-4 text-sm">
         <span className="text-gray-500">{label}</span>
@@ -183,18 +174,12 @@ const OrderDetailsModal = ({ order, onClose }) => {
                         <SectionCard icon={CreditCard} title="Payment">
                             <div className="space-y-2">
                                 <DetailRow label="Method" value={order.payment?.method || 'N/A'} />
-                                <div className="flex justify-between items-center text-sm">
-                                    <span className="text-gray-500">Status</span>
-                                    <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${getPaymentStatusColor(order.payment?.status)}`}>
-                                        {order.payment?.status || 'Pending'}
-                                    </span>
-                                </div>
-                                <DetailRow label="Paid at" value={formatDateTime(order.payment?.paidAt)} />
-                                {order.payment?.transactionId && (
-                                    <div className="flex justify-between items-center text-sm pt-2 border-t border-gray-50 mt-2">
-                                        <span className="text-gray-500 text-xs">Txn ID</span>
-                                        <span className="font-mono text-xs text-gray-900">{order.payment.transactionId}</span>
-                                    </div>
+                                {order.payment?.method === 'COD' ? (
+                                    <p className="text-xs text-gray-600">
+                                        Finance reviewers verify collection and merchant payout separately from delivery.
+                                    </p>
+                                ) : (
+                                    <DetailRow label="Historical status" value={order.payment?.status || 'Unknown'} />
                                 )}
                             </div>
                         </SectionCard>

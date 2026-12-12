@@ -10,6 +10,7 @@ import AdminRouteFallback from './components/ui/AdminRouteFallback.jsx';
 import RouteErrorBoundary from './components/RouteErrorBoundary.jsx';
 import {
     getPlatformHomePath,
+    isFinanceRole,
     isPlatformRole,
     PLATFORM_ROLES
 } from './utils/platformAccess';
@@ -53,6 +54,7 @@ const VendorVerifications = lazy(() => import('./pages/superadmin/VendorVerifica
 const ShopDetail = lazy(() => import('./pages/superadmin/ShopDetail.jsx'));
 const PlatformAuditLogs = lazy(() => import('./pages/superadmin/PlatformAuditLogs.jsx'));
 const SuperAdminBilling = lazy(() => import('./pages/superadmin/SuperAdminBilling.jsx'));
+const CodReconciliation = lazy(() => import('./pages/superadmin/CodReconciliation.jsx'));
 const SuperAdminBadges = lazy(() => import('./pages/superadmin/SuperAdminBadges.jsx'));
 const SuperAdminPlans = lazy(() => import('./pages/superadmin/SuperAdminPlans.jsx'));
 const SuperAdminAnnouncements = lazy(() => import('./pages/superadmin/SuperAdminAnnouncements.jsx'));
@@ -124,6 +126,9 @@ function App() {
                         <Route path="vendor-verifications" element={withSuspense(withPlatformPermission('compliance.verification.read', <VendorVerifications />))} />
                         <Route path="badges" element={withSuspense(withPlatformPermission('trust.badges.read', <SuperAdminBadges />))} />
                         <Route path="billing" element={withSuspense(withPlatformPermission('billing.read', <SuperAdminBilling />))} />
+                        {isFinanceRole(user) && (
+                            <Route path="cod" element={withSuspense(withPlatformPermission('billing.read', <CodReconciliation key={user._id} />))} />
+                        )}
                         <Route path="subscriptions" element={<Navigate to="/super-admin/billing" replace />} />
                         <Route path="payments" element={<Navigate to="/super-admin/billing?tab=payment-verification" replace />} />
                         <Route path="invoices" element={<Navigate to="/super-admin/billing?tab=invoices" replace />} />

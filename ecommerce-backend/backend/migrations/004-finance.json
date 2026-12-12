@@ -1,0 +1,41 @@
+{
+  "financeentries": [
+    [
+      {
+        "operationId": 1,
+        "event": 1
+      },
+      {
+        "unique": true
+      }
+    ],
+    [
+      {
+        "shop_id": 1,
+        "order_id": 1,
+        "revision": 1
+      },
+      {
+        "unique": true
+      }
+    ],
+    [
+      {
+        "referenceHash": 1
+      },
+      {
+        "unique": true,
+        "sparse": true
+      }
+    ],
+    [
+      {
+        "evidenceHash": 1
+      },
+      {
+        "unique": true,
+        "sparse": true
+      }
+    ]
+  ]
+}

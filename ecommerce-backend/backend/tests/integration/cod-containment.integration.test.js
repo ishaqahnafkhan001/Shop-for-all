@@ -4,6 +4,7 @@ const axios = require('axios');
 const { Types } = require('mongoose');
 const { Order, Shop, Product, InventoryLog, User, addCheckoutProof, makeCheckoutPayload,
     createLaunchSafetyContext } = require('../helpers/launchSafetyHarness');
+const finance = require('../helpers/refundFixture.cjs');
 const { collectedCod, pendingCod } = require('../helpers/codFixture');
 const Job = require('../../models/Job');
 const FinancialFact = require('../../models/FinancialFact');
@@ -225,9 +226,12 @@ test('CO-05 both refund completion routes require evidence and include surviving
     const vendor = ctx.vendorAClient();
     check(await vendor.unsafePatch('/api/admin/orders/' + orderA._id + '/status', { status: 'Delivered' }), 200);
     const request = await ReturnRequest.create({ shop_id: shopA._id, order_id: orderA._id, customer_id: orderA.customer,
-        status: 'Received', receivedAt: new Date(), reason: 'Synthetic receipt',
+        status: 'Approved', reason: 'Synthetic receipt',
         items: [{ ...orderA.items[0].toObject(), refundAmount: 1200 }], refund: { amount: 1200 } });
     const endpoint = '/api/admin/returns/' + request._id;
+    check(await vendor.unsafePatch(endpoint + '/status', { status: 'Received', receiptItems: request.items.map(item => ({
+        productId: item.productId, variantId: item.variantId, restockQuantity: 1
+    })) }), 200);
     const settle = (route, fields) => vendor.unsafePatch(endpoint + route, { status: 'Refunded', ...fields });
     for (const payment of [pendingCod(128000), { ...pendingCod(128000), status: 'Paid' },
         { ...collectedCod(128000), verifiedCollection: collectedCod(60000).verifiedCollection }]) {
@@ -238,6 +242,10 @@ test('CO-05 both refund completion routes require evidence and include surviving
     assert.equal((await ReturnRequest.findById(request._id)).status, 'Received');
     assert.equal(await FinancialFact.countDocuments({ kind: 'refund' }), 0);
     await Order.updateOne(scope, { $set: { payment: collectedCod(128000) } });
+    check(await settle('/status'), 400);
+    check(await settle('/refund', { amount: 1200 }), 400);
+    await Order.updateOne(scope, { $set: { payment: pendingCod(128000) } });
+    const actors = await finance.collect(ctx, orderA._id);
     const oldReturn = new Types.ObjectId();
     await FinancialFact.create({ shop_id: shopA._id, order_id: orderA._id, kind: 'refund',
         return_id: oldReturn, key: 'refund:' + oldReturn, occurredAt: new Date(),
@@ -245,8 +253,9 @@ test('CO-05 both refund completion routes require evidence and include surviving
     for (const amount of [null, true, 0, -1, 1200.001, 1200.01]) {
         check(await settle('/refund', { amount }), 400);
     }
-    check(await settle('/status'), 200);
-    assert.equal((await Order.findOne(scope)).payment.status, 'Refunded');
+    check(await settle('/status'), 400);
+    check(await finance.refund(actors, request), 200);
+    await finance.assertFullyRefunded(orderA._id);
     assert.equal(await FinancialFact.countDocuments({ kind: 'refund' }), 2);
     check(await settle('/refund', { amount: 1200 }), 409);
 });

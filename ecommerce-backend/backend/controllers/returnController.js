@@ -1,7 +1,7 @@
-const { receiveReturnInventory, settleReturnRefund } = require('../services/returns/returnSettlementService');
+const { receiveReturnInventory } = require('../services/returns/returnSettlementService');
 const reportingCache = require('../services/cacheService');
-const { money, orderAmounts } = require('../services/orders/reportingMetrics');
-const { inputPaisa } = require('../services/orders/codPolicy');
+const refundValue = require('../services/returns/refundValue');
+const { assertClosable } = require('../services/returns/financeRefund');
 const mongoose = require('mongoose');
 const ReturnRequest = require('../models/ReturnRequest');
 const Order = require('../models/Order');
@@ -24,7 +24,7 @@ const {
 const VALID_TRANSITIONS = {
     Requested: ['Approved', 'Rejected', 'Cancelled'],
     Approved: ['Received', 'Rejected', 'Cancelled'],
-    Received: ['Refunded', 'Closed'],
+    Received: ['Closed'],
     Refunded: ['Closed'],
     Rejected: ['Closed'],
     Cancelled: [],
@@ -77,9 +77,7 @@ const buildReturnItems = (order, submittedItems = []) => {
             title: orderItem.title,
             sku: orderItem.sku || '',
             quantity,
-            refundAmount: requestedItem.refundAmount !== undefined
-                ? money(inputPaisa(requestedItem.refundAmount))
-                : money(Math.floor(orderAmounts(order).find(item => item.productId === String(orderItem.productId) && item.variantId === String(orderItem.variantId)).net * quantity / orderItem.quantity))
+            refundAmount: refundValue.estimate(order, { productId: orderItem.productId, variantId: orderItem.variantId, quantity })
         };
     });
 };
@@ -184,7 +182,7 @@ exports.createReturn = async (req, res) => {
         }
 
         const returnItems = buildReturnItems(order, items);
-        const refundAmount = money(returnItems.reduce((sum, item) => sum + inputPaisa(item.refundAmount), 0));
+        const refundAmount = refundValue.total(returnItems);
 
         const request = await ReturnRequest.create({
             shop_id: shopId,
@@ -197,7 +195,7 @@ exports.createReturn = async (req, res) => {
             requestedBy: req.user?._id,
             updatedBy: req.user?._id,
             refund: {
-                status: refundAmount > 0 ? 'Pending' : 'NotRequired',
+                status: 'Pending',
                 amount: refundAmount
             }
         });
@@ -256,7 +254,15 @@ exports.updateReturnStatus = async (req, res) => {
             }
 
             before = { status: request.status, internalNote: request.internalNote };
-            if (status === 'Refunded') assertUnsettled(request);
+            if (status === 'Closed') await assertClosable(request, session);
+            if (status === 'Approved' || (request.status === 'Approved' && status !== 'Received')) {
+                // Beginning or removing a reservation conflicts with any
+                // finance decision using the previous quantity budget.
+                const lock = await Order.updateOne({ _id: request.order_id,
+                    shop_id: req.tenantId, customer: request.customer_id, isDeleted: false },
+                { $inc: { refundRevision: 1 } }, { session });
+                if (lock.matchedCount !== 1) throw Object.assign(new Error('Review the original order.'), { statusCode: 409 });
+            }
             if (status !== 'Received') request.status = status;
             if (note !== undefined) request.internalNote = note;
             request.updatedBy = req.user?._id;
@@ -267,23 +273,6 @@ exports.updateReturnStatus = async (req, res) => {
                 const receipt = await receiveReturnInventory({ request, receiptItems: req.body.receiptItems, shopId: req.tenantId, userId: req.user?._id, session });
                 restored = receipt.restored; restoredLogs = receipt.logs;
             }
-            if (status === 'Refunded') {
-                request.refund = {
-                    ...(request.refund?.toObject ? request.refund.toObject() : request.refund || {}),
-                    status: 'Refunded',
-                    refundedAt: request.refund?.refundedAt || new Date(),
-                    updatedBy: req.user?._id
-                };
-                const restoreResult = await settleReturnRefund({
-                    request,
-                    shopId: req.tenantId,
-                    userId: req.user?._id,
-                    session
-                });
-                restored = restoreResult.restored;
-                restoredLogs = restoreResult.logs || [];
-            }
-
             await request.save({ session });
         });
         await reportingCache.delPattern(`admin:dashboard-overview:${req.tenantId}:*`);
@@ -325,95 +314,21 @@ exports.updateReturnStatus = async (req, res) => {
     }
 };
 
+// Preserve the old endpoint for a stable denial without accepting payment
+// references, notes, manually selected statuses or any other evidence.
 exports.updateReturnRefund = async (req, res) => {
-    const session = await mongoose.startSession();
-
     try {
-        const { status, amount, shippingAmount, taxAmount, method, reference, note } = req.body;
-        let request, before, restored, restoredLogs;
-        await session.withTransaction(async () => {
-            request = await ReturnRequest.findOne({
-                _id: req.params.id,
-                shop_id: req.tenantId,
-                isDeleted: false
-            }).session(session);
-
-            if (!request) {
-                throw Object.assign(new Error('Return request not found'), { statusCode: 404 });
-            }
-
-            if (status === 'Refunded' && !['Received', 'Refunded'].includes(request.status)) {
-                throw Object.assign(new Error('Receive the returned items before completing their refund.'), { statusCode: 400 });
-            }
-            assertUnsettled(request);
-            before = { refund: request.refund?.toObject ? request.refund.toObject() : request.refund };
-            request.refund = {
-                ...(request.refund?.toObject ? request.refund.toObject() : request.refund || {}),
-                status: status || request.refund?.status || 'Pending',
-                amount: amount === undefined ? request.refund?.amount : money(inputPaisa(amount)),
-                shippingAmount: shippingAmount === undefined ? request.refund?.shippingAmount : money(inputPaisa(shippingAmount)),
-                taxAmount: taxAmount === undefined ? request.refund?.taxAmount : money(inputPaisa(taxAmount)),
-                method: method !== undefined ? method : request.refund?.method || '',
-                reference: reference !== undefined ? reference : request.refund?.reference || '',
-                note: note !== undefined ? note : request.refund?.note || '',
-                refundedAt: status === 'Refunded' ? new Date() : request.refund?.refundedAt || null,
-                updatedBy: req.user?._id
-            };
-
-            restored = false;
-            restoredLogs = [];
-            if (request.refund.status === 'Refunded') {
-                request.status = 'Refunded';
-                const restoreResult = await settleReturnRefund({
-                    request,
-                    shopId: req.tenantId,
-                    userId: req.user?._id,
-                    session
-                });
-                restored = restoreResult.restored;
-                restoredLogs = restoreResult.logs || [];
-            }
-
-            request.updatedBy = req.user?._id;
-            await request.save({ session });
-        });
-        await reportingCache.delPattern(`admin:dashboard-overview:${req.tenantId}:*`);
-
-        await Promise.all([
-            enqueueLowStockAlertsForLogs(restoredLogs),
-            logAudit({
-                req,
-                shop_id: req.tenantId,
-                action: 'return.refund_updated',
-                entityType: 'ReturnRequest',
-                entityId: request._id,
-                entityLabel: `Return #${String(request._id).slice(-6).toUpperCase()}`,
-                severity: request.refund.status === 'Refunded' ? 'warning' : 'info',
-                before,
-                after: {
-                    refund: request.refund,
-                    status: request.status,
-                    inventoryRestored: restored
-                }
-            }),
-            createNotification({
-                shop_id: req.tenantId,
-                type: 'refund',
-                title: 'Refund updated',
-                message: `Refund for return #${String(request._id).slice(-6).toUpperCase()} is ${request.refund.status}.`,
-                entityType: 'ReturnRequest',
-                entityId: request._id,
-                severity: request.refund.status === 'Refunded' ? 'success' : 'info'
-            })
-        ]);
-
-        res.status(200).json({ success: true, message: 'Refund updated', data: request });
+        const request = await ReturnRequest.findOne({
+            _id: req.params.id, shop_id: req.tenantId, isDeleted: false
+        }).select('status refund.status refund.financialFactId refund.refundedAt').lean();
+        if (!request) return res.status(404).json({ success: false, error: 'Return request not found' });
+        assertUnsettled(request);
+        return res.status(400).json({ success: false, code: 'FINANCE_APPROVAL_REQUIRED',
+            error: 'Refunds require verified collection, review of the paid value and two finance approvals.' });
     } catch (err) {
-        if (session.inTransaction()) await session.abortTransaction();
-        console.error('Update return refund error:', err);
-        res.status(err.statusCode || 400).json({ success: false, error: err.message || 'Failed to update refund details' });
-    } finally {
-        session.endSession();
+        const locked = err.statusCode === 409;
+        return res.status(locked ? 409 : 400).json({ success: false,
+            error: locked ? 'A completed refund is locked.' : 'Unable to review the refund.' });
     }
 };
 

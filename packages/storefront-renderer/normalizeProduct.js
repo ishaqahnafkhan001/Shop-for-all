@@ -1,3 +1,4 @@
+import money from '../storefront-theme/money.cjs';
 import dimensions from '../storefront-theme/variantDimensions.cjs';
 
 // Display snapshots are advisory; order prices are always recomputed by the server.
@@ -15,6 +16,13 @@ export const getValidPrice = (...values) => {
 export const getCartItemPrice = (item = {}) => (
     getValidPrice(item.cartPrice, item.finalPrice, item.sellingPrice, item.pricing?.sellingPrice) ?? 0
 );
+
+export const getCartSubtotal = items => {
+    try {
+        const amounts = items.map(item => money.multiply(money.parseTaka(getCartItemPrice(item)), item.quantity));
+        return money.toTaka(money.add(...amounts));
+    } catch { return null; }
+};
 
 export const getCartItemOriginalPrice = (item = {}) => (
     getValidPrice(item.selectedVariant?.pricing?.price, item.selectedVariant?.priceOverride,
@@ -45,7 +53,7 @@ export const normalizeProduct = (raw) => {
 
     const sellingPrice = raw?.pricing?.sellingPrice ?? raw?.sellingPrice ?? 0;
     const discount     = raw?.pricing?.discount     ?? raw?.discount     ?? 0;
-    const finalPrice   = raw?.finalPrice ?? Math.round(sellingPrice - (sellingPrice * discount) / 100);
+    const finalPrice   = raw?.finalPrice ?? money.displayPrice(sellingPrice, discount);
     const normalizedVariants = (raw?.variants || []).map(variant => ({
         ...variant,
         stock: variant?.inventory?.stock ?? variant?.stock ?? 0,
@@ -156,17 +164,15 @@ export function getProductPresentation(product, selectedAttributes = {}) {
         : (product?.variants?.length ? 0 : product?.stock ?? 0);
     const baseOriginalPrice = getValidPrice(currentVariant?.pricing?.price, currentVariant?.priceOverride, product?.sellingPrice) ?? 0;
     const productDiscount = product?.discount ?? 0;
-    const productDiscountPrice = Math.round(baseOriginalPrice - (baseOriginalPrice * productDiscount) / 100);
+    const productDiscountPrice = money.displayPrice(baseOriginalPrice, productDiscount);
     const scheduledSale = product?.scheduledSale || null;
     const scheduledSalePrice = scheduledSale
-        ? (scheduledSale.discountType === 'fixed'
-            ? Math.max(0, Math.round(productDiscountPrice - Number(scheduledSale.discountValue || 0)))
-            : Math.max(0, Math.round(productDiscountPrice - ((productDiscountPrice * Number(scheduledSale.discountValue || 0)) / 100))))
+        ? money.displayPrice(productDiscountPrice, scheduledSale.discountValue ?? 0, scheduledSale.discountType === 'fixed')
         : null;
-    const displayFinalPrice = scheduledSalePrice !== null ? scheduledSalePrice : productDiscountPrice;
+    const displayFinalPrice = product?.pricingHold ? null : (scheduledSale ? scheduledSalePrice : productDiscountPrice);
     const displayDiscount = scheduledSalePrice !== null && productDiscountPrice > 0
         ? Math.round(((productDiscountPrice - scheduledSalePrice) / productDiscountPrice) * 100)
         : productDiscount;
 
-    return { availableAttributes, currentVariant, displayStock, baseOriginalPrice, displayFinalPrice, displayDiscount };
+    return { availableAttributes, currentVariant, displayStock: displayFinalPrice === null ? 0 : displayStock, baseOriginalPrice, displayFinalPrice, displayDiscount };
 }

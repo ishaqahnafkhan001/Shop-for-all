@@ -1,3 +1,4 @@
+const { displayPrice, parseTaka, discountedPrice } = require('../services/finance/money');
 const mongoose = require('mongoose');
 const { Schema } = mongoose;
 
@@ -193,11 +194,29 @@ const productSchema = new Schema({
     toObject: { virtuals: true }
 });
 
+// Reject new malformed prices. A stock or metadata update must not reprice a legacy item.
+productSchema.pre('validate', function () {
+    if (!this.isNew && !this.isModified('pricing') &&
+        !this.modifiedPaths().some(key => /^variants\.\d+\.(pricing|priceOverride)(\.|$)/.test(key))) return;
+    if (this.pricing?.sellingPrice == null) return;
+    const discount = this.pricing.discount ?? 0;
+    discountedPrice(this.pricing.sellingPrice, discount);
+    if (this.pricing.buyingPrice != null) parseTaka(this.pricing.buyingPrice);
+    for (const variant of this.variants || []) {
+        for (const value of [variant.priceOverride, variant.pricing?.price]) {
+            if (value != null) discountedPrice(value, discount);
+        }
+        for (const value of [variant.pricing?.costPrice, variant.pricing?.compareAtPrice]) {
+            if (value != null) parseTaka(value);
+        }
+    }
+});
+
 productSchema.virtual('finalPrice').get(function () {
     if (!this.pricing) return undefined;
     const discount = this.pricing.discount || 0;
     const price = this.pricing.sellingPrice;
-    return Math.round(price - (price * discount) / 100);
+    return displayPrice(price, discount);
 });
 
 productSchema.virtual('totalStock').get(function () {

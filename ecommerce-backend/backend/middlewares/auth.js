@@ -45,6 +45,7 @@ const attachUserFromToken = async (req, token) => {
             // on a session bound to this account. Token issuance alone is insufficient.
             if (legacyUser.account_id && String(legacyUser.account_id) === String(account._id)) {
                 req.platformAuthTime = decoded.authTime;
+                req.platformSessionVersion = decoded.sessionVersion;
             }
         } else {
             const membership = await ShopMembership.findOne({

@@ -1,3 +1,4 @@
+const { discountedPrice } = require('../services/finance/money');
 const { sendAiOperationError } = require('../services/ai/aiHttpErrors');
 const Product = require('../models/Product');
 const Order = require('../models/Order');
@@ -1190,7 +1191,7 @@ const catalogVariantPreview = (product, previous) => product.variants.map((varia
     const price = (v, p) => v.pricing?.price ?? v.priceOverride ?? p.sellingPrice;
     const before = price(old, previous.pricing);
     const after = price(variant, product.pricing);
-    const discounted = (amount, discount) => Math.round(amount - amount * (discount || 0) / 100);
+    const discounted = (amount, discount) => discountedPrice(amount, discount ?? 0);
     return {
         sku: variant.sku, label: (variant.attributes || []).map(a => a.name + ': ' + a.value).join(' / ') || 'Default',
         before, after, override: (variant.pricing?.price ?? variant.priceOverride) != null,

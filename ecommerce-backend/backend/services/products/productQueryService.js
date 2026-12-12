@@ -1,3 +1,4 @@
+const { displayPrice } = require('../finance/money');
 const mongoose = require('mongoose');
 const Product = require('../../models/Product');
 const { assertHistoricalSlugAvailable } = require('../seo/slugRedirectService');
@@ -86,7 +87,7 @@ const addComputedProductFields = (product) => {
 
     return {
         ...product,
-        finalPrice: Math.round(sellingPrice - ((sellingPrice * discount) / 100))
+        finalPrice: displayPrice(sellingPrice, discount)
     };
 };
 

@@ -35,7 +35,8 @@ test('application role admits scoped data writes and rejects effective DDL, ledg
     await verifyPrivileges(auth([reads, resource('orders', 'insert', 'update')]));
     await assert.rejects(verifyPrivileges(auth([reads], [])), deny);
     for (const extra of [
-        resource('', 'insert'), resource('orders', 'createIndex'), resource('orders', 'dropIndex'),
+        resource('financeentries', 'update'), resource('financeentries', 'remove'),
+        resource('financialfacts', 'update'), resource('', 'insert'), resource('orders', 'createIndex'), resource('orders', 'dropIndex'),
         resource('jobs', 'collMod'), resource(metadata, 'update'), resource(metadata, 'remove'),
         { resource: { anyResource: true }, actions: ['find'] },
         { resource: { db: 'other', collection: '' }, actions: ['find'] }

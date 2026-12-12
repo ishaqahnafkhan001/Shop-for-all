@@ -1,7 +1,7 @@
 "use client";
 import React, { createContext, useContext, useState, useEffect, useMemo } from 'react';
 import { toast } from 'react-hot-toast';
-import { getCartItemPrice } from '@scaleup/storefront-renderer/product-data';
+import { getCartSubtotal } from '@scaleup/storefront-renderer/product-data';
 
 const CartContext = createContext();
 
@@ -109,10 +109,7 @@ export const CartProvider = ({ children, subdomain }) => {
     const cartCount = cartItems.reduce((total, item) => total + item.quantity, 0);
 
     // Preserve a valid zero in the selected price snapshot.
-    const cartTotal = cartItems.reduce((total, item) => {
-        const activePrice = getCartItemPrice(item);
-        return total + (activePrice * item.quantity);
-    }, 0);
+    const cartTotal = getCartSubtotal(cartItems);
 
     return (
         <CartContext.Provider

@@ -1,5 +1,6 @@
+const { displayPrice } = require('../finance/money');
 // Apply effective-price filters after scheduled-sale pricing and before pagination.
-const effectivePrice = product => Number(product.finalPrice ?? product.salePrice ?? product.pricing?.salePrice ?? Math.round(Number(product.pricing?.sellingPrice || 0) * (1 - Number(product.pricing?.discount || 0) / 100)));
+const effectivePrice = product => Number(product.finalPrice ?? product.salePrice ?? product.pricing?.salePrice ?? displayPrice(product.pricing?.sellingPrice ?? 0, product.pricing?.discount ?? 0) ?? NaN);
 const filterCollectionProducts = (products, filters = {}) => {
     const minimum = filters.minPrice === '' || filters.minPrice == null ? null : Number(filters.minPrice);
     const maximum = filters.maxPrice === '' || filters.maxPrice == null ? null : Number(filters.maxPrice);

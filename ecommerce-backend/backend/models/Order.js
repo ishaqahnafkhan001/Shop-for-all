@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const { initializeCod } = require('../services/orders/codPolicy');
 const { Schema } = mongoose;
+const { createSnapshot, accepted } = require('../services/finance/accepted');
 
 /**
  * 🔹 Order Item Snapshot
@@ -374,6 +375,9 @@ const orderSchema = new Schema({
         }
     },
 
+    financeRevision: { type: Number, default: 0, min: 0, validate: Number.isSafeInteger },
+    acceptedPricing: { type: Schema.Types.Mixed, immutable: true },
+
     pricing: {
         subtotal: {
             type: Number,
@@ -545,7 +549,15 @@ orderSchema.pre('validate', function () {
     if (!this.pricing) {
         throw new Error('Order pricing is required');
     }
-    if (this.isNew) initializeCod(this);
+    if (this.isNew) {
+        initializeCod(this);
+        this.acceptedPricing = createSnapshot(this);
+    } else if (this.isModified('acceptedPricing')) {
+        throw new Error('Accepted pricing cannot be replaced.');
+    } else if (this.acceptedPricing && ['items', 'pricing', 'promotion', 'shipping.cost', 'payment.codLiabilityPaisa']
+        .some(key => this.isModified(key))) {
+        accepted(this);
+    }
 
     const subtotal = Number(this.pricing.subtotal || 0);
     const discount = Number(this.pricing.discount || 0);
@@ -561,6 +573,21 @@ orderSchema.pre('validate', function () {
 
     if (!Number.isFinite(total) || total < 0) {
         throw new Error('Order total cannot be negative');
+    }
+});
+
+// Mixed snapshots must not be edited through a dotted update or a pipeline.
+orderSchema.pre(['updateOne', 'findOneAndUpdate', 'updateMany'], function () {
+    const update = this.getUpdate() || {};
+    const protectedKey = key => key === 'acceptedPricing' || key.startsWith('acceptedPricing.');
+    const unsafe = Array.isArray(update) ? update.some(stage =>
+        Object.entries(stage).some(([operator, fields]) =>
+            !['$set', '$addFields'].includes(operator) || Object.keys(fields).some(protectedKey)))
+        : Object.entries(update).some(([key, fields]) =>
+        protectedKey(key) || (key.startsWith('$') && Object.keys(fields || {}).some(protectedKey)) ||
+        (key === '$rename' && Object.values(fields || {}).some(value => protectedKey(String(value)))));
+    if (unsafe) {
+        throw new Error('Accepted pricing cannot be updated.');
     }
 });
 

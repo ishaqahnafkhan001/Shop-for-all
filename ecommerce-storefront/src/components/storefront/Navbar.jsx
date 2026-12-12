@@ -1,5 +1,6 @@
 "use client";
 
+import money from '@scaleup/storefront-theme/money';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import API from '@/api/api';
@@ -11,7 +12,7 @@ import { ReferenceStorefrontHeader } from './ReferenceStorefront';
 const normalizeSearchProduct = (p) => {
     const sellingPrice = p?.pricing?.sellingPrice ?? p?.sellingPrice ?? 0;
     const discount = p?.pricing?.discount ?? p?.discount ?? 0;
-    const finalPrice = p?.finalPrice ?? Math.round(sellingPrice - (sellingPrice * (discount / 100)));
+    const finalPrice = p?.finalPrice ?? money.displayPrice(sellingPrice, discount);
 
     return {
         ...p,

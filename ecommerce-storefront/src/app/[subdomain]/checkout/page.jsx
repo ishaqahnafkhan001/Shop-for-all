@@ -21,7 +21,7 @@ import {
     CheckoutPageShell,
     CheckoutSuccessState,
 } from "./components/CheckoutSections";
-import { getCartItemPrice, refreshCartItemPrice } from "@scaleup/storefront-renderer/product-data";
+import { getCartItemPrice, getCartSubtotal, refreshCartItemPrice } from "@scaleup/storefront-renderer/product-data";
 import { useCheckoutCartProducts } from "./hooks/useCheckoutCartProducts";
 import { useCheckoutCoupon } from "./hooks/useCheckoutCoupon";
 import { useCheckoutFormState } from "./hooks/useCheckoutFormState";
@@ -105,7 +105,7 @@ export default function CheckoutPage({ params }) {
         });
         return () => { cancelled = true; };
     }, [subdomain]);
-    const cartTotal = cartItems.reduce((sum, item) => sum + getCartItemPrice(item) * item.quantity, 0);
+    const cartTotal = getCartSubtotal(cartItems);
     const {
         promotionCode,
         setPromotionCode,
@@ -213,6 +213,11 @@ export default function CheckoutPage({ params }) {
         if (authLoading || pending || (receipt?.subdomain === subdomain && receipt.customerId === customerId)) return false;
         if (cartItems.length === 0) {
             toast.error("Your cart is empty");
+            return false;
+        }
+
+        if (cartTotal === null || (delivery.quote && totalAmount === null)) {
+            toast.error("Review the prices in your cart before placing this order.");
             return false;
         }
 

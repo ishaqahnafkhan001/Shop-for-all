@@ -1,3 +1,4 @@
+import money from '@scaleup/storefront-theme/money';
 import { cleanTextForMeta, getImageUrlFromValue, getImageAltFromValue, getProductImageAlt } from '@scaleup/storefront-renderer/media';
 export { cleanTextForMeta, getImageUrlFromValue, getImageAltFromValue, getProductImageAlt } from '@scaleup/storefront-renderer/media';
 import {
@@ -623,7 +624,7 @@ const productPrice = (product = {}) => {
     if (Number.isFinite(authoritativeSalePrice) && authoritativeSalePrice >= 0) return authoritativeSalePrice;
     const sellingPrice = Number(product?.pricing?.sellingPrice ?? product?.sellingPrice ?? product?.price ?? 0);
     const discount = Number(product?.pricing?.discount ?? product?.discount ?? 0);
-    return discount > 0 ? Math.round(sellingPrice - (sellingPrice * discount / 100)) : sellingPrice;
+    return money.displayPrice(sellingPrice, discount);
 };
 
 const productStock = (product = {}) => {

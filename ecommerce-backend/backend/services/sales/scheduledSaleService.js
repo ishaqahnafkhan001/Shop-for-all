@@ -1,3 +1,4 @@
+const { parseTaka, toTaka, discountedPrice } = require('../finance/money');
 const mongoose = require('mongoose');
 
 const ScheduledSale = require('../../models/ScheduledSale');
@@ -297,27 +298,20 @@ const getCollectionMembershipForProducts = async ({ shopId, productIds = [], ses
 
 const getBaseFinalPrice = (product = {}, variant = null) => {
     const variantPrice = variant?.pricing?.price ?? variant?.priceOverride;
-    const sellingPrice = Number.isFinite(Number(variantPrice))
-        ? Number(variantPrice)
-        : Number(product.pricing?.sellingPrice ?? product.sellingPrice ?? 0);
-    const discount = Number(product.pricing?.discount ?? product.discount ?? 0) || 0;
-    return Math.max(0, Math.round(sellingPrice - ((sellingPrice * discount) / 100)));
+    const sellingPrice = variantPrice ?? product.pricing?.sellingPrice ?? product.sellingPrice ?? 0;
+    return discountedPrice(sellingPrice, product.pricing?.discount ?? product.discount ?? 0);
 };
 
 const calculateSalePrice = ({ basePrice, sale }) => {
-    const price = Number(basePrice) || 0;
-    if (!sale || price <= 0) return price;
+    if (!sale) return basePrice;
     if (sale.discountType === 'fixed') {
-        return Math.max(0, Math.round(price - Number(sale.discountValue || 0)));
+        return toTaka(Math.max(0, parseTaka(basePrice) - parseTaka(sale.discountValue)));
     }
-    return Math.max(0, Math.round(price - ((price * Number(sale.discountValue || 0)) / 100)));
+    return discountedPrice(basePrice, sale.discountValue);
 };
 
-const calculateSaleDiscount = ({ basePrice, sale }) => {
-    const price = Number(basePrice) || 0;
-    const effectivePrice = calculateSalePrice({ basePrice: price, sale });
-    return Math.max(0, price - effectivePrice);
-};
+const calculateSaleDiscount = ({ basePrice, sale }) =>
+    toTaka(parseTaka(basePrice) - parseTaka(calculateSalePrice({ basePrice, sale })));
 
 const saleAppliesToProduct = (sale = {}, product = {}, collectionMembership = new Map()) => {
     const productId = product?._id;
@@ -378,7 +372,7 @@ const buildPricingResult = ({ product, variant = null, sales = [], quantity = 1,
     const basePrice = getBaseFinalPrice(product, variant);
     const best = getBestSaleForProduct({ product, variant, sales, collectionMembership });
     const effectivePrice = best ? best.salePrice : basePrice;
-    const discountAmount = Math.max(0, basePrice - effectivePrice);
+    const discountAmount = toTaka(parseTaka(basePrice) - parseTaka(effectivePrice));
 
     return {
         basePrice,
@@ -397,7 +391,14 @@ const buildPricingResult = ({ product, variant = null, sales = [], quantity = 1,
 };
 
 const applyScheduledSaleToProduct = (product = {}, sales = [], collectionMembership = new Map()) => {
-    const best = getBestSaleForProduct({ product, sales, collectionMembership });
+    let best;
+    try { best = getBestSaleForProduct({ product, sales, collectionMembership }); }
+    catch (error) {
+        if (error.code !== 'COLLECTION_HOLD') throw error;
+        // Keep the catalog readable when one historical offer cannot be priced.
+        // The actual checkout uses getBestSaleForProduct directly and rejects it.
+        return { ...product, pricingHold: true, finalPrice: null };
+    }
     if (!best) return product;
 
     const saleSnapshot = {
