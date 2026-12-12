@@ -32,6 +32,8 @@ jobs:
       - name: Install storefront dependencies for component tests
         working-directory: ecommerce-storefront
         run: npm ci
+      - name: Install admin test bundler deps
+        run: npm ci --prefix ../../ecommerce-admin
       - name: Test
         run: npm test
         env:
