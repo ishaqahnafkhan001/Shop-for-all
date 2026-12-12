@@ -4,9 +4,9 @@ const { createNotification } = require('./notificationService');
 const { enqueueJob } = require('./jobQueueService');
 const {
     getVendorAdminEmails,
-    sendVendorNotificationEmail,
     buildVendorEventEmail
 } = require('./vendorNotificationEmailService');
+const mail = require('./vendorNotificationEmailService');
 const logger = require('./logger');
 const { hasFeature } = require('./shops/featureAccessService');
 const { assertJobEntitlementStillValid } = require('./workers/jobEntitlementService');
@@ -329,17 +329,7 @@ const processLowStockAlertJob = async (job) => {
         }
     });
 
-    let recipients = await getVendorAdminEmails(job.shop_id);
-    if (recipients.length === 0) {
-        const fallbackEmail = String(process.env.ADMIN_EMAIL_USER || '').trim();
-        logger.warn('low_stock_alert_no_vendor_email', {
-            jobId: job._id,
-            shopId: job.shop_id,
-            fallbackRecipientUsed: Boolean(fallbackEmail)
-        });
-        recipients = fallbackEmail ? [fallbackEmail] : [];
-    }
-
+    const recipients = await getVendorAdminEmails(job.shop_id);
     if (recipients.length === 0) {
         logger.warn('low_stock_alert_no_recipient', {
             jobId: job._id,
@@ -372,7 +362,7 @@ const processLowStockAlertJob = async (job) => {
         job,
         feature: 'lowStockAlerts'
     });
-    await sendVendorNotificationEmail({
+    await mail.sendVendorNotificationEmail({
         to: recipients,
         idempotencyKey: `inventory.low_stock:${job._id}`,
         subject: `Low stock warning: ${productTitle}`,

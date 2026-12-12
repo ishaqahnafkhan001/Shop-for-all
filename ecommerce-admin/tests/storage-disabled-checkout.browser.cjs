@@ -94,7 +94,8 @@ test('checkout without Web Storage recovers a lost order, re-verifies expired gu
             // Keep the owned proxy and request intact. Discard only its reply.
             const target = new URL(route.request().url());
             target.hostname = '127.0.0.1';
-            const response = await route.fetch({ url: target.href, headers: await route.request().allHeaders(), maxRedirects: 0 });
+            const headers = { ...await route.request().allHeaders(), host: new URL(origin).host };
+            const response = await route.fetch({ url: target.href, headers, maxRedirects: 0 });
             httpStatus = response.status();
             orderId = (await response.json()).orderId;
             await route.abort('connectionclosed');

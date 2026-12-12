@@ -25,7 +25,9 @@ async function start() {
         await frontend.listen();
     } else if (kind === 'storefront') {
         const next = require(path.resolve('node_modules/next'));
-        const app = next({ dev: false, dir: process.cwd(), hostname, port });
+        // Advertise the fixture's public host during Next rewrites. The listener
+        // remains bound to numeric loopback and no external DNS is consulted.
+        const app = next({ dev: false, dir: process.cwd(), hostname: 'launchshopa.localhost', port });
         await app.prepare();
         const frontend = http.createServer(app.getRequestHandler());
         frontend.listen(port, hostname);

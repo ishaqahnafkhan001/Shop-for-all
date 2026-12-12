@@ -37,7 +37,8 @@ test('guest checkout recovers a lost acknowledgement after reload, despite stora
             // localhost. Keep the same owned Next proxy, headers and POST body.
             const target = new URL(route.request().url());
             target.hostname = '127.0.0.1';
-            const response = await route.fetch({ url: target.href, headers: await route.request().allHeaders(), maxRedirects: 0 });
+            const headers = { ...await route.request().allHeaders(), host: new URL(origin).host };
+            const response = await route.fetch({ url: target.href, headers, maxRedirects: 0 });
             httpStatus = response.status();
             orderId = (await response.json()).orderId;
             // Drop the response only after the actual commit acknowledgement.

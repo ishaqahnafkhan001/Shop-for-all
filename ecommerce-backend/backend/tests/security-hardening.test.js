@@ -370,8 +370,8 @@ test('low stock warnings are queued, tenant-scoped, and sent only on threshold c
     assert.match(service, /createNotification\(\{[\s\S]*type:\s*'inventory'/);
     assert.match(service, /getVendorAdminEmails/);
     assert.match(service, /sendVendorNotificationEmail/);
-    assert.match(service, /ADMIN_EMAIL_USER/);
-    assert.match(service, /fallbackRecipientUsed/);
+    assert.doesNotMatch(service, /ADMIN_EMAIL_USER|fallbackRecipientUsed/);
+    assert.match(service, /low_stock_alert_no_recipient/);
     assert.match(service, /low_stock_alert_sent/);
     assert.match(notificationModel, /'inventory'/);
     assert.match(worker, /\[LOW_STOCK_ALERT_QUEUE\]: processLowStockAlertJob/);

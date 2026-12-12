@@ -17,3 +17,7 @@ Every list, count, read, bulk read and deletion is tenant-, recipient- and topic
 ## Local evidence
 
 The guarded Node 22 run combined `response-privacy.integration.test.js`, `credential-recovery.integration.test.js` and `auth-rbac-privacy.integration.test.js`. All 15 cases passed. The response suite exercises actual HTTP routes and synthetic retained rows, including direct mutation requests, an unauthorized topic filter, a revoked grant, a foreign product reference, a SuperAdmin broadcast, unrelated support assignments and both allowed and denied reader roles. This is local evidence for the named paths. It does not verify provider delivery, historical record classification or deployment.
+
+## Inventory delivery recheck
+
+CO-33 had a second delivery path outside the interactive inbox. With no current recipients it could use the environment's administrative sender mailbox. The worker now skips email when there is no linked active owner. The isolated worker test delivers to the correct shop owner, suspends the membership, repeats with a synthetic platform mailbox configured and observes no further send. No real email was sent.

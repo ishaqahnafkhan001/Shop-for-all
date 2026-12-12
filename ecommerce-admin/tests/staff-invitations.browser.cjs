@@ -51,7 +51,12 @@ test('merchant invites, recipient enrolls on mobile and a grant edit invalidates
     const card = page.getByRole('group', { name: 'Staff member ' + email });
     await card.locator('summary').click();
     const edit = page.waitForResponse(r => r.url().endsWith('/permissions') && r.request().method() === 'PATCH');
-    await card.getByRole('checkbox', { name: 'Products', exact: true }).uncheck();
+    // The controlled field changes only once the permission write commits.
+    const box = card.getByRole('checkbox', { name:'Products', exact:true });
+    assert.equal(await box.isChecked(), true);
+    await box.click();
     assert.equal((await edit).status(), 200);
+    await card.getByRole('checkbox', { name:'Products', exact:true, checked:false }).waitFor();
+    assert.equal(await box.isChecked(), false);
     assert.equal(await access(), 401);
 });
