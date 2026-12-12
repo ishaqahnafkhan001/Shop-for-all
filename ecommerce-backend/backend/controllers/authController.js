@@ -414,13 +414,12 @@ exports.registerVendor = async (req, res) => {
                 consume: true
             });
 
-        const legacyOtpResult = otpChannel === 'email' && !otpResult.success
-            ? await consumeRegistrationOtp({ email: cleanEmail, otp, session })
-            : null;
-
-        if (!otpResult.success && !legacyOtpResult?.success) {
+        // VendorSignup asks for a vendor-specific proof. A customer sign-up
+        // code for the same address never grants a vendor membership.
+        if (!otpResult.success) {
             await session.abortTransaction();
             return res.status(400).json({
+                success: false, code: 'INVALID_OTP',
                 error: otpResult.error
             });
         }
@@ -569,9 +568,13 @@ exports.registerVendor = async (req, res) => {
             });
         }
 
-        res.status(500).json({
-            error: 'Registration failed'
-        });
+        if (err.code === 11000 || err.hasErrorLabel?.('TransientTransactionError')) {
+            return res.status(409).json({
+                success: false, code: 'REGISTRATION_CONFLICT',
+                error: 'Registration could not be completed. Please check your registration status.'
+            });
+        }
+        res.status(500).json({ error: 'Registration failed' });
     } finally {
         session.endSession();
     }
@@ -650,18 +653,28 @@ exports.registerCustomer = async (req, res) => {
 
         const salt = await bcrypt.genSalt(10);
         const hashedPassword = account?.passwordHash || await bcrypt.hash(password, salt);
+        // The verified email and enrollment commit in the same transaction.
+        const emailVerifiedAt = account?.emailVerified ? account.emailVerifiedAt || new Date() : new Date();
 
         if (!account) {
             const [newAccount] = await Account.create([{
                 fullName,
                 email: cleanEmail,
+                emailVerified: true,
+                emailVerifiedAt,
                 passwordHash: hashedPassword
             }], { session });
             account = newAccount;
+        } else if (!account.emailVerified) {
+            account.emailVerified = true;
+            account.emailVerifiedAt = emailVerifiedAt;
+            await account.save({ session });
         }
 
         if (existingShopCustomer) {
             existingShopCustomer.fullName = fullName;
+            existingShopCustomer.emailVerified = true;
+            existingShopCustomer.emailVerifiedAt = emailVerifiedAt;
             existingShopCustomer.password = hashedPassword;
             existingShopCustomer.phone = value.phone || existingShopCustomer.phone || '';
             existingShopCustomer.status = 'Active';
@@ -708,6 +721,8 @@ exports.registerCustomer = async (req, res) => {
             shopId: targetShop._id,
             role: 'Customer',
             fullName,
+            emailVerified: true,
+            emailVerifiedAt,
             phone: value.phone || '',
             passwordHash: hashedPassword,
             session
@@ -734,8 +749,8 @@ exports.registerCustomer = async (req, res) => {
         });
 
     } catch (err) {
-        await session.abortTransaction();
-        console.error('Register Customer Error:', err);
+        if (session.inTransaction()) await session.abortTransaction();
+        console.error('Register Customer Error:', { code: err?.code || 'REGISTRATION_ERROR' });
 
         if (err.code === 11000 && err.keyPattern?.email) {
             return res.status(409).json({

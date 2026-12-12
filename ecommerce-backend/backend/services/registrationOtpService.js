@@ -75,8 +75,9 @@ const consumeRegistrationOtp = async ({ email, otp, session }) => {
     });
 
     if (modernResult.success) return { success: true };
+    if (!modernResult.missingChallenge) return { success: false, error: INVALID_OTP_RESPONSE };
 
-    const record = await OTP.findOne({ email: cleanEmail, purpose: PURPOSE }).session(session || null);
+    const record = await OTP.findOne({ email: cleanEmail, purpose: PURPOSE, key: null }).session(session || null);
     const now = new Date();
 
     if (
@@ -91,18 +92,22 @@ const consumeRegistrationOtp = async ({ email, otp, session }) => {
         return { success: false, error: INVALID_OTP_RESPONSE };
     }
 
-    const matches = verifyRegistrationOtpHash(cleanEmail, otp, record.otpHash);
-    if (!matches) {
-        record.attempts += 1;
-        await record.save({ session });
+    const live = {
+        _id: record._id, email: cleanEmail, purpose: PURPOSE, key: null,
+        otpHash: record.otpHash, usedAt: null, consumedAt: null,
+        expiresAt: { $gt: now },
+        $or: [{ attempts: { $lt: REGISTRATION_OTP_LIMITS.maxAttempts } }, { attempts: { $exists: false } }]
+    };
+    if (!verifyRegistrationOtpHash(cleanEmail, otp, record.otpHash)) {
+        await OTP.updateOne(live, { $inc: { attempts: 1 } }, { session: null });
         return { success: false, error: INVALID_OTP_RESPONSE };
     }
 
-    record.usedAt = now;
-    record.consumedAt = now;
-    await record.save({ session });
-
-    return { success: true };
+    const consumed = await OTP.updateOne(live,
+        { $set: { usedAt: now, consumedAt: now, verifiedAt: now } }, { session });
+    return consumed.modifiedCount === 1
+        ? { success: true }
+        : { success: false, error: INVALID_OTP_RESPONSE };
 };
 
 module.exports = {

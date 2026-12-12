@@ -176,6 +176,12 @@ const verifyOtp = async ({
     const record = await OTP.findOne({ key }).session(session || null);
     const now = new Date();
 
+    // A historical email record can be tried only when no keyed challenge
+    // exists. Never grant a second attempt against a different active proof.
+    if (!record && purpose === PURPOSES.legacyRegistration) {
+        return { success: false, error: INVALID_OTP_RESPONSE, code: 'INVALID_OTP', missingChallenge: true };
+    }
+
     if (
         !record ||
         !record.otpHash ||
@@ -190,13 +196,17 @@ const verifyOtp = async ({
     }
 
     if (!timingSafeEqualHex(hashValue(record.key || key, otp), record.otpHash)) {
+        // Rejected enrollment aborts. Keep the bounded failure increment
+        // outside that transaction, scoped to this exact, still-live code.
+        const registration = [PURPOSES.legacyRegistration, PURPOSES.vendorRegistrationEmail,
+            PURPOSES.vendorRegistrationPhone].includes(purpose);
         await OTP.updateOne(
             {
-                _id: record._id, key, consumedAt: null, usedAt: null,
+                _id: record._id, key, otpHash: record.otpHash, consumedAt: null, usedAt: null,
                 expiresAt: { $gt: now }, attempts: { $lt: record.maxAttempts || OTP_LIMITS.maxAttempts }
             },
             { $inc: { attempts: 1 } },
-            { session }
+            { session: registration ? null : session }
         );
         return { success: false, error: INVALID_OTP_RESPONSE, code: 'INVALID_OTP' };
     }
