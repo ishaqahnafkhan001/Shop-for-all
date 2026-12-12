@@ -1,4 +1,18 @@
-# Production remediation tracker · 12 December 2026
+# Production remediation tracker · 13 December 2026
+
+## Batch 5 · Release BLOCKED
+
+[Batch 5 summary](batch-05/14-BATCH-05-SUMMARY.md) · [Evidence](batch-05/verification-results.json) · [Register](10-ISSUE-STATUS.json) · [Open gates](batch-05/13-REMAINING-RELEASE-BLOCKERS.md)
+
+From f85ae4d, local checkpoints 96aa79b, eb6f0d6, 9455ee4, e0053be and 21e5a52 cover the commercial lifecycle, capacity, inventory, checkout, worker supervision, spending controls and final corrections. The disposable [development setup](batch-05/01-DEVELOPMENT-BOOTSTRAP.md) ran against 008-capacity. No existing database was migrated.
+
+|OPEN|BLOCKED|IN_PROGRESS|CONTAINED|FIXED_PENDING_REVIEW|VERIFIED|
+|---:|---:|---:|---:|---:|---:|
+|60|11|10|1|71|0|
+
+All 153 IDs and 108 launch flags remain. Of 35 updated assessments, 28 moved to fixed pending review, two retained that status, two retained blockers and three remain in progress including newly advanced CO-42. CO-05 remains contained. Mandatory pending review increased from 38 to 63. The other 45 still need implementation or containment resolution.
+
+Backend 886, admin 68, MongoDB 330, Chrome 21, P0 subset 13, models 79 and election cases two all passed locally. The rehearsal checked 440 indexes and 22 expected denials across four roles. Both lints and all builds passed. Same-stock p95 decreased in the [controlled pair](batch-05/09-CHECKOUT-PERFORMANCE.md), while p99 and two-shop p95 rose. No production capacity, hosted CI, real provider or supervision claim follows. Earlier entries describe their own checkpoints.
 
 ## Batch 4 · Release BLOCKED
 

@@ -1,5 +1,21 @@
 # Release gates
 
+## Batch 5 decision · 13 December 2026
+
+**BLOCKED.** The [current report](batch-05/14-BATCH-05-SUMMARY.md), [verification](batch-05/12-REGRESSION-VERIFICATION.md) and [remaining blockers](batch-05/13-REMAINING-RELEASE-BLOCKERS.md) supersede earlier decisions below. Preserve all 108 original launch flags. Forty-five still lack a complete implementation and 63 await review. Zero are formally verified.
+
+|Gate|Local evidence|Required before release|
+|---|---|---|
+|Commercial terms and existing orders|Versioned terms, immutable invoice snapshots, scoped recovery and independent holds|Review unsigned invoices, old restrictions and missing terms. Resolve cancelled fulfillment and tier exceptions.|
+|Capacity and reconciliation|Transactional admission, stable pages, versioned rollout and restricted retry|Inspect unresolved work, target revisions and historical leases. Approve overages and acceptable propagation delay.|
+|Inventory and checkout|Atomic movements, preserved reservations and paired 240-purchase runs|Reconcile legacy balances and flags. Repeat load testing with realistic topology and review longer tail latency.|
+|Database and identity|008-capacity on owned replicas, 79 models, 440 indexes, four roles and 22 denials|Require authorized preflight, backup and restore, grant separation, identity reconciliation and key custody. Keep receipts 001–007.|
+|Workers and operations|Backlog, lease, scheduler, readiness and outage cases passed|Observe the deployed supervisor, failover, alerts and stale job resolution. No automatic historical replay.|
+|Spending and providers|Provider doubles and separate admission ceilings exercised|No authorized paid AI, live courier or production finance activation. Qualify pricing, spending, private evidence, delivery and recovery independently. CO-05 stays contained.|
+|Acceptance|Local regression, both lints and all three builds passed|Require observed hosted CI, deployment-specific verification, review of the remaining register and independent acceptance.|
+
+The entries below record earlier checkpoint decisions.
+
 ## Batch 4 decision · 12 December 2026
 
 **BLOCKED.** The [current report](batch-04/13-BATCH-04-SUMMARY.md), [regression evidence](batch-04/11-SECURITY-REGRESSION-REPORT.md) and [outstanding gates](batch-04/12-REMAINING-BLOCKERS.md) supersede prior checkpoint decisions. Keep all 108 original launch flags. There are zero formal verifications.

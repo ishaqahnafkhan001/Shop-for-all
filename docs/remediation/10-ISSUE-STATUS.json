@@ -1648,7 +1648,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "L · Order, inventory and return lifecycle",
     "rootCause": "Stock reversal depends on a sellable catalog record.",
@@ -1746,6 +1746,51 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch05": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Removing a product could lose the stock identity of accepted orders.",
+      "rootCause": "Restoration depended on current catalog visibility.",
+      "implementedCorrection": "Preserve original inventory identity for reversal and hold missing ownership without fabricating stock.",
+      "modifiedFiles": [
+        "ecommerce-admin/src/pages/dashboard/CatalogTools.jsx",
+        "ecommerce-admin/src/pages/dashboard/products/EditProduct.jsx",
+        "ecommerce-backend/backend/controllers/inventory.js",
+        "ecommerce-backend/backend/controllers/orderController.js",
+        "ecommerce-backend/backend/controllers/productController.js",
+        "ecommerce-backend/backend/controllers/publicController.js",
+        "ecommerce-backend/backend/helpers/variantMatrix.js",
+        "ecommerce-backend/backend/models/Product.js",
+        "ecommerce-backend/backend/routes/inventory.js",
+        "ecommerce-backend/backend/services/checkout/checkoutCatalog.js",
+        "ecommerce-backend/backend/services/inventoryLowStockAlertService.js",
+        "ecommerce-backend/backend/services/inventoryQuantity.js",
+        "ecommerce-backend/backend/services/inventoryStockService.js",
+        "ecommerce-backend/backend/services/products/catalogImport.js",
+        "ecommerce-backend/backend/services/products/productVariantService.js",
+        "ecommerce-backend/backend/services/publicProductSerializer.js",
+        "ecommerce-backend/backend/services/returns/returnSettlementService.js"
+      ],
+      "positiveAndNegativeCoverage": "Archived cancellation restored original stock and retained reserved quantity. Unsupported ownership was denied.",
+      "regressionFiles": [
+        "ecommerce-backend/backend/tests/catalog-import.test.js",
+        "ecommerce-backend/backend/tests/database-indexes/checkout-workload.cjs",
+        "ecommerce-backend/backend/tests/integration/catalog-capacity.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/inventory-contract.integration.test.js",
+        "ecommerce-backend/backend/tests/inventory-stock.test.js",
+        "ecommerce-backend/backend/tests/storefront-release-hardening.test.js"
+      ],
+      "executedEvidence": [
+        "batch-05/08-INVENTORY-INVARIANTS.md",
+        "batch-05/12-REGRESSION-VERIFICATION.md",
+        "batch-05/verification-results.json"
+      ],
+      "migration": "008-capacity rehearsed on disposable replicas only. Production inspection, backup, restore test and approval outstanding.",
+      "operationalDependencies": "Reconcile reservation ownership, archived identities, variant activity flags and old movement receipts. Do not infer missing quantities or replay unknown outcomes.",
+      "residualRisk": "Review deleted legacy products and historical variant references.",
+      "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
+      "formalAcceptance": false
     }
   },
   {
@@ -2485,7 +2530,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "S · Subscription and entitlement management",
     "rootCause": "Role permissions and plan entitlements are enforced independently on equivalent data.",
@@ -2595,6 +2640,37 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch05": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Revenue and top products checked permissions without all required plan features.",
+      "rootCause": "Equivalent analytics routes enforced different capability checks.",
+      "implementedCorrection": "Apply current analytics feature and permission at revenue routes and require the additional top-products feature and inventory read at the ranking route.",
+      "modifiedFiles": [
+        "ecommerce-backend/backend/controllers/inventory.js",
+        "ecommerce-backend/backend/middlewares/billingGate.js",
+        "ecommerce-backend/backend/routes/inventory.js",
+        "ecommerce-backend/backend/services/billing/planAccessService.js",
+        "ecommerce-backend/backend/services/billing/subscriptionAccessResolver.js",
+        "ecommerce-backend/backend/services/shops/featureAccessService.js"
+      ],
+      "positiveAndNegativeCoverage": "Eligible vendor requests succeeded and Beginner received denials across all three routes. Inventory-only and analytics-only grants could not read rankings. Refreshing both grants allowed access on Pro and old sessions were revoked.",
+      "regressionFiles": [
+        "ecommerce-backend/backend/tests/integration/authority-boundaries.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/plan-work.integration.test.js",
+        "ecommerce-backend/backend/tests/subscription-policy.test.js"
+      ],
+      "executedEvidence": [
+        "batch-05/04-ENTITLEMENT-POLICY-MATRIX.md",
+        "batch-05/12-REGRESSION-VERIFICATION.md",
+        "batch-05/verification-results.json"
+      ],
+      "migration": "008-capacity rehearsed on disposable replicas only. Production inspection, backup, restore test and approval outstanding.",
+      "operationalDependencies": "Confirm tenant-specific grants and plan overrides with reviewed staff identities. No historical rewrite.",
+      "residualRisk": "Check live plan overrides and independently approve the response matrix.",
+      "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
+      "formalAcceptance": false
     }
   },
   {
@@ -3051,7 +3127,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "L · Order, inventory and return lifecycle",
     "rootCause": "A general persistence hook treats publication and explicit visibility as one state.",
@@ -3152,6 +3228,51 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch05": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "A stock-only operation could republish a hidden item.",
+      "rootCause": "Generic catalog saves coupled visibility and inventory.",
+      "implementedCorrection": "Use conditional balance changes without publication transitions. Preserve archive and hidden state during cancellation and receipt.",
+      "modifiedFiles": [
+        "ecommerce-admin/src/pages/dashboard/CatalogTools.jsx",
+        "ecommerce-admin/src/pages/dashboard/products/EditProduct.jsx",
+        "ecommerce-backend/backend/controllers/inventory.js",
+        "ecommerce-backend/backend/controllers/orderController.js",
+        "ecommerce-backend/backend/controllers/productController.js",
+        "ecommerce-backend/backend/controllers/publicController.js",
+        "ecommerce-backend/backend/helpers/variantMatrix.js",
+        "ecommerce-backend/backend/models/Product.js",
+        "ecommerce-backend/backend/routes/inventory.js",
+        "ecommerce-backend/backend/services/checkout/checkoutCatalog.js",
+        "ecommerce-backend/backend/services/inventoryLowStockAlertService.js",
+        "ecommerce-backend/backend/services/inventoryQuantity.js",
+        "ecommerce-backend/backend/services/inventoryStockService.js",
+        "ecommerce-backend/backend/services/products/catalogImport.js",
+        "ecommerce-backend/backend/services/products/productVariantService.js",
+        "ecommerce-backend/backend/services/publicProductSerializer.js",
+        "ecommerce-backend/backend/services/returns/returnSettlementService.js"
+      ],
+      "positiveAndNegativeCoverage": "A partial return credited only the received unit and left the listing hidden. Archive reversal retained visibility restrictions.",
+      "regressionFiles": [
+        "ecommerce-backend/backend/tests/catalog-import.test.js",
+        "ecommerce-backend/backend/tests/database-indexes/checkout-workload.cjs",
+        "ecommerce-backend/backend/tests/integration/catalog-capacity.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/inventory-contract.integration.test.js",
+        "ecommerce-backend/backend/tests/inventory-stock.test.js",
+        "ecommerce-backend/backend/tests/storefront-release-hardening.test.js"
+      ],
+      "executedEvidence": [
+        "batch-05/08-INVENTORY-INVARIANTS.md",
+        "batch-05/12-REGRESSION-VERIFICATION.md",
+        "batch-05/verification-results.json"
+      ],
+      "migration": "008-capacity rehearsed on disposable replicas only. Production inspection, backup, restore test and approval outstanding.",
+      "operationalDependencies": "Reconcile reservation ownership, archived identities, variant activity flags and old movement receipts. Do not infer missing quantities or replay unknown outcomes.",
+      "residualRisk": "Review prior unintentionally published records outside this batch.",
+      "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
+      "formalAcceptance": false
     }
   },
   {
@@ -3428,7 +3549,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "L · Order, inventory and return lifecycle",
     "rootCause": "Summary import and ordinary product creation have different write contracts.",
@@ -3523,6 +3644,51 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch05": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "CSV openings could lack movement history and unsupported columns were silently accepted.",
+      "rootCause": "Preview, application and inventory accounting had different field contracts.",
+      "implementedCorrection": "Use common validation, reject unsupported updates and insert scoped opening movements and the receipt in the transaction.",
+      "modifiedFiles": [
+        "ecommerce-admin/src/pages/dashboard/CatalogTools.jsx",
+        "ecommerce-admin/src/pages/dashboard/products/EditProduct.jsx",
+        "ecommerce-backend/backend/controllers/inventory.js",
+        "ecommerce-backend/backend/controllers/orderController.js",
+        "ecommerce-backend/backend/controllers/productController.js",
+        "ecommerce-backend/backend/controllers/publicController.js",
+        "ecommerce-backend/backend/helpers/variantMatrix.js",
+        "ecommerce-backend/backend/models/Product.js",
+        "ecommerce-backend/backend/routes/inventory.js",
+        "ecommerce-backend/backend/services/checkout/checkoutCatalog.js",
+        "ecommerce-backend/backend/services/inventoryLowStockAlertService.js",
+        "ecommerce-backend/backend/services/inventoryQuantity.js",
+        "ecommerce-backend/backend/services/inventoryStockService.js",
+        "ecommerce-backend/backend/services/products/catalogImport.js",
+        "ecommerce-backend/backend/services/products/productVariantService.js",
+        "ecommerce-backend/backend/services/publicProductSerializer.js",
+        "ecommerce-backend/backend/services/returns/returnSettlementService.js"
+      ],
+      "positiveAndNegativeCoverage": "Concurrent equal imports produced one receipt and matching movements. Injected insertion failure rolled back the file.",
+      "regressionFiles": [
+        "ecommerce-backend/backend/tests/catalog-import.test.js",
+        "ecommerce-backend/backend/tests/database-indexes/checkout-workload.cjs",
+        "ecommerce-backend/backend/tests/integration/catalog-capacity.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/inventory-contract.integration.test.js",
+        "ecommerce-backend/backend/tests/inventory-stock.test.js",
+        "ecommerce-backend/backend/tests/storefront-release-hardening.test.js"
+      ],
+      "executedEvidence": [
+        "batch-05/08-INVENTORY-INVARIANTS.md",
+        "batch-05/12-REGRESSION-VERIFICATION.md",
+        "batch-05/verification-results.json"
+      ],
+      "migration": "008-capacity rehearsed on disposable replicas only. Production inspection, backup, restore test and approval outstanding.",
+      "operationalDependencies": "Reconcile reservation ownership, archived identities, variant activity flags and old movement receipts. Do not infer missing quantities or replay unknown outcomes.",
+      "residualRisk": "Review historical imports without movement evidence.",
+      "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
+      "formalAcceptance": false
     }
   },
   {
@@ -4359,7 +4525,7 @@
     "originalReleaseGate": false,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "W · Worker durability and external integrations",
     "rootCause": "An alert is identified by stock level instead of a unique stock event.",
@@ -4459,6 +4625,51 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch05": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "A repeat manual threshold crossing could collide with the earlier low-stock intent.",
+      "rootCause": "Final quantity was used as operation identity.",
+      "implementedCorrection": "Use the keyed stock mutation to distinguish a new crossing from an idempotent retry.",
+      "modifiedFiles": [
+        "ecommerce-admin/src/pages/dashboard/CatalogTools.jsx",
+        "ecommerce-admin/src/pages/dashboard/products/EditProduct.jsx",
+        "ecommerce-backend/backend/controllers/inventory.js",
+        "ecommerce-backend/backend/controllers/orderController.js",
+        "ecommerce-backend/backend/controllers/productController.js",
+        "ecommerce-backend/backend/controllers/publicController.js",
+        "ecommerce-backend/backend/helpers/variantMatrix.js",
+        "ecommerce-backend/backend/models/Product.js",
+        "ecommerce-backend/backend/routes/inventory.js",
+        "ecommerce-backend/backend/services/checkout/checkoutCatalog.js",
+        "ecommerce-backend/backend/services/inventoryLowStockAlertService.js",
+        "ecommerce-backend/backend/services/inventoryQuantity.js",
+        "ecommerce-backend/backend/services/inventoryStockService.js",
+        "ecommerce-backend/backend/services/products/catalogImport.js",
+        "ecommerce-backend/backend/services/products/productVariantService.js",
+        "ecommerce-backend/backend/services/publicProductSerializer.js",
+        "ecommerce-backend/backend/services/returns/returnSettlementService.js"
+      ],
+      "positiveAndNegativeCoverage": "Two real downward crossings after replenishment produced distinct intents. A duplicate did not repeat the mutation.",
+      "regressionFiles": [
+        "ecommerce-backend/backend/tests/catalog-import.test.js",
+        "ecommerce-backend/backend/tests/database-indexes/checkout-workload.cjs",
+        "ecommerce-backend/backend/tests/integration/catalog-capacity.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/inventory-contract.integration.test.js",
+        "ecommerce-backend/backend/tests/inventory-stock.test.js",
+        "ecommerce-backend/backend/tests/storefront-release-hardening.test.js"
+      ],
+      "executedEvidence": [
+        "batch-05/08-INVENTORY-INVARIANTS.md",
+        "batch-05/12-REGRESSION-VERIFICATION.md",
+        "batch-05/verification-results.json"
+      ],
+      "migration": "008-capacity rehearsed on disposable replicas only. Production inspection, backup, restore test and approval outstanding.",
+      "operationalDependencies": "Reconcile reservation ownership, archived identities, variant activity flags and old movement receipts. Do not infer missing quantities or replay unknown outcomes.",
+      "residualRisk": "Legacy unkeyed clients need an updated adjustment request.",
+      "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
+      "formalAcceptance": false
     }
   },
   {
@@ -4469,7 +4680,7 @@
     "originalReleaseGate": false,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "W · Worker durability and external integrations",
     "rootCause": "Non-progressing items remain at the head of a global fixed-size selection.",
@@ -4562,6 +4773,58 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch05": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Blocked scheduled products could consume the front of every sweep.",
+      "rootCause": "Selection and publication had different eligibility predicates.",
+      "implementedCorrection": "Page past examined rows and filter blocked or archived schedules. Check the term and ownership at publication.",
+      "modifiedFiles": [
+        "ecommerce-admin/src/pages/dashboard/customers/CustomerCampaignModal.jsx",
+        "ecommerce-backend/backend/app.js",
+        "ecommerce-backend/backend/config/db.js",
+        "ecommerce-backend/backend/controllers/emailController.js",
+        "ecommerce-backend/backend/migrations/008-capacity.json",
+        "ecommerce-backend/backend/models/CustomerEmailCampaign.js",
+        "ecommerce-backend/backend/models/Job.js",
+        "ecommerce-backend/backend/railway.worker.json",
+        "ecommerce-backend/backend/services/billing/activityLogRetentionService.js",
+        "ecommerce-backend/backend/services/billing/orderAccess.js",
+        "ecommerce-backend/backend/services/customerEmailCampaignService.js",
+        "ecommerce-backend/backend/services/jobQueueService.js",
+        "ecommerce-backend/backend/services/orders/shipmentIntent.js",
+        "ecommerce-backend/backend/services/orders/shipmentSafety.js",
+        "ecommerce-backend/backend/services/platformAuditOutboxService.js",
+        "ecommerce-backend/backend/services/products/scheduledProductService.js",
+        "ecommerce-backend/backend/services/registrationNotificationService.js",
+        "ecommerce-backend/backend/services/sales/scheduledSaleService.js",
+        "ecommerce-backend/backend/services/shopEventNotificationService.js",
+        "ecommerce-backend/backend/services/workers/fairScan.js",
+        "ecommerce-backend/backend/services/workers/health.js",
+        "ecommerce-backend/backend/services/workers/jobEntitlementService.js",
+        "ecommerce-backend/backend/services/workers/supervisor.js",
+        "ecommerce-backend/backend/workers/index.js"
+      ],
+      "positiveAndNegativeCoverage": "Recovery reached later eligible rows without modifying excluded listings.",
+      "regressionFiles": [
+        "ecommerce-backend/backend/tests/integration/plan-work.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/subscription-lifecycle.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/worker-reliability.integration.test.js",
+        "ecommerce-backend/backend/tests/registration-notifications.test.js",
+        "ecommerce-backend/backend/tests/subscription-lifecycle-safety.test.js",
+        "ecommerce-backend/backend/tests/worker-runtime.test.js"
+      ],
+      "executedEvidence": [
+        "batch-05/10-WORKER-RELIABILITY.md",
+        "batch-05/12-REGRESSION-VERIFICATION.md",
+        "batch-05/verification-results.json"
+      ],
+      "migration": "008-capacity rehearsed on disposable replicas only. Production inspection, backup, restore test and approval outstanding.",
+      "operationalDependencies": "Inspect campaign uniqueness before 008. Drain old consumers, quarantine unsupported work and obtain supervisor, provider and recovery evidence.",
+      "residualRisk": "Observe backlog age over a full production-sized cursor cycle.",
+      "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
+      "formalAcceptance": false
     }
   },
   {
@@ -5091,6 +5354,48 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch05": {
+      "previousStatus": "IN_PROGRESS",
+      "currentStatus": "IN_PROGRESS",
+      "sourceAtEntry": "Batch 4 bounded the cart and serialized transaction work but still read each product and checked alerts repeatedly.",
+      "rootCause": "Transaction round trips and serial post-commit work amplified contention.",
+      "implementedCorrection": "Batch owned catalog reads, use deterministic write order and original line positions, skip idle above-threshold sale latches and back off wider retries.",
+      "modifiedFiles": [
+        "ecommerce-backend/backend/controllers/orderController.js",
+        "ecommerce-backend/backend/controllers/publicController.js",
+        "ecommerce-backend/backend/models/Shop.js",
+        "ecommerce-backend/backend/models/Subscription.js",
+        "ecommerce-backend/backend/services/billing/orderAccess.js",
+        "ecommerce-backend/backend/services/billing/subscriptionAccessResolver.js",
+        "ecommerce-backend/backend/services/checkout/checkoutCatalog.js",
+        "ecommerce-backend/backend/services/checkout/checkoutExecution.js",
+        "ecommerce-backend/backend/services/inventoryLowStockAlertService.js",
+        "ecommerce-backend/backend/services/inventoryStockService.js",
+        "ecommerce-backend/backend/services/sales/scheduledSaleService.js"
+      ],
+      "positiveAndNegativeCoverage": "Both 240-purchase runs reconciled. Same-stock p95 went from 940 to 419 ms, p99 increased and two-shop p95 rose. The workload checked forced rollback, receipts, proof and zero same-session overlap.",
+      "regressionFiles": [
+        "ecommerce-admin/tests/subscription.browser.cjs",
+        "ecommerce-backend/backend/tests/database-indexes/checkout-workload.cjs",
+        "ecommerce-backend/backend/tests/integration/inventory-contract.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/plan-work.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/scheduled-sales-launch.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/subscription-lifecycle.integration.test.js",
+        "ecommerce-backend/backend/tests/storefront-release-hardening.test.js",
+        "ecommerce-backend/backend/tests/subscription-lifecycle-safety.test.js",
+        "ecommerce-backend/backend/tests/subscription-policy.test.js"
+      ],
+      "executedEvidence": [
+        "batch-05/09-CHECKOUT-PERFORMANCE.md",
+        "batch-05/12-REGRESSION-VERIFICATION.md",
+        "batch-05/verification-results.json"
+      ],
+      "migration": "008-capacity rehearsed on disposable replicas only. Production inspection, backup, restore test and approval outstanding.",
+      "operationalDependencies": "Review historical terms and inventory. Qualify the workload against approved latency, concurrency and recovery budgets.",
+      "residualRisk": "Same-tenant sale fences and shared stock remain contention points. No production capacity evidence.",
+      "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
+      "formalAcceptance": false
     }
   },
   {
@@ -5401,7 +5706,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "IN_PROGRESS",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "W · Worker durability and external integrations",
     "rootCause": "Recipient retry safety begins after campaign creation, leaving request retries uncorrelated.",
@@ -5492,6 +5797,58 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch05": {
+      "previousStatus": "OPEN",
+      "currentStatus": "IN_PROGRESS",
+      "sourceAtEntry": "Duplicate campaign submission could create more than one campaign.",
+      "rootCause": "HTTP action and queued work did not share an effective operation identity.",
+      "implementedCorrection": "Persist tenant-scoped campaign operation uniqueness, snapshot recipients and reuse the operation during mounted form retries.",
+      "modifiedFiles": [
+        "ecommerce-admin/src/pages/dashboard/customers/CustomerCampaignModal.jsx",
+        "ecommerce-backend/backend/app.js",
+        "ecommerce-backend/backend/config/db.js",
+        "ecommerce-backend/backend/controllers/emailController.js",
+        "ecommerce-backend/backend/migrations/008-capacity.json",
+        "ecommerce-backend/backend/models/CustomerEmailCampaign.js",
+        "ecommerce-backend/backend/models/Job.js",
+        "ecommerce-backend/backend/railway.worker.json",
+        "ecommerce-backend/backend/services/billing/activityLogRetentionService.js",
+        "ecommerce-backend/backend/services/billing/orderAccess.js",
+        "ecommerce-backend/backend/services/customerEmailCampaignService.js",
+        "ecommerce-backend/backend/services/jobQueueService.js",
+        "ecommerce-backend/backend/services/orders/shipmentIntent.js",
+        "ecommerce-backend/backend/services/orders/shipmentSafety.js",
+        "ecommerce-backend/backend/services/platformAuditOutboxService.js",
+        "ecommerce-backend/backend/services/products/scheduledProductService.js",
+        "ecommerce-backend/backend/services/registrationNotificationService.js",
+        "ecommerce-backend/backend/services/sales/scheduledSaleService.js",
+        "ecommerce-backend/backend/services/shopEventNotificationService.js",
+        "ecommerce-backend/backend/services/workers/fairScan.js",
+        "ecommerce-backend/backend/services/workers/health.js",
+        "ecommerce-backend/backend/services/workers/jobEntitlementService.js",
+        "ecommerce-backend/backend/services/workers/supervisor.js",
+        "ecommerce-backend/backend/workers/index.js"
+      ],
+      "positiveAndNegativeCoverage": "Concurrent submission and replay produced one campaign snapshot. Changed input conflicted.",
+      "regressionFiles": [
+        "ecommerce-backend/backend/tests/integration/plan-work.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/subscription-lifecycle.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/worker-reliability.integration.test.js",
+        "ecommerce-backend/backend/tests/registration-notifications.test.js",
+        "ecommerce-backend/backend/tests/subscription-lifecycle-safety.test.js",
+        "ecommerce-backend/backend/tests/worker-runtime.test.js"
+      ],
+      "executedEvidence": [
+        "batch-05/10-WORKER-RELIABILITY.md",
+        "batch-05/12-REGRESSION-VERIFICATION.md",
+        "batch-05/verification-results.json"
+      ],
+      "migration": "008-capacity rehearsed on disposable replicas only. Production inspection, backup, restore test and approval outstanding.",
+      "operationalDependencies": "Inspect campaign uniqueness before 008. Drain old consumers, quarantine unsupported work and obtain supervisor, provider and recovery evidence.",
+      "residualRisk": "Reload can lose the mounted action identity. Provider handoff outcomes require separate review.",
+      "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
+      "formalAcceptance": false
     }
   },
   {
@@ -8525,7 +8882,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "V · Testing and production operations",
     "rootCause": "Liveness is used as deployment readiness.",
@@ -8612,6 +8969,58 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch05": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Health returned success without a usable database.",
+      "rootCause": "Liveness and dependency readiness were conflated.",
+      "implementedCorrection": "Separate liveness, database readiness and worker heartbeat. Check connectivity before application traffic.",
+      "modifiedFiles": [
+        "ecommerce-admin/src/pages/dashboard/customers/CustomerCampaignModal.jsx",
+        "ecommerce-backend/backend/app.js",
+        "ecommerce-backend/backend/config/db.js",
+        "ecommerce-backend/backend/controllers/emailController.js",
+        "ecommerce-backend/backend/migrations/008-capacity.json",
+        "ecommerce-backend/backend/models/CustomerEmailCampaign.js",
+        "ecommerce-backend/backend/models/Job.js",
+        "ecommerce-backend/backend/railway.worker.json",
+        "ecommerce-backend/backend/services/billing/activityLogRetentionService.js",
+        "ecommerce-backend/backend/services/billing/orderAccess.js",
+        "ecommerce-backend/backend/services/customerEmailCampaignService.js",
+        "ecommerce-backend/backend/services/jobQueueService.js",
+        "ecommerce-backend/backend/services/orders/shipmentIntent.js",
+        "ecommerce-backend/backend/services/orders/shipmentSafety.js",
+        "ecommerce-backend/backend/services/platformAuditOutboxService.js",
+        "ecommerce-backend/backend/services/products/scheduledProductService.js",
+        "ecommerce-backend/backend/services/registrationNotificationService.js",
+        "ecommerce-backend/backend/services/sales/scheduledSaleService.js",
+        "ecommerce-backend/backend/services/shopEventNotificationService.js",
+        "ecommerce-backend/backend/services/workers/fairScan.js",
+        "ecommerce-backend/backend/services/workers/health.js",
+        "ecommerce-backend/backend/services/workers/jobEntitlementService.js",
+        "ecommerce-backend/backend/services/workers/supervisor.js",
+        "ecommerce-backend/backend/workers/index.js"
+      ],
+      "positiveAndNegativeCoverage": "The API reported 503 before the worker and 200 after heartbeat. Disconnected Mongo failed readiness while process liveness stayed available.",
+      "regressionFiles": [
+        "ecommerce-backend/backend/tests/integration/plan-work.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/subscription-lifecycle.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/worker-reliability.integration.test.js",
+        "ecommerce-backend/backend/tests/registration-notifications.test.js",
+        "ecommerce-backend/backend/tests/subscription-lifecycle-safety.test.js",
+        "ecommerce-backend/backend/tests/worker-runtime.test.js"
+      ],
+      "executedEvidence": [
+        "batch-05/10-WORKER-RELIABILITY.md",
+        "batch-05/12-REGRESSION-VERIFICATION.md",
+        "batch-05/verification-results.json"
+      ],
+      "migration": "008-capacity rehearsed on disposable replicas only. Production inspection, backup, restore test and approval outstanding.",
+      "operationalDependencies": "Inspect campaign uniqueness before 008. Drain old consumers, quarantine unsupported work and obtain supervisor, provider and recovery evidence.",
+      "residualRisk": "Verify probes and proxy routing on the actual hosting platform.",
+      "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
+      "formalAcceptance": false
     }
   },
   {
@@ -11232,6 +11641,58 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch05": {
+      "previousStatus": "BLOCKED",
+      "currentStatus": "BLOCKED",
+      "sourceAtEntry": "The repository had no observed deployment of an independent supervised worker.",
+      "rootCause": "An API process alone does not own queue availability.",
+      "implementedCorrection": "Provide a separate worker descriptor, bounded restart settings, liveness, scheduler heartbeat and stale work metrics.",
+      "modifiedFiles": [
+        "ecommerce-admin/src/pages/dashboard/customers/CustomerCampaignModal.jsx",
+        "ecommerce-backend/backend/app.js",
+        "ecommerce-backend/backend/config/db.js",
+        "ecommerce-backend/backend/controllers/emailController.js",
+        "ecommerce-backend/backend/migrations/008-capacity.json",
+        "ecommerce-backend/backend/models/CustomerEmailCampaign.js",
+        "ecommerce-backend/backend/models/Job.js",
+        "ecommerce-backend/backend/railway.worker.json",
+        "ecommerce-backend/backend/services/billing/activityLogRetentionService.js",
+        "ecommerce-backend/backend/services/billing/orderAccess.js",
+        "ecommerce-backend/backend/services/customerEmailCampaignService.js",
+        "ecommerce-backend/backend/services/jobQueueService.js",
+        "ecommerce-backend/backend/services/orders/shipmentIntent.js",
+        "ecommerce-backend/backend/services/orders/shipmentSafety.js",
+        "ecommerce-backend/backend/services/platformAuditOutboxService.js",
+        "ecommerce-backend/backend/services/products/scheduledProductService.js",
+        "ecommerce-backend/backend/services/registrationNotificationService.js",
+        "ecommerce-backend/backend/services/sales/scheduledSaleService.js",
+        "ecommerce-backend/backend/services/shopEventNotificationService.js",
+        "ecommerce-backend/backend/services/workers/fairScan.js",
+        "ecommerce-backend/backend/services/workers/health.js",
+        "ecommerce-backend/backend/services/workers/jobEntitlementService.js",
+        "ecommerce-backend/backend/services/workers/supervisor.js",
+        "ecommerce-backend/backend/workers/index.js"
+      ],
+      "positiveAndNegativeCoverage": "The disposable process started and became ready. Stop or expiry removed readiness in the integration tests.",
+      "regressionFiles": [
+        "ecommerce-backend/backend/tests/integration/plan-work.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/subscription-lifecycle.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/worker-reliability.integration.test.js",
+        "ecommerce-backend/backend/tests/registration-notifications.test.js",
+        "ecommerce-backend/backend/tests/subscription-lifecycle-safety.test.js",
+        "ecommerce-backend/backend/tests/worker-runtime.test.js"
+      ],
+      "executedEvidence": [
+        "batch-05/10-WORKER-RELIABILITY.md",
+        "batch-05/12-REGRESSION-VERIFICATION.md",
+        "batch-05/verification-results.json"
+      ],
+      "migration": "008-capacity rehearsed on disposable replicas only. Production inspection, backup, restore test and approval outstanding.",
+      "operationalDependencies": "Inspect campaign uniqueness before 008. Drain old consumers, quarantine unsupported work and obtain supervisor, provider and recovery evidence.",
+      "residualRisk": "Require deployment evidence, on-call alerting, failover and process supervision.",
+      "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
+      "formalAcceptance": false
     }
   },
   {
@@ -11340,6 +11801,51 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch05": {
+      "previousStatus": "BLOCKED",
+      "currentStatus": "BLOCKED",
+      "sourceAtEntry": "Stored stock and separate reserved units did not share one sellable rule.",
+      "rootCause": "Different writers accepted inconsistent balances and projections.",
+      "implementedCorrection": "Subtract independent reserves once from already debited balances. Reject missing or contradictory reservations and guard movement writes with tenant and variant conditions.",
+      "modifiedFiles": [
+        "ecommerce-admin/src/pages/dashboard/CatalogTools.jsx",
+        "ecommerce-admin/src/pages/dashboard/products/EditProduct.jsx",
+        "ecommerce-backend/backend/controllers/inventory.js",
+        "ecommerce-backend/backend/controllers/orderController.js",
+        "ecommerce-backend/backend/controllers/productController.js",
+        "ecommerce-backend/backend/controllers/publicController.js",
+        "ecommerce-backend/backend/helpers/variantMatrix.js",
+        "ecommerce-backend/backend/models/Product.js",
+        "ecommerce-backend/backend/routes/inventory.js",
+        "ecommerce-backend/backend/services/checkout/checkoutCatalog.js",
+        "ecommerce-backend/backend/services/inventoryLowStockAlertService.js",
+        "ecommerce-backend/backend/services/inventoryQuantity.js",
+        "ecommerce-backend/backend/services/inventoryStockService.js",
+        "ecommerce-backend/backend/services/products/catalogImport.js",
+        "ecommerce-backend/backend/services/products/productVariantService.js",
+        "ecommerce-backend/backend/services/publicProductSerializer.js",
+        "ecommerce-backend/backend/services/returns/returnSettlementService.js"
+      ],
+      "positiveAndNegativeCoverage": "Last-unit buyers, invalid reserves, concurrent archive or adjustment, lost acknowledgement and rollback reconciled with the ledger.",
+      "regressionFiles": [
+        "ecommerce-backend/backend/tests/catalog-import.test.js",
+        "ecommerce-backend/backend/tests/database-indexes/checkout-workload.cjs",
+        "ecommerce-backend/backend/tests/integration/catalog-capacity.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/inventory-contract.integration.test.js",
+        "ecommerce-backend/backend/tests/inventory-stock.test.js",
+        "ecommerce-backend/backend/tests/storefront-release-hardening.test.js"
+      ],
+      "executedEvidence": [
+        "batch-05/08-INVENTORY-INVARIANTS.md",
+        "batch-05/12-REGRESSION-VERIFICATION.md",
+        "batch-05/verification-results.json"
+      ],
+      "migration": "008-capacity rehearsed on disposable replicas only. Production inspection, backup, restore test and approval outstanding.",
+      "operationalDependencies": "Reconcile reservation ownership, archived identities, variant activity flags and old movement receipts. Do not infer missing quantities or replay unknown outcomes.",
+      "residualRisk": "Historical balances and reservation ownership require a separately approved reconciliation.",
+      "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
+      "formalAcceptance": false
     }
   },
   {
@@ -15355,7 +15861,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "S · Subscription and entitlement management",
     "rootCause": "Billing and order admission have different sources of truth.",
@@ -15491,6 +15997,48 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch05": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "The platform subdomain could reach checkout after cancellation.",
+      "rootCause": "The sale path did not own an effective-time predicate.",
+      "implementedCorrection": "Both adapters recheck current action eligibility and fence the shop and term before committing new orders. Confirmed purchases retain scoped recovery.",
+      "modifiedFiles": [
+        "ecommerce-backend/backend/controllers/orderController.js",
+        "ecommerce-backend/backend/controllers/publicController.js",
+        "ecommerce-backend/backend/models/Shop.js",
+        "ecommerce-backend/backend/models/Subscription.js",
+        "ecommerce-backend/backend/services/billing/orderAccess.js",
+        "ecommerce-backend/backend/services/billing/subscriptionAccessResolver.js",
+        "ecommerce-backend/backend/services/checkout/checkoutCatalog.js",
+        "ecommerce-backend/backend/services/checkout/checkoutExecution.js",
+        "ecommerce-backend/backend/services/inventoryLowStockAlertService.js",
+        "ecommerce-backend/backend/services/inventoryStockService.js",
+        "ecommerce-backend/backend/services/sales/scheduledSaleService.js"
+      ],
+      "positiveAndNegativeCoverage": "A cutoff denied a new purchase without a movement. Prior replay and cancellation both succeeded.",
+      "regressionFiles": [
+        "ecommerce-admin/tests/subscription.browser.cjs",
+        "ecommerce-backend/backend/tests/database-indexes/checkout-workload.cjs",
+        "ecommerce-backend/backend/tests/integration/inventory-contract.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/plan-work.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/scheduled-sales-launch.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/subscription-lifecycle.integration.test.js",
+        "ecommerce-backend/backend/tests/storefront-release-hardening.test.js",
+        "ecommerce-backend/backend/tests/subscription-lifecycle-safety.test.js",
+        "ecommerce-backend/backend/tests/subscription-policy.test.js"
+      ],
+      "executedEvidence": [
+        "batch-05/07-EXISTING-ORDER-OBLIGATIONS.md",
+        "batch-05/12-REGRESSION-VERIFICATION.md",
+        "batch-05/verification-results.json"
+      ],
+      "migration": "008-capacity rehearsed on disposable replicas only. Production inspection, backup, restore test and approval outstanding.",
+      "operationalDependencies": "Review historical terms and inventory. Qualify the workload against approved latency, concurrency and recovery budgets.",
+      "residualRisk": "Confirm custom-domain propagation and treatment of old commercial holds.",
+      "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
+      "formalAcceptance": false
     }
   },
   {
@@ -15501,7 +16049,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "S · Subscription and entitlement management",
     "rootCause": "The suspension record loses the previous entitlement state and reactivation presumes a paid term.",
@@ -15603,6 +16151,55 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch05": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Reactivation could promote a suspended trial without a paid deadline.",
+      "rootCause": "The previous term type was lost during suspension.",
+      "implementedCorrection": "Keep the original trial and cutoff, reject expired coverage and require bounded paid terms.",
+      "modifiedFiles": [
+        "ecommerce-backend/backend/controllers/billingController.js",
+        "ecommerce-backend/backend/controllers/storeController.js",
+        "ecommerce-backend/backend/controllers/superAdminController.js",
+        "ecommerce-backend/backend/controllers/vendorVerificationController.js",
+        "ecommerce-backend/backend/middlewares/billingGate.js",
+        "ecommerce-backend/backend/middlewares/tenant.js",
+        "ecommerce-backend/backend/middlewares/vendorVerificationGuard.js",
+        "ecommerce-backend/backend/models/Shop.js",
+        "ecommerce-backend/backend/models/Subscription.js",
+        "ecommerce-backend/backend/services/billing/billingLifecycleService.js",
+        "ecommerce-backend/backend/services/billing/orderAccess.js",
+        "ecommerce-backend/backend/services/billing/planAccessService.js",
+        "ecommerce-backend/backend/services/billing/subscriptionAccessResolver.js",
+        "ecommerce-backend/backend/services/billing/subscriptionDowngradeService.js",
+        "ecommerce-backend/backend/services/billing/subscriptionEventHandlers.js",
+        "ecommerce-backend/backend/services/billing/subscriptionReconciliationService.js",
+        "ecommerce-backend/backend/services/billing/subscriptionService.js",
+        "ecommerce-backend/backend/services/billing/superAdminSubscriptionTransitionService.js",
+        "ecommerce-backend/backend/services/shops/featureAccessService.js",
+        "ecommerce-backend/backend/services/vendorVerificationService.js"
+      ],
+      "positiveAndNegativeCoverage": "Trial resumption preserved the end. A stale or past-deadline resume was refused.",
+      "regressionFiles": [
+        "ecommerce-admin/tests/subscription.browser.cjs",
+        "ecommerce-backend/backend/tests/integration/authority-boundaries.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/billing-hardening.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/plan-work.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/subscription-lifecycle.integration.test.js",
+        "ecommerce-backend/backend/tests/subscription-lifecycle-safety.test.js",
+        "ecommerce-backend/backend/tests/subscription-policy.test.js"
+      ],
+      "executedEvidence": [
+        "batch-05/02-SUBSCRIPTION-LIFECYCLE.md",
+        "batch-05/12-REGRESSION-VERIFICATION.md",
+        "batch-05/verification-results.json"
+      ],
+      "migration": "008-capacity rehearsed on disposable replicas only. Production inspection, backup, restore test and approval outstanding.",
+      "operationalDependencies": "Classify legacy terms and text-only suspensions before cutover. Rehearse lifecycle transitions with separate runtime grants.",
+      "residualRisk": "Adjudicate historical trials and undated terms before cutover.",
+      "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
+      "formalAcceptance": false
     }
   },
   {
@@ -15613,7 +16210,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "S · Subscription and entitlement management",
     "rootCause": "The worker lease excludes other lifecycle runs but does not serialize payment approval. The subscription schema enables timestamps without full optimistic concurrency.",
@@ -15710,6 +16307,55 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch05": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Earlier expiry candidates could overwrite renewal decisions.",
+      "rootCause": "The worker selected a row without protecting the original term at write time.",
+      "implementedCorrection": "Match the revision, term evidence and original dates in the lifecycle transaction and keep the paid-through date.",
+      "modifiedFiles": [
+        "ecommerce-backend/backend/controllers/billingController.js",
+        "ecommerce-backend/backend/controllers/storeController.js",
+        "ecommerce-backend/backend/controllers/superAdminController.js",
+        "ecommerce-backend/backend/controllers/vendorVerificationController.js",
+        "ecommerce-backend/backend/middlewares/billingGate.js",
+        "ecommerce-backend/backend/middlewares/tenant.js",
+        "ecommerce-backend/backend/middlewares/vendorVerificationGuard.js",
+        "ecommerce-backend/backend/models/Shop.js",
+        "ecommerce-backend/backend/models/Subscription.js",
+        "ecommerce-backend/backend/services/billing/billingLifecycleService.js",
+        "ecommerce-backend/backend/services/billing/orderAccess.js",
+        "ecommerce-backend/backend/services/billing/planAccessService.js",
+        "ecommerce-backend/backend/services/billing/subscriptionAccessResolver.js",
+        "ecommerce-backend/backend/services/billing/subscriptionDowngradeService.js",
+        "ecommerce-backend/backend/services/billing/subscriptionEventHandlers.js",
+        "ecommerce-backend/backend/services/billing/subscriptionReconciliationService.js",
+        "ecommerce-backend/backend/services/billing/subscriptionService.js",
+        "ecommerce-backend/backend/services/billing/superAdminSubscriptionTransitionService.js",
+        "ecommerce-backend/backend/services/shops/featureAccessService.js",
+        "ecommerce-backend/backend/services/vendorVerificationService.js"
+      ],
+      "positiveAndNegativeCoverage": "Concurrent expiry and approval converged on the renewed term and duplicate approval did not add time.",
+      "regressionFiles": [
+        "ecommerce-admin/tests/subscription.browser.cjs",
+        "ecommerce-backend/backend/tests/integration/authority-boundaries.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/billing-hardening.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/plan-work.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/subscription-lifecycle.integration.test.js",
+        "ecommerce-backend/backend/tests/subscription-lifecycle-safety.test.js",
+        "ecommerce-backend/backend/tests/subscription-policy.test.js"
+      ],
+      "executedEvidence": [
+        "batch-05/02-SUBSCRIPTION-LIFECYCLE.md",
+        "batch-05/12-REGRESSION-VERIFICATION.md",
+        "batch-05/verification-results.json"
+      ],
+      "migration": "008-capacity rehearsed on disposable replicas only. Production inspection, backup, restore test and approval outstanding.",
+      "operationalDependencies": "Classify legacy terms and text-only suspensions before cutover. Rehearse lifecycle transitions with separate runtime grants.",
+      "residualRisk": "Rehearse real scheduler timing, clock skew and operator recovery.",
+      "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
+      "formalAcceptance": false
     }
   },
   {
@@ -15720,7 +16366,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "S · Subscription and entitlement management",
     "rootCause": "Review result and entitlement lifecycle are coupled.",
@@ -15807,6 +16453,51 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch05": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Rejecting payment could extend grace or affect cancellation.",
+      "rootCause": "Payment review and coverage transitions shared authority.",
+      "implementedCorrection": "Close only the intended payment review. Preserve independent state and the original contractual deadline.",
+      "modifiedFiles": [
+        "ecommerce-admin/src/pages/dashboard/Billing.jsx",
+        "ecommerce-backend/backend/controllers/billingController.js",
+        "ecommerce-backend/backend/controllers/publicPlanController.js",
+        "ecommerce-backend/backend/controllers/superAdminController.js",
+        "ecommerce-backend/backend/models/Invoice.js",
+        "ecommerce-backend/backend/models/PaymentTransaction.js",
+        "ecommerce-backend/backend/models/VendorPlan.js",
+        "ecommerce-backend/backend/services/billing/billingPlanService.js",
+        "ecommerce-backend/backend/services/billing/invoiceService.js",
+        "ecommerce-backend/backend/services/billing/paymentVerificationService.js",
+        "ecommerce-backend/backend/services/billing/subscriptionDowngradeService.js",
+        "ecommerce-backend/backend/services/billing/subscriptionService.js",
+        "ecommerce-storefront/src/app/LandingPageClient.jsx",
+        "ecommerce-storefront/src/app/page.jsx"
+      ],
+      "positiveAndNegativeCoverage": "Rejection after cancellation left cancellation in place and introduced no grace.",
+      "regressionFiles": [
+        "ecommerce-admin/tests/billing.browser.cjs",
+        "ecommerce-admin/tests/subscription.browser.cjs",
+        "ecommerce-backend/backend/tests/billing-core.test.js",
+        "ecommerce-backend/backend/tests/integration/billing-hardening.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/private-evidence.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/subscription-lifecycle.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/tenant-ownership.integration.test.js",
+        "ecommerce-backend/backend/tests/subscription-lifecycle-safety.test.js",
+        "ecommerce-backend/backend/tests/subscription-policy.test.js"
+      ],
+      "executedEvidence": [
+        "batch-05/03-BILLING-AND-INVOICE-INTEGRITY.md",
+        "batch-05/12-REGRESSION-VERIFICATION.md",
+        "batch-05/verification-results.json"
+      ],
+      "migration": "008-capacity rehearsed on disposable replicas only. Production inspection, backup, restore test and approval outstanding.",
+      "operationalDependencies": "Inventory pending unsigned quotes, legacy proofs and retired definitions. Independent private evidence and payment review remain required.",
+      "residualRisk": "Review old pending attempts separately.",
+      "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
+      "formalAcceptance": false
     }
   },
   {
@@ -15817,7 +16508,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "S · Subscription and entitlement management",
     "rootCause": "Plan direction is classified after activation, with no lower-tier eligibility check in pricing or approval.",
@@ -15927,6 +16618,51 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch05": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Lower-tier invoices could activate outside the selected downgrade.",
+      "rootCause": "The payment path bypassed scheduled retention.",
+      "implementedCorrection": "Prevent direct lower-tier purchases and conflicting invoices during a pending agreement. Preserve selected products and effective dates.",
+      "modifiedFiles": [
+        "ecommerce-admin/src/pages/dashboard/Billing.jsx",
+        "ecommerce-backend/backend/controllers/billingController.js",
+        "ecommerce-backend/backend/controllers/publicPlanController.js",
+        "ecommerce-backend/backend/controllers/superAdminController.js",
+        "ecommerce-backend/backend/models/Invoice.js",
+        "ecommerce-backend/backend/models/PaymentTransaction.js",
+        "ecommerce-backend/backend/models/VendorPlan.js",
+        "ecommerce-backend/backend/services/billing/billingPlanService.js",
+        "ecommerce-backend/backend/services/billing/invoiceService.js",
+        "ecommerce-backend/backend/services/billing/paymentVerificationService.js",
+        "ecommerce-backend/backend/services/billing/subscriptionDowngradeService.js",
+        "ecommerce-backend/backend/services/billing/subscriptionService.js",
+        "ecommerce-storefront/src/app/LandingPageClient.jsx",
+        "ecommerce-storefront/src/app/page.jsx"
+      ],
+      "positiveAndNegativeCoverage": "A regular renewal succeeded. Lower-tier and conflicting scheduled approvals left the existing agreement intact.",
+      "regressionFiles": [
+        "ecommerce-admin/tests/billing.browser.cjs",
+        "ecommerce-admin/tests/subscription.browser.cjs",
+        "ecommerce-backend/backend/tests/billing-core.test.js",
+        "ecommerce-backend/backend/tests/integration/billing-hardening.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/private-evidence.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/subscription-lifecycle.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/tenant-ownership.integration.test.js",
+        "ecommerce-backend/backend/tests/subscription-lifecycle-safety.test.js",
+        "ecommerce-backend/backend/tests/subscription-policy.test.js"
+      ],
+      "executedEvidence": [
+        "batch-05/03-BILLING-AND-INVOICE-INTEGRITY.md",
+        "batch-05/12-REGRESSION-VERIFICATION.md",
+        "batch-05/verification-results.json"
+      ],
+      "migration": "008-capacity rehearsed on disposable replicas only. Production inspection, backup, restore test and approval outstanding.",
+      "operationalDependencies": "Inventory pending unsigned quotes, legacy proofs and retired definitions. Independent private evidence and payment review remain required.",
+      "residualRisk": "Pay-ahead terms and exceptions for a changed or retired target still need a decision.",
+      "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
+      "formalAcceptance": false
     }
   },
   {
@@ -15937,7 +16673,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "S · Subscription and entitlement management",
     "rootCause": "An intentionally disabled plan is treated like an unseeded plan.",
@@ -16045,6 +16781,51 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch05": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "The quote and plan discovery paths could substitute a retired tier.",
+      "rootCause": "Historical display fallback also served as a purchase selection.",
+      "implementedCorrection": "Require currently purchasable catalog identity for quotes, recommendations and public offers. Keep earlier terms separate.",
+      "modifiedFiles": [
+        "ecommerce-admin/src/pages/dashboard/Billing.jsx",
+        "ecommerce-backend/backend/controllers/billingController.js",
+        "ecommerce-backend/backend/controllers/publicPlanController.js",
+        "ecommerce-backend/backend/controllers/superAdminController.js",
+        "ecommerce-backend/backend/models/Invoice.js",
+        "ecommerce-backend/backend/models/PaymentTransaction.js",
+        "ecommerce-backend/backend/models/VendorPlan.js",
+        "ecommerce-backend/backend/services/billing/billingPlanService.js",
+        "ecommerce-backend/backend/services/billing/invoiceService.js",
+        "ecommerce-backend/backend/services/billing/paymentVerificationService.js",
+        "ecommerce-backend/backend/services/billing/subscriptionDowngradeService.js",
+        "ecommerce-backend/backend/services/billing/subscriptionService.js",
+        "ecommerce-storefront/src/app/LandingPageClient.jsx",
+        "ecommerce-storefront/src/app/page.jsx"
+      ],
+      "positiveAndNegativeCoverage": "Retired and unknown offers were refused. Active offers and valid same-tier quotes remained available.",
+      "regressionFiles": [
+        "ecommerce-admin/tests/billing.browser.cjs",
+        "ecommerce-admin/tests/subscription.browser.cjs",
+        "ecommerce-backend/backend/tests/billing-core.test.js",
+        "ecommerce-backend/backend/tests/integration/billing-hardening.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/private-evidence.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/subscription-lifecycle.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/tenant-ownership.integration.test.js",
+        "ecommerce-backend/backend/tests/subscription-lifecycle-safety.test.js",
+        "ecommerce-backend/backend/tests/subscription-policy.test.js"
+      ],
+      "executedEvidence": [
+        "batch-05/03-BILLING-AND-INVOICE-INTEGRITY.md",
+        "batch-05/12-REGRESSION-VERIFICATION.md",
+        "batch-05/verification-results.json"
+      ],
+      "migration": "008-capacity rehearsed on disposable replicas only. Production inspection, backup, restore test and approval outstanding.",
+      "operationalDependencies": "Inventory pending unsigned quotes, legacy proofs and retired definitions. Independent private evidence and payment review remain required.",
+      "residualRisk": "No new grandfathering terms are inferred. Inventory existing retired-tier contracts.",
+      "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
+      "formalAcceptance": false
     }
   },
   {
@@ -16055,7 +16836,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "S · Subscription and entitlement management",
     "rootCause": "The admin edit contract is broader than the payment contract.",
@@ -16155,6 +16936,51 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch05": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Pending invoice amounts could diverge from the payment under review.",
+      "rootCause": "Mutable terms had no consistent immutable comparison at approval.",
+      "implementedCorrection": "Freeze submitted terms and revalidate exact payable amount, cycle, revision and private proof ownership.",
+      "modifiedFiles": [
+        "ecommerce-admin/src/pages/dashboard/Billing.jsx",
+        "ecommerce-backend/backend/controllers/billingController.js",
+        "ecommerce-backend/backend/controllers/publicPlanController.js",
+        "ecommerce-backend/backend/controllers/superAdminController.js",
+        "ecommerce-backend/backend/models/Invoice.js",
+        "ecommerce-backend/backend/models/PaymentTransaction.js",
+        "ecommerce-backend/backend/models/VendorPlan.js",
+        "ecommerce-backend/backend/services/billing/billingPlanService.js",
+        "ecommerce-backend/backend/services/billing/invoiceService.js",
+        "ecommerce-backend/backend/services/billing/paymentVerificationService.js",
+        "ecommerce-backend/backend/services/billing/subscriptionDowngradeService.js",
+        "ecommerce-backend/backend/services/billing/subscriptionService.js",
+        "ecommerce-storefront/src/app/LandingPageClient.jsx",
+        "ecommerce-storefront/src/app/page.jsx"
+      ],
+      "positiveAndNegativeCoverage": "Altered price, cycle and evidence were rejected. Unchanged synthetic renewals succeeded.",
+      "regressionFiles": [
+        "ecommerce-admin/tests/billing.browser.cjs",
+        "ecommerce-admin/tests/subscription.browser.cjs",
+        "ecommerce-backend/backend/tests/billing-core.test.js",
+        "ecommerce-backend/backend/tests/integration/billing-hardening.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/private-evidence.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/subscription-lifecycle.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/tenant-ownership.integration.test.js",
+        "ecommerce-backend/backend/tests/subscription-lifecycle-safety.test.js",
+        "ecommerce-backend/backend/tests/subscription-policy.test.js"
+      ],
+      "executedEvidence": [
+        "batch-05/03-BILLING-AND-INVOICE-INTEGRITY.md",
+        "batch-05/12-REGRESSION-VERIFICATION.md",
+        "batch-05/verification-results.json"
+      ],
+      "migration": "008-capacity rehearsed on disposable replicas only. Production inspection, backup, restore test and approval outstanding.",
+      "operationalDependencies": "Inventory pending unsigned quotes, legacy proofs and retired definitions. Independent private evidence and payment review remain required.",
+      "residualRisk": "Old invoices without the new terms must be reviewed before further action.",
+      "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
+      "formalAcceptance": false
     }
   },
   {
@@ -16165,7 +16991,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "S · Subscription and entitlement management",
     "rootCause": "Quota accounting is attached to selected entry points instead of active-count changes.",
@@ -16291,6 +17117,43 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch05": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Reactivating a listing through bulk, undo or CSV could bypass product capacity.",
+      "rootCause": "Only selected creation paths used the limit.",
+      "implementedCorrection": "Apply tenant preimages and net counted change to all catalog entry points. Treat scheduled drafts as committed.",
+      "modifiedFiles": [
+        "ecommerce-admin/src/pages/dashboard/CatalogTools.jsx",
+        "ecommerce-admin/src/pages/dashboard/products/EditProduct.jsx",
+        "ecommerce-backend/backend/controllers/productController.js",
+        "ecommerce-backend/backend/controllers/userController.js",
+        "ecommerce-backend/backend/models/Product.js",
+        "ecommerce-backend/backend/models/Subscription.js",
+        "ecommerce-backend/backend/models/VendorPlan.js",
+        "ecommerce-backend/backend/services/billing/planQuotaReservationService.js",
+        "ecommerce-backend/backend/services/products/catalogImport.js",
+        "ecommerce-backend/backend/services/staff/invitations.js",
+        "ecommerce-backend/backend/services/staff/staffCapacityService.js"
+      ],
+      "positiveAndNegativeCoverage": "A competing restore could not consume an occupied slot. A mixed create admitted one draft and one archive. A same-file swap was refused during reconciliation and committed at the cap after completion.",
+      "regressionFiles": [
+        "ecommerce-admin/tests/subscription.browser.cjs",
+        "ecommerce-backend/backend/tests/catalog-import.test.js",
+        "ecommerce-backend/backend/tests/integration/catalog-capacity.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/plan-work.integration.test.js"
+      ],
+      "executedEvidence": [
+        "batch-05/05-TRANSACTIONAL-QUOTAS.md",
+        "batch-05/12-REGRESSION-VERIFICATION.md",
+        "batch-05/verification-results.json"
+      ],
+      "migration": "008-capacity rehearsed on disposable replicas only. Production inspection, backup, restore test and approval outstanding.",
+      "operationalDependencies": "Review unresolved legacy leases and excess usage. Approve retention rules for reduced nonzero seat limits.",
+      "residualRisk": "A full store may need to free capacity before an ordinary multipart creation.",
+      "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
+      "formalAcceptance": false
     }
   },
   {
@@ -16301,7 +17164,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "S · Subscription and entitlement management",
     "rootCause": "Reservation lifetime follows the connection and a five-minute TTL instead of the write outcome.",
@@ -16402,6 +17265,43 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch05": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Response completion or TTL could release a slot before commit.",
+      "rootCause": "The reservation lifetime was independent of the resource mutation.",
+      "implementedCorrection": "Serialize on database fences and commit resource state, movements and receipts together. No response listener settles capacity.",
+      "modifiedFiles": [
+        "ecommerce-admin/src/pages/dashboard/CatalogTools.jsx",
+        "ecommerce-admin/src/pages/dashboard/products/EditProduct.jsx",
+        "ecommerce-backend/backend/controllers/productController.js",
+        "ecommerce-backend/backend/controllers/userController.js",
+        "ecommerce-backend/backend/models/Product.js",
+        "ecommerce-backend/backend/models/Subscription.js",
+        "ecommerce-backend/backend/models/VendorPlan.js",
+        "ecommerce-backend/backend/services/billing/planQuotaReservationService.js",
+        "ecommerce-backend/backend/services/products/catalogImport.js",
+        "ecommerce-backend/backend/services/staff/invitations.js",
+        "ecommerce-backend/backend/services/staff/staffCapacityService.js"
+      ],
+      "positiveAndNegativeCoverage": "Socket disconnect, expired legacy marker, conflicting creates, rollback and lost acknowledgement preserved the cap.",
+      "regressionFiles": [
+        "ecommerce-admin/tests/subscription.browser.cjs",
+        "ecommerce-backend/backend/tests/catalog-import.test.js",
+        "ecommerce-backend/backend/tests/integration/catalog-capacity.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/plan-work.integration.test.js"
+      ],
+      "executedEvidence": [
+        "batch-05/05-TRANSACTIONAL-QUOTAS.md",
+        "batch-05/12-REGRESSION-VERIFICATION.md",
+        "batch-05/verification-results.json"
+      ],
+      "migration": "008-capacity rehearsed on disposable replicas only. Production inspection, backup, restore test and approval outstanding.",
+      "operationalDependencies": "Review unresolved legacy leases and excess usage. Approve retention rules for reduced nonzero seat limits.",
+      "residualRisk": "Drain old writers. Review historical reservations and unkeyed legacy submissions.",
+      "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
+      "formalAcceptance": false
     }
   },
   {
@@ -16563,6 +17463,55 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch05": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Billing permissions were enforced, but an absent subscription could still be initialized before a plan change.",
+      "rootCause": "Read-time initialization sat outside the authorized mutation.",
+      "implementedCorrection": "Deny missing subscription records for review and keep the billing grant, recent login and transaction.",
+      "modifiedFiles": [
+        "ecommerce-backend/backend/controllers/billingController.js",
+        "ecommerce-backend/backend/controllers/storeController.js",
+        "ecommerce-backend/backend/controllers/superAdminController.js",
+        "ecommerce-backend/backend/controllers/vendorVerificationController.js",
+        "ecommerce-backend/backend/middlewares/billingGate.js",
+        "ecommerce-backend/backend/middlewares/tenant.js",
+        "ecommerce-backend/backend/middlewares/vendorVerificationGuard.js",
+        "ecommerce-backend/backend/models/Shop.js",
+        "ecommerce-backend/backend/models/Subscription.js",
+        "ecommerce-backend/backend/services/billing/billingLifecycleService.js",
+        "ecommerce-backend/backend/services/billing/orderAccess.js",
+        "ecommerce-backend/backend/services/billing/planAccessService.js",
+        "ecommerce-backend/backend/services/billing/subscriptionAccessResolver.js",
+        "ecommerce-backend/backend/services/billing/subscriptionDowngradeService.js",
+        "ecommerce-backend/backend/services/billing/subscriptionEventHandlers.js",
+        "ecommerce-backend/backend/services/billing/subscriptionReconciliationService.js",
+        "ecommerce-backend/backend/services/billing/subscriptionService.js",
+        "ecommerce-backend/backend/services/billing/superAdminSubscriptionTransitionService.js",
+        "ecommerce-backend/backend/services/shops/featureAccessService.js",
+        "ecommerce-backend/backend/services/vendorVerificationService.js"
+      ],
+      "positiveAndNegativeCoverage": "Both platform routes rejected unauthorized identities. A missing subscription did not create a term.",
+      "regressionFiles": [
+        "ecommerce-admin/tests/subscription.browser.cjs",
+        "ecommerce-backend/backend/tests/integration/authority-boundaries.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/billing-hardening.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/plan-work.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/subscription-lifecycle.integration.test.js",
+        "ecommerce-backend/backend/tests/subscription-lifecycle-safety.test.js",
+        "ecommerce-backend/backend/tests/subscription-policy.test.js"
+      ],
+      "executedEvidence": [
+        "batch-05/02-SUBSCRIPTION-LIFECYCLE.md",
+        "batch-05/12-REGRESSION-VERIFICATION.md",
+        "batch-05/verification-results.json"
+      ],
+      "migration": "008-capacity rehearsed on disposable replicas only. Production inspection, backup, restore test and approval outstanding.",
+      "operationalDependencies": "Classify legacy terms and text-only suspensions before cutover. Rehearse lifecycle transitions with separate runtime grants.",
+      "residualRisk": "No automatic repair or cross-shop inference.",
+      "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
+      "formalAcceptance": false
     }
   },
   {
@@ -16744,7 +17693,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "S · Subscription and entitlement management",
     "rootCause": "One mutable reason represents independent billing, verification and platform decisions.",
@@ -16848,6 +17797,55 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch05": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Billing actions could infer an unrelated suspension from the text description.",
+      "rootCause": "A shared suspension string represented different restrictions.",
+      "implementedCorrection": "Keep separate billing, verification, manual and security restrictions and scope extension to billing.",
+      "modifiedFiles": [
+        "ecommerce-backend/backend/controllers/billingController.js",
+        "ecommerce-backend/backend/controllers/storeController.js",
+        "ecommerce-backend/backend/controllers/superAdminController.js",
+        "ecommerce-backend/backend/controllers/vendorVerificationController.js",
+        "ecommerce-backend/backend/middlewares/billingGate.js",
+        "ecommerce-backend/backend/middlewares/tenant.js",
+        "ecommerce-backend/backend/middlewares/vendorVerificationGuard.js",
+        "ecommerce-backend/backend/models/Shop.js",
+        "ecommerce-backend/backend/models/Subscription.js",
+        "ecommerce-backend/backend/services/billing/billingLifecycleService.js",
+        "ecommerce-backend/backend/services/billing/orderAccess.js",
+        "ecommerce-backend/backend/services/billing/planAccessService.js",
+        "ecommerce-backend/backend/services/billing/subscriptionAccessResolver.js",
+        "ecommerce-backend/backend/services/billing/subscriptionDowngradeService.js",
+        "ecommerce-backend/backend/services/billing/subscriptionEventHandlers.js",
+        "ecommerce-backend/backend/services/billing/subscriptionReconciliationService.js",
+        "ecommerce-backend/backend/services/billing/subscriptionService.js",
+        "ecommerce-backend/backend/services/billing/superAdminSubscriptionTransitionService.js",
+        "ecommerce-backend/backend/services/shops/featureAccessService.js",
+        "ecommerce-backend/backend/services/vendorVerificationService.js"
+      ],
+      "positiveAndNegativeCoverage": "Extension retained independent holds. Audit rollback preserved the prior state.",
+      "regressionFiles": [
+        "ecommerce-admin/tests/subscription.browser.cjs",
+        "ecommerce-backend/backend/tests/integration/authority-boundaries.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/billing-hardening.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/plan-work.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/subscription-lifecycle.integration.test.js",
+        "ecommerce-backend/backend/tests/subscription-lifecycle-safety.test.js",
+        "ecommerce-backend/backend/tests/subscription-policy.test.js"
+      ],
+      "executedEvidence": [
+        "batch-05/02-SUBSCRIPTION-LIFECYCLE.md",
+        "batch-05/12-REGRESSION-VERIFICATION.md",
+        "batch-05/verification-results.json"
+      ],
+      "migration": "008-capacity rehearsed on disposable replicas only. Production inspection, backup, restore test and approval outstanding.",
+      "operationalDependencies": "Classify legacy terms and text-only suspensions before cutover. Rehearse lifecycle transitions with separate runtime grants.",
+      "residualRisk": "Classify historical text-only holds manually.",
+      "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
+      "formalAcceptance": false
     }
   },
   {
@@ -16858,7 +17856,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "S · Subscription and entitlement management",
     "rootCause": "Invoice identity and expiry defaults are not resolved from one canonical sale record.",
@@ -16956,6 +17954,51 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch05": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Administrative invoices could be mislabeled or already expired.",
+      "rootCause": "Administrative creation diverged from merchant validation.",
+      "implementedCorrection": "Use an explicit cycle, approved plan label and current price snapshot with an exact positive amount and a future deadline.",
+      "modifiedFiles": [
+        "ecommerce-admin/src/pages/dashboard/Billing.jsx",
+        "ecommerce-backend/backend/controllers/billingController.js",
+        "ecommerce-backend/backend/controllers/publicPlanController.js",
+        "ecommerce-backend/backend/controllers/superAdminController.js",
+        "ecommerce-backend/backend/models/Invoice.js",
+        "ecommerce-backend/backend/models/PaymentTransaction.js",
+        "ecommerce-backend/backend/models/VendorPlan.js",
+        "ecommerce-backend/backend/services/billing/billingPlanService.js",
+        "ecommerce-backend/backend/services/billing/invoiceService.js",
+        "ecommerce-backend/backend/services/billing/paymentVerificationService.js",
+        "ecommerce-backend/backend/services/billing/subscriptionDowngradeService.js",
+        "ecommerce-backend/backend/services/billing/subscriptionService.js",
+        "ecommerce-storefront/src/app/LandingPageClient.jsx",
+        "ecommerce-storefront/src/app/page.jsx"
+      ],
+      "positiveAndNegativeCoverage": "Valid terms succeeded. Wrong label, cycle, price and past deadline were rejected.",
+      "regressionFiles": [
+        "ecommerce-admin/tests/billing.browser.cjs",
+        "ecommerce-admin/tests/subscription.browser.cjs",
+        "ecommerce-backend/backend/tests/billing-core.test.js",
+        "ecommerce-backend/backend/tests/integration/billing-hardening.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/private-evidence.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/subscription-lifecycle.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/tenant-ownership.integration.test.js",
+        "ecommerce-backend/backend/tests/subscription-lifecycle-safety.test.js",
+        "ecommerce-backend/backend/tests/subscription-policy.test.js"
+      ],
+      "executedEvidence": [
+        "batch-05/03-BILLING-AND-INVOICE-INTEGRITY.md",
+        "batch-05/12-REGRESSION-VERIFICATION.md",
+        "batch-05/verification-results.json"
+      ],
+      "migration": "008-capacity rehearsed on disposable replicas only. Production inspection, backup, restore test and approval outstanding.",
+      "operationalDependencies": "Inventory pending unsigned quotes, legacy proofs and retired definitions. Independent private evidence and payment review remain required.",
+      "residualRisk": "External verification and old invoice review remain outstanding.",
+      "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
+      "formalAcceptance": false
     }
   },
   {
@@ -16966,7 +18009,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "S · Subscription and entitlement management",
     "rootCause": "Independent dated transitions and immediate repairs share a mutable single slot.",
@@ -17071,6 +18114,49 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch05": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Quota work could overwrite downgrade selections.",
+      "rootCause": "One reconciliation slot represented intent and execution.",
+      "implementedCorrection": "Persist separate planWork and versioned scheduled intent. Cancellation and staff retries reference exact operations.",
+      "modifiedFiles": [
+        "ecommerce-admin/src/pages/superadmin/SuperAdminOperations.jsx",
+        "ecommerce-admin/src/pages/superadmin/SuperAdminPlans.jsx",
+        "ecommerce-admin/src/pages/superadmin/planUpdate.js",
+        "ecommerce-backend/backend/controllers/billingController.js",
+        "ecommerce-backend/backend/controllers/superAdminController.js",
+        "ecommerce-backend/backend/controllers/superAdminOperationsController.js",
+        "ecommerce-backend/backend/migrations/008-capacity.json",
+        "ecommerce-backend/backend/models/Subscription.js",
+        "ecommerce-backend/backend/models/VendorPlan.js",
+        "ecommerce-backend/backend/services/billing/subscriptionDowngradeService.js",
+        "ecommerce-backend/backend/services/billing/subscriptionReconciliationService.js",
+        "ecommerce-backend/backend/services/billing/superAdminSubscriptionTransitionService.js",
+        "ecommerce-backend/backend/services/products/scheduledProductService.js",
+        "ecommerce-backend/backend/workers/index.js"
+      ],
+      "positiveAndNegativeCoverage": "Concurrent rollout retained selected IDs. Another cancellation ID and stale operator retry were rejected.",
+      "regressionFiles": [
+        "ecommerce-admin/tests/plan-update.test.mjs",
+        "ecommerce-admin/tests/subscription.browser.cjs",
+        "ecommerce-backend/backend/tests/integration/catalog-capacity.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/plan-work.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/subscription-lifecycle.integration.test.js",
+        "ecommerce-backend/backend/tests/subscription-lifecycle-safety.test.js",
+        "ecommerce-backend/backend/tests/subscription-policy.test.js"
+      ],
+      "executedEvidence": [
+        "batch-05/06-PLAN-RECONCILIATION.md",
+        "batch-05/12-REGRESSION-VERIFICATION.md",
+        "batch-05/verification-results.json"
+      ],
+      "migration": "008-capacity rehearsed on disposable replicas only. Production inspection, backup, restore test and approval outstanding.",
+      "operationalDependencies": "Inspect prior work, missing target revisions and retained selections. Monitor assignment, expired leases, failed pages and the 008 work index.",
+      "residualRisk": "Historical ambiguous operations require operator adjudication.",
+      "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
+      "formalAcceptance": false
     }
   },
   {
@@ -17081,7 +18167,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "S · Subscription and entitlement management",
     "rootCause": "These claims have no expiry or ownership recovery comparable to regular jobs.",
@@ -17185,6 +18271,49 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch05": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "A stopped reconciler could retain permanent running state.",
+      "rootCause": "A claim had no bounded recovery and owner-fenced cursor.",
+      "implementedCorrection": "Claim pages with a unique lease and commit progress with mutations. Bound failed or abandoned attempts and require scoped manual retry.",
+      "modifiedFiles": [
+        "ecommerce-admin/src/pages/superadmin/SuperAdminOperations.jsx",
+        "ecommerce-admin/src/pages/superadmin/SuperAdminPlans.jsx",
+        "ecommerce-admin/src/pages/superadmin/planUpdate.js",
+        "ecommerce-backend/backend/controllers/billingController.js",
+        "ecommerce-backend/backend/controllers/superAdminController.js",
+        "ecommerce-backend/backend/controllers/superAdminOperationsController.js",
+        "ecommerce-backend/backend/migrations/008-capacity.json",
+        "ecommerce-backend/backend/models/Subscription.js",
+        "ecommerce-backend/backend/models/VendorPlan.js",
+        "ecommerce-backend/backend/services/billing/subscriptionDowngradeService.js",
+        "ecommerce-backend/backend/services/billing/subscriptionReconciliationService.js",
+        "ecommerce-backend/backend/services/billing/superAdminSubscriptionTransitionService.js",
+        "ecommerce-backend/backend/services/products/scheduledProductService.js",
+        "ecommerce-backend/backend/workers/index.js"
+      ],
+      "positiveAndNegativeCoverage": "Takeover after expiry succeeded. Stale completion, changed revision and mismatched retry failed without hidden progress.",
+      "regressionFiles": [
+        "ecommerce-admin/tests/plan-update.test.mjs",
+        "ecommerce-admin/tests/subscription.browser.cjs",
+        "ecommerce-backend/backend/tests/integration/catalog-capacity.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/plan-work.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/subscription-lifecycle.integration.test.js",
+        "ecommerce-backend/backend/tests/subscription-lifecycle-safety.test.js",
+        "ecommerce-backend/backend/tests/subscription-policy.test.js"
+      ],
+      "executedEvidence": [
+        "batch-05/06-PLAN-RECONCILIATION.md",
+        "batch-05/12-REGRESSION-VERIFICATION.md",
+        "batch-05/verification-results.json"
+      ],
+      "migration": "008-capacity rehearsed on disposable replicas only. Production inspection, backup, restore test and approval outstanding.",
+      "operationalDependencies": "Inspect prior work, missing target revisions and retained selections. Monitor assignment, expired leases, failed pages and the 008 work index.",
+      "residualRisk": "Exercise larger tenants, restoration and failed-page alerting on a production-equivalent replica.",
+      "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
+      "formalAcceptance": false
     }
   },
   {
@@ -17195,7 +18324,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "S · Subscription and entitlement management",
     "rootCause": "Post-commit tenant migration runs synchronously through in-process listeners without a durable batch cursor.",
@@ -17302,6 +18431,49 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch05": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Plan edits iterated all matching shops during the HTTP request.",
+      "rootCause": "Publishing configuration also owned tenant-wide migration.",
+      "implementedCorrection": "Persist a revision-specific rollout cursor with the governed edit. Bound assignment and materialization pages and expose failed work to reviewers.",
+      "modifiedFiles": [
+        "ecommerce-admin/src/pages/superadmin/SuperAdminOperations.jsx",
+        "ecommerce-admin/src/pages/superadmin/SuperAdminPlans.jsx",
+        "ecommerce-admin/src/pages/superadmin/planUpdate.js",
+        "ecommerce-backend/backend/controllers/billingController.js",
+        "ecommerce-backend/backend/controllers/superAdminController.js",
+        "ecommerce-backend/backend/controllers/superAdminOperationsController.js",
+        "ecommerce-backend/backend/migrations/008-capacity.json",
+        "ecommerce-backend/backend/models/Subscription.js",
+        "ecommerce-backend/backend/models/VendorPlan.js",
+        "ecommerce-backend/backend/services/billing/subscriptionDowngradeService.js",
+        "ecommerce-backend/backend/services/billing/subscriptionReconciliationService.js",
+        "ecommerce-backend/backend/services/billing/superAdminSubscriptionTransitionService.js",
+        "ecommerce-backend/backend/services/products/scheduledProductService.js",
+        "ecommerce-backend/backend/workers/index.js"
+      ],
+      "positiveAndNegativeCoverage": "Concurrent dispatch assigned each eligible subscription once. An interrupted page resumed after exactly 32 visits. Unsupported finite limits, absent and stale revisions were refused. A reviewed unlimited value survived.",
+      "regressionFiles": [
+        "ecommerce-admin/tests/plan-update.test.mjs",
+        "ecommerce-admin/tests/subscription.browser.cjs",
+        "ecommerce-backend/backend/tests/integration/catalog-capacity.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/plan-work.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/subscription-lifecycle.integration.test.js",
+        "ecommerce-backend/backend/tests/subscription-lifecycle-safety.test.js",
+        "ecommerce-backend/backend/tests/subscription-policy.test.js"
+      ],
+      "executedEvidence": [
+        "batch-05/06-PLAN-RECONCILIATION.md",
+        "batch-05/12-REGRESSION-VERIFICATION.md",
+        "batch-05/verification-results.json"
+      ],
+      "migration": "008-capacity rehearsed on disposable replicas only. Production inspection, backup, restore test and approval outstanding.",
+      "operationalDependencies": "Inspect prior work, missing target revisions and retained selections. Monitor assignment, expired leases, failed pages and the 008 work index.",
+      "residualRisk": "Measure shared definition contention. Exhausted plan rollout and catalogs outside the selection bound need review.",
+      "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
+      "formalAcceptance": false
     }
   },
   {
@@ -17312,7 +18484,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "S · Subscription and entitlement management",
     "rootCause": "Publication state and plan archival are applied as incompatible sequential rewrites.",
@@ -17407,6 +18579,49 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch05": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Pausing scheduled publication could set an excluded listing back to Draft.",
+      "rootCause": "Publication status and capacity archival used independent writes.",
+      "implementedCorrection": "Keep archive status and visibility while pausing the schedule. Publish only a matching eligible draft.",
+      "modifiedFiles": [
+        "ecommerce-admin/src/pages/superadmin/SuperAdminOperations.jsx",
+        "ecommerce-admin/src/pages/superadmin/SuperAdminPlans.jsx",
+        "ecommerce-admin/src/pages/superadmin/planUpdate.js",
+        "ecommerce-backend/backend/controllers/billingController.js",
+        "ecommerce-backend/backend/controllers/superAdminController.js",
+        "ecommerce-backend/backend/controllers/superAdminOperationsController.js",
+        "ecommerce-backend/backend/migrations/008-capacity.json",
+        "ecommerce-backend/backend/models/Subscription.js",
+        "ecommerce-backend/backend/models/VendorPlan.js",
+        "ecommerce-backend/backend/services/billing/subscriptionDowngradeService.js",
+        "ecommerce-backend/backend/services/billing/subscriptionReconciliationService.js",
+        "ecommerce-backend/backend/services/billing/superAdminSubscriptionTransitionService.js",
+        "ecommerce-backend/backend/services/products/scheduledProductService.js",
+        "ecommerce-backend/backend/workers/index.js"
+      ],
+      "positiveAndNegativeCoverage": "The selected listing survived. A scheduled excluded product stayed archived and hidden.",
+      "regressionFiles": [
+        "ecommerce-admin/tests/plan-update.test.mjs",
+        "ecommerce-admin/tests/subscription.browser.cjs",
+        "ecommerce-backend/backend/tests/integration/catalog-capacity.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/plan-work.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/subscription-lifecycle.integration.test.js",
+        "ecommerce-backend/backend/tests/subscription-lifecycle-safety.test.js",
+        "ecommerce-backend/backend/tests/subscription-policy.test.js"
+      ],
+      "executedEvidence": [
+        "batch-05/06-PLAN-RECONCILIATION.md",
+        "batch-05/12-REGRESSION-VERIFICATION.md",
+        "batch-05/verification-results.json"
+      ],
+      "migration": "008-capacity rehearsed on disposable replicas only. Production inspection, backup, restore test and approval outstanding.",
+      "operationalDependencies": "Inspect prior work, missing target revisions and retained selections. Monitor assignment, expired leases, failed pages and the 008 work index.",
+      "residualRisk": "Review legacy scheduled archives and interrupted earlier runs.",
+      "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
+      "formalAcceptance": false
     }
   },
   {
@@ -17417,7 +18632,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "IN_PROGRESS",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "S · Subscription and entitlement management",
     "rootCause": "Version changes are treated as automatic revocation irrespective of the current capability and domain state.",
@@ -17536,6 +18751,58 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch05": {
+      "previousStatus": "IN_PROGRESS",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Some queues treated a subscription revision mismatch as lost access.",
+      "rootCause": "The worker used a version in place of a current action decision.",
+      "implementedCorrection": "Evaluate current action and tenant, retain existing order obligations, preserve shipment ownership and update suppressed state transactionally.",
+      "modifiedFiles": [
+        "ecommerce-admin/src/pages/dashboard/customers/CustomerCampaignModal.jsx",
+        "ecommerce-backend/backend/app.js",
+        "ecommerce-backend/backend/config/db.js",
+        "ecommerce-backend/backend/controllers/emailController.js",
+        "ecommerce-backend/backend/migrations/008-capacity.json",
+        "ecommerce-backend/backend/models/CustomerEmailCampaign.js",
+        "ecommerce-backend/backend/models/Job.js",
+        "ecommerce-backend/backend/railway.worker.json",
+        "ecommerce-backend/backend/services/billing/activityLogRetentionService.js",
+        "ecommerce-backend/backend/services/billing/orderAccess.js",
+        "ecommerce-backend/backend/services/customerEmailCampaignService.js",
+        "ecommerce-backend/backend/services/jobQueueService.js",
+        "ecommerce-backend/backend/services/orders/shipmentIntent.js",
+        "ecommerce-backend/backend/services/orders/shipmentSafety.js",
+        "ecommerce-backend/backend/services/platformAuditOutboxService.js",
+        "ecommerce-backend/backend/services/products/scheduledProductService.js",
+        "ecommerce-backend/backend/services/registrationNotificationService.js",
+        "ecommerce-backend/backend/services/sales/scheduledSaleService.js",
+        "ecommerce-backend/backend/services/shopEventNotificationService.js",
+        "ecommerce-backend/backend/services/workers/fairScan.js",
+        "ecommerce-backend/backend/services/workers/health.js",
+        "ecommerce-backend/backend/services/workers/jobEntitlementService.js",
+        "ecommerce-backend/backend/services/workers/supervisor.js",
+        "ecommerce-backend/backend/workers/index.js"
+      ],
+      "positiveAndNegativeCoverage": "Renewal permitted current work. Expiry preserved receipts while suppressed campaign state changed consistently. Explicit cancellation blocked dispatch.",
+      "regressionFiles": [
+        "ecommerce-backend/backend/tests/integration/plan-work.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/subscription-lifecycle.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/worker-reliability.integration.test.js",
+        "ecommerce-backend/backend/tests/registration-notifications.test.js",
+        "ecommerce-backend/backend/tests/subscription-lifecycle-safety.test.js",
+        "ecommerce-backend/backend/tests/worker-runtime.test.js"
+      ],
+      "executedEvidence": [
+        "batch-05/10-WORKER-RELIABILITY.md",
+        "batch-05/12-REGRESSION-VERIFICATION.md",
+        "batch-05/verification-results.json"
+      ],
+      "migration": "008-capacity rehearsed on disposable replicas only. Production inspection, backup, restore test and approval outstanding.",
+      "operationalDependencies": "Inspect campaign uniqueness before 008. Drain old consumers, quarantine unsupported work and obtain supervisor, provider and recovery evidence.",
+      "residualRisk": "Live couriers and historical provider handoffs remain held.",
+      "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
+      "formalAcceptance": false
     }
   },
   {
@@ -17546,7 +18813,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "W · Worker durability and external integrations",
     "rootCause": "Periodic maintenance shares the idle path of a single serial job loop.",
@@ -17639,6 +18906,58 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch05": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Maintenance depended on the normal queue becoming empty.",
+      "rootCause": "One loop serialized dispatch and maintenance.",
+      "implementedCorrection": "Independent non-overlapping lanes schedule bounded work and monitor overdue or repeatedly failing tasks.",
+      "modifiedFiles": [
+        "ecommerce-admin/src/pages/dashboard/customers/CustomerCampaignModal.jsx",
+        "ecommerce-backend/backend/app.js",
+        "ecommerce-backend/backend/config/db.js",
+        "ecommerce-backend/backend/controllers/emailController.js",
+        "ecommerce-backend/backend/migrations/008-capacity.json",
+        "ecommerce-backend/backend/models/CustomerEmailCampaign.js",
+        "ecommerce-backend/backend/models/Job.js",
+        "ecommerce-backend/backend/railway.worker.json",
+        "ecommerce-backend/backend/services/billing/activityLogRetentionService.js",
+        "ecommerce-backend/backend/services/billing/orderAccess.js",
+        "ecommerce-backend/backend/services/customerEmailCampaignService.js",
+        "ecommerce-backend/backend/services/jobQueueService.js",
+        "ecommerce-backend/backend/services/orders/shipmentIntent.js",
+        "ecommerce-backend/backend/services/orders/shipmentSafety.js",
+        "ecommerce-backend/backend/services/platformAuditOutboxService.js",
+        "ecommerce-backend/backend/services/products/scheduledProductService.js",
+        "ecommerce-backend/backend/services/registrationNotificationService.js",
+        "ecommerce-backend/backend/services/sales/scheduledSaleService.js",
+        "ecommerce-backend/backend/services/shopEventNotificationService.js",
+        "ecommerce-backend/backend/services/workers/fairScan.js",
+        "ecommerce-backend/backend/services/workers/health.js",
+        "ecommerce-backend/backend/services/workers/jobEntitlementService.js",
+        "ecommerce-backend/backend/services/workers/supervisor.js",
+        "ecommerce-backend/backend/workers/index.js"
+      ],
+      "positiveAndNegativeCoverage": "Backlog and a slow provider did not stop independent tasks. Repeated failure changed readiness.",
+      "regressionFiles": [
+        "ecommerce-backend/backend/tests/integration/plan-work.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/subscription-lifecycle.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/worker-reliability.integration.test.js",
+        "ecommerce-backend/backend/tests/registration-notifications.test.js",
+        "ecommerce-backend/backend/tests/subscription-lifecycle-safety.test.js",
+        "ecommerce-backend/backend/tests/worker-runtime.test.js"
+      ],
+      "executedEvidence": [
+        "batch-05/10-WORKER-RELIABILITY.md",
+        "batch-05/12-REGRESSION-VERIFICATION.md",
+        "batch-05/verification-results.json"
+      ],
+      "migration": "008-capacity rehearsed on disposable replicas only. Production inspection, backup, restore test and approval outstanding.",
+      "operationalDependencies": "Inspect campaign uniqueness before 008. Drain old consumers, quarantine unsupported work and obtain supervisor, provider and recovery evidence.",
+      "residualRisk": "Observe saturation, drain behavior and timing on deployed infrastructure.",
+      "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
+      "formalAcceptance": false
     }
   },
   {
@@ -17798,6 +19117,58 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch05": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "The duplicate handler recovered a job by key without proving identical effective input.",
+      "rootCause": "Generic replay lacked a stable payload identity.",
+      "implementedCorrection": "Bind tenant, queue, operation, canonical payload and requested scheduling identity. Return compatible replay or an explicit conflict.",
+      "modifiedFiles": [
+        "ecommerce-admin/src/pages/dashboard/customers/CustomerCampaignModal.jsx",
+        "ecommerce-backend/backend/app.js",
+        "ecommerce-backend/backend/config/db.js",
+        "ecommerce-backend/backend/controllers/emailController.js",
+        "ecommerce-backend/backend/migrations/008-capacity.json",
+        "ecommerce-backend/backend/models/CustomerEmailCampaign.js",
+        "ecommerce-backend/backend/models/Job.js",
+        "ecommerce-backend/backend/railway.worker.json",
+        "ecommerce-backend/backend/services/billing/activityLogRetentionService.js",
+        "ecommerce-backend/backend/services/billing/orderAccess.js",
+        "ecommerce-backend/backend/services/customerEmailCampaignService.js",
+        "ecommerce-backend/backend/services/jobQueueService.js",
+        "ecommerce-backend/backend/services/orders/shipmentIntent.js",
+        "ecommerce-backend/backend/services/orders/shipmentSafety.js",
+        "ecommerce-backend/backend/services/platformAuditOutboxService.js",
+        "ecommerce-backend/backend/services/products/scheduledProductService.js",
+        "ecommerce-backend/backend/services/registrationNotificationService.js",
+        "ecommerce-backend/backend/services/sales/scheduledSaleService.js",
+        "ecommerce-backend/backend/services/shopEventNotificationService.js",
+        "ecommerce-backend/backend/services/workers/fairScan.js",
+        "ecommerce-backend/backend/services/workers/health.js",
+        "ecommerce-backend/backend/services/workers/jobEntitlementService.js",
+        "ecommerce-backend/backend/services/workers/supervisor.js",
+        "ecommerce-backend/backend/workers/index.js"
+      ],
+      "positiveAndNegativeCoverage": "Duplicate enqueue, changed inputs, deadlines and stale owner completion were exercised.",
+      "regressionFiles": [
+        "ecommerce-backend/backend/tests/integration/plan-work.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/subscription-lifecycle.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/worker-reliability.integration.test.js",
+        "ecommerce-backend/backend/tests/registration-notifications.test.js",
+        "ecommerce-backend/backend/tests/subscription-lifecycle-safety.test.js",
+        "ecommerce-backend/backend/tests/worker-runtime.test.js"
+      ],
+      "executedEvidence": [
+        "batch-05/10-WORKER-RELIABILITY.md",
+        "batch-05/12-REGRESSION-VERIFICATION.md",
+        "batch-05/verification-results.json"
+      ],
+      "migration": "008-capacity rehearsed on disposable replicas only. Production inspection, backup, restore test and approval outstanding.",
+      "operationalDependencies": "Inspect campaign uniqueness before 008. Drain old consumers, quarantine unsupported work and obtain supervisor, provider and recovery evidence.",
+      "residualRisk": "Inspect unsupported legacy jobs individually without replay.",
+      "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
+      "formalAcceptance": false
     }
   },
   {
@@ -17808,7 +19179,7 @@
     "originalReleaseGate": false,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "W · Worker durability and external integrations",
     "rootCause": "A global fixed window precedes tenant-specific eligibility. The schema also accepts retention below seven days.",
@@ -17897,6 +19268,58 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch05": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Retention repeatedly selected the same early rows.",
+      "rootCause": "The page lacked a cursor over ineligible records.",
+      "implementedCorrection": "Advance a leased scan beyond examined rows and wrap a bounded pass without deleting retained records.",
+      "modifiedFiles": [
+        "ecommerce-admin/src/pages/dashboard/customers/CustomerCampaignModal.jsx",
+        "ecommerce-backend/backend/app.js",
+        "ecommerce-backend/backend/config/db.js",
+        "ecommerce-backend/backend/controllers/emailController.js",
+        "ecommerce-backend/backend/migrations/008-capacity.json",
+        "ecommerce-backend/backend/models/CustomerEmailCampaign.js",
+        "ecommerce-backend/backend/models/Job.js",
+        "ecommerce-backend/backend/railway.worker.json",
+        "ecommerce-backend/backend/services/billing/activityLogRetentionService.js",
+        "ecommerce-backend/backend/services/billing/orderAccess.js",
+        "ecommerce-backend/backend/services/customerEmailCampaignService.js",
+        "ecommerce-backend/backend/services/jobQueueService.js",
+        "ecommerce-backend/backend/services/orders/shipmentIntent.js",
+        "ecommerce-backend/backend/services/orders/shipmentSafety.js",
+        "ecommerce-backend/backend/services/platformAuditOutboxService.js",
+        "ecommerce-backend/backend/services/products/scheduledProductService.js",
+        "ecommerce-backend/backend/services/registrationNotificationService.js",
+        "ecommerce-backend/backend/services/sales/scheduledSaleService.js",
+        "ecommerce-backend/backend/services/shopEventNotificationService.js",
+        "ecommerce-backend/backend/services/workers/fairScan.js",
+        "ecommerce-backend/backend/services/workers/health.js",
+        "ecommerce-backend/backend/services/workers/jobEntitlementService.js",
+        "ecommerce-backend/backend/services/workers/supervisor.js",
+        "ecommerce-backend/backend/workers/index.js"
+      ],
+      "positiveAndNegativeCoverage": "Early retained rows survived while a later eligible row was reached.",
+      "regressionFiles": [
+        "ecommerce-backend/backend/tests/integration/plan-work.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/subscription-lifecycle.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/worker-reliability.integration.test.js",
+        "ecommerce-backend/backend/tests/registration-notifications.test.js",
+        "ecommerce-backend/backend/tests/subscription-lifecycle-safety.test.js",
+        "ecommerce-backend/backend/tests/worker-runtime.test.js"
+      ],
+      "executedEvidence": [
+        "batch-05/10-WORKER-RELIABILITY.md",
+        "batch-05/12-REGRESSION-VERIFICATION.md",
+        "batch-05/verification-results.json"
+      ],
+      "migration": "008-capacity rehearsed on disposable replicas only. Production inspection, backup, restore test and approval outstanding.",
+      "operationalDependencies": "Inspect campaign uniqueness before 008. Drain old consumers, quarantine unsupported work and obtain supervisor, provider and recovery evidence.",
+      "residualRisk": "Validate retention policy and observed cleanup lag before rollout.",
+      "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
+      "formalAcceptance": false
     }
   },
   {
@@ -18257,7 +19680,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "W · Worker durability and external integrations",
     "rootCause": "Operation identity and actual image extraction use different request shapes.",
@@ -18363,6 +19786,44 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch05": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Changing an image could replay an earlier generation.",
+      "rootCause": "The request digest omitted effective uploaded inputs.",
+      "implementedCorrection": "Include ordered file content and current request inputs in generation identity.",
+      "modifiedFiles": [
+        "ecommerce-backend/backend/config/ai.js",
+        "ecommerce-backend/backend/migrations/008-capacity.json",
+        "ecommerce-backend/backend/models/AiGenerationRequest.js",
+        "ecommerce-backend/backend/models/AiSpendBudget.js",
+        "ecommerce-backend/backend/scripts/checkAiConfig.cjs",
+        "ecommerce-backend/backend/services/ai/aiAccountingRecoveryService.js",
+        "ecommerce-backend/backend/services/ai/aiGenerationPolicyService.js",
+        "ecommerce-backend/backend/services/ai/aiHealthService.js",
+        "ecommerce-backend/backend/services/ai/aiHttpErrors.js",
+        "ecommerce-backend/backend/services/ai/aiOperationIdentity.js",
+        "ecommerce-backend/backend/services/ai/openaiProviderAdapter.js",
+        "ecommerce-backend/backend/services/ai/spendBudget.js",
+        "ecommerce-backend/backend/workers/index.js"
+      ],
+      "positiveAndNegativeCoverage": "Equivalent multipart requests replayed. Changed or reordered images conflicted before a provider call.",
+      "regressionFiles": [
+        "ecommerce-backend/backend/tests/integration/ai-attempt-budget.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/ai-http.integration.test.js",
+        "ecommerce-backend/backend/tests/worker-runtime.test.js"
+      ],
+      "executedEvidence": [
+        "batch-05/11-AI-SPENDING-CONTROLS.md",
+        "batch-05/12-REGRESSION-VERIFICATION.md",
+        "batch-05/verification-results.json"
+      ],
+      "migration": "008-capacity rehearsed on disposable replicas only. Production inspection, backup, restore test and approval outstanding.",
+      "operationalDependencies": "Inventory legacy attempts and opening exposure. Keep paid execution off pending price guarantees, both spending limits and separate operational approval.",
+      "residualRisk": "Review historical replay windows before retiring older identifiers.",
+      "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
+      "formalAcceptance": false
     }
   },
   {
@@ -18373,7 +19834,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "W · Worker durability and external integrations",
     "rootCause": "Optional integration settings are parsed unconditionally in core service paths.",
@@ -18474,6 +19935,44 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch05": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Malformed optional AI settings could throw at startup.",
+      "rootCause": "Commerce loaded strict provider configuration unconditionally.",
+      "implementedCorrection": "Separate deployment checking from disabled runtime handling and keep malformed or disabled execution unavailable.",
+      "modifiedFiles": [
+        "ecommerce-backend/backend/config/ai.js",
+        "ecommerce-backend/backend/migrations/008-capacity.json",
+        "ecommerce-backend/backend/models/AiGenerationRequest.js",
+        "ecommerce-backend/backend/models/AiSpendBudget.js",
+        "ecommerce-backend/backend/scripts/checkAiConfig.cjs",
+        "ecommerce-backend/backend/services/ai/aiAccountingRecoveryService.js",
+        "ecommerce-backend/backend/services/ai/aiGenerationPolicyService.js",
+        "ecommerce-backend/backend/services/ai/aiHealthService.js",
+        "ecommerce-backend/backend/services/ai/aiHttpErrors.js",
+        "ecommerce-backend/backend/services/ai/aiOperationIdentity.js",
+        "ecommerce-backend/backend/services/ai/openaiProviderAdapter.js",
+        "ecommerce-backend/backend/services/ai/spendBudget.js",
+        "ecommerce-backend/backend/workers/index.js"
+      ],
+      "positiveAndNegativeCoverage": "Disabled AI tolerated malformed provider settings, while explicit configuration checks rejected them.",
+      "regressionFiles": [
+        "ecommerce-backend/backend/tests/integration/ai-attempt-budget.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/ai-http.integration.test.js",
+        "ecommerce-backend/backend/tests/worker-runtime.test.js"
+      ],
+      "executedEvidence": [
+        "batch-05/11-AI-SPENDING-CONTROLS.md",
+        "batch-05/12-REGRESSION-VERIFICATION.md",
+        "batch-05/verification-results.json"
+      ],
+      "migration": "008-capacity rehearsed on disposable replicas only. Production inspection, backup, restore test and approval outstanding.",
+      "operationalDependencies": "Inventory legacy attempts and opening exposure. Keep paid execution off pending price guarantees, both spending limits and separate operational approval.",
+      "residualRisk": "Run strict preflight with separately provisioned values before enabling any provider.",
+      "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
+      "formalAcceptance": false
     }
   },
   {
@@ -18645,6 +20144,44 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch05": {
+      "previousStatus": "IN_PROGRESS",
+      "currentStatus": "IN_PROGRESS",
+      "sourceAtEntry": "Success credits alone did not constrain failed, repaired or uncertain provider work.",
+      "rootCause": "Cost exposure and merchant allowance shared an incomplete accounting model.",
+      "implementedCorrection": "Debit conservative approved ceilings per phase on both scopes. Retain unresolved concurrency and disable dispatch without a valid approved policy.",
+      "modifiedFiles": [
+        "ecommerce-backend/backend/config/ai.js",
+        "ecommerce-backend/backend/migrations/008-capacity.json",
+        "ecommerce-backend/backend/models/AiGenerationRequest.js",
+        "ecommerce-backend/backend/models/AiSpendBudget.js",
+        "ecommerce-backend/backend/scripts/checkAiConfig.cjs",
+        "ecommerce-backend/backend/services/ai/aiAccountingRecoveryService.js",
+        "ecommerce-backend/backend/services/ai/aiGenerationPolicyService.js",
+        "ecommerce-backend/backend/services/ai/aiHealthService.js",
+        "ecommerce-backend/backend/services/ai/aiHttpErrors.js",
+        "ecommerce-backend/backend/services/ai/aiOperationIdentity.js",
+        "ecommerce-backend/backend/services/ai/openaiProviderAdapter.js",
+        "ecommerce-backend/backend/services/ai/spendBudget.js",
+        "ecommerce-backend/backend/workers/index.js"
+      ],
+      "positiveAndNegativeCoverage": "Synthetic cumulative limits, billable failure, missing usage, concurrency and unknown outcomes exercised both scopes.",
+      "regressionFiles": [
+        "ecommerce-backend/backend/tests/integration/ai-attempt-budget.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/ai-http.integration.test.js",
+        "ecommerce-backend/backend/tests/worker-runtime.test.js"
+      ],
+      "executedEvidence": [
+        "batch-05/11-AI-SPENDING-CONTROLS.md",
+        "batch-05/12-REGRESSION-VERIFICATION.md",
+        "batch-05/verification-results.json"
+      ],
+      "migration": "008-capacity rehearsed on disposable replicas only. Production inspection, backup, restore test and approval outstanding.",
+      "operationalDependencies": "Inventory legacy attempts and opening exposure. Keep paid execution off pending price guarantees, both spending limits and separate operational approval.",
+      "residualRisk": "No approved cost schedule, budget, provider cap or real usage verification. Paid execution remains off.",
+      "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
+      "formalAcceptance": false
     }
   },
   {
@@ -19012,7 +20549,7 @@
     "originalReleaseGate": true,
     "validationStatus": "BLOCKED",
     "classification": "REQUIRES_RUNTIME_VERIFICATION",
-    "implementationStatus": "BLOCKED",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "W · Worker durability and external integrations",
     "rootCause": "Slow remote reconciliation runs inline with billing and dispatch on a shared worker.",
@@ -19111,6 +20648,58 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch05": {
+      "previousStatus": "BLOCKED",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "A slow mail operation could occupy the shared scheduler.",
+      "rootCause": "Unrelated tasks shared one serial loop.",
+      "implementedCorrection": "Separate provider and scheduler lanes, bound polling and make stalled tasks unhealthy.",
+      "modifiedFiles": [
+        "ecommerce-admin/src/pages/dashboard/customers/CustomerCampaignModal.jsx",
+        "ecommerce-backend/backend/app.js",
+        "ecommerce-backend/backend/config/db.js",
+        "ecommerce-backend/backend/controllers/emailController.js",
+        "ecommerce-backend/backend/migrations/008-capacity.json",
+        "ecommerce-backend/backend/models/CustomerEmailCampaign.js",
+        "ecommerce-backend/backend/models/Job.js",
+        "ecommerce-backend/backend/railway.worker.json",
+        "ecommerce-backend/backend/services/billing/activityLogRetentionService.js",
+        "ecommerce-backend/backend/services/billing/orderAccess.js",
+        "ecommerce-backend/backend/services/customerEmailCampaignService.js",
+        "ecommerce-backend/backend/services/jobQueueService.js",
+        "ecommerce-backend/backend/services/orders/shipmentIntent.js",
+        "ecommerce-backend/backend/services/orders/shipmentSafety.js",
+        "ecommerce-backend/backend/services/platformAuditOutboxService.js",
+        "ecommerce-backend/backend/services/products/scheduledProductService.js",
+        "ecommerce-backend/backend/services/registrationNotificationService.js",
+        "ecommerce-backend/backend/services/sales/scheduledSaleService.js",
+        "ecommerce-backend/backend/services/shopEventNotificationService.js",
+        "ecommerce-backend/backend/services/workers/fairScan.js",
+        "ecommerce-backend/backend/services/workers/health.js",
+        "ecommerce-backend/backend/services/workers/jobEntitlementService.js",
+        "ecommerce-backend/backend/services/workers/supervisor.js",
+        "ecommerce-backend/backend/workers/index.js"
+      ],
+      "positiveAndNegativeCoverage": "A blocked lane left other lanes running and failed readiness on overrun.",
+      "regressionFiles": [
+        "ecommerce-backend/backend/tests/integration/plan-work.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/subscription-lifecycle.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/worker-reliability.integration.test.js",
+        "ecommerce-backend/backend/tests/registration-notifications.test.js",
+        "ecommerce-backend/backend/tests/subscription-lifecycle-safety.test.js",
+        "ecommerce-backend/backend/tests/worker-runtime.test.js"
+      ],
+      "executedEvidence": [
+        "batch-05/10-WORKER-RELIABILITY.md",
+        "batch-05/12-REGRESSION-VERIFICATION.md",
+        "batch-05/verification-results.json"
+      ],
+      "migration": "008-capacity rehearsed on disposable replicas only. Production inspection, backup, restore test and approval outstanding.",
+      "operationalDependencies": "Inspect campaign uniqueness before 008. Drain old consumers, quarantine unsupported work and obtain supervisor, provider and recovery evidence.",
+      "residualRisk": "Real provider timeout and deployed process isolation remain unobserved.",
+      "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
+      "formalAcceptance": false
     }
   },
   {
