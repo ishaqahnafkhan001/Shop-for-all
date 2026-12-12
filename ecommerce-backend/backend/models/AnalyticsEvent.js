@@ -107,8 +107,7 @@ const analyticsEventSchema = new Schema({
     },
     expiresAt: {
         type: Date,
-        default: getDefaultExpiry,
-        index: true
+        default: getDefaultExpiry
     }
 }, {
     timestamps: { createdAt: true, updatedAt: false }

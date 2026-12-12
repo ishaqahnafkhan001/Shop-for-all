@@ -41,7 +41,6 @@ const { cleanupDraftPhotos } = require('../services/products/productDraftPhotos'
 let nextProductAssetCleanupAt = 0;
 const { hasFeature } = require('../services/shops/featureAccessService');
 const { processDueDowngrades } = require('../services/billing/subscriptionDowngradeService');
-const { syncSubscriptionPlans } = require('../scripts/sync-subscription-plans');
 const { runBillingLifecycleCheck } = require('../services/billing/billingLifecycleService');
 const {
     processPendingSubscriptionReconciliations
@@ -166,8 +165,6 @@ const processNextJob = async () => {
 
 const run = async () => {
     await connectDB();
-    const planSync = await syncSubscriptionPlans();
-    logger.info('subscription_plans_synchronized', planSync);
     logger.info('worker_started', { queues: Object.keys(handlers) });
 
     while (!shuttingDown) {

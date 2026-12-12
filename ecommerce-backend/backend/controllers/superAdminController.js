@@ -354,7 +354,7 @@ const getPriorityAlerts = async () => {
         Shop.countDocuments({ $or: [{ isActive: false }, { approvalStatus: 'Suspended' }] }),
         Order.countDocuments({ 'payment.status': 'Failed' }),
         Shop.countDocuments({
-            'customDomain.domain': { $ne: '' },
+            'customDomain.domain': { $type: 'string', $gt: '' },
             'customDomain.status': { $in: ['PendingVerification', 'OwnershipVerified', 'RoutingPending'] }
         })
     ]);
@@ -1144,7 +1144,7 @@ exports.upsertPlan = async (req, res) => {
 exports.getDomains = async (req, res) => {
     try {
         const { page, limit, skip } = getPagination(req.query);
-        const query = { 'customDomain.domain': { $ne: '' } };
+        const query = { 'customDomain.domain': { $type: 'string', $gt: '' } };
         if (req.query.status && req.query.status !== 'all') query['customDomain.status'] = req.query.status;
         addDateRange(query, req.query, 'customDomain.lastCheckedAt');
         const searchData = await buildShopSearchIds(req.query.search);
@@ -1246,7 +1246,7 @@ exports.updateDomain = async (req, res) => {
         const manuallyVerifiedRouting = status === 'Verified' && !shop.customDomain?.routingVerified;
         const customDomain = {
             ...(shop.customDomain?.toObject ? shop.customDomain.toObject() : shop.customDomain || {}),
-            domain: existingDomain,
+            domain: existingDomain || null,
             status,
             adminNote,
             ownershipVerified,

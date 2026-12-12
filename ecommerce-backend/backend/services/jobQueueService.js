@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const { isObjectIdOrHexString } = require('mongoose');
 const Job = require('../models/Job');
 const Subscription = require('../models/Subscription');
 const logger = require('./logger');
@@ -22,6 +23,21 @@ const enqueueJob = async ({
     idempotencyKey = '',
     session = null
 }) => {
+    if (shop_id !== null && !isObjectIdOrHexString(shop_id)) throw new TypeError('Invalid job owner.');
+    if (typeof queue !== 'string' || !queue.trim() || typeof name !== 'string' || !name.trim()) {
+        throw new TypeError('A job queue and name are required.');
+    }
+    if (typeof idempotencyKey !== 'string' || (idempotencyKey && !idempotencyKey.trim())) {
+        throw new TypeError('Invalid job idempotency key.');
+    }
+    const scope = { shop_id, queue: queue.trim(), name: name.trim() };
+    if (idempotencyKey) scope.idempotencyKey = idempotencyKey.trim();
+    // A duplicate insert aborts a transaction. Check existing jobs before
+    // inserting and let the caller handle a race by retrying the transaction.
+    if (session && scope.idempotencyKey) {
+        const existing = await Job.findOne(scope).session(session);
+        if (existing) return existing;
+    }
     try {
         let subscriptionQuery = shop_id
             ? Subscription.findOne({ shopId: shop_id }).select('entitlementVersion').lean()
@@ -29,27 +45,25 @@ const enqueueJob = async ({
         if (subscriptionQuery && session) subscriptionQuery = subscriptionQuery.session(session);
         const subscription = subscriptionQuery ? await subscriptionQuery : null;
         const data = {
-            queue,
-            name,
+            ...scope,
             payload,
-            shop_id,
             runAt,
             maxAttempts,
             entitlementVersion: subscription?.entitlementVersion ?? null
         };
-        if (idempotencyKey) data.idempotencyKey = idempotencyKey;
 
         if (session) {
             const [job] = await Job.create([data], { session });
             return job;
         }
 
-        return Job.create(data);
+        return await Job.create(data);
     } catch (error) {
-        if (error?.code === 11000 && idempotencyKey) {
-            const existingQuery = Job.findOne({ idempotencyKey }).select('+payload +lockId');
-            if (session) existingQuery.session(session);
-            return existingQuery;
+        if (!session && scope.idempotencyKey && error?.code === 11000 && error.keyPattern?.idempotencyKey === 1) {
+            // An old global index can still reject a different tenant until
+            // migration. Never return that tenant's job or requeue a prior job.
+            const existing = await Job.findOne(scope);
+            if (existing) return existing;
         }
         throw error;
     }

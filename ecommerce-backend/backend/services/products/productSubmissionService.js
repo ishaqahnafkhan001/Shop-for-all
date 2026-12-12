@@ -3,13 +3,6 @@ const ProductSubmission = require('../../models/ProductSubmission');
 const Product = require('../../models/Product');
 const interruptedUploadMessage = 'The upload ended before the server received the full form. Check your connection and retry the saved product.';
 const expiredSaveMessage = 'The save was interrupted before the product was created. Review your saved form and try again.';
-const indexClients = new WeakMap();
-const ensureSubmissionIndex = async () => {
-    const client = ProductSubmission.db.getClient();
-    if (!indexClients.has(client)) indexClients.set(client, ProductSubmission.collection.createIndex({ shop_id: 1, actor: 1, key: 1 }, { unique: true }).catch(error => { indexClients.delete(client); throw error; }));
-    await indexClients.get(client);
-};
-
 const validKey = value => typeof value === 'string' && /^[a-zA-Z0-9-]{16,80}$/.test(value);
 const scope = (req, key) => ({ shop_id: req.tenantId, actor: req.user._id, key });
 const receiptView = receipt => ({
@@ -69,7 +62,6 @@ exports.claimProductSubmission = async (req, res, next) => {
     }
     try {
         // Admission must not race ahead of the unique index on a fresh database.
-        await ensureSubmissionIndex();
         const query = scope(req, key);
         let receipt = await ProductSubmission.findOne(query);
         const owner = randomUUID();

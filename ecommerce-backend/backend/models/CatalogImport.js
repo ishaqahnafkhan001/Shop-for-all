@@ -5,6 +5,6 @@ const schema = new mongoose.Schema({
     fingerprint: { type: String, required: true },
     count: Number,
     mode: String
-}, { timestamps: true, autoCreate: false, autoIndex: false });
+}, { timestamps: true });
 schema.index({ shop_id: 1, operationId: 1 }, { unique: true });
 module.exports = mongoose.model('CatalogImport', schema);

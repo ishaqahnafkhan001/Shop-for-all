@@ -121,12 +121,21 @@ test('registration creates independent durable jobs before transaction commit', 
     assert.match(transporter, /process\.env\.EMAIL_PASS \|\| process\.env\.ADMIN_EMAIL_PASS/);
 });
 
-test('registration enqueues independent email and SMS records in the existing transaction', async () => {
+test('registration enqueues independent email and SMS records in the existing transaction', async t => {
     const oldCreate = RegistrationWelcomeDelivery.create;
     const oldJobCreate = Job.create;
     const oldSubscriptionFind = Subscription.findOne;
     const records = [];
     const jobs = [];
+    const session = { test: true };
+    const lookups = [];
+    t.mock.method(Job, 'findOne', scope => ({
+        session: async current => {
+            assert.equal(current, session);
+            lookups.push(scope);
+            return null;
+        }
+    }));
     RegistrationWelcomeDelivery.create = async ([record]) => {
         records.push(record);
         return [{ ...record, _id: `delivery-${record.channel}` }];
@@ -136,7 +145,7 @@ test('registration enqueues independent email and SMS records in the existing tr
     try {
         await enqueueRegistrationNotifications({
             shopId: context.shop._id, accountId: '507f1f77bcf86cd799439099',
-            shop: context.shop, account: context.account, otpChannel: 'email', session: { test: true }
+            shop: context.shop, account: context.account, otpChannel: 'email', session
         });
         assert.equal(records.length, 2);
         assert.deepEqual(records.map(row => row.channel), ['email', 'sms']);
@@ -146,6 +155,9 @@ test('registration enqueues independent email and SMS records in the existing tr
         assert.ok(jobs.some(job => job.name === VENDOR_WELCOME_EMAIL_JOB));
         assert.ok(jobs.some(job => job.name === VENDOR_WELCOME_SMS_JOB));
         assert.equal(new Set(jobs.map(job => job.idempotencyKey)).size, 3);
+        assert.deepEqual(lookups, jobs.map(({ name, idempotencyKey }) => ({
+            shop_id: context.shop._id, queue: 'registration', name, idempotencyKey
+        })));
     } finally {
         RegistrationWelcomeDelivery.create = oldCreate;
         Job.create = oldJobCreate;

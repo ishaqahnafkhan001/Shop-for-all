@@ -64,8 +64,7 @@ const supportStaffInvitationSchema = new Schema({
     },
     expiresAt: {
         type: Date,
-        required: true,
-        index: true
+        required: true
     },
     consumedAt: {
         type: Date,

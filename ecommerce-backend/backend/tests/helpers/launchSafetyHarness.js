@@ -71,20 +71,8 @@ const clearDatabase = async () => {
 
 const startTestServer = async () => {
     const app = require('../../app');
-    // A transaction must not race unfinished index builds on a fresh replica.
-    // Keep the app's existing schema conflicts visible, including in suites
-    // that require a specific index and explicitly await its initialization.
-    const models = Object.values(require('mongoose').models);
-    const initialized = await Promise.allSettled(models.map(model => model.init()));
-    for (const [i, result] of initialized.entries()) {
-        if (result.status !== 'rejected') continue;
-        const name = models[i].modelName;
-        const knownConflict = (['AnalyticsEvent', 'Job', 'SupportStaffInvitation', 'UpgradeIntent'].includes(name)
-            && [85, 86].includes(result.reason.code))
-            || (['Shop', 'VendorPlan'].includes(name) && result.reason.code === 67);
-        if (!knownConflict) throw result.reason;
-        console.warn('Existing schema index conflict:', name, result.reason.codeName);
-    }
+    // Fixture DDL completes before HTTP transactions. Surface every model error.
+    await Promise.all(Object.values(require('mongoose').models).map(model => model.init()));
     const server = app.listen(0, '127.0.0.1');
     await once(server, 'listening');
     const { port } = server.address();

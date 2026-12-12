@@ -53,10 +53,6 @@ const enqueueScheduledProductPublication = async ({ product, shopId, session = n
     if (!(await hasFeature(resolvedShopId, 'scheduledProductPublishing'))) return null;
 
     const idempotencyKey = `${PUBLISH_PRODUCT_JOB}:${product._id}:${new Date(product.publishAt).toISOString()}`;
-    if (session) {
-        const existing = await require('../../models/Job').findOne({ idempotencyKey }).session(session);
-        if (existing) return existing;
-    }
     return enqueueJob({
         queue: SCHEDULED_PRODUCT_QUEUE,
         name: PUBLISH_PRODUCT_JOB,

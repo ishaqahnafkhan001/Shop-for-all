@@ -826,8 +826,10 @@ exports.createSupportStaffInvitation = async (req, res) => {
 
 exports.getSupportInvitation = async (req, res) => {
     const tokenHash = hashOpaqueToken(req.params.token);
-    const invitation = await SupportStaffInvitation.findOne({ tokenHash }).select('-tokenHash').lean();
-    if (!invitation || invitation.status !== 'pending' || invitation.consumedAt || new Date(invitation.expiresAt).getTime() < Date.now()) {
+    const invitation = await SupportStaffInvitation.findOne({
+        tokenHash, status: 'pending', consumedAt: null, expiresAt: { $gt: new Date() }
+    }).select('-tokenHash').lean();
+    if (!invitation) {
         return res.status(404).json({ success: false, error: 'Invitation is invalid or expired.' });
     }
 
@@ -845,8 +847,10 @@ exports.getSupportInvitation = async (req, res) => {
 
 exports.acceptSupportInvitation = async (req, res) => {
     const tokenHash = hashOpaqueToken(req.params.token);
-    const invitation = await SupportStaffInvitation.findOne({ tokenHash });
-    if (!invitation || invitation.status !== 'pending' || invitation.consumedAt || new Date(invitation.expiresAt).getTime() < Date.now()) {
+    const invitation = await SupportStaffInvitation.findOne({
+        tokenHash, status: 'pending', consumedAt: null, expiresAt: { $gt: new Date() }
+    });
+    if (!invitation) {
         return res.status(404).json({ success: false, error: 'Invitation is invalid or expired.' });
     }
 

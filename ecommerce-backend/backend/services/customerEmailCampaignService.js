@@ -318,8 +318,13 @@ const recoverStaleCampaignQueueing = async ({ limit = 20 } = {}) => {
         status: { $in: ['queued', 'sending'] }, recipientSnapshotReady: true, updatedAt: { $lte: cutoff }
     }).sort({ createdAt: 1 }).limit(limit).select('_id shopId type').lean();
     for (const campaign of campaigns) {
-        const idempotencyKey = `customer_email:${campaign._id}`;
-        const existing = await Job.findOne({ idempotencyKey, shop_id: campaign.shopId }).select('status').lean();
+        const scope = {
+            shop_id: campaign.shopId,
+            queue: 'customer-email',
+            name: campaign.type === 'product' ? 'customers.product_campaign' : 'customers.bulk_email',
+            idempotencyKey: `customer_email:${campaign._id}`
+        };
+        const existing = await Job.findOne(scope).select('status').lean();
         if (existing?.status === 'dead') {
             await CustomerEmailCampaign.updateOne({ _id: campaign._id, shopId: campaign.shopId },
                 { $set: { status: 'needs_attention', lastError: 'Campaign worker exhausted retries.' } });
@@ -335,11 +340,8 @@ const recoverStaleCampaignQueueing = async ({ limit = 20 } = {}) => {
         }
         if (existing) continue;
         await enqueueJob({
-            queue: 'customer-email',
-            name: campaign.type === 'product' ? 'customers.product_campaign' : 'customers.bulk_email',
-            shop_id: campaign.shopId,
+            ...scope,
             payload: { campaignId: campaign._id },
-            idempotencyKey,
             maxAttempts: 10
         });
     }

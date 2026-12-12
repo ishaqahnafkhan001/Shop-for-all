@@ -10,7 +10,27 @@ const {
     assertValidPlanCapabilityMatrix
 } = require('../config/subscriptionFeatures');
 
-const escapeRegex = (value) => String(value || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+// Read paths accept historical labels. Never infer a plan for a write from a
+// substring or fallback. Resolve all aliases before the first seed operation.
+const collectExistingPlans = async () => {
+    const bySlug = new Map();
+    const definitions = Object.values(PLAN_DEFINITIONS);
+    for (const row of await VendorPlan.find({}).lean()) {
+        const name = String(row.name || '').trim().toLowerCase();
+        const slug = String(row.slug ?? '').trim().toLowerCase();
+        const named = definitions.find(plan => plan.name.toLowerCase() === name);
+        const keyed = definitions.find(plan => plan.slug === slug);
+        const match = slug ? keyed : named;
+        if (!match || (named && named !== match)) {
+            throw new Error('Unrecognized or conflicting plan alias. Review stored plan names and slugs before synchronization.');
+        }
+        if (bySlug.has(match.slug)) {
+            throw new Error('Duplicate legacy plan records found for ' + match.name + '. Resolve them before synchronization.');
+        }
+        bySlug.set(match.slug, row);
+    }
+    return bySlug;
+};
 
 const buildPlanUpdate = (plan, existing = null, now = new Date()) => {
     const existingLimits = existing?.limits || {};
@@ -55,19 +75,9 @@ const syncSubscriptionPlans = async ({ dryRun = false, logger = console } = {}) 
     const now = new Date();
     const summary = { created: 0, updated: 0, unchanged: 0, dryRun, planConfigVersion: PLAN_CONFIG_VERSION };
 
+    const existingRecords = await collectExistingPlans();
     for (const plan of Object.values(PLAN_DEFINITIONS)) {
-        const existingRecords = await VendorPlan.find({
-            $or: [
-                { slug: plan.slug },
-                { name: { $regex: `^${escapeRegex(plan.name)}$`, $options: 'i' } }
-            ]
-        }).lean();
-
-        if (existingRecords.length > 1) {
-            throw new Error(`Duplicate legacy plan records found for ${plan.name}. Resolve them before synchronization.`);
-        }
-
-        const existing = existingRecords[0] || null;
+        const existing = existingRecords.get(plan.slug) || null;
         if (dryRun) {
             logger.log(`${plan.slug}: ${existing ? `update ${existing._id}` : 'create'}`);
             continue;
@@ -86,7 +96,7 @@ const syncSubscriptionPlans = async ({ dryRun = false, logger = console } = {}) 
             } catch (error) {
                 if (error?.code !== 11000) throw error;
 
-                // The API and worker can start together against a fresh database.
+                // Another explicit seed can have inserted the canonical slug.
                 const concurrent = await VendorPlan.findOne({ slug: plan.slug }).lean();
                 if (!concurrent) throw error;
                 await VendorPlan.findByIdAndUpdate(
@@ -106,7 +116,7 @@ const runCli = async () => {
     if (!process.env.MONGO_URI && !process.env.MONGODB_URI) {
         throw new Error('MONGO_URI is required');
     }
-    await mongoose.connect(process.env.MONGO_URI || process.env.MONGODB_URI);
+    await mongoose.connect(process.env.MONGO_URI || process.env.MONGODB_URI, { autoIndex: false, autoCreate: false });
     const dryRun = process.argv.includes('--dry-run');
     const summary = await syncSubscriptionPlans({ dryRun });
     console.log(dryRun

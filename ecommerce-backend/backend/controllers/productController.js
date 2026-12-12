@@ -1216,7 +1216,6 @@ exports.bulkUpdateProducts = async (req, res) => {
         }
 
         const updates = validateBulkUpdates(requestedUpdates);
-        await CatalogOperation.createCollection();
         session = await mongoose.startSession();
         session.startTransaction();
 
@@ -1332,8 +1331,6 @@ exports.bulkImportProducts = async (req, res) => {
     const identity = { shop_id: req.tenantId, operationId };
     let session;
     try {
-        await CatalogImport.createCollection();
-        await CatalogImport.createIndexes();
         const previous = await CatalogImport.findOne(identity).lean();
         if (previous) {
             if (previous.fingerprint !== fingerprint) return res.status(409).json({ success: false, error: 'This import ID was already used for different rows. Upload the file again.' });

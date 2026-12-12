@@ -25,6 +25,7 @@
     "test:launch": "npm test && npm run test:integration && npm run test:integration:indexes",
     "test:integration:local": "node scripts/runIsolatedMongo.cjs",
     "test:launch:local": "npm run test:launch",
+    "migrate:schema": "node scripts/migrate-schema.js",
     "migrate:identity": "node scripts/migrate-accounts-memberships.js",
     "backfill:policies": "node scripts/backfillDefaultPolicies.js",
     "worker": "node workers/index.js",

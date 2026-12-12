@@ -11,7 +11,7 @@ const { generateStoreSeoSuggestion } = require('../services/storeSeoAiService');
 const { buildPublicProductQuery } = require('../services/products/publicProductQueryService');
 const {
     normalizeCustomDomain,
-    isValidCustomDomain,
+    parseCustomDomainAssignment,
     isPlatformDomain
 } = require('../utils/domainUtils');
 const {
@@ -171,37 +171,29 @@ exports.updateStoreBuilderSettings = async (req, res) => {
         let nextCustomDomain = { ...(currentShopForPlan.customDomain || {}) };
 
         if (customDomain !== undefined) {
-            const normalizedDomain = normalizeCustomDomain(customDomain);
+            if (isPlatformDomain(normalizeCustomDomain(customDomain))) {
+                return res.status(400).json({
+                    success: false,
+                    code: 'PLATFORM_DOMAIN_NOT_ALLOWED',
+                    message: 'Platform domains cannot be used as store custom domains.',
+                    error: 'Platform domains cannot be used as store custom domains.'
+                });
+            }
+            const normalizedDomain = parseCustomDomainAssignment(
+                customDomain && typeof customDomain === 'object' ? customDomain.domain : customDomain
+            );
             const currentDomain = normalizeCustomDomain(currentShopForPlan?.customDomain?.domain);
             domainCacheKeys = [currentDomain, normalizedDomain].filter(Boolean);
 
             if (!normalizedDomain) {
                 nextCustomDomain = {
-                    domain: '', status: 'NotConfigured', verifiedAt: null, lastCheckedAt: new Date(), adminNote: '',
+                    domain: null, status: 'NotConfigured', verifiedAt: null, lastCheckedAt: new Date(), adminNote: '',
                     verificationToken: '', verificationMethod: 'TXT', dnsTarget: '', expectedTxtValue: '',
                     ownershipVerified: false, routingVerified: false, manuallyVerifiedRouting: false,
                     lastDnsCheckStatus: '', lastDnsCheckError: '', lastOwnershipCheckStatus: '',
                     lastRoutingCheckStatus: '', lastDnsRecords: { txt: [], cname: [], a: [] }
                 };
             } else {
-                if (isPlatformDomain(normalizedDomain)) {
-                    return res.status(400).json({
-                        success: false,
-                        code: 'PLATFORM_DOMAIN_NOT_ALLOWED',
-                        message: 'Platform domains cannot be used as store custom domains.',
-                        error: 'Platform domains cannot be used as store custom domains.'
-                    });
-                }
-
-                if (!isValidCustomDomain(normalizedDomain)) {
-                    return res.status(400).json({
-                        success: false,
-                        code: 'INVALID_CUSTOM_DOMAIN',
-                        message: 'Invalid custom domain.',
-                        error: 'Invalid custom domain.'
-                    });
-                }
-
                 await assertCustomDomainAvailable(normalizedDomain, req.tenantId);
                 nextCustomDomain.domain = normalizedDomain;
 

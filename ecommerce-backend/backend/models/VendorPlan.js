@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { PLAN_ORDER } = require('../config/subscriptionPlans');
 
 const vendorPlanSchema = new mongoose.Schema({
     name: {
@@ -11,7 +12,8 @@ const vendorPlanSchema = new mongoose.Schema({
         type: String,
         trim: true,
         lowercase: true,
-        default: ''
+        required: true,
+        enum: PLAN_ORDER
     },
     monthlyPrice: {
         type: Number,
@@ -108,11 +110,18 @@ const vendorPlanSchema = new mongoose.Schema({
     }
 }, { timestamps: true });
 
+// Old snapshots and alias lookups remain readable. Only canonical keys may be
+// written, including by update operations that normally skip validation.
+vendorPlanSchema.pre(['updateOne', 'updateMany', 'findOneAndUpdate', 'replaceOne'], function () {
+    this.setOptions({ runValidators: true });
+});
+
 vendorPlanSchema.index(
     { slug: 1 },
     {
         unique: true,
-        partialFilterExpression: { slug: { $type: 'string', $ne: '' } }
+        collation: { locale: 'en', strength: 2 },
+        partialFilterExpression: { slug: { $type: 'string', $gt: '' } }
     }
 );
 

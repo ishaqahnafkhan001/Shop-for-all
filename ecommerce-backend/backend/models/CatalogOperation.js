@@ -6,5 +6,5 @@ const schema = new mongoose.Schema({
     updates: mongoose.Schema.Types.Mixed,
     snapshots: [{ productId: mongoose.Schema.Types.ObjectId, before: mongoose.Schema.Types.Mixed, afterVersion: Date }],
     undoneAt: Date
-}, { timestamps: true, autoCreate: false, autoIndex: false });
+}, { timestamps: true });
 module.exports = mongoose.model('CatalogOperation', schema);
