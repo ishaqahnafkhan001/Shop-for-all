@@ -17,7 +17,7 @@ for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
 const models = Object.values(mongoose.models);
 assert.ok(models.length, 'No MongoDB models registered.');
 
-test.before(connectTestDatabase);
+test.before(() => connectTestDatabase());
 test.after(closeTestDatabase);
 for (const model of models) {
     test(model.modelName + ' initializes its declared indexes on an empty replica', async () => {

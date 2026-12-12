@@ -759,6 +759,7 @@ for (const audience of ['guest', 'customer']) for (const [override, expected] of
       find: async () => null,
       notify: async ({ session: tx }) => assert.equal(tx, session),
       reserve: async (id, order) => assert.equal(order._id, 'eeeeeeeeeeeeeeeeeeeeeee1'),
+      beginCommit: async id => assert.ok(id.operationId),
       confirm: async () => {},
       checkBuyer: async () => user
     }).run,

@@ -45,6 +45,7 @@ const decrementVariantStockAtomically = async ({
     shopId,
     variantId,
     quantity,
+    timeoutMS,
     session
 }) => {
     const numericQuantity = toNumberQuantity(quantity);
@@ -78,7 +79,7 @@ const decrementVariantStockAtomically = async ({
             $inc: { 'variants.$.stock': -numericQuantity },
             $set: { 'variants.$.inventory.stock': afterStock }
         },
-        { session }
+        { session, ...(timeoutMS ? { timeoutMS } : {}) }
     );
 
     const modifiedCount = result?.modifiedCount ?? result?.nModified ?? 0;

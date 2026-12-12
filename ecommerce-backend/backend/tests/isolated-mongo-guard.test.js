@@ -38,6 +38,9 @@ test('runner strips application and provider configuration, Node preloads and ar
     assert.equal(filtered.HOME, owner.dbPath);
     await assert.rejects(testFiles(['../scripts/migrate.js']), /basenames/);
     await assert.rejects(testFiles(['--require']), /basenames/);
+    await assert.rejects(testFiles(['--workload', 'checkout-recovery.integration.test.js']), /basenames/);
+    await assert.rejects(testFiles(['checkout-workload.cjs']), /basenames/);
+    assert.deepEqual(await testFiles(['--workload']), [path.join(__dirname, 'database-indexes/checkout-workload.cjs')]);
     await assert.rejects(testFiles(['billing.browser.cjs']), /basenames/);
     await assert.rejects(testFiles(['--browser', '../billing.browser.cjs']), /basenames/);
     await assert.rejects(testFiles(['--browser', '--require']), /basenames/);
@@ -62,7 +65,7 @@ test('all MongoDB and browser suites go through the ownership gate before fixtur
     assert.ok(integrations.length >= 34);
     for (const journey of ['billing', 'catalog-workspace', 'product-activity', 'product-draft-photos',
         'product-editor', 'product-publishing', 'reporting-shipping', 'super-admin-registration',
-        'checkout-recovery', 'store-editor']) {
+        'checkout-recovery', 'storage-disabled-checkout', 'store-editor']) {
         assert.ok(browsers.includes(journey + '.browser.cjs'), 'Missing browser journey ' + journey);
     }
     assert.deepEqual(await testFiles(['--browser']), browsers.sort().map(name => path.join(admin, name)));

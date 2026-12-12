@@ -3,9 +3,7 @@ require('dotenv').config();
 const mongoose = require('mongoose');
 const connectDB = require('../config/db');
 const Review = require('../models/Review');
-const SlugRedirect = require('../models/SlugRedirect');
-const AiGenerationRequest = require('../models/AiGenerationRequest');
-const Category = require('../models/Category');
+// connectDB verifies the central manifest before any data updates.
 
 const apply = process.argv.includes('--apply');
 
@@ -21,7 +19,7 @@ const run = async () => {
             missingIsDeleted: missingDeleted
         },
         indexes: {
-            requested: apply,
+            verifiedByRuntime: true,
             models: ['Review', 'SlugRedirect', 'AiGenerationRequest', 'Category']
         },
         notes: [
@@ -39,13 +37,6 @@ const run = async () => {
             { isDeleted: { $exists: false } },
             { $set: { isDeleted: false } }
         );
-
-        await Promise.all([
-            Review.createIndexes(),
-            SlugRedirect.createIndexes(),
-            AiGenerationRequest.createIndexes(),
-            Category.createIndexes()
-        ]);
 
         report.reviews.updatedIsVisible = Number(visibleResult.modifiedCount || 0);
         report.reviews.updatedIsDeleted = Number(deletedResult.modifiedCount || 0);

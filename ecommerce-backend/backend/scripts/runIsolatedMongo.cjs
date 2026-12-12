@@ -54,6 +54,9 @@ async function bootstrap(child, owner) {
 }
 
 async function testFiles(names) {
+    if (names.length === 1 && names[0] === '--workload') {
+        return [path.join(root, 'tests/database-indexes/checkout-workload.cjs')];
+    }
     if (names.length === 1 && names[0] === '--indexes') {
         return [path.join(root, 'tests/database-indexes/check-indexes.cjs')];
     }
@@ -84,7 +87,7 @@ async function browserEnvironment(env, files) {
     if (!chrome || !path.isAbsolute(chrome) || !(await fs.stat(chrome)).isFile()) {
         throw new Error('Set SFA_TEST_CHROME to the absolute path of a trusted Chrome or Chromium executable.');
     }
-    if (files.some(file => /(?:checkout-recovery|reporting-shipping)\.browser\.cjs$/.test(file))) {
+    if (files.some(file => /(?:checkout-recovery|storage-disabled-checkout|reporting-shipping)\.browser\.cjs$/.test(file))) {
         await fs.access(path.resolve(root, '../../ecommerce-storefront/.next/BUILD_ID')).catch(() => {
             throw new Error('Build the clean storefront with scripts/verification/check.cjs build-storefront first.');
         });

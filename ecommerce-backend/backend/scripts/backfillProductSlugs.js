@@ -14,7 +14,7 @@ const connect = async () => {
         throw new Error('MONGO_URI is required to backfill product slugs.');
     }
 
-    await mongoose.connect(uri);
+    await require('../config/db')();
 };
 
 const run = async () => {

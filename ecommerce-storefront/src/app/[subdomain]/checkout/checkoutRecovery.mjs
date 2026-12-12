@@ -79,6 +79,7 @@ export function checkoutOutcome(response, checkingStatus) {
     if (status === 401) return { state: "signIn" };
     if (status === 403 || data?.code === "CHECKOUT_AUTH_EXPIRED") return { state: "expired" };
     if (status === 409 && data?.code === "CHECKOUT_KEY_CONFLICT") return { state: "conflict" };
+    if (status === 409 && data?.code === "CHECKOUT_NOT_PLACED") return { state: "notPlaced" };
     if ((status === 409 && data?.code === "CHECKOUT_IN_PROGRESS")
         || (status === 503 && data?.code === "CHECKOUT_RETRYABLE")) return { state: "retryable" };
 
@@ -103,4 +104,47 @@ export async function requestCheckout(api, subdomain, attempt, checkingStatus) {
         response = error?.response;
     }
     return checkoutOutcome(response, checkingStatus);
+}
+
+// Discovery is always read-only with respect to checkout. A guest whose
+// recovery cookie expired can prove the verified phone again. Even a known
+// marker must never send the original purchase or proof to these endpoints.
+export async function recoverOrder(api, subdomain, { attempt, action = "lookup", phone, requestId, otp } = {}) {
+    let url = `/storefront/${subdomain}/checkout/recovery`;
+    let body = {};
+    if (attempt) {
+        const { idempotencyKey, checkoutSessionId } = attempt;
+        if (!identifier(idempotencyKey) || !identifier(checkoutSessionId)) return { state: "unavailable" };
+        body = { idempotencyKey, checkoutSessionId };
+    }
+    if (action === "send") {
+        url += "/send-otp";
+        body = { phone };
+    } else if (action === "verify") {
+        url += "/verify-otp";
+        body = { ...body, phone, requestId, otp };
+    }
+    let response;
+    try {
+        response = await api.post(url, body, { timeout: 15000 });
+    } catch (error) {
+        response = error?.response;
+    }
+    const { status, data } = response || {};
+    if (status === 429) return { state: "limited" };
+    if (status === 401 || status === 403) return { state: "denied" };
+    if (action === "send") {
+        return status === 200 && data?.success === true && identifier(data.requestId)
+            ? { state: "codeSent", requestId: data.requestId }
+            : { state: "unavailable" };
+    }
+    if (action === "verify" && status === 400 && data?.code === "INVALID_OTP") return { state: "invalid" };
+    if (status === 202 && data?.code === "CHECKOUT_PENDING") return { state: "pending" };
+    if (status === 409 && data?.code === "CHECKOUT_NOT_PLACED") return { state: "notPlaced" };
+    if (status === 200 && data?.success === true && data.idempotent === true && identifier(data.orderId)
+        && typeof data.createdAt === "string" && Number.isFinite(Date.parse(data.createdAt))
+        && Number.isFinite(data.total) && data.total >= 0) {
+        return { state: "confirmed", orderId: data.orderId, createdAt: data.createdAt, total: data.total };
+    }
+    return { state: "unavailable" };
 }

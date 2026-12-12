@@ -248,7 +248,7 @@ const cancelScheduledSale = async ({ shopId, saleId, userId }) => {
     return sale;
 };
 
-const getActiveScheduledSales = async ({ shopId, productIds = [], now = new Date(), session } = {}) => {
+const getActiveScheduledSales = async ({ shopId, productIds = [], now = new Date(), session, checkDeadline } = {}) => {
     if (!(await hasFeature(shopId, 'scheduledSales'))) return [];
     const query = {
         shop_id: shopId,
@@ -264,10 +264,11 @@ const getActiveScheduledSales = async ({ shopId, productIds = [], now = new Date
 
     const request = ScheduledSale.find(query).sort({ priority: -1, createdAt: 1, _id: 1 });
     if (session) request.session(session);
+    if (checkDeadline) request.setOptions({ timeoutMS: checkDeadline() });
     return request.lean();
 };
 
-const getCollectionMembershipForProducts = async ({ shopId, productIds = [], session } = {}) => {
+const getCollectionMembershipForProducts = async ({ shopId, productIds = [], session, checkDeadline } = {}) => {
     const ids = productIds.map(String).filter(isObjectId);
     if (!ids.length) return new Map();
 
@@ -277,6 +278,7 @@ const getCollectionMembershipForProducts = async ({ shopId, productIds = [], ses
         productIds: { $in: ids }
     }).select('_id productIds').lean();
     if (session) request.session(session);
+    if (checkDeadline) request.setOptions({ timeoutMS: checkDeadline() });
 
     const collections = await request;
     const membership = new Map();
@@ -485,11 +487,16 @@ const getActiveSalePopups = async ({ shopId, now = new Date(), limit = 3 } = {})
     }));
 };
 
-const getScheduledSaleLinePrice = async ({ shopId, product, variant, session }) => {
-    if (!(await hasFeature(shopId, 'scheduledSales'))) return null;
-    const scope = { shopId, productIds: [product._id], session };
-    const sales = await getActiveScheduledSales(scope);
-    const collectionMembership = await getCollectionMembershipForProducts(scope);
+const getScheduledSaleLinePrice = async ({ shopId, product, variant, session, saleContext = {} }) => {
+    // This context lives for just one checkout transaction attempt.
+    if (!saleContext.sales) {
+        const scope = { shopId, productIds: saleContext.productIds || [product._id], session,
+            checkDeadline: saleContext.checkDeadline };
+        saleContext.sales = await getActiveScheduledSales(scope);
+        saleContext.collectionMembership = saleContext.sales.some(sale => sale.scope === 'selected_collections')
+            ? await getCollectionMembershipForProducts(scope) : new Map();
+    }
+    const { sales, collectionMembership } = saleContext;
     const best = getBestSaleForProduct({ product, sales, variant, collectionMembership });
     return best ? {
         unitPrice: best.salePrice,

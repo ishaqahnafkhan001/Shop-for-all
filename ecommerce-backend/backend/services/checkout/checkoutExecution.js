@@ -1,10 +1,10 @@
 'use strict';
 
-const { createHash, createHmac } = require('node:crypto');
+const { randomUUID, createHash, createHmac } = require('node:crypto');
 const { setTimeout: delay } = require('node:timers/promises');
 const mongoose = require('mongoose');
 const CheckoutAttempt = require('../../models/CheckoutAttempt');
-const Order = require('../../models/Order');
+const recovery = require('./checkoutReconciliation');
 const { sanitizeOrderForCustomer } = require('../orderPrivacyService');
 const { enqueueNewOrder } = require('../shopEventNotificationService');
 const { checkAuthenticatedBuyer } = require('./checkoutIdentity');
@@ -33,6 +33,7 @@ const issueRecoveryCookie = (req, res, proof, expiresAt) => {
 };
 const fault = code => Object.assign(new Error(code), { code });
 const errors = {
+    CHECKOUT_NOT_PLACED: [409, 'The previous purchase did not commit.'],
     CHECKOUT_CONTACT_INVALID: [400, 'Enter a valid checkout email.'],
     INVALID_CHECKOUT: [400, 'Check your order details and try again.'],
     CHECKOUT_LIMIT: [400, 'Reduce the number of items or quantities before ordering.'],
@@ -112,26 +113,35 @@ function validateCart(items) {
 
 const transient = err => err.code === 112 || err.code === 24 || err.hasErrorLabel?.('TransientTransactionError');
 const unknown = err => err.hasErrorLabel?.('UnknownTransactionCommitResult') ||
-    ['MongoNetworkError', 'MongoNetworkTimeoutError', 'MongoServerSelectionError'].includes(err.name);
+    ['MongoOperationTimeoutError', 'MongoNetworkError', 'MongoNetworkTimeoutError', 'MongoServerSelectionError'].includes(err.name);
 
 const repository = {
-    start: () => mongoose.startSession(),
-    find: id => CheckoutAttempt.findOne({ _id: id._id, shop_id: id.shopId })
-        .read('primary').readConcern('majority').lean(),
-    fetch: attempt => Order.findOne({ _id: attempt.orderId, shop_id: attempt.shop_id, isDeleted: false })
-        .read('primary').readConcern('majority').lean(),
+    start: remaining => mongoose.startSession({ defaultTimeoutMS: remaining }),
+    find: id => recovery.latest(CheckoutAttempt.findOne({ _id: id._id, shop_id: id.shopId })),
+    fetch: recovery.findOrder,
     reserve: async (id, order, proofUntil) => {
-        // Deliberately outside the purchase transaction. This write survives a
-        // lost commit reply, even if the process dies before recording success.
-        const record = new CheckoutAttempt({ _id: id._id, shop_id: id.shopId, orderId: order._id,
+        const record = {
+            _id: id._id, shop_id: id.shopId, orderId: order._id, customerId: order.customer,
             actor: id.actor, sessionDigest: id.sessionDigest, fingerprint: id.fingerprint,
-            version: VERSION, receipt: snapshot(order, id.guest), proofUntil });
-        await record.save({ w: 'majority' });
+            activeSession: id.sessionDigest, operationId: id.operationId,
+            phase: 'prepared', state: 'pending', reconcileAfter: new Date(Date.now() + 30000),
+            version: VERSION, receipt: JSON.parse(JSON.stringify(snapshot(order, id.guest))), proofUntil,
+            ...(id.guest ? { contact: recovery.contactHash(id.shopId, order.shipping.address.phone) } : {})
+        };
+        record.receiptDigest = recovery.receiptDigest(record);
+        if (id.previousOperation) {
+            const changed = await CheckoutAttempt.replaceOne({
+                _id: id._id, shop_id: id.shopId, actor: id.actor, fingerprint: id.fingerprint,
+                operationId: id.previousOperation, state: { $in: ['failed', 'abandoned'] }
+            }, { ...record, previousOperation: id.previousOperation }, { ...recovery.WRITE, runValidators: true });
+            if (changed.matchedCount !== 1) throw fault('CHECKOUT_IN_PROGRESS');
+        } else {
+            await new CheckoutAttempt(record).save({ w: 'majority', timeoutMS: 3500 });
+        }
     },
-    confirm: (id, order) => CheckoutAttempt.updateOne({ _id: id._id, shop_id: id.shopId,
-        orderId: order._id, state: 'pending' }, { $set: { state: 'confirmed' } }),
-    release: (id, order) => CheckoutAttempt.deleteOne({ _id: id._id, shop_id: id.shopId,
-        actor: id.actor, orderId: order._id, state: 'pending' }, { writeConcern: { w: 'majority' } }),
+    beginCommit: recovery.beginCommit,
+    confirm: recovery.confirm,
+    release: recovery.failKnown,
     notify: enqueueNewOrder,
     checkBuyer: checkAuthenticatedBuyer
 };
@@ -143,6 +153,13 @@ function execution(store) {
         if (attempt.version !== VERSION || attempt.actor !== id.actor || attempt.sessionDigest !== id.sessionDigest ||
             !(attempt.proofUntil > new Date())) throw fault('CHECKOUT_AUTH_EXPIRED');
         if (id.fingerprint && attempt.fingerprint !== id.fingerprint) throw fault('CHECKOUT_KEY_CONFLICT');
+        if (['abandoned', 'failed'].includes(attempt.state)) {
+            if (!attempt.operationId || attempt.phase !== (attempt.state === 'failed' ? 'aborted' : 'abandoned') || await store.fetch(attempt) ||
+                attempt.receiptDigest !== recovery.receiptDigest(attempt)) throw fault('CHECKOUT_AUTH_EXPIRED');
+            if (!id.fingerprint) throw fault('CHECKOUT_NOT_PLACED');
+            id.previousOperation = attempt.operationId;
+            return false;
+        }
         const order = await store.fetch(attempt);
         if (!order) {
             if (phase === 'commit') return false;
@@ -151,6 +168,7 @@ function execution(store) {
             pending(req, res);
             return true;
         }
+        if (!recovery.matchesOrder(attempt, order)) throw fault('CHECKOUT_AUTH_EXPIRED');
         if (!id.guest && String(order.customer) !== String(req.user._id)) throw fault('CHECKOUT_AUTH_EXPIRED');
         if (attempt.state !== 'confirmed') await store.confirm(id, order).catch(() => {});
         receipt(res, attempt.receipt, true);
@@ -167,25 +185,34 @@ function execution(store) {
             id = identity(req, shopId, guest);
             if (await recover(id, req, res)) return;
             const deadline = Date.now() + 12000;
+            const checkDeadline = () => {
+                const remaining = deadline - Date.now();
+                if (remaining <= 0) throw fault('CHECKOUT_RETRYABLE');
+                return Math.min(remaining, 4000);
+            };
             for (let attempt = 1; attempt <= 4; attempt++) {
-                const session = await store.start();
+                checkDeadline();
+                id.operationId = randomUUID();
+                const session = await store.start(Math.max(1, deadline - Date.now()));
                 let reserved = false, reservation;
                 try {
                     session.startTransaction({ readConcern: { level: 'snapshot' },
                         writeConcern: { w: 'majority' }, maxCommitTimeMS: 4000 });
-                    const result = await place(session, id.key);
+                    const result = await place(session, id.key, checkDeadline);
                     const { order, proofUntil } = result;
                     await store.notify({ shop_id: shopId, order, session });
                     if (Date.now() >= deadline) throw fault('CHECKOUT_RETRYABLE');
                     if (!(proofUntil > new Date())) throw fault('CHECKOUT_AUTH_EXPIRED');
                     reservation = order;
                     await store.reserve(id, order, proofUntil);
+                    checkDeadline();
+                    await store.beginCommit(id, order);
                     reserved = true;
                     // A commit may be retried on this session only. Never abort
                     // after crossing this boundary or start a second purchase.
                     for (let commit = 1; ; commit++) {
                         try {
-                            await session.commitTransaction();
+                            await session.commitTransaction({ timeoutMS: Math.max(1, Math.min(deadline - Date.now(), 4000)) });
                             break;
                         } catch (err) {
                             if (await recover(id, req, res, 'commit')) return;
@@ -193,7 +220,7 @@ function execution(store) {
                             // abort permits a new transaction. Never release a
                             // reservation after a prior unknown acknowledgement.
                             if (commit === 1 && !unknown(err) && err.hasErrorLabel?.('TransientTransactionError')) {
-                                if (!(await store.release(id, order)).deletedCount) return pending(req, res);
+                                if (!(await store.release(id, order)).modifiedCount) return pending(req, res);
                                 reserved = false;
                                 reservation = null;
                                 throw err;
@@ -213,7 +240,7 @@ function execution(store) {
                     // may safely be compensated by this exact proposed order.
                     if (reservation) await store.release(id, reservation);
                     if (await recover(id, req, res, 'racing')) return;
-                    if (err.code === 11000 && err.keyPattern?._id) throw fault('CHECKOUT_IN_PROGRESS');
+                    if (err.code === 11000 && (err.keyPattern?._id || err.keyPattern?.activeSession)) throw fault('CHECKOUT_IN_PROGRESS');
                     if (!transient(err)) throw err;
                     const backoff = 60 * 2 ** (attempt - 1) + Math.floor(Math.random() * 30);
                     if (attempt >= 4 || Date.now() + backoff >= deadline) throw fault('CHECKOUT_IN_PROGRESS');
@@ -242,4 +269,4 @@ function execution(store) {
 
 const checkout = execution(repository);
 module.exports = { executeCheckout: checkout.run, checkoutStatus: checkout.status,
-    execution, issueRecoveryCookie, rejectCheckout, fault };
+    execution, issueRecoveryCookie, rejectCheckout, fault, cookieName, identity, digest, pending };

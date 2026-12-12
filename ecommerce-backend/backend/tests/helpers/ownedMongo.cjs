@@ -41,7 +41,8 @@ const safeEnvironment = env => {
 
 const createClient = (owner, database) => new mongoose.mongo.MongoClient(
     'mongodb://127.0.0.1:' + owner.port + '/' + database, {
-        directConnection: true, serverSelectionTimeoutMS: 5000, connectTimeoutMS: 1500,
+        directConnection: true, monitorCommands: process.argv[1] === path.join(__dirname, 'checkoutCrashChild.cjs'),
+        serverSelectionTimeoutMS: 5000, connectTimeoutMS: 1500,
         retryWrites: false, ...(owner.processId ? { replicaSet: replica(owner) } : {})
     }
 );
@@ -112,13 +113,20 @@ async function verifyReplica(client, owner) {
 // worker so reconnects preserve indexes and cannot create thousands of tables.
 const workerDatabase = 'sfa_fixture_' + randomBytes(12).toString('hex');
 let active;
-async function connectTestDatabase() {
+async function connectTestDatabase(handoff) {
     const owner = safeEnvironment(process.env);
     // Require our preload before handing Mongoose a connection. Model.init()
     // may perform collection or index writes immediately on connection.
     if (!require.cache[require.resolve('./isolatedAcceptance.cjs')]?.loaded ||
         active || mongoose.connection.readyState !== 0) refuse();
-    const database = workerDatabase;
+    let database = workerDatabase;
+    // Crash injector must redeem a one-use grant from its live test parent.
+    // No URI or caller-selected database is accepted by a normal suite.
+    if (handoff !== undefined) {
+        if (!process.send || !process.connected || process.argv[1] !== path.join(__dirname, 'checkoutCrashChild.cjs') ||
+            !/^sfa_fixture_[a-f0-9]{24}$/.test(handoff?.database) || !/^[0-9a-f]{64}$/.test(handoff?.grant)) refuse();
+        database = handoff.database;
+    }
     if (owner.peers) await verifyMembers(owner);
     const client = owner.peers ? new mongoose.mongo.MongoClient(
         'mongodb://' + [owner, ...owner.peers].map(m => 'localhost:' + m.port).join(',') + '/' + database,
@@ -128,6 +136,12 @@ async function connectTestDatabase() {
     try {
         await client.connect();
         await verifyReplica(client, owner);
+        if (handoff) {
+            const grant = await client.db(database).collection('_checkout_child').deleteOne({
+                _id: handoff.grant, parent: process.ppid, child: process.pid, owner: owner.nonce
+            });
+            if (grant.deletedCount !== 1) refuse();
+        }
         mongoose.connection.setClient(client);
         active = { client, database, owner };
     } catch (error) {

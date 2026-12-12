@@ -265,7 +265,7 @@ exports.createPublicOrder = async (req, res) => {
         normalizedCustomerPhone = normalizeGuestContact({ customer, shipping, shippingAddress });
         resolvedShop = await getPublicShopBySubdomain(subdomain);
     } catch (err) { return rejectCheckout(req, res, err); }
-    return executeCheckout({ req, res, guest: true, shopId: resolvedShop?._id, place: async (session, checkoutIdempotencyKey) => {
+    return executeCheckout({ req, res, guest: true, shopId: resolvedShop?._id, place: async (session, checkoutIdempotencyKey, checkDeadline) => {
         const shop = await getPublicShopBySubdomain(subdomain, session);
         if (!shop || String(resolvedShop._id) !== String(shop._id)) throw fault('INVALID_CHECKOUT');
         const requestedZone = shipping?.zone || shippingZone;
@@ -338,7 +338,9 @@ exports.createPublicOrder = async (req, res) => {
 
         let calculatedSubtotal = 0;
 
+        const saleContext = { productIds: items.map(item => item.productId || item.product), checkDeadline };
         for (const item of items) {
+            checkDeadline();
             const productId = item.productId || item.product;
             const quantity = Number(item.quantity);
 
@@ -354,7 +356,7 @@ exports.createPublicOrder = async (req, res) => {
                 _id: productId,
                 shop_id: shop._id,
                 isDeleted: false
-            }).session(session);
+            }, null, { timeoutMS: checkDeadline() }).session(session);
 
             if (!product) {
                 throw fault('INVALID_CHECKOUT');
@@ -381,6 +383,7 @@ exports.createPublicOrder = async (req, res) => {
             }
 
             const stockUpdate = await decrementVariantStockAtomically({
+                timeoutMS: checkDeadline(),
                 product,
                 shopId: shop._id,
                 variantId: variant._id,
@@ -402,6 +405,7 @@ exports.createPublicOrder = async (req, res) => {
                 basePrice - ((basePrice * discount) / 100)
             );
             const scheduledSalePrice = await getScheduledSaleLinePrice({
+                saleContext,
                 shopId: shop._id,
                 product,
                 variant,

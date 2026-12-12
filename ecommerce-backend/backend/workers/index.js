@@ -67,6 +67,7 @@ let nextStoreBuilderAssetCleanupAt = 0;
 let nextSubscriptionReconciliationAt = 0;
 let nextBillingLifecycleAt = 0;
 let nextAiRecoveryAt = 0;
+let nextCheckoutRecoveryAt = 0;
 let nextEmailReconciliationAt = 0;
 
 const handlers = {
@@ -168,6 +169,16 @@ const run = async () => {
     logger.info('worker_started', { queues: Object.keys(handlers) });
 
     while (!shuttingDown) {
+        if (Date.now() >= nextCheckoutRecoveryAt) {
+            nextCheckoutRecoveryAt = Date.now() + 15000;
+            try {
+                const { sweep } = require('../services/checkout/checkoutReconciliation');
+                const counts = await sweep({ limit: 20 });
+                if (counts.scanned) logger.info('checkout_reconciliation', counts);
+            } catch {
+                logger.warn('checkout_reconciliation_unavailable');
+            }
+        }
         if (Date.now() >= nextProductAssetCleanupAt) {
             nextProductAssetCleanupAt = Date.now() + 60 * 1000;
             try {

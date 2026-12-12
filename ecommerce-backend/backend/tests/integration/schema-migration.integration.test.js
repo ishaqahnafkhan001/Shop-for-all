@@ -47,15 +47,30 @@ test('EA-14 empty replica, interrupted writer, contested lock, resumption and si
     await assert.rejects(users.insertOne({ email: 'same@example.test', shop_id: id }), { code: 11000 });
 
     // Both entry points await this initializer before starting their loops.
-    // Expose only listIndexes against the verified fixture. Any DDL fails.
+    // Expose read-only catalog handles. No startup DDL is available.
     const reads = [];
     const open = async (_, options) => {
         assert.equal(options.autoCreate, false);
         assert.equal(options.autoIndex, false);
-        return { connection: { db: { collection(name) {
-            if (name === '_schemaMigrations') return { findOne: filter => db.collection(name).findOne(filter) };
-            return { listIndexes() { reads.push(name); return db.collection(name).listIndexes(); } };
-        } } } };
+        return { connection: { db: {
+            databaseName: db.databaseName,
+            admin: () => ({ command: command => {
+                assert.deepEqual(command, { hello: 1 });
+                return db.admin().command(command);
+            } }),
+            command: async command => {
+                assert.deepEqual(command, { connectionStatus: 1, showPrivileges: true });
+                return { authInfo: { authenticatedUsers: [{}], authenticatedUserPrivileges: [
+                    { resource: { db: db.databaseName, collection: '' }, actions: ['listIndexes', 'find'] }
+                ] } };
+            },
+            collection(name) {
+                if (name === '_schemaMigrations') return {
+                    findOne: filter => db.collection(name).findOne(filter),
+                    listIndexes: () => db.collection(name).listIndexes()
+                };
+                return { listIndexes() { reads.push(name); return db.collection(name).listIndexes(); } };
+            } } } };
     };
     await Promise.all([connectDB(open, 'fixture-api'), connectDB(open, 'fixture-worker')]);
     assert.equal(reads.length, Object.keys(manifest).length * 2);

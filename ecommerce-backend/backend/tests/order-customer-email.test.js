@@ -126,7 +126,7 @@ test('both checkout paths enqueue the receipt before commit and worker handles i
         const source = read(file);
         assert.match(source, /executeCheckout\(\{[\s\S]*?place: async \(session,[\s\S]*?await enqueueOrderReceipt\(\{[^}]*session[^}]*\}\);[\s\S]*?afterCommit:/);
         const runner = read('services/checkout/checkoutExecution.js');
-        assert.match(runner, /await place\(session,[\s\S]*?await store.notify\([\s\S]*?await session.commitTransaction\(\);/);
+        assert.match(runner, /await place\(session,[\s\S]*?await store.notify\([\s\S]*?await session.commitTransaction\(\{ timeoutMS:[^;]+\}\);/);
     }
     const worker = read('workers/index.js');
     assert.match(worker, /\[ORDER_RECEIPT_QUEUE\]: processOrderReceiptJob/);

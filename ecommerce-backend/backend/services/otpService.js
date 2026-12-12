@@ -16,6 +16,7 @@ const PURPOSES = Object.freeze({
     vendorRegistrationPhone: 'vendor_registration_phone',
     vendorPhoneVerification: 'vendor_phone_verification',
     customerOrderPhone: 'customer_order_phone',
+    checkoutRecovery: 'checkout_recovery',
     publicOrderAccess: 'public_order_access'
 });
 

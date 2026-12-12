@@ -76,3 +76,58 @@ test('a majority-committed checkout survives a real primary election and a lost 
         assert.equal(await Job.countDocuments({ ...scope, name, 'payload.orderId': orderId }), 1);
     }
 });
+
+test('extended loss of replication quorum holds the operation until majority visibility returns', { timeout: 90000 }, async t => {
+    const { createClient, verifyProcess } = require('../helpers/ownedMongo.cjs');
+    const owner = safeEnvironment(process.env);
+    const ctx = await createLaunchSafetyContext(t);
+    const shop = ctx.data.shops.shopA;
+    const payload = await addCheckoutProof({ shop, payload: {
+        ...makeCheckoutPayload({ ...ctx.data.products.productA, promotionCode: 'SAVEA' }), idempotencyKey: randomUUID()
+    } });
+    const submit = () => ctx.client().unsafePost('/api/public/orders', payload);
+    const commit = mongo.ClientSession.prototype.commitTransaction;
+    const paused = [];
+    let interrupted, started;
+    t.mock.method(mongo.ClientSession.prototype, 'commitTransaction', async function (...args) {
+        try {
+            await verifyActiveFixture();
+            for (const member of [owner, ...owner.peers]) {
+                const direct = createClient(member, 'admin');
+                await direct.connect();
+                await verifyProcess(direct, member);
+                const admin = direct.db('admin');
+                if ((await admin.command({ hello: 1 })).secondary) {
+                    await admin.command({ configureFailPoint: 'stopReplProducer', mode: 'alwaysOn' });
+                    paused.push(direct);
+                } else await direct.close();
+            }
+            assert.equal(paused.length, 2);
+            started = Date.now();
+            await delay(1200);
+        } catch (error) { interrupted = error; throw error; }
+        return commit.apply(this, args);
+    }, { times: 1 });
+    const filter = { shop_id: shop._id, checkoutIdempotencyKey: payload.idempotencyKey };
+    try {
+        const response = await submit();
+        assert.ifError(interrupted);
+        assert.equal(response.status, 202);
+        assert.equal(response.body.code, 'CHECKOUT_PENDING');
+        await delay(Math.max(1, 14000 - (Date.now() - started)));
+        assert.equal(await Order.countDocuments(filter).readConcern('local'), 1);
+        assert.equal(await Order.countDocuments(filter).readConcern('majority'), 0);
+        assert.ok((await CheckoutAttempt.findOne({ state: 'pending', phase: 'committing' })).activeSession);
+        assert.equal((await submit()).body.code, 'CHECKOUT_IN_PROGRESS');
+    } finally {
+        await Promise.all(paused.map(async direct => {
+            try { await direct.db('admin').command({ configureFailPoint: 'stopReplProducer', mode: 'off' }); }
+            finally { await direct.close(); }
+        }));
+    }
+    for (let i = 0; i < 80 && !(await Order.countDocuments(filter).readConcern('majority')); i++) await delay(250);
+    assert.equal((await submit()).status, 200);
+    assert.equal(await Order.countDocuments(filter), 1);
+    assert.equal((await Promotion.findOne({ shop_id: shop._id, code: 'SAVEA' })).usageCount, 1);
+    assert.equal(await CheckoutAttempt.countDocuments({ shop_id: shop._id, state: 'confirmed' }), 1);
+});

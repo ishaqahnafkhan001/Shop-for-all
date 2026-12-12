@@ -39,7 +39,7 @@ async function run() {
             const { owner } = member;
             const child = member.child = spawn(binary, [
                 '--bind_ip', '127.0.0.1', '--port', String(port), '--dbpath', dbPath,
-                '--replSet', replica(owner), '--wiredTigerCacheSizeGB', '0.25', '--oplogSize', '64',
+                '--setParameter', 'enableTestCommands=1', '--replSet', replica(owner), '--wiredTigerCacheSizeGB', '0.25', '--oplogSize', '64',
                 ...(process.platform === 'win32' ? [] : ['--nounixsocket'])
             ], { cwd: dbPath, windowsHide: true, stdio: ['ignore', 'ignore', 'inherit'],
                 env: baseEnvironment(process.env, dbPath) });

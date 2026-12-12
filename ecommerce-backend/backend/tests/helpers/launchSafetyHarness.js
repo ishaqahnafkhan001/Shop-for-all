@@ -652,6 +652,7 @@ const addCheckoutProof = async ({ shop, payload, checkoutSessionId = `launch-${c
 };
 
 module.exports = {
+    startTestServer, createClient,
     DEFAULT_PASSWORD,
     Account,
     InventoryLog,

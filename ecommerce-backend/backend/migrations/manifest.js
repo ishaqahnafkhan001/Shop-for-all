@@ -1,0 +1,44 @@
+'use strict';
+
+const { createHash } = require('node:crypto');
+
+const fail = code => Object.assign(new Error(code), { code });
+const indexName = ([key, options]) => options.name || Object.entries(key).flat().join('_');
+const freeze = value => {
+    if (value && typeof value === 'object' && !Object.isFrozen(value)) {
+        Object.values(value).forEach(freeze);
+        Object.freeze(value);
+    }
+    return value;
+};
+
+// Keep old definitions and cumulative digests intact. New versions append
+// indexes to existing collections, never replacing older requirements.
+const releases = [
+    ['001-indexes', require('./001-indexes.json'), '12e2784849df3a37570d36015831ee1c5ff33ac401c1e17b2731ac6d6ef9f050'],
+    ['002-checkout', require('./002-checkout.json'), '92a76065603b39b820d683c1e70cd2ad4b3163d40f19a47b4127686ff7f9ebd3'],
+    ['003-recovery', require('./003-recovery.json'), '65f4fcf710f920f859c2c30f838080de4305b142a7854f92896f91b02ae85e51']
+];
+
+function compile(entries) {
+    const chain = [];
+    for (const [version, delta, checksum] of entries) {
+        const previous = chain.at(-1);
+        if (!version.startsWith(String(chain.length + 1).padStart(3, '0') + '-')) throw fail('MANIFEST_ORDER_INVALID');
+        const manifest = { ...previous?.manifest };
+        for (const [name, specs] of Object.entries(delta)) {
+            if (!Array.isArray(specs) || !specs.length || name.startsWith('_')) throw fail('MANIFEST_INVALID');
+            const merged = [...(manifest[name] || []), ...specs];
+            if (new Set(merged.map(indexName)).size !== merged.length) throw fail('MANIFEST_DUPLICATE_INDEX');
+            manifest[name] = merged;
+        }
+        const digest = createHash('sha256').update(JSON.stringify(manifest)).digest('hex');
+        if (digest !== checksum) throw fail('MANIFEST_CHANGED');
+        chain.push({ version, checksum, manifest, parent: previous?.checksum || null,
+            indexCount: Object.values(manifest).flat().length });
+    }
+    return freeze(chain);
+}
+
+const chain = compile(releases);
+module.exports = { chain, latest: chain.at(-1), compile, indexName, fail };

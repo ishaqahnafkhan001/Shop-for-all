@@ -30,9 +30,10 @@ import { useCheckoutTotals } from "./hooks/useCheckoutTotals";
 
 import { useDeliveryQuote } from "./hooks/useDeliveryQuote";
 import { CheckoutRecovery } from "./components/CheckoutRecovery";
+import { OrderLookup } from "./components/OrderLookup";
 import {
     bestEffort, canRetry, checkoutCartKey, createAttempt, forgetAttempt, rememberAttempt,
-    requestCheckout, restoreAttempt,
+    recoverOrder, requestCheckout, restoreAttempt,
 } from "./checkoutRecovery.mjs";
 
 const getCheckoutIdempotencyKey = () =>
@@ -76,6 +77,7 @@ export default function CheckoutPage({ params }) {
     const [loading, setLoading] = useState(false);
     const [receipt, setReceipt] = useState(null);
     const [recovery, setRecovery] = useState(null);
+    const [lookup, setLookup] = useState(null);
     const [attemptNumber, setAttemptNumber] = useState(0);
     const [policyAccepted, setPolicyAccepted] = useState(false);
     const [marketingEmailOptIn, setMarketingEmailOptIn] = useState(false);
@@ -239,6 +241,26 @@ export default function CheckoutPage({ params }) {
         forgetAttempt(subdomain);
         setRecovery(null);
         setAttemptNumber(number => number + 1);
+    };
+
+    const findOrder = async () => {
+        if (authLoading || placingOrderRef.current || otpActionRef.current) return;
+        placingOrderRef.current = true;
+        setLoading(true);
+        const attempt = pending && {
+            idempotencyKey: pending.idempotencyKey,
+            checkoutSessionId: pending.checkoutSessionId,
+        };
+        try {
+            const initial = await recoverOrder(API, subdomain, { attempt });
+            const latest = latestCheckout.current;
+            if (latest?.subdomain === subdomain && latest.customerId === customerId) {
+                setLookup({ subdomain, customerId, initial, attempt });
+            }
+        } finally {
+            placingOrderRef.current = false;
+            setLoading(false);
+        }
     };
 
     const runCheckout = async (attempt, checkingStatus) => {
@@ -418,6 +440,24 @@ export default function CheckoutPage({ params }) {
         return <CheckoutSuccessState orderId={receipt.orderId} />;
     }
 
+    if (lookup?.subdomain === subdomain && lookup.customerId === customerId) {
+        return (
+            <OrderLookup
+                subdomain={subdomain}
+                initial={lookup.initial}
+                attempt={lookup.attempt}
+                onBack={() => setLookup(null)}
+                onResolved={() => {
+                    // Only an exact terminal result can retire a local marker.
+                    // Discovery never clears the cart or creates a purchase.
+                    if (lookup.attempt && lookup.attempt.idempotencyKey === pending?.idempotencyKey
+                        && lookup.attempt.checkoutSessionId === pending.checkoutSessionId) resetAttempt();
+                    setLookup(null);
+                }}
+            />
+        );
+    }
+
     if (pending) {
         const retry = canRetry(pending, customerId, cartKey) && phoneOtp.verified;
         return (
@@ -427,17 +467,25 @@ export default function CheckoutPage({ params }) {
                 loading={loading || authLoading}
                 onCheck={() => runCheckout(pending, true)}
                 onRetry={retry ? () => runCheckout(pending, false) : null}
-                onReset={resetAttempt}
+                onRecover={findOrder}
+                onReset={pending.state === "notPlaced" ? resetAttempt : null}
             />
         );
     }
 
-    if (cartItems.length === 0) {
-        return <CheckoutEmptyCartState />;
-    }
+    const recoveryLink = (
+        <div className="px-4 py-3 text-center text-sm text-slate-700">
+            Waiting for an order confirmation?{" "}
+            <button type="button" className="font-semibold underline" disabled={loading || authLoading} onClick={findOrder}>
+                Find a recent order
+            </button>
+        </div>
+    );
+    if (cartItems.length === 0) return <>{recoveryLink}<CheckoutEmptyCartState /></>;
 
     return (
         <>
+            {recoveryLink}
             <CheckoutPageShell
                 checkoutBranding={checkoutBranding}
                 onSubmit={handlePlaceOrder}

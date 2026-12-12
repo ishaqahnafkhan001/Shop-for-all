@@ -80,22 +80,7 @@ const run = async () => {
         await user.save();
     }
 
-    const collection = mongoose.connection.db.collection('users');
-    const indexes = await collection.indexes();
-    const globalEmailIndex = indexes.find(index => index.name === 'email_1' && index.unique);
-
-    if (globalEmailIndex) {
-        await collection.dropIndex('email_1');
-    }
-
-    await collection.createIndex(
-        { shop_id: 1, email: 1 },
-        {
-            unique: true,
-            partialFilterExpression: { shop_id: { $exists: true } }
-        }
-    );
-
+    // Schema changes are owned exclusively by the reviewed migration runner.
     console.log(`Migrated ${users.length} legacy users into account memberships.`);
     await mongoose.disconnect();
 };

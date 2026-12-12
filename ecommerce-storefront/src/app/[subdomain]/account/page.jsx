@@ -12,6 +12,19 @@ import VendorView from '@/components/account/VendorView';
 import CustomerDashboard from '@/components/account/CustomerDashboard';
 import PasswordResetFlow from '@/components/account/PasswordResetFlow';
 
+// The server enforces OTP limits. Browser storage only restores the countdown.
+function readOtpExpiry() {
+    try { return localStorage.getItem('otp_expiry'); } catch { return null; }
+}
+function saveOtpExpiry(expiry) {
+    try {
+        if (expiry) localStorage.setItem('otp_expiry', String(expiry));
+        else localStorage.removeItem('otp_expiry');
+    } catch {
+        // Signing in and checking an existing order must work without storage.
+    }
+}
+
 export default function AccountPage({ params }) {
     const { subdomain } = React.use(params);
     const router = useRouter();
@@ -34,7 +47,7 @@ export default function AccountPage({ params }) {
 
     // Check for existing OTP timer on mount
     useEffect(() => {
-        const expiry = localStorage.getItem('otp_expiry');
+        const expiry = readOtpExpiry();
         if (expiry) {
             const remaining = Math.floor((parseInt(expiry) - Date.now()) / 1000);
             if (remaining > 0) {
@@ -43,7 +56,7 @@ export default function AccountPage({ params }) {
                     setOtpSent(true);
                 });
             } else {
-                localStorage.removeItem('otp_expiry');
+                saveOtpExpiry(null);
             }
         }
     }, []);
@@ -55,7 +68,7 @@ export default function AccountPage({ params }) {
             interval = setInterval(() => {
                 setOtpTimer((prev) => {
                     if (prev <= 1) {
-                        localStorage.removeItem('otp_expiry');
+                        saveOtpExpiry(null);
                         return 0;
                     }
                     return prev - 1;
@@ -107,7 +120,7 @@ export default function AccountPage({ params }) {
                 setOtpSent(true);
                 toast.success("Verification code sent to your email!");
                 setOtpTimer(180);
-                localStorage.setItem('otp_expiry', Date.now() + 180000);
+                saveOtpExpiry(Date.now() + 180000);
             }
         } catch (error) {
             toast.error(error.response?.data?.message || error.response?.data?.error || "Failed to send OTP");
@@ -142,7 +155,7 @@ export default function AccountPage({ params }) {
             }
 
             // Clean up timer on successful login/registration
-            localStorage.removeItem('otp_expiry');
+            saveOtpExpiry(null);
             setOtpTimer(0);
         } catch (error) {
             toast.error(error.response?.data?.error || error.response?.data?.message || "Authentication failed");

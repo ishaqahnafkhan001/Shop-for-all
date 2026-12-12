@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 const { verifyRuntime } = require('../migrations/schema');
+const { verifyPrivileges } = require('../migrations/privileges');
 
 mongoose.set('bufferCommands', false);
 
@@ -14,14 +15,16 @@ const connectDB = async (open = mongoose.connect.bind(mongoose),
         const conn = await open(mongoUri, {
             autoIndex: false,
             autoCreate: false,
+            readPreference: 'primary',
             serverSelectionTimeoutMS: 10000,
             connectTimeoutMS: 10000
         });
+        await verifyPrivileges(conn.connection.db);
         await verifyRuntime(conn.connection.db);
 
         console.log('MongoDB connected. Schema verified.');
     } catch (error) {
-        if (error.code === 'SCHEMA_REVIEW_REQUIRED') throw error;
+        if (['SCHEMA_REVIEW_REQUIRED', 'DATABASE_ROLE_REVIEW_REQUIRED'].includes(error.code)) throw error;
         throw new Error('Database unavailable. Check configuration, credentials, connectivity and schema readiness.');
     }
 };

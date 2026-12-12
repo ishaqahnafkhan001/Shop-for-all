@@ -105,6 +105,54 @@ test('Denied storage and sync or async browser errors leave the receipt path int
     await new Promise(resolve => setImmediate(resolve));
 });
 
+const lookupURL = '/storefront/demo/checkout/recovery';
+const purchase = { ...receipt, createdAt: '2026-10-04T00:00:00.000Z', total: 1250 };
+const discovered = { ...purchase, success: true, idempotent: true };
+
+test('Discovery needs no Web Storage and forwards only the exact reference and fresh proof', async t => {
+    storage(t, { getItem: denied, setItem: denied, removeItem: denied });
+    const attempt = { ...references, original: { url: '/public/orders', body: 'must not be used' }, cartKey: 'private' };
+    const calls = [];
+    const challenge = { phone: '01711111111', requestId: 'example-request', otp: '567890' };
+    const api = { async post(url, body) {
+        calls.push({ url, body });
+        const data = url.endsWith('/send-otp') ? { success: true, requestId: challenge.requestId } : discovered;
+        return { status: 200, data: { ...data, privateExtra: 'not for display' } };
+    } };
+    const run = options => recovery.recoverOrder(api, 'demo', options);
+    assert.deepEqual(await run(), { state: 'confirmed', ...purchase });
+    assert.deepEqual(await run({ attempt }), { state: 'confirmed', ...purchase });
+    assert.deepEqual(await run({ attempt, action: 'send', ...challenge }), { state: 'codeSent', requestId: challenge.requestId });
+    assert.deepEqual(await run({ attempt, action: 'verify', ...challenge }), { state: 'confirmed', ...purchase });
+    assert.deepEqual(await run({ attempt: { idempotencyKey: 'partial' } }), { state: 'unavailable' });
+    assert.deepEqual(calls, [
+        { url: lookupURL, body: {} },
+        { url: lookupURL, body: references },
+        { url: lookupURL + '/send-otp', body: { phone: challenge.phone } },
+        { url: lookupURL + '/verify-otp', body: { ...references, ...challenge } },
+    ]);
+});
+
+test('Only a complete discovery receipt or proven non-commit is terminal', async () => {
+    const run = (status, data, action) => recovery.recoverOrder({
+        post() {
+            if (status >= 400 || !status) throw { response: status ? { status, data } : undefined };
+            return { status, data };
+        },
+    }, 'demo', { action });
+    for (const patch of [{ total: -1 }, { total: null }, { createdAt: 'bad' }, { idempotent: false },
+        { success: false }, { orderId: {} }, { orderId: '  ' }]) {
+        assert.deepEqual(await run(200, { ...discovered, ...patch }), { state: 'unavailable' });
+    }
+    for (const [status, code, state, action] of [
+        [202, 'CHECKOUT_PENDING', 'pending'], [409, 'CHECKOUT_NOT_PLACED', 'notPlaced'],
+        [409, 'CHECKOUT_KEY_CONFLICT', 'unavailable'], [500, 'CHECKOUT_NOT_PLACED', 'unavailable'],
+        [undefined, undefined, 'unavailable'], [401, undefined, 'denied'], [403, 'CHECKOUT_AUTH_EXPIRED', 'denied'],
+        [400, 'INVALID_OTP', 'invalid', 'verify'], [429, 'OTP_RATE_LIMITED', 'limited', 'send'],
+        [200, undefined, 'unavailable', 'send'], [409, 'CHECKOUT_NOT_PLACED', 'unavailable', 'send'],
+    ]) assert.deepEqual(await run(status, { ...discovered, code }, action), { state });
+});
+
 // Execute the real checkout page's mount effects, then render its state
 // transitions with a fixed cart and actor. The browser journey covers the DOM.
 function mountCheckout(t, cart) {
@@ -163,4 +211,45 @@ for (const changed of [false, true]) test(`Restored checkout checks status only 
     for (const request of requests) assert.deepEqual(request, { url: '/storefront/demo/checkout/status', body: references });
     assert.equal(render().props.orderId, receipt.orderId);
     assert.equal(clears, changed ? 0 : 1);
+});
+
+for (const placed of [true, false]) test(`Restored checkout protects the cart through ${placed ? 'verified recovery' : 'proven non-commit'}`, async t => {
+    const saved = JSON.stringify({ ...references, cartKey: recovery.checkoutCartKey(items) });
+    const removed = [];
+    storage(t, { getItem: key => key === 'shopforall_checkout_demo' ? saved : null, removeItem: key => removed.push(key) });
+    let clears = 0;
+    const render = mountCheckout(t, { cartItems: items, clearCart() { clears++; } });
+    const requests = [];
+    t.mock.method(harness.ui.API, 'post', async (url, body) => {
+        requests.push({ url, body });
+        if (requests.length === 1) return { status: 403, data: { code: 'CHECKOUT_AUTH_EXPIRED' } };
+        return placed ? { status: 200, data: discovered } : { status: 409, data: { code: 'CHECKOUT_NOT_PLACED' } };
+    });
+    render();
+    await Promise.resolve();
+    assert.equal(render().props.onReset, null);
+    await render().props.onCheck();
+    const expired = render();
+    assert.equal(expired.props.state, 'expired');
+    assert.equal(expired.props.onReset, null);
+    assert.equal(expired.props.onRetry, null);
+    assert.deepEqual(removed, []);
+    if (placed) {
+        await Promise.all([expired.props.onRecover(), expired.props.onRecover()]);
+        const panel = render().props;
+        assert.deepEqual(panel.attempt, references);
+        assert.deepEqual(panel.initial, { state: 'confirmed', ...purchase });
+        assert.deepEqual(removed, []);
+        panel.onResolved();
+    } else {
+        await expired.props.onCheck();
+        const terminal = render().props;
+        assert.equal(terminal.state, 'notPlaced');
+        assert.deepEqual(removed, []);
+        terminal.onReset();
+    }
+    const status = '/storefront/demo/checkout/status';
+    assert.deepEqual(requests, [{ url: status, body: references }, { url: placed ? lookupURL : status, body: references }]);
+    assert.deepEqual(removed, ['shopforall_checkout_demo']);
+    assert.equal(clears, 0);
 });

@@ -15,7 +15,27 @@ const schema = new Schema({
     fingerprint: { type: String, required: true, immutable: true },
     proofUntil: { type: Date, required: true, immutable: true },
     version: { type: Number, required: true, immutable: true },
-    state: { type: String, enum: ['pending', 'confirmed'], default: 'pending' }
+    // A precommit owner must win the prepared -> committing CAS. Once that
+    // happens no lease timeout can authorize a second purchase.
+    operationId: String,
+    phase: { type: String, enum: ['prepared', 'committing', 'committed', 'aborted', 'abandoned'] },
+    state: { type: String, enum: ['pending', 'confirmed', 'failed', 'abandoned'], default: 'pending' },
+    activeSession: String,
+    customerId: Schema.Types.ObjectId,
+    contact: String,
+    receiptDigest: String,
+    reconcileAfter: Date,
+    reconcileOwner: String,
+    reconcileUntil: Date,
+    reconcileFence: { type: Number, default: 0 },
+    reviewReason: String,
+    decisionAt: Date,
+    previousOperation: String
 }, { timestamps: true });
 schema.index({ shop_id: 1, orderId: 1 }, { unique: true });
+schema.index({ state: 1, reconcileAfter: 1, _id: 1 });
+schema.index({ shop_id: 1, actor: 1, createdAt: -1 });
+schema.index({ shop_id: 1, contact: 1, createdAt: -1 });
+schema.index({ shop_id: 1, activeSession: 1 },
+    { unique: true, partialFilterExpression: { activeSession: { $type: 'string' } } });
 module.exports = mongoose.model('CheckoutAttempt', schema);

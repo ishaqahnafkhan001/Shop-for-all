@@ -265,7 +265,7 @@ exports.createOrder = async (req, res) => {
     const { items, shipping, payment, promotionCode, source, consent, checkoutSessionId, phoneVerificationToken } = value;
     const shopId = req.tenantId;
     const userId = req.user?._id;
-    return executeCheckout({ req, res, shopId, guest: false, place: async (session, checkoutIdempotencyKey) => {
+    return executeCheckout({ req, res, shopId, guest: false, place: async (session, checkoutIdempotencyKey, checkDeadline) => {
         const customer = await checkAuthenticatedBuyer({ shopId, user: req.user, session });
         const deliveryRate = await getOrderShippingRate({ shopId, district: shipping.address.city, legacyZone: shipping.zone, token: shipping.quoteToken, session });
 
@@ -284,12 +284,14 @@ exports.createOrder = async (req, res) => {
         const inventoryLogs = [];
 
         // ✅ Process each item
+        const saleContext = { productIds: items.map(item => item.productId || item.product), checkDeadline };
         for (const item of items) {
+            checkDeadline();
             const product = await Product.findOne({
                 _id: item.productId,
                 shop_id: shopId,
                 isDeleted: false
-            }).session(session);
+            }, null, { timeoutMS: checkDeadline() }).session(session);
 
             if (!product) throw fault('INVALID_CHECKOUT');
             if (!product.isActive || product.status !== 'Published') {
@@ -303,6 +305,7 @@ exports.createOrder = async (req, res) => {
             }
 
             const stockUpdate = await decrementVariantStockAtomically({
+                timeoutMS: checkDeadline(),
                 product,
                 shopId,
                 variantId: variant._id,
@@ -314,6 +317,7 @@ exports.createOrder = async (req, res) => {
             const afterStock = stockUpdate.afterStock;
 
             const scheduledSalePrice = await getScheduledSaleLinePrice({
+                saleContext,
                 shopId,
                 product,
                 variant,

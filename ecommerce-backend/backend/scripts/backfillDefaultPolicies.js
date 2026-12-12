@@ -16,7 +16,7 @@ const connect = async () => {
         throw new Error('MONGO_URI is required to backfill default store policies.');
     }
 
-    await mongoose.connect(uri);
+    await require('../config/db')();
 };
 
 const formatList = (items = []) => (items.length ? items.join(', ') : 'none');

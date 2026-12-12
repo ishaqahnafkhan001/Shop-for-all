@@ -1,0 +1,8 @@
+{
+  "checkoutattempts": [
+    [{"state":1,"reconcileAfter":1,"_id":1},{}],
+    [{"shop_id":1,"actor":1,"createdAt":-1},{}],
+    [{"shop_id":1,"contact":1,"createdAt":-1},{}],
+    [{"shop_id":1,"activeSession":1},{"unique":true,"partialFilterExpression":{"activeSession":{"$type":"string"}}}]
+  ]
+}
