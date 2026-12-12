@@ -25,7 +25,6 @@ const { createOtp, PURPOSES } = require('../../services/otpService');
 const { normalizeBDPhone } = require('../../utils/phoneUtils');
 
 const DEFAULT_PASSWORD = 'LaunchPass@123';
-const TEST_JWT_SECRET = 'launch-safety-test-secret';
 
 const buildStoredPlan = (plan) => ({
     ...plan,
@@ -210,6 +209,7 @@ const createIdentity = async ({
 
     const user = await User.create(userPayload);
     let membership = null;
+    let grant = null;
 
     if (shop) {
         membership = await ShopMembership.create({
@@ -223,7 +223,7 @@ const createIdentity = async ({
         await user.save();
 
         if (role === 'VendorStaff') {
-            await StaffPermission.create({
+            grant = await StaffPermission.create({
                 account_id: account._id,
                 membership_id: membership._id,
                 shop_id: shop._id,
@@ -233,24 +233,13 @@ const createIdentity = async ({
         }
     }
 
-    return { account, user, membership, email, password: DEFAULT_PASSWORD };
+    return { account, user, membership, grant, email, password: DEFAULT_PASSWORD };
 };
 
-const createTokenCookie = ({ account, user, membership }) => {
-    const token = jwt.sign(
-        {
-            id: user._id,
-            accountId: account._id,
-            membershipId: membership?._id || null,
-            role: user.role,
-            shopId: user.shop_id || null
-        },
-        process.env.JWT_SECRET || TEST_JWT_SECRET,
-        { expiresIn: '7d' }
-    );
-
-    return { token };
-};
+const createTokenCookie = identity => ({
+    token: identity.account._id ? require('../../services/identity/session').sign({ ...identity, authTime: 0 })
+        : jwt.sign({ id: identity.user._id, role: identity.user.role }, process.env.JWT_SECRET, { expiresIn: '7d' })
+});
 
 const createProduct = async ({
     shop,

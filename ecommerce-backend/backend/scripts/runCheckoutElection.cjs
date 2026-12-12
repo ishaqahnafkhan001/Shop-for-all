@@ -58,6 +58,8 @@ async function run() {
         const owner = { ...members[0].owner, peers: members.slice(1).map(m => m.owner) };
         const env = { ...baseEnvironment(process.env, owner.dbPath),
             NODE_ENV: 'test', SFA_TEST_OWNER: JSON.stringify(owner), JWT_SECRET: secret(),
+            SFA_SESSION_KEYS: JSON.stringify({ active: 'fixture', keys: { fixture: secret() } }),
+            SFA_PROOF_KEYS: JSON.stringify({ active: 'fixture', keys: { fixture: secret() } }),
             CSRF_SECRET: secret(), SMS_MOCK_MODE: 'true' };
         safeEnvironment(env);
         const primary = members[0].client;

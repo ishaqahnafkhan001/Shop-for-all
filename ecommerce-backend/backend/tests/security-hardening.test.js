@@ -715,7 +715,7 @@ test('vendor admin pagination responses keep compatibility metadata', () => {
     assert.match(pagination, /hasPrevPage/);
     assert.match(productController, /pagination:\s*buildPagination/);
     assert.match(customerController, /hasPaginationParams/);
-    assert.match(customerController, /return res\.status\(200\)\.json\(customers\)/);
+    assert.match(customerController, /return res\.status\(200\)\.json\(customers\.map\(record => publicCustomer\(record, req\.user\)\)\)/);
     assert.match(customerController, /pagination:\s*buildPagination/);
     assert.match(returnController, /pagination:\s*buildPagination/);
     assert.match(notificationController, /pagination:\s*buildPagination/);
@@ -867,7 +867,7 @@ test('staff permissions expose operational sections only and hide owner-only sec
     assert.ok(!STAFF_PERMISSION_KEYS.includes('staff'));
     assert.doesNotMatch(staffModel, /staff:\s*\{/);
     assert.doesNotMatch(userModel, /staff:\s*\{/);
-    assert.match(permissionMiddleware, /permissions\?\.\[permissionName\]/);
+    assert.match(permissionMiddleware, /req\.user\.permissions\[permission\] === true/);
     assert.match(adminRoutes, /requirePermission\('returns'\)/);
     assert.match(adminRoutes, /requirePermission\('notifications'\)/);
     assert.match(adminRoutes, /requirePermission\('privacyRequests'\)/);

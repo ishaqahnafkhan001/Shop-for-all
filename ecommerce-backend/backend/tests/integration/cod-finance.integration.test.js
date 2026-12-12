@@ -35,7 +35,7 @@ test('only distinct granted linked current verified finance actors can create an
     const legacy = ctx.client();
     for (const claims of [{ authTime: 1, sessionVersion: 0 }, { authTime: Date.now() }]) {
         legacy.jar.token = jwt.sign({ id: first.user._id, accountId: first.account._id, ...claims }, process.env.JWT_SECRET);
-        assert.equal((await start(input, legacy)).status, 403);
+        assert.equal((await start(input, legacy)).status, 401);
     }
     await Account.updateOne({ _id: first.account._id }, { $set: { emailVerified: false } });
     assert.equal((await start()).status, 403);
@@ -152,4 +152,15 @@ test('no authority from a mutable status, historical amount or unsigned collecti
     await Order.collection.updateOne(filter, { $unset: { acceptedPricing: 1 } });
     assert.equal((await start()).status, 409);
     assert.equal(await Entry.countDocuments(), 0);
+});
+
+test('a restored proposer needs a new proposal after account suspension', async t => {
+    const { actors, order, start, finish } = await setup(t);
+    assert.equal((await start()).status, 201);
+    const id = actors.first.account._id;
+    for (const status of ['Suspended', 'Active']) await Account.updateOne({ _id: id }, { $set: { status } });
+    const before = await Order.findById(order._id).lean();
+    assert.equal((await finish()).status, 403);
+    assert.equal(await Entry.countDocuments(), 1);
+    assert.deepEqual(await Order.findById(order._id).lean(), before);
 });

@@ -1,6 +1,6 @@
 'use strict';
 
-const jwt = require('jsonwebtoken');
+const { sign } = require('../../services/identity/session');
 const { randomUUID, randomBytes } = require('node:crypto');
 const mongoose = require('mongoose');
 const { verifyActiveFixture } = require('./ownedMongo.cjs');
@@ -19,8 +19,7 @@ async function financeActors(ctx) {
     process.env.COD_EVIDENCE_KEY = randomBytes(32).toString('hex');
     const [maker, checker] = identities.map(({ user, account }) => {
         const client = ctx.client();
-        client.jar.token = jwt.sign({ id: user._id, accountId: account._id, authTime: Date.now(),
-            sessionVersion: user.sessionVersion }, process.env.JWT_SECRET, { expiresIn: '1h' });
+        client.jar.token = sign({ user, account });
         return client;
     });
     return { maker, checker, first, second };

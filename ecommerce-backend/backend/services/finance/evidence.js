@@ -15,7 +15,7 @@ function binding(row) {
         row.revision, row.actorId, row.userId, row.role, row.sessionVersion, row.recordedAt, row.kind,
         row.event, row.source, row.currency, row.amountPaisa, row.expectedPaisa, row.snapshotHash,
         row.referenceHash, row.evidenceHash, row.returnId, row.shippingPaisa, row.taxPaisa,
-        row.refundRevision, row.reverses, row.proposalId]));
+        row.refundRevision, row.reverses, row.proposalId, ...(row.accountRevision === undefined ? [] : [row.accountRevision])]));
 }
 function seal(row, data) {
     const nonce = randomBytes(12);

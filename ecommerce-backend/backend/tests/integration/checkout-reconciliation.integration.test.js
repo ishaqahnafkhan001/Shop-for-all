@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { randomUUID, randomBytes } = require('node:crypto');
 const { fork } = require('node:child_process');
 const { once } = require('node:events');
-const jwt = require('jsonwebtoken');
+const { sign } = require('../../services/identity/session');
 const { createLaunchSafetyContext, createClient, makeCheckoutPayload, addCheckoutProof,
     Order, InventoryLog, Promotion } = require('../helpers/launchSafetyHarness');
 const { verifyActiveFixture, safeEnvironment } = require('../helpers/ownedMongo.cjs');
@@ -117,8 +117,7 @@ test('live checkout races two reconcilers and corrupted receipts only reach rest
     assert.equal((await ctx.customerAClient().get(path)).status, 403);
     const { user, account } = ctx.data.identities.superAdmin;
     const client = ctx.client();
-    const auth = authTime => jwt.sign({ id: user._id, accountId: account._id, authTime },
-        process.env.JWT_SECRET, { expiresIn: '1h' });
+    const auth = authTime => sign({ user, account , authTime });
     client.jar.token = auth(1);
     assert.equal((await client.get(path)).status, 403);
     client.jar.token = auth(Date.now());

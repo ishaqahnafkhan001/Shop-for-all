@@ -31,6 +31,7 @@ const userSchema = new mongoose.Schema({
         enum: ['Active', 'Suspended'],
         default: 'Active'
     },
+    statusRevision: { type: Number, min: 0, default: 0, validate: Number.isSafeInteger },
     sessionVersion: {
         type: Number,
         min: 0,
@@ -149,5 +150,7 @@ userSchema.index(
         partialFilterExpression: { shop_id: { $exists: true } }
     }
 );
+
+require('../services/identity/revisions')(userSchema, ["password","status","role","permissions","account_id","shop_id","membership_id","email"], 'sessionVersion');
 
 module.exports = mongoose.model('User', userSchema);

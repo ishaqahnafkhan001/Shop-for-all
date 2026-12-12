@@ -81,16 +81,16 @@ const registerCustomerSchema = Joi.object({
     otp: Joi.string().length(6).required()
 }).required();
 
-// 🔥 Schema for an Admin creating a Staff member (Does NOT require subdomain, accepts shop_id)
+// Merchants grant only a shop membership. Credentials belong to the recipient.
 const createStaffSchema = Joi.object({
-    ...baseUserObj,
+    fullName: baseUserObj.fullName,
+    email: baseUserObj.email,
+    role: Joi.string().valid('VendorStaff').required(),
+    staffTitle: baseUserObj.staffTitle,
+    staffNote: baseUserObj.staffNote,
     permissions: staffPermissionsSchema.optional(),
-    password: Joi.string().min(8).max(128).required(),
-    phone: Joi.string().trim().max(40).allow('').optional(),
-    shop_id: Joi.string().hex().length(24).optional().messages({
-        'string.length': 'Invalid Shop ID format'
-    })
-}).required();
+    phone: Joi.string().trim().max(40).allow('').optional()
+}).unknown(false).required();
 
 const updateStaffSchema = Joi.object({
     fullName: Joi.string().trim().min(3).max(50),
@@ -98,6 +98,9 @@ const updateStaffSchema = Joi.object({
     staffTitle: Joi.string().trim().max(80).allow(''),
     staffNote: Joi.string().trim().max(500).allow(''),
     status: Joi.string().valid('Active', 'Suspended'),
+    expectedRevision: Joi.number().integer().min(0).strict().when('status', {
+        is: Joi.exist(), then: Joi.required(), otherwise: Joi.forbidden()
+    }),
     permissions: staffPermissionsSchema
 }).min(1).unknown(false);
 
@@ -110,7 +113,8 @@ const loginUserSchema = Joi.object({
     password: Joi.string().required().messages({
         'string.empty': 'Password is required'
     }),
-    subdomain: Joi.string().trim().lowercase().optional()
+    audience: Joi.string().valid('admin', 'customer').optional(),
+    subdomain: Joi.string().trim().lowercase().when('audience', { is: 'customer', then: Joi.required() })
 }).required();
 
 const resetAudience = Joi.string().valid('admin', 'customer').default('customer');

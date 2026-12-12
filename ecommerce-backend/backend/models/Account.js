@@ -50,4 +50,14 @@ const accountSchema = new Schema({
     }
 }, { timestamps: true });
 
+// Pending challenges never reserve a number. Enrollment and subsequent
+// verification both store the canonical Bangladesh number before claiming it.
+accountSchema.index({ phone: 1 }, {
+    name: 'unique_verified_phone',
+    unique: true,
+    partialFilterExpression: { phoneVerified: true }
+});
+
+require('../services/identity/revisions')(accountSchema, ["passwordHash","status","platformRole","email"]);
+
 module.exports = mongoose.model('Account', accountSchema);

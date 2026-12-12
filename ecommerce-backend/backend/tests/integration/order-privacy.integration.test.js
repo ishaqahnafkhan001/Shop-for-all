@@ -89,18 +89,18 @@ test('CO-04 customer reads require a current linked buyer even when a legacy cla
     const current = ctx.customerAClient();
     for (const path of [history, invoice]) {
         assert.equal((await current.get(path)).status, 200);
-        errorContract(await legacy.get(path), 403, 'CUSTOMER_AUTH_REQUIRED');
+        errorContract(await legacy.get(path), 401, 'SESSION_INVALID');
         errorContract(await ctx.vendorAClient().get(path), 403, 'CUSTOMER_AUTH_REQUIRED');
     }
     await User.updateOne({ _id: customerA.user._id }, { account_id: customerB.account._id });
     for (const path of [history, invoice]) {
-        errorContract(await current.get(path), 403, 'CUSTOMER_AUTH_REQUIRED');
+        errorContract(await current.get(path), 401, 'SESSION_INVALID');
     }
     await User.updateOne({ _id: customerA.user._id }, {
         account_id: customerA.account._id, status: 'Suspended'
     });
     for (const path of [history, invoice]) {
-        errorContract(await legacy.get(path), 403, 'CUSTOMER_AUTH_REQUIRED');
+        errorContract(await legacy.get(path), 401, 'SESSION_INVALID');
         errorContract(await current.get(path), 401, 'SESSION_INVALID');
     }
 });

@@ -21,12 +21,14 @@ const logPlatformAudit = async ({
     message,
     reason = '',
     metadata = {},
-    severity = 'info'
+    severity = 'info',
+    session = null,
+    strict = false
 }) => {
     try {
         if (!action || !entityType || !message) return null;
 
-        return await PlatformAuditLog.create({
+        const record = new PlatformAuditLog({
             ...getActorRef(req),
             action,
             entityType,
@@ -40,7 +42,9 @@ const logPlatformAudit = async ({
             ip: req?.ip || '',
             userAgent: req?.get ? req.get('user-agent') || '' : ''
         });
+        return await record.save(session ? { session } : undefined);
     } catch (err) {
+        if (strict) throw err;
         console.error('[PlatformAuditLog] Failed to write audit log:', err.message);
         return null;
     }

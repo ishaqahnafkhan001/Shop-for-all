@@ -66,11 +66,11 @@ const {
 } = require('../controllers/orderController');
 
 // User / Customer Controllers
+const { setCustomerStatus } = require('../controllers/identityTransitionController');
 const {
     getShopCustomers,
     getShopUsers,
     createShopUser,
-    toggleCustomerStatus,
     updateShopUserPermissions,
     updateShopUser,
     removeShopStaff,
@@ -1105,7 +1105,7 @@ router.patch(
     protect,
     authorize('VendorAdmin'),
     requireShopFeature('customerSection'),
-    toggleCustomerStatus
+    setCustomerStatus
 );
 
 // ======================================================

@@ -141,7 +141,8 @@ export default function PasswordResetFlow({ subdomain, onBack, onComplete, prese
                 audience: 'customer'
             });
 
-            toast.success('Password changed. Please sign in with your new password.');
+            setResetToken('');
+            toast.success('Password changed. Sign in again on all devices.');
             onComplete?.();
         } catch (error) {
             toast.error(error.response?.data?.error || 'Password reset failed.');

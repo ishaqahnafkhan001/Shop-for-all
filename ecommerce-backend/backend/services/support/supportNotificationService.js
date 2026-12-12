@@ -130,29 +130,8 @@ const processSupportJob = async (job) => {
         return;
     }
 
-    if (job.name === 'support.invitation_email') {
-        await assertJobEntitlementStillValid({
-            job,
-            allowInactive: true,
-            expectedEntitlementVersion: null
-        });
-        await sendMail({
-            type: 'admin',
-            to: job.payload?.email,
-            senderName: 'ScaleUp Support',
-            subject: 'You are invited to join ScaleUp Support',
-            text: `Open this one-time invitation link to activate your support account:\n${job.payload?.url}`,
-            html: `
-                <div style="font-family:Arial,sans-serif;color:#0f172a;line-height:1.6;">
-                    <h2>ScaleUp Support invitation</h2>
-                    <p>You have been invited as ${escapeHtml(job.payload?.supportRole || 'support staff')}.</p>
-                    ${safeHttpUrl(job.payload?.url) ? `<p><a href="${safeHttpUrl(job.payload.url)}">Activate support account</a></p>` : ''}
-                    <p>This one-time link expires soon.</p>
-                </div>
-            `
-        });
-        return;
-    }
+    // Legacy queued links are retired. Never deliver their URL payloads.
+    if (job.name === 'support.invitation_email') return;
 
     throw new Error(`Unsupported support job: ${job.name}`);
 };

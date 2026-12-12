@@ -3,7 +3,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 
-process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret';
+const { randomBytes } = require('node:crypto');
+const proofKey = () => randomBytes(32).toString('hex');
+process.env.SFA_PROOF_KEYS = JSON.stringify({ active: 'test', keys: { test: proofKey() } });
 
 const root = path.resolve(__dirname, '..');
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
@@ -16,7 +18,7 @@ test('password reset OTP generation is numeric, six digit, and not stored direct
     assert.match(otp, /^\d{6}$/);
     assert.notEqual(hash, otp);
     assert.equal(resetService.verifyResetValue('customer:shop:test@example.com', otp, hash), true);
-    assert.equal(resetService.verifyResetValue('customer:shop:test@example.com', '000000', hash), false);
+    assert.equal(resetService.verifyResetValue('customer:shop:test@example.com', otp === '000000' ? '000001' : '000000', hash), false);
 });
 
 test('password policy requires enterprise-grade complexity', () => {
@@ -52,15 +54,25 @@ test('forgot password response is generic and enumeration-safe', () => {
     assert.match(controller, /res\.status\(200\)\.json\(\{[\s\S]*message:\s*GENERIC_FORGOT_RESPONSE/);
 });
 
-test('password reset is tenant keyed and one-time use', () => {
-    const service = read('services/passwordResetService.js');
-
-    assert.match(service, /const getResetKey = \(\{ email, audience, shopId \}\)/);
-    assert.match(service, /normalizedAudience === 'customer' && !shop/);
-    assert.match(service, /record\.consumedAt/);
-    assert.match(service, /record\.otpHash = undefined/);
-    assert.match(service, /record\.resetTokenHash = undefined/);
-    assert.match(service, /crypto\.timingSafeEqual/);
+test('rotation accepts a retained key only for the original scope and fails closed after retirement', () => {
+    const previous = process.env.SFA_PROOF_KEYS;
+    const current = proofKey();
+    const next = proofKey();
+    try {
+        const scope = 'customer:a:test@example.com';
+        process.env.SFA_PROOF_KEYS = JSON.stringify({ active: 'a', keys: { a: current } });
+        const proof = resetService.hashResetValue(scope, '123456');
+        process.env.SFA_PROOF_KEYS = JSON.stringify({ active: 'b', keys: { a: current, b: next } });
+        assert.ok(resetService.verifyResetValue(scope, '123456', proof));
+        assert.equal(resetService.verifyResetValue('customer:b:test@example.com', '123456', proof), false);
+        assert.notEqual(resetService.hashResetValue(scope, '123456'), proof);
+        process.env.SFA_PROOF_KEYS = JSON.stringify({ active: 'b', keys: { b: next } });
+        assert.equal(resetService.verifyResetValue(scope, '123456', proof), false);
+        delete process.env.SFA_PROOF_KEYS;
+        assert.throws(() => resetService.hashResetValue(scope, '123456'), { code: 'KEYS_UNAVAILABLE' });
+    } finally {
+        process.env.SFA_PROOF_KEYS = previous;
+    }
 });
 
 test('password reset emails use dedicated reset sender configuration', () => {

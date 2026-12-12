@@ -37,7 +37,6 @@ const createEmptyForm = () => ({
     fullName: '',
     email: '',
     phone: '',
-    password: '',
     staffTitle: '',
     role: 'VendorStaff',
     permissions: { ...defaultPermissions }
@@ -50,7 +49,7 @@ const createEditForm = (staff = {}) => ({
     staffTitle: staff.staffTitle || '',
     staffNote: staff.staffNote || '',
     status: staff.status || 'Active',
-    permissions: { ...defaultPermissions, ...(staff.permissions || {}) }
+    permissions: { ...staff.permissions }
 });
 
 const formatLimit = (limit) => {
@@ -161,11 +160,11 @@ const StaffPermissions = () => {
         if (!beginChange()) return;
         try {
             await API.post('/admin/users', form);
-            toast.success('Staff account created. Share the login details securely.');
+            toast.success('Invitation sent. The staff member has 24 hours to accept.');
             setForm(createEmptyForm());
             await reloadAfterChange();
         } catch (err) {
-            toast.error(getErrorMessage(err, 'Failed to create staff'));
+            toast.error(getErrorMessage(err, 'Failed to send invitation'));
         } finally { endChange(); }
     };
 
@@ -186,7 +185,7 @@ const StaffPermissions = () => {
         if (!beginChange()) return;
         try {
             await API.patch(`/admin/users/${user._id}`, {
-                status
+                status, expectedRevision: user.statusRevision
             });
             await reloadAfterChange();
             toast.success(status === 'Active' ? 'Staff account reactivated' : 'Staff account deactivated');
@@ -226,7 +225,7 @@ const StaffPermissions = () => {
                 phone: editForm.phone,
                 staffTitle: editForm.staffTitle,
                 staffNote: editForm.staffNote,
-                status: editForm.status,
+                ...(editForm.status !== editingStaff.status && { status: editForm.status, expectedRevision: editingStaff.statusRevision }),
                 permissions: Object.fromEntries(permissionKeys.filter(key => editForm.permissions[key] !== Boolean(editingStaff.permissions?.[key])).map(key => [key, editForm.permissions[key]]))
             };
             await API.patch(`/admin/users/${editingStaff._id}`, payload);
@@ -301,24 +300,23 @@ const StaffPermissions = () => {
                 <form onSubmit={createStaff} className="min-w-0 space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                     <div className="flex items-center gap-2 font-semibold text-slate-900">
                         <UserPlus size={18} />
-                        Add a team member
+                        Invite a team member
                     </div>
-                    <p className="text-xs text-slate-500">Use a real email and a temporary password. The staff member can change their password later.</p>
+                    <p className="text-xs text-slate-500">We’ll send a private link to this email. The recipient signs in or chooses a password. Sending another invitation replaces the previous link.</p>
                     <div className="rounded-lg bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-600">
-                        {canAddStaff ? remainingText : summary?.message || 'Staff creation is unavailable for this shop.'}
+                        {canAddStaff ? remainingText : summary?.message || 'Invitations are unavailable for this shop.'}
                     </div>
                     <label className="block space-y-1.5"><span className="text-sm font-semibold text-slate-700">Full name *</span><input required disabled={!canAddStaff || busy} value={form.fullName} onChange={e => setForm(prev => ({ ...prev, fullName: e.target.value }))} className="w-full rounded-lg border border-slate-200 px-3 py-2 disabled:bg-slate-100" aria-label="Full name" minLength={3} maxLength={50} placeholder="Full name" /></label>
                     <label className="block space-y-1.5"><span className="text-sm font-semibold text-slate-700">Email *</span><input required disabled={!canAddStaff || busy} type="email" value={form.email} onChange={e => setForm(prev => ({ ...prev, email: e.target.value }))} className="w-full rounded-lg border border-slate-200 px-3 py-2 disabled:bg-slate-100" aria-label="Email" placeholder="Email" /></label>
                     <label className="block space-y-1.5"><span className="text-sm font-semibold text-slate-700">Phone (optional)</span><input disabled={!canAddStaff || busy} value={form.phone} onChange={e => setForm(prev => ({ ...prev, phone: e.target.value }))} className="w-full rounded-lg border border-slate-200 px-3 py-2 disabled:bg-slate-100" aria-label="Phone" maxLength={40} placeholder="Phone optional" /></label>
                     <label className="block space-y-1.5"><span className="text-sm font-semibold text-slate-700">Position (optional)</span><input disabled={!canAddStaff || busy} value={form.staffTitle} onChange={e => setForm(prev => ({ ...prev, staffTitle: e.target.value }))} className="w-full rounded-lg border border-slate-200 px-3 py-2 disabled:bg-slate-100" aria-label="Position" maxLength={80} placeholder="Position, e.g. Order manager" /></label>
-                    <label className="block space-y-1.5"><span className="text-sm font-semibold text-slate-700">Temporary password *</span><input required disabled={!canAddStaff || busy} type="password" value={form.password} onChange={e => setForm(prev => ({ ...prev, password: e.target.value }))} className="w-full rounded-lg border border-slate-200 px-3 py-2 disabled:bg-slate-100" aria-label="Temporary password" autoComplete="new-password" minLength={8} maxLength={128} placeholder="Password (at least 8 characters)" /></label>
                     <details className="rounded-xl border border-slate-200 p-3">
                         <summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold text-slate-700">Starting access · {permissionKeys.filter(key => form.permissions[key]).length} selected</summary>
-                        <p className="mb-3 text-xs leading-5 text-slate-500">Review the modules this person can use before creating their account.</p>
+                        <p className="mb-3 text-xs leading-5 text-slate-500">Review the modules this person can use before inviting them.</p>
                         <PermissionFields permissions={form.permissions} disabled={!canAddStaff || busy} onChange={(key, value) => setForm(prev => ({ ...prev, permissions: { ...prev.permissions, [key]: value } }))} />
                     </details>
                     <button disabled={!canAddStaff || busy} className="w-full rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:bg-slate-300">
-                        {busy ? 'Please wait…' : 'Create staff'}
+                        {busy ? 'Please wait…' : 'Send invitation'}
                     </button>
                 </form>
 
@@ -343,7 +341,7 @@ const StaffPermissions = () => {
                     ) : (
                         <div className="divide-y divide-slate-100">
                             {visibleStaff.map(user => (
-                                <div key={user._id} className="p-5 space-y-4">
+                                <div key={user._id} role="group" aria-label={'Staff member ' + user.email} className="p-5 space-y-4">
                                     <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
                                         <div className="min-w-0">
                                             <div className="flex flex-wrap items-center gap-2">

@@ -13,6 +13,13 @@ const LoginForm = () => {
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState(null);
     const [isResettingPassword, setIsResettingPassword] = useState(false);
+    const [workspaces, setWorkspaces] = useState([]);
+    const [subdomain, setSubdomain] = useState('');
+
+    const clearSelection = () => {
+        setWorkspaces([]);
+        setSubdomain('');
+    };
 
     const { setUser } = useAuth();
     const navigate = useNavigate();
@@ -23,10 +30,18 @@ const LoginForm = () => {
         setError(null);
 
         try {
-            const res = await API.post('/auth/login', { email, password });
+            const res = await API.post('/auth/login', {
+                email, password, audience: 'admin', ...(subdomain ? { subdomain } : {})
+            });
+            if (res.data.requiresWorkspace) {
+                setWorkspaces(res.data.workspaces);
+                setSubdomain('');
+                return;
+            }
             setUser(res.data.user);
             navigate(isPlatformRole(res.data.user.role) ? getPlatformHomePath(res.data.user) : '/dashboard', { replace: true });
         } catch (err) {
+            clearSelection();
             if (!err.response) {
                 setError('Could not reach the sign-in server. Check your connection and try again.');
             } else {
@@ -56,7 +71,8 @@ const LoginForm = () => {
                 type="email"
                 placeholder="vendor@scaleup.com"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                disabled={isLoading}
+                onChange={(e) => { clearSelection(); setEmail(e.target.value); }}
                 required
             />
 
@@ -67,20 +83,43 @@ const LoginForm = () => {
                 type="password"
                 placeholder="••••••••"
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                disabled={isLoading}
+                onChange={(e) => { clearSelection(); setPassword(e.target.value); }}
                 required
             />
 
+            {workspaces.length > 0 && (
+                <div>
+                    <label className="mb-1 block text-sm font-medium" htmlFor="workspace">Workspace</label>
+                    <select
+                        id="workspace"
+                        required
+                        disabled={isLoading}
+                        value={subdomain}
+                        onChange={event => setSubdomain(event.target.value)}
+                        className="w-full rounded-lg border border-gray-300 bg-white p-3 text-sm"
+                    >
+                        <option value="">Choose a shop</option>
+                        {workspaces.map(shop => (
+                            <option key={shop.subdomain} value={shop.subdomain}>
+                                {shop.shopName} ({shop.subdomain}) · {shop.role === 'VendorAdmin' ? 'Admin' : 'Staff'}
+                            </option>
+                        ))}
+                    </select>
+                </div>
+            )}
+
             <button
                 type="button"
-                onClick={() => setIsResettingPassword(true)}
+                disabled={isLoading}
+                onClick={() => { clearSelection(); setPassword(''); setIsResettingPassword(true); }}
                 className="w-full text-right text-xs font-semibold text-indigo-600 hover:text-indigo-800"
             >
                 Forgot password?
             </button>
 
             <Button type="submit" isLoading={isLoading} className="w-full">
-                Sign In
+                {workspaces.length ? 'Open workspace' : 'Sign In'}
             </Button>
         </form>
     );

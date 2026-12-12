@@ -1,6 +1,7 @@
 "use client";
 import React, { useState } from 'react';
 import Link from 'next/link';
+import { useAuth } from '@/context/AuthContext';
 import { ChevronDown, ChevronUp, Package, ExternalLink, Lock } from 'lucide-react';
 import API from '@/api/api'; // Added API import for password reset
 import { toast } from 'react-hot-toast'; // Added toast for notifications
@@ -187,6 +188,7 @@ export function ProfileTab({ user }) {
 
 // 🌟 UPDATED: SecurityTab now handles its own state and API requests
 export function SecurityTab({ presentationVariant } = {}) {
+    const { checkAuthStatus } = useAuth();
     const [passForm, setPassForm] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' });
     const [loading, setLoading] = useState(false);
 
@@ -221,6 +223,7 @@ export function SecurityTab({ presentationVariant } = {}) {
 
             toast.success(data.message || "Password updated successfully!");
             setPassForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+            await checkAuthStatus();
 
         } catch (error) {
             toast.error(error.response?.data?.message || error.response?.data?.error || "Failed to update password");

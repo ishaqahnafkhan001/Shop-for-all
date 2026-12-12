@@ -51,21 +51,24 @@ const createGuestCustomer = async ({ shopId, customer, phone, session, marketing
     return owner;
 };
 
-const loadBuyer = async ({ shopId, customerId, accountId, membershipId, session = null }) => {
+const loadBuyer = async ({ shopId, customerId, accountId, membershipId, actor, session = null }) => {
     if (!shopId || !customerId || !accountId || !membershipId) return null;
     const customer = await User.findOne({
         _id: customerId, shop_id: shopId, role: 'Customer', status: 'Active',
         account_id: accountId, membership_id: membershipId, checkoutGuest: { $ne: true }
-    }).select('fullName email phone shop_id account_id membership_id').session(session);
+    }).select('fullName email phone shop_id account_id membership_id sessionVersion').session(session);
     if (!customer) return null;
     const membership = await ShopMembership.findOne({
         _id: membershipId, shop_id: shopId, legacyUser_id: customerId,
         account_id: accountId, role: 'Customer', status: 'Active'
-    }).select('_id').session(session).lean();
+    }).select('_id authRevision').session(session).lean();
     if (!membership) return null;
     const account = await Account.findOne({ _id: accountId, status: 'Active' })
-        .select('email emailVerified').session(session).lean();
-    if (!account) return null;
+        .select('email emailVerified authRevision platformRole').session(session).lean();
+    if (!account || account.platformRole !== 'None' || customer.email !== account.email) return null;
+    if (actor && (actor.authRevision !== (account.authRevision ?? 0) ||
+        actor.sessionVersion !== (customer.sessionVersion ?? 0) ||
+        actor.membershipRevision !== (membership.authRevision ?? 0))) return null;
     const address = mailbox(account.email);
     if (account.emailVerified === true && address && address === mailbox(customer.email)) {
         customer.$locals.mailboxDigest = digest('verified-mailbox-v1', shopId, accountId, address);
@@ -76,7 +79,7 @@ const loadBuyer = async ({ shopId, customerId, accountId, membershipId, session 
 const checkAuthenticatedBuyer = async ({ shopId, user, session }) => {
     if (user?.role !== 'Customer' || String(user.shop_id || user.shopId) !== String(shopId)) throw expired();
     const customer = await loadBuyer({
-        shopId, customerId: user._id, accountId: user.accountId, membershipId: user.membershipId, session
+        shopId, customerId: user._id, accountId: user.accountId, membershipId: user.membershipId, actor: user, session
     });
     if (!customer) throw expired();
     return customer;

@@ -7,7 +7,7 @@ const text = { type: String, required: true };
 const integer = { type: Number, required: true, min: 0, validate: Number.isSafeInteger };
 const schema = new Schema({
     order_id: id, shop_id: id, operationId: text, revision: integer, actorId: id, userId: id,
-    role: text, sessionVersion: integer, recordedAt: { type: Date, required: true },
+    role: text, sessionVersion: integer, accountRevision: { type: Number, min: 0, validate: Number.isSafeInteger }, recordedAt: { type: Date, required: true },
     event: { ...text, enum: ['proposal', 'approval', 'hold'] },
     kind: { ...text, enum: ['collection', 'refund', 'remittance', 'reversal'] },
     currency: { ...text, enum: ['BDT'] }, source: { ...text, enum: ['manual'] },

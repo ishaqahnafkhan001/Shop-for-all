@@ -45,4 +45,6 @@ shopMembershipSchema.index({ shop_id: 1, account_id: 1 }, { unique: true });
 shopMembershipSchema.index({ shop_id: 1, role: 1 });
 shopMembershipSchema.index({ legacyUser_id: 1 }, { unique: true });
 
+require('../services/identity/revisions')(shopMembershipSchema, ["role","status","account_id","shop_id","legacyUser_id"]);
+
 module.exports = mongoose.model('ShopMembership', shopMembershipSchema);

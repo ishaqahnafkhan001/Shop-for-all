@@ -107,7 +107,7 @@ async function write(req, session) {
     if (approving !== !!p) conflict();
     if (p) {
         if (p.actorId.equals(actor.accountId) || p.userId.equals(actor.userId)) throw fault();
-        await authorize({ accountId: p.actorId, userId: p.userId, role: p.role, sessionVersion: p.sessionVersion }, session);
+        await authorize({ accountId: p.actorId, userId: p.userId, role: p.role, accountRevision: p.accountRevision, sessionVersion: p.sessionVersion }, session);
     }
     const order = await load(p?.order_id || req.params.orderId, session);
     if (order.financeRevision !== body.version) conflict();
@@ -119,7 +119,7 @@ async function write(req, session) {
     const source = p || body;
     const row = { _id: new mongoose.Types.ObjectId(), operationId, order_id: order._id, shop_id: order.shop_id,
         kind: source.kind, event: p ? 'approval' : 'proposal', actorId: actor.accountId, userId: actor.userId,
-        sessionVersion: actor.sessionVersion, role: actor.role, revision: body.version + 1, recordedAt: new Date(),
+        sessionVersion: actor.sessionVersion, accountRevision: actor.accountRevision, role: actor.role, revision: body.version + 1, recordedAt: new Date(),
         source: 'manual', currency: 'BDT', amountPaisa: source.amountPaisa, expectedPaisa: state.totalPaisa,
         shippingPaisa: source.shippingPaisa ?? 0, taxPaisa: source.taxPaisa ?? 0,
         snapshotHash: snapshotHash(accepted(order)), refundRevision: p?.refundRevision ?? order.refundRevision ?? 0,

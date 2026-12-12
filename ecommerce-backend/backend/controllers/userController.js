@@ -3,12 +3,8 @@ const User = require('../models/User');
 const Account = require('../models/Account');
 const ShopMembership = require('../models/ShopMembership');
 const StaffPermission = require('../models/StaffPermission');
-const bcrypt = require('bcryptjs');
+const invitations = require('../services/staff/invitations');
 const { createUserSchema, updateStaffSchema } = require('../validations/userValidation');
-const {
-    normalizeEmail,
-    createMembershipArtifacts
-} = require('../services/identityService');
 const { logAudit } = require('../services/auditLogService');
 const {
     sanitizeStaffPermissions,
@@ -20,59 +16,10 @@ const { getShopPlanAccess, buildLimitError } = require('../services/billing/plan
 const { SUBSCRIPTION_EVENTS, emitSubscriptionEvent } = require('../services/billing/subscriptionEvents');
 
 
-/**
- * @desc    Toggle a customer's ban status (Active <-> Suspended)
- * @route   PATCH /api/admin/customers/:id/status
- */
-exports.toggleCustomerStatus = async (req, res) => {
-    try {
-        const customerId = req.params.id;
-        const shopId = req.user.shop_id || req.user.shopId;
-
-        // 1. Find the user, ensuring they belong to THIS vendor's shop
-        const customer = await User.findOne({
-            _id: customerId,
-            shop_id: shopId,
-            role: 'Customer'
-        });
-
-        if (!customer) {
-            return res.status(404).json({ error: "Customer not found or access denied." });
-        }
-
-        // 2. Toggle the status
-        const previousStatus = customer.status;
-        customer.status = customer.status === 'Active' ? 'Suspended' : 'Active';
-        await customer.save();
-
-        if (customer.membership_id) {
-            await ShopMembership.findByIdAndUpdate(customer.membership_id, {
-                status: customer.status
-            });
-        }
-
-        await logAudit({
-            req,
-            shop_id: shopId,
-            action: 'customer.status_updated',
-            entityType: 'User',
-            entityId: customer._id,
-            entityLabel: customer.fullName || customer.email,
-            severity: customer.status === 'Suspended' ? 'warning' : 'info',
-            before: { status: previousStatus },
-            after: { status: customer.status }
-        });
-
-        res.status(200).json({
-            success: true,
-            message: `Customer is now ${customer.status}`,
-            status: customer.status
-        });
-
-    } catch (err) {
-        console.error("Error updating customer status:", err);
-        res.status(500).json({ error: "Failed to update status." });
-    }
+const publicCustomer = (record, actor) => {
+    const { account_id, membership_id, statusRevision = 0, ...customer } = record;
+    if (actor.role === 'VendorAdmin' && account_id && membership_id) customer.statusRevision = statusRevision;
+    return customer;
 };
 
 /**
@@ -104,10 +51,10 @@ exports.getShopCustomers = async (req, res) => {
 
         if (!hasPaginationParams) {
             const customers = await User.find(query)
-                .select('_id fullName email phone status createdAt emailVerified marketingEmail.consentedAt marketingEmail.pendingAt marketingEmail.unsubscribedAt marketingEmail.suppressedAt marketingEmail.suppressionReason')
-                .sort({ createdAt: -1 });
+                .select('_id fullName email phone status statusRevision account_id membership_id createdAt emailVerified marketingEmail.consentedAt marketingEmail.pendingAt marketingEmail.unsubscribedAt marketingEmail.suppressedAt marketingEmail.suppressionReason')
+                .sort({ createdAt: -1 }).lean();
 
-            return res.status(200).json(customers);
+            return res.status(200).json(customers.map(record => publicCustomer(record, req.user)));
         }
 
         const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
@@ -117,7 +64,7 @@ exports.getShopCustomers = async (req, res) => {
         // Find users linked to this specific shop with the 'Customer' role
         const [customers, total] = await Promise.all([
             User.find(query)
-            .select('_id fullName email phone status createdAt emailVerified marketingEmail.consentedAt marketingEmail.pendingAt marketingEmail.unsubscribedAt marketingEmail.suppressedAt marketingEmail.suppressionReason')
+            .select('_id fullName email phone status statusRevision account_id membership_id createdAt emailVerified marketingEmail.consentedAt marketingEmail.pendingAt marketingEmail.unsubscribedAt marketingEmail.suppressedAt marketingEmail.suppressionReason')
                 .sort({ createdAt: -1 })
                 .skip(skip)
                 .limit(limit)
@@ -127,7 +74,7 @@ exports.getShopCustomers = async (req, res) => {
 
         res.status(200).json({
             success: true,
-            data: customers,
+            data: customers.map(record => publicCustomer(record, req.user)),
             pagination: buildPagination({ total, page, limit })
         });
     } catch (err) {
@@ -137,102 +84,16 @@ exports.getShopCustomers = async (req, res) => {
 };
 
 /**
- * @desc    Create a new Staff/Customer (Vendor Action)
+ * @desc    Invite a staff member to the current shop
  * @route   POST /api/admin/users
  */
 exports.createShopUser = async (req, res) => {
-    let session;
     try {
         const { error, value } = createUserSchema.validate(req.body);
-        if (error) return res.status(400).json({ error: error.details[0].message });
-        if (value.role !== 'VendorStaff') {
-            return res.status(400).json({
-                success: false,
-                error: 'Only staff accounts can be created from staff management.'
-            });
-        }
-
-        session = await mongoose.startSession();
-        session.startTransaction();
-        const currentShopId = req.user.shopId;
-        const cleanEmail = normalizeEmail(value.email);
-
-        const existingMembership = await User.findOne({
-            email: cleanEmail,
-            shop_id: currentShopId
-        }).session(session);
-
-        if (existingMembership) {
-            return res.status(400).json({ error: "Email already registered in this shop" });
-        }
-
-        const salt = await bcrypt.genSalt(10);
-        const hashedPassword = await bcrypt.hash(value.password, salt);
-
-        let account = await Account.findOne({ email: cleanEmail }).select('+passwordHash').session(session);
-
-        if (account) {
-            const passwordMatches = await bcrypt.compare(value.password, account.passwordHash);
-            if (!passwordMatches) {
-                return res.status(409).json({
-                    error: 'This email belongs to an existing account. Use the account password to add it to this shop.'
-                });
-            }
-        } else {
-            [account] = await Account.create([{
-                email: cleanEmail,
-                fullName: value.fullName,
-                passwordHash: hashedPassword
-            }], { session });
-        }
-
-        const { legacyUser: newUser } = await createMembershipArtifacts({
-            account,
-            shopId: currentShopId,
-            role: value.role,
-            fullName: value.fullName,
-            phone: value.phone || '',
-            staffTitle: value.staffTitle || '',
-            staffNote: value.staffNote || '',
-            passwordHash: account.passwordHash || hashedPassword,
-            permissions: sanitizeStaffPermissions(value.permissions),
-            session
-        });
-
-        await logAudit({
-            req, session, strict: true,
-            shop_id: currentShopId,
-            action: 'user.created',
-            entityType: 'User',
-            entityId: newUser._id,
-            entityLabel: newUser.fullName || newUser.email,
-            after: {
-                email: newUser.email,
-                role: newUser.role
-            }
-        });
-
-        await session.commitTransaction();
-        res.status(201).json({
-            message: `${value.role} created successfully`,
-            user: {
-                id: newUser._id,
-                fullName: newUser.fullName,
-                email: newUser.email,
-                phone: newUser.phone,
-                staffTitle: newUser.staffTitle,
-                staffNote: newUser.staffNote,
-                role: newUser.role,
-                status: newUser.status,
-                permissions: newUser.permissions
-            }
-        });
-    } catch (err) {
-        res.status(err.code === 11000 ? 409 : 500).json({ error: err.code === 11000 ? "This account is already registered. Refresh the staff list." : "Failed to create user" });
-    } finally {
-        if (session?.inTransaction()) await session.abortTransaction();
-        await session?.endSession();
-    }
+        if (error) return res.status(400).json({ error: 'Only staff accounts can be created by invitation. Check the submitted fields.' });
+        const invitation = await invitations.issueStaff(req, value);
+        return res.status(201).json({ success: true, invitation });
+    } catch (error) { return invitations.respond(res, error); }
 };
 
 /**
@@ -242,10 +103,21 @@ exports.createShopUser = async (req, res) => {
 exports.getShopUsers = async (req, res) => {
     try {
         const users = await User.find({ shop_id: req.user.shopId, role: 'VendorStaff' })
-            .select('_id fullName email phone staffTitle staffNote role status permissions createdAt updatedAt')
-            .sort({ createdAt: -1 });
-
-        res.status(200).json(users);
+            .select('_id fullName email phone staffTitle staffNote role status statusRevision membership_id account_id createdAt updatedAt')
+            .sort({ createdAt: -1 }).lean();
+        const grants = await StaffPermission.find({ shop_id: req.user.shopId,
+            legacyUser_id: { $in: users.map(user => user._id) } }).lean();
+        const byUser = new Map(grants.map(grant => [String(grant.legacyUser_id), grant]));
+        const result = [];
+        for (const { membership_id, account_id, statusRevision = 0, ...staff } of users) {
+            const grant = byUser.get(String(staff._id));
+            if (!grant?.permissions || !membership_id || !account_id ||
+                String(grant.membership_id) !== String(membership_id) || String(grant.account_id) !== String(account_id)) {
+                return res.status(409).json({ error: 'Staff identity requires review.' });
+            }
+            result.push({ ...staff, statusRevision, permissions: sanitizeStaffPermissions({}, grant.permissions) });
+        }
+        res.status(200).json(result);
     } catch (err) {
         res.status(500).json({ error: "Failed to fetch users" });
     }
@@ -271,12 +143,13 @@ const updateShopUser = async (req, res) => {
     let quotaReservation = null;
     let session;
     try {
-        const validation = updateStaffSchema.validate(req.body);
+        const removing = req.method === 'DELETE';
+        const validation = removing ? { value: { status: 'Suspended' } } : updateStaffSchema.validate(req.body);
         if (validation.error) return res.status(400).json({ error: validation.error.details[0].message });
         req.body = validation.value;
         if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: 'Invalid staff ID.' });
         session = await mongoose.startSession();
-        session.startTransaction();
+        session.startTransaction({ readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' } });
         const user = await User.findOne({
             _id: req.params.id,
             shop_id: req.user.shopId,
@@ -291,13 +164,36 @@ const updateShopUser = async (req, res) => {
             return res.status(400).json({ error: 'You cannot edit your own staff access here.' });
         }
 
+        const links = { shop_id: req.user.shopId, account_id: user.account_id, legacyUser_id: user._id };
+        const membership = { _id: user.membership_id, ...links, role: 'VendorStaff', status: user.status };
+        const permissions = { ...links, membership_id: user.membership_id };
+        const grant = await StaffPermission.findOne(permissions).session(session).lean();
+        if (!user.account_id || !user.membership_id || !grant?.permissions ||
+            !await Account.exists({ _id: user.account_id, email: user.email, platformRole: 'None' }).session(session) ||
+            !await ShopMembership.exists(membership).session(session)) {
+            return res.status(409).json({ error: 'Staff identity requires review.' });
+        }
+        const current = sanitizeStaffPermissions({}, grant.permissions);
+        const revision = user.statusRevision ?? 0;
+        if (!Number.isSafeInteger(revision) || revision >= Number.MAX_SAFE_INTEGER ||
+            (req.body.status && !removing && req.body.expectedRevision !== revision &&
+                !(req.body.status === user.status && req.body.expectedRevision === revision - 1 &&
+                    Object.keys(req.body).length === 2))) {
+            return res.status(409).json({ code: 'STALE_REVISION', error: 'Staff status changed. Refresh before retrying.' });
+        }
+        if (req.body.status === user.status && Object.keys(req.body).length === (removing ? 1 : 2)) {
+            return res.status(200).json({ success: true, user: { id: user._id, status: user.status,
+                statusRevision: revision, permissions: current } });
+        }
+        await invitations.authenticatedInviter(req, session);
+
         const beforeAudit = {
             fullName: user.fullName,
             phone: user.phone,
             staffTitle: user.staffTitle,
             staffNote: user.staffNote,
             status: user.status,
-            permissions: user.permissions?.toObject?.() || user.permissions || {}
+            permissions: current
         };
 
         if (Object.prototype.hasOwnProperty.call(req.body, 'fullName')) {
@@ -320,14 +216,11 @@ const updateShopUser = async (req, res) => {
             user.staffNote = String(req.body.staffNote || '').trim().slice(0, 500);
         }
 
-        if (Object.prototype.hasOwnProperty.call(req.body, 'permissions')) {
-            user.permissions = sanitizeStaffPermissions(
-                req.body.permissions,
-                user.permissions?.toObject?.() || user.permissions || {}
-            );
-        }
+        const nextPermissions = sanitizeStaffPermissions(req.body.permissions, current);
+        const permissionsChanged = Object.keys(current).some(key => current[key] !== nextPermissions[key]);
+        if (permissionsChanged) user.permissions = nextPermissions;
 
-        if (req.body.status && ['Active', 'Suspended'].includes(req.body.status)) {
+        if (req.body.status && req.body.status !== user.status) {
             if (req.body.status === 'Active' && user.status !== 'Active') {
                 const capacity = await getStaffCapacity(req.user.shopId);
                 if (!capacity.canAddStaff) {
@@ -374,13 +267,20 @@ const updateShopUser = async (req, res) => {
                     return res.status(403).json(payload);
                 }
             }
+            if (req.body.status === 'Active') {
+                const active = await Account.findOneAndUpdate({ _id: user.account_id, status: 'Active', platformRole: 'None' },
+                    { $inc: { __v: 1 } }, { session, timestamps: false });
+                if (!active) return res.status(409).json({ error: 'Staff account requires review.' });
+                await invitations.requireSeat(req.user.shopId, session);
+            }
             user.status = req.body.status;
+            user.statusRevision = revision + 1;
             if (req.body.status === 'Active') {
                 user.planSuspendedAt = null;
                 user.planSuspendedFor = '';
             }
-            if (user.membership_id) {
-                await ShopMembership.findOneAndUpdate({ _id: user.membership_id, shop_id: req.user.shopId }, {
+            {
+                const changed = await ShopMembership.findOneAndUpdate(membership, {
                     $set: {
                         status: req.body.status,
                         ...(req.body.status === 'Active'
@@ -388,33 +288,22 @@ const updateShopUser = async (req, res) => {
                             : {})
                     }
                 }, { session });
+                if (!changed) return res.status(409).json({ error: 'Staff membership changed.' });
             }
         }
-
-        if (beforeAudit.status === 'Active' && user.status === 'Suspended') user.sessionVersion = Number(user.sessionVersion || 0) + 1;
         await user.save({ session });
 
-        if (Object.prototype.hasOwnProperty.call(req.body, 'permissions') && user.membership_id) {
-            await StaffPermission.findOneAndUpdate(
-                {
-                    membership_id: user.membership_id,
-                    shop_id: req.user.shopId
-                },
-                {
-                    $set: {
-                        permissions: user.permissions,
-                        account_id: user.account_id,
-                        legacyUser_id: user._id
-                    }
-                },
-                { upsert: true, new: true, session }
-            );
+        if (permissionsChanged) {
+            const changed = await StaffPermission.findOneAndUpdate(permissions,
+                { $set: { permissions: nextPermissions } }, { session, returnDocument: 'after' });
+            if (!changed) return res.status(409).json({ error: 'Staff permissions changed.' });
         }
 
         await logAudit({
             req, session, strict: true,
             shop_id: req.user.shopId,
-            action: 'staff.updated',
+            action: removing ? 'staff.removed' : 'staff.updated',
+            severity: removing ? 'warning' : 'info',
             entityType: 'User',
             entityId: user._id,
             entityLabel: user.fullName || user.email,
@@ -425,12 +314,12 @@ const updateShopUser = async (req, res) => {
                 staffTitle: user.staffTitle,
                 staffNote: user.staffNote,
                 status: user.status,
-                permissions: user.permissions?.toObject?.() || user.permissions || {}
+                permissions: nextPermissions
             }
         });
 
         await session.commitTransaction();
-        if (beforeAudit.status !== 'Active' && user.status === 'Active') {
+        if (beforeAudit.status !== user.status) {
             const context = await getShopPlanAccess(req.user.shopId);
             await emitSubscriptionEvent(SUBSCRIPTION_EVENTS.USAGE_CHANGED, {
                 req,
@@ -438,13 +327,13 @@ const updateShopUser = async (req, res) => {
                 subscriptionId: context.subscription?._id,
                 planKey: context.planKey,
                 affectedResources: ['staff'],
-                metadata: { action: 'staff_added', resource: 'staff' }
+                metadata: { action: user.status === 'Active' ? 'staff_added' : 'staff_removed', resource: 'staff' }
             });
         }
 
         res.status(200).json({
             success: true,
-            message: 'Staff permissions updated',
+            message: removing ? 'Staff account deactivated' : 'Staff permissions updated',
             user: {
                 id: user._id,
                 fullName: user.fullName,
@@ -454,11 +343,12 @@ const updateShopUser = async (req, res) => {
                 staffNote: user.staffNote,
                 role: user.role,
                 status: user.status,
-                permissions: user.permissions
+                statusRevision: user.statusRevision,
+                permissions: nextPermissions
             }
         });
     } catch (err) {
-        console.error('Update staff error:', err);
+        if (err instanceof invitations.InvitationError || err.code === 'PLAN_LIMIT_REACHED') return invitations.respond(res, err);
         res.status(err.code === 112 ? 409 : 500).json({ error: err.code === 112 ? 'Staff changed in another request. Refresh and retry.' : 'Failed to update staff member' });
     } finally {
         if (session?.inTransaction()) await session.abortTransaction();
@@ -470,80 +360,4 @@ const updateShopUser = async (req, res) => {
 exports.updateShopUser = updateShopUser;
 exports.updateShopUserPermissions = updateShopUser;
 
-exports.removeShopStaff = async (req, res) => {
-    let session;
-    try {
-        if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: 'Invalid staff ID.' });
-        session = await mongoose.startSession();
-        session.startTransaction();
-        const user = await User.findOne({
-            _id: req.params.id,
-            shop_id: req.user.shopId,
-            role: 'VendorStaff'
-        }).session(session);
-
-        if (!user) {
-            return res.status(404).json({ error: 'Staff member not found' });
-        }
-
-        if (String(user._id) === String(req.user._id || req.user.id)) {
-            return res.status(400).json({ error: 'You cannot remove yourself from staff management.' });
-        }
-
-        const previousStatus = user.status;
-        user.status = 'Suspended';
-        if (previousStatus === 'Active') user.sessionVersion = Number(user.sessionVersion || 0) + 1;
-        await user.save({ session });
-
-        if (user.membership_id) {
-            await ShopMembership.findOneAndUpdate({ _id: user.membership_id, shop_id: req.user.shopId }, { status: 'Suspended' }, { session });
-        }
-
-        await logAudit({
-            req, session, strict: true,
-            shop_id: req.user.shopId,
-            action: 'staff.removed',
-            entityType: 'User',
-            entityId: user._id,
-            entityLabel: user.fullName || user.email,
-            severity: 'warning',
-            before: { status: previousStatus },
-            after: { status: user.status }
-        });
-
-        await session.commitTransaction();
-        if (previousStatus === 'Active') {
-            const context = await getShopPlanAccess(req.user.shopId);
-            await emitSubscriptionEvent(SUBSCRIPTION_EVENTS.USAGE_CHANGED, {
-                req,
-                shopId: req.user.shopId,
-                subscriptionId: context.subscription?._id,
-                planKey: context.planKey,
-                affectedResources: ['staff'],
-                metadata: { action: 'staff_removed', resource: 'staff' }
-            });
-        }
-
-        res.status(200).json({
-            success: true,
-            message: 'Staff account deactivated',
-            user: {
-                id: user._id,
-                fullName: user.fullName,
-                email: user.email,
-                phone: user.phone,
-                staffTitle: user.staffTitle,
-                staffNote: user.staffNote,
-                role: user.role,
-                status: user.status,
-                permissions: user.permissions
-            }
-        });
-    } catch (err) {
-        console.error('Remove staff error:', err);
-        res.status(500).json({ error: 'Failed to remove staff member' });
-    } finally {
-        if (session?.inTransaction()) await session.abortTransaction();
-        await session?.endSession();
-    }
-};
+exports.removeShopStaff = updateShopUser;

@@ -52,6 +52,7 @@ async function duplicateGroups(collection, [key, options]) {
 // domain, address, token or key value in the operational report.
 async function checkRecords(collection, name, blocked) {
     const projection = {
+        accounts: { phoneVerified: 1, phone: 1 },
         shops: { customDomain: 1 },
         vendorplans: { slug: 1 },
         jobs: { shop_id: 1, queue: 1, name: 1, idempotencyKey: 1 },
@@ -72,6 +73,10 @@ async function checkRecords(collection, name, blocked) {
                 try { if (!clean(domain) || parseCustomDomainAssignment(domain) !== domain) add('noncanonical-domain'); }
                 catch { add('noncanonical-domain'); }
             }
+        }
+        if (name === 'accounts' && doc.phoneVerified === true &&
+            (!clean(doc.phone) || require('../utils/phoneUtils').normalizeBDPhone(doc.phone) !== doc.phone)) {
+            add('noncanonical-verified-phone');
         }
         if (name === 'vendorplans' && !PLAN_ORDER.includes(doc.slug)) add('noncanonical-slug');
         if (name === 'jobs' && (!clean(doc.queue) || !clean(doc.name) ||

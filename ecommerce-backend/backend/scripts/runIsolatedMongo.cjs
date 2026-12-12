@@ -133,7 +133,9 @@ async function run() {
             '--require', helper, '--test', '--test-concurrency=1', ...files
         ], { cwd: root, stdio: 'inherit', windowsHide: true, env: {
             ...env, ...browser, NODE_ENV: 'test', SFA_TEST_OWNER: JSON.stringify(owner),
-            JWT_SECRET: secret(), CSRF_SECRET: secret(), SMS_MOCK_MODE: 'true'
+            JWT_SECRET: secret(),
+            SFA_SESSION_KEYS: JSON.stringify({ active: 'fixture', keys: { fixture: secret() } }),
+            SFA_PROOF_KEYS: JSON.stringify({ active: 'fixture', keys: { fixture: secret() } }), CSRF_SECRET: secret(), SMS_MOCK_MODE: 'true'
         } });
         mongo.once('exit', () => { if (running(suite)) stop(); });
         const [code] = await once(suite, 'exit');

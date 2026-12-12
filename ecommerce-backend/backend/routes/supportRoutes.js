@@ -1,6 +1,10 @@
 const express = require('express');
 const rateLimit = require('express-rate-limit');
 const { protect } = require('../middlewares/auth');
+const { requireRecentAuthentication } = require('../middlewares/platformAuthorization');
+const {
+    updateSupportStaffProfile, setSupportAvailability, setSupportCapacity
+} = require('../controllers/identityTransitionController');
 const {
     requirePlatformSupportRole,
     requireSupportPermission
@@ -20,7 +24,6 @@ const {
     closePlatformTicket,
     getSupportStaff,
     createSupportStaffInvitation,
-    updateSupportStaffProfile,
     getKnownIssuesPlatform,
     createKnownIssuePlatform,
     updateKnownIssuePlatform
@@ -69,9 +72,9 @@ router.post('/tickets/:ticketNumber/close', supportActionLimiter, requireSupport
 
 router.get('/staff', requireSupportPermission('support.staff.read'), getSupportStaff);
 router.post('/staff/invitations', supportActionLimiter, requireSupportPermission('support.staff.manage'), createSupportStaffInvitation);
-router.patch('/staff/:id', supportActionLimiter, requireSupportPermission('support.staff.manageCapacity'), updateSupportStaffProfile);
-router.patch('/staff/:id/availability', supportActionLimiter, requireSupportPermission('support.staff.manageAvailability'), updateSupportStaffProfile);
-router.patch('/staff/:id/capacity', supportActionLimiter, requireSupportPermission('support.staff.manageCapacity'), updateSupportStaffProfile);
+router.patch('/staff/:id', supportActionLimiter, requireSupportPermission('support.staff.manage'), requireRecentAuthentication, updateSupportStaffProfile);
+router.patch('/staff/:id/availability', supportActionLimiter, requireSupportPermission('support.staff.manageAvailability'), setSupportAvailability);
+router.patch('/staff/:id/capacity', supportActionLimiter, requireSupportPermission('support.staff.manageCapacity'), setSupportCapacity);
 
 router.get('/known-issues', requireSupportPermission('support.knownIssues.read'), getKnownIssuesPlatform);
 router.post('/known-issues', supportActionLimiter, requireSupportPermission('support.knownIssues.manage'), createKnownIssuePlatform);

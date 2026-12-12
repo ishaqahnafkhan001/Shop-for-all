@@ -129,8 +129,9 @@ test('new vendor registration creates a trial subscription in the existing trans
     assert.match(authController, /intendedPlanId:\s*selectedPlanId \|\| null/);
     const validation = read('validations/shopValidation.js');
     assert.match(validation, /selectedPlanSlug/);
-    assert.match(authController, /isBillingSuspension\(memberShop\)/);
-    assert.match(authController, /isVerificationSuspension\(memberShop\)/);
+    assert.match(read('services/identity/session.js'), /isBillingSuspension\(shop\)/);
+    assert.match(read('services/identity/session.js'), /isVerificationSuspension\(shop\)/);
+    assert.match(authController, /accessible\(item\.shop_id, item\.role\)/);
     const subscriptionService = read('services/billing/subscriptionService.js');
     assert.match(subscriptionService, /DEFAULT_TRIAL_PLAN = 'beginner'/);
     assert.match(subscriptionService, /effectiveTrialPlan = await getPlanIdentity\(DEFAULT_TRIAL_PLAN, session\)/);

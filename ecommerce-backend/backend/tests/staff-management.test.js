@@ -11,7 +11,7 @@ test('actual Admin creation payload validates and every permission has a strict 
     const { STAFF_PERMISSION_KEYS } = require('../config/staffPermissions');
     const { createStaffSchema, updateStaffSchema } = require('../validations/userValidation');
     assert.deepEqual(Object.keys(DEFAULT_STAFF_PERMISSIONS).sort(), [...STAFF_PERMISSION_KEYS].sort());
-    const payload = { fullName: 'Synthetic Staff', email: 'staff@example.com', password: 'Synthetic123!', phone: '', staffTitle: '', role: 'VendorStaff', permissions: DEFAULT_STAFF_PERMISSIONS };
+    const payload = { fullName: 'Synthetic Staff', email: 'staff@example.com', phone: '', staffTitle: '', role: 'VendorStaff', permissions: DEFAULT_STAFF_PERMISSIONS };
     assert.equal(createStaffSchema.validate(payload).error, undefined);
     for (const key of STAFF_PERMISSION_KEYS) {
         assert.equal(updateStaffSchema.validate({ permissions: { [key]: false } }).error, undefined);
@@ -20,7 +20,9 @@ test('actual Admin creation payload validates and every permission has a strict 
     assert.ok(updateStaffSchema.validate({ permissions: { staff: true } }).error);
     assert.ok(updateStaffSchema.validate({ role: 'VendorAdmin' }).error);
     assert.ok(updateStaffSchema.validate({ status: 'Wrong' }).error);
-    assert.ok(createStaffSchema.validate({ ...payload, password: 'short' }).error);
+    for (const extra of [{ password: 'short' }, { password: 'Synthetic123!' }, { shop_id: 'a'.repeat(24) }, { role: 'VendorAdmin' }]) {
+        assert.ok(createStaffSchema.validate({ ...payload, ...extra }).error);
+    }
 });
 
 test('partial permission sanitizer preserves unrelated access and rejects coercion', () => {
@@ -60,6 +62,6 @@ test('staff controller keeps email read-only, tenant scoped, and deactivates ins
     assert.match(controller, /Only staff accounts can be created/);
     assert.match(controller, /STAFF_LIMIT_REACHED/);
     assert.match(controller, /staff\.removed/);
-    assert.match(controller, /user\.status\s*=\s*'Suspended'/);
+    assert.match(controller, /removing \? \{ value: \{ status: 'Suspended' \}/);
     assert.doesNotMatch(controller, /findOneAndDelete\([\s\S]*VendorStaff/);
 });

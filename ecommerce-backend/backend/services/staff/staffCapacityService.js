@@ -1,5 +1,6 @@
 const User = require('../../models/User');
 const Shop = require('../../models/Shop');
+const Subscription = require('../../models/Subscription');
 const { getPlanByIdOrNameOrDefault } = require('../billing/billingPlanService');
 const { resolveSubscriptionAccess } = require('../billing/subscriptionAccessResolver');
 const { ensureSubscriptionExists } = require('../billing/subscriptionService');
@@ -32,8 +33,8 @@ const getEffectivePlanForShop = async (shop, subscription) => {
     return getPlanByIdOrNameOrDefault(getEffectivePlanRef(shop, subscription));
 };
 
-const getStaffCapacity = async (shopId) => {
-    const shop = await Shop.findById(shopId)
+const getStaffCapacity = async (shopId, session = null) => {
+    const shop = await Shop.findById(shopId).session(session)
         .select('shopName plan featureFlags isActive approvalStatus suspensionReason verification')
         .lean();
 
@@ -43,15 +44,18 @@ const getStaffCapacity = async (shopId) => {
         throw err;
     }
 
-    const subscription = await ensureSubscriptionExists(shop);
-    const [planFeatures, usedStaffCount] = await Promise.all([
-        getPlanFeatures(shop, subscription),
-        User.countDocuments({
-            shop_id: shopId,
-            role: 'VendorStaff',
-            status: 'Active'
-        })
-    ]);
+    const subscription = await ensureSubscriptionExists(shop, { session });
+    if (session) {
+        // Compete for the same shop write before committing a new seat. A
+        // transaction racing a subscription or shop change must retry.
+        const options = { session, timestamps: false };
+        await Shop.updateOne({ _id: shopId }, { $inc: { __v: 1 } }, options);
+        await Subscription.updateOne({ _id: subscription._id }, { $inc: { __v: 1 } }, options);
+    }
+    const planFeatures = await getPlanFeatures(shop, subscription);
+    const usedStaffCount = await User.countDocuments({
+        shop_id: shopId, role: 'VendorStaff', status: 'Active'
+    }).session(session);
     const access = resolveSubscriptionAccess({ subscription, shop });
     const effectiveFeatures = computeEffectiveFeatures(shop, planFeatures, access);
     const plan = await getEffectivePlanForShop(shop, subscription);

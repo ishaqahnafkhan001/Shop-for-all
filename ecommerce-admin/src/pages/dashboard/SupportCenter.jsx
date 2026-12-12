@@ -267,7 +267,7 @@ const SupportCenter = () => {
                 maximumActiveTickets: Number(inviteForm.maximumActiveTickets || 5),
                 skills: inviteForm.skills.split(',').map(item => item.trim()).filter(Boolean)
             });
-            toast.success('Support invitation queued');
+            toast.success('Support invitation sent');
             setInviteForm({ fullName: '', email: '', supportRole: 'SupportAgent', skills: 'general_support', maximumActiveTickets: 5 });
             await loadStaff();
         } catch (err) {

@@ -37,10 +37,10 @@ const mockVerifiedRecipient = async t => {
         queries.customer = query;
         return { select: () => ({ session: async () => customer }) };
     });
-    t.mock.method(Account, 'findOne', () => leanQuery({ email: customer.email, emailVerified: true }));
+    t.mock.method(Account, 'findOne', () => leanQuery({ email: customer.email, emailVerified: true, platformRole: 'None' }));
     t.mock.method(ShopMembership, 'findOne', () => leanQuery({ _id: customer.membership_id }));
     const buyer = await checkAuthenticatedBuyer({ shopId, user: {
-        role: 'Customer', _id: customerId, shopId, accountId: customer.account_id, membershipId: customer.membership_id
+        role: 'Customer', sessionVersion: 0, authRevision: 0, membershipRevision: 0, _id: customerId, shopId, accountId: customer.account_id, membershipId: customer.membership_id
     } });
     const checkoutIdentity = buildCheckoutIdentity(buyer);
     t.mock.method(Order, 'findOne', query => {

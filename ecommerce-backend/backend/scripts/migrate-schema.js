@@ -22,6 +22,12 @@ async function main(args) {
         await client.connect();
         if (client.db().databaseName !== name) throw new Error('Database mismatch');
         await verifyPrivileges(client.db(), apply ? 'migration' : 'inspection');
+        const blocked = await require('../migrations/identityReview').identityReview(client.db());
+        if (blocked.length) {
+            console.log(JSON.stringify({ blocked }));
+            process.exitCode = 1;
+            return;
+        }
         const result = await migrate(client.db(), { apply, ...(resume && { resume: args[1] }) });
         console.log(JSON.stringify(result, null, 2));
         if (result.blocked.length || result.retained.length || (apply && result.missing.length)) process.exitCode = 1;

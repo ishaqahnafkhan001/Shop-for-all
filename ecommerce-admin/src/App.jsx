@@ -48,7 +48,7 @@ const PrivacyRequests = lazy(() => import('./pages/dashboard/PrivacyRequests.jsx
 const Billing = lazy(() => import('./pages/dashboard/Billing.jsx'));
 const TrustedBadge = lazy(() => import('./pages/dashboard/TrustedBadge.jsx'));
 const SupportCenter = lazy(() => import('./pages/dashboard/SupportCenter.jsx'));
-const SupportInvite = lazy(() => import('./pages/SupportInvite.jsx'));
+const TeamInvite = lazy(() => import('./pages/SupportInvite.jsx'));
 const SuperAdminPanel = lazy(() => import('./pages/superadmin/SuperAdminPanel.jsx'));
 const VendorVerifications = lazy(() => import('./pages/superadmin/VendorVerifications.jsx'));
 const ShopDetail = lazy(() => import('./pages/superadmin/ShopDetail.jsx'));
@@ -112,10 +112,8 @@ function App() {
                     path="/login"
                     element={!user ? withSuspense(<Login />) : <Navigate to={getRedirectPath(user)} />}
                 />
-                <Route
-                    path="/support-invite/:token"
-                    element={withSuspense(<SupportInvite />)}
-                />
+                <Route path="/support-invite" element={withSuspense(<TeamInvite />)} />
+                <Route path="/staff-invite" element={withSuspense(<TeamInvite staff />)} />
 
                 <Route element={<ProtectedRoute allowedRoles={PLATFORM_ROLES} />}>
                     <Route path="/super-admin" element={<DashboardLayout />}>

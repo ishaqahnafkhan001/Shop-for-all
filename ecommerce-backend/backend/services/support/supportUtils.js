@@ -94,10 +94,6 @@ const generateTicketNumber = async () => {
     return `SUP-${year}-${String(counter.seq).padStart(6, '0')}`;
 };
 
-const buildInvitationUrl = (token) => {
-    const base = process.env.ADMIN_APP_URL || process.env.ADMIN_URL || process.env.CLIENT_URL || 'http://localhost:5173';
-    return `${String(base).replace(/\/$/, '')}/support-invite/${token}`;
-};
 
 const getPublicTicketFields = (ticket = {}) => ({
     _id: ticket._id,
@@ -135,6 +131,5 @@ module.exports = {
     hashOpaqueToken,
     createOpaqueToken,
     generateTicketNumber,
-    buildInvitationUrl,
     getPublicTicketFields
 };

@@ -24,6 +24,7 @@ const CustomerList = () => {
     const [customers, setCustomers] = useState([]);
     const [statusAsOf, setStatusAsOf] = useState(() => Date.now());
     const [loading, setLoading] = useState(true);
+    const [changingAccess, setChangingAccess] = useState(null);
     const [searchQuery, setSearchQuery] = useState('');
     const [statusFilter, setStatusFilter] = useState('');
     const [pagination, setPagination] = useState({ page: 1, totalPages: 1, pages: 1, total: 0, limit: 25 });
@@ -71,6 +72,23 @@ const CustomerList = () => {
     }, [fetchCustomers]);
 
     // --- Handlers ---
+    const changeAccess = async (customer, status) => {
+        const action = status === 'Suspended' ? 'Suspend' : 'Reactivate';
+        if (changingAccess || !window.confirm(`${action} access for ${customer.email} in this shop only?`)) return;
+        setChangingAccess(customer._id);
+        try {
+            await API.patch(`/admin/customers/${customer._id}/status`, {
+                status, expectedRevision: customer.statusRevision
+            });
+            toast.success(status === 'Suspended' ? 'Shop access suspended.' : 'Shop access restored.');
+        } catch (error) {
+            toast.error(error.response?.data?.error || 'Could not change shop access. Check the latest status.');
+        } finally {
+            await fetchCustomers(pagination.page);
+            setChangingAccess(null);
+        }
+    };
+
     const openMailModal = (customer) => {
         setSelectedCustomer(customer);
         setIsMailModalOpen(true);
@@ -152,6 +170,17 @@ const CustomerList = () => {
 
     const renderActions = (row) => (
         <div className="flex justify-end space-x-2">
+            {user?.role === 'VendorAdmin' && Number.isSafeInteger(row.statusRevision) && ['Active', 'Suspended'].includes(row.status) && (
+                <button
+                    type="button"
+                    disabled={Boolean(changingAccess)}
+                    onClick={() => changeAccess(row, row.status === 'Active' ? 'Suspended' : 'Active')}
+                    aria-label={`${row.status === 'Active' ? 'Suspend' : 'Reactivate'} shop access for ${row.fullName}`}
+                    className="rounded px-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+                >
+                    {changingAccess === row._id ? 'Saving…' : row.status === 'Active' ? 'Suspend' : 'Reactivate'}
+                </button>
+            )}
             <button
                 onClick={() => openMailModal(row)}
                 disabled={marketingStatus(row) !== 'Subscribed'}
@@ -178,7 +207,7 @@ const CustomerList = () => {
             {/* Header */}
             <div>
                 <h1 className="text-2xl font-bold text-gray-900">Customers</h1>
-                <p className="mt-1 text-sm text-gray-500">View shop customers, contact them, and suspend accounts only when necessary.</p>
+                <p className="mt-1 text-sm text-gray-500">View and contact your customers. Changes to customer access apply only to this shop.</p>
             </div>
 
             {/* Search Bar */}

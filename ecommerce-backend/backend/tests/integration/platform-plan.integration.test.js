@@ -39,9 +39,12 @@ test('PL-10 every platform role and both PATCH routes enforce capability, fresh 
         if (event === 'shop.plan_change_denied') denied.push(data);
         else warn(event, data);
     });
-    const issue = (claims = {}) => {
-        client.jar.token = jwt.sign({ id: user._id, accountId: account._id,
-            authTime: Date.now(), ...claims }, process.env.JWT_SECRET, { expiresIn: '1h' });
+    const issue = async (overrides = {}) => {
+        const { claims } = require('../../services/identity/session');
+        const [{ id: keyid, key }] = require('../../services/identity/keys').material('SFA_SESSION_KEYS', 'web-session');
+        const identity = { account: await Account.findById(account._id), user: await User.findById(user._id) };
+        client.jar.token = jwt.sign({ ...claims(identity), ...overrides }, key, { expiresIn: '1h', keyid,
+            issuer: 'shop-for-all', audience: 'web', jwtid: require('node:crypto').randomUUID() });
     };
     const body = { plan: { slug: 'growth' }, reason: 'Synthetic authorization check' };
     const deny = async (paths, expected = 403, payload = body) => {
@@ -65,30 +68,29 @@ test('PL-10 every platform role and both PATCH routes enforce capability, fresh 
     };
     const routes = [dedicated, generic];
     await deny(routes, 401);
-    issue({ accountId: undefined, role: 'SuperAdmin' });
-    await deny(routes);
+    await issue({ accountId: undefined, role: 'SuperAdmin' });
+    await deny(routes, 401);
     await User.updateOne({ _id: user._id }, { $set: { account_id: new mongoose.Types.ObjectId() } });
-    issue();
-    await deny(routes);
+    await issue();
+    await deny(routes, 401);
     await User.updateOne({ _id: user._id }, { $set: { account_id: account._id } });
     for (const claims of [
         { authTime: Date.now() - RECENT_AUTH_MAX_AGE_MS - 5000 },
         { authTime: Date.now() + 60000 }, { authTime: undefined }, { authTime: 'invalid' }
     ]) {
-        issue(claims);
+        await issue(claims);
         await deny(routes);
     }
-    issue();
+    await issue();
     await deny(routes, 400, { ...body, status: 'Suspended' });
     await deny(routes, 400, { ...body, plan: null });
     await deny(routes, 400, { ...body, plan: { slug: 'constructor' } });
     await User.updateOne({ _id: user._id }, { $inc: { sessionVersion: 1 } });
     await deny(routes, 401);
-    await User.updateOne({ _id: user._id }, { $set: { sessionVersion: 0 } });
     const setRole = async role => {
         await Account.updateOne({ _id: account._id }, { $set: { platformRole: role } });
         await User.updateOne({ _id: user._id }, { $set: { role } });
-        issue();
+        await issue();
     };
     for (const role of PLATFORM_ROLES) {
         await setRole(role);
