@@ -1,5 +1,20 @@
 # Production remediation tracker · 13 December 2026
 
+## Batch 6 · Release BLOCKED
+
+[Summary](batch-06/15-BATCH-06-SUMMARY.md) · [Evidence](batch-06/verification-results.json) · [Register](10-ISSUE-STATUS.json) · [Acceptance queue](batch-06/12-INDEPENDENT-ACCEPTANCE-MATRIX.md) · [Remaining gates](batch-06/14-REMAINING-RELEASE-BLOCKERS.md)
+
+From a1ed0be, the four implementation checkpoints are bc4daae for checkout terms, 4f193e7 for promotions, 440f1f2 for reporting and corrections, and 3a6551f for returns, privacy and recovery. Follow-ups eacdff3 and b500277 cover time limits, instrumentation, explicit selection, stale estimates, stock-only projections and closure replay. The final checkout UI correction at 060666f invalidates obsolete estimates after the server changes or rejects terms. The [regression report](batch-06/13-REGRESSION-VERIFICATION.md) records the tested source and all subsequent corrections.
+
+| Population | OPEN | BLOCKED | IN_PROGRESS | CONTAINED | FIXED_PENDING_REVIEW | VERIFIED |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| All 153 | 34 | 11 | 9 | 1 | 98 | 0 |
+| Mandatory 108 | 9 | 5 | 8 | 1 | 85 | 0 |
+
+Thirty candidates were revalidated. Twenty-five open and two in-progress findings moved to pending review. CO-37 advanced to IN_PROGRESS. CO-01 remains pending and PL-24 blocked. CO-05 remains contained. No new issue was inserted into the original set. Follow the [separate review](batch-06/12A-ENGINEERING-REVIEW.md) and the 101-row matrix for formal review planning.
+
+Batch 6 stops with independent acceptance and operational qualification outstanding. No persistent schema change or deployment occurred.
+
 ## Batch 5 · Release BLOCKED
 
 [Batch 5 summary](batch-05/14-BATCH-05-SUMMARY.md) · [Evidence](batch-05/verification-results.json) · [Register](10-ISSUE-STATUS.json) · [Open gates](batch-05/13-REMAINING-RELEASE-BLOCKERS.md)

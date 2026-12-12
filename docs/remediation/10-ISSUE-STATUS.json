@@ -156,6 +156,40 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch06": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "A promotion edit can transfer ownership across shops",
+      "rootCause": "The initial ownership check does not constrain the resulting record.",
+      "implementedCorrection": "Preserved server-owned shop, identity, archive state and counters. Revision and scope checks also cover partial edits.",
+      "modifiedFiles": [
+        "ecommerce-admin/src/pages/dashboard/Promotions.jsx",
+        "ecommerce-backend/backend/controllers/promotionController.js",
+        "ecommerce-backend/backend/models/Order.js",
+        "ecommerce-backend/backend/models/Promotion.js",
+        "ecommerce-backend/backend/services/orders/orderPricingService.js",
+        "ecommerce-backend/backend/services/promotionManagementService.js",
+        "ecommerce-backend/backend/services/promotionRules.js",
+        "ecommerce-backend/backend/services/promotionService.js",
+        "ecommerce-backend/backend/validations/promotionValidation.js"
+      ],
+      "positiveAndNegativeCoverage": "Reject foreign and stale edits, aborted or excess consumption.",
+      "regressionFiles": [
+        "ecommerce-backend/backend/tests/integration/promotion-management.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/promotion-policy.integration.test.js",
+        "ecommerce-backend/backend/tests/promotion-policy.test.js"
+      ],
+      "executedEvidence": [
+        "batch-06/04-PROMOTION-CORRECTNESS.md",
+        "batch-06/13-REGRESSION-VERIFICATION.md",
+        "batch-06/verification-results.json"
+      ],
+      "migration": "009-commerce on the 008 parent. Disposable rehearsal only. Persistent inspection, tested restore and authorization outstanding.",
+      "operationalDependencies": "Review legacy usage, missing identity bindings and retired merchant codes. Keep reuse off.",
+      "residualRisk": "A privileged import of an unresolved old code still needs manual history review.",
+      "independentReview": "See Batch 6 matrix and sampled engineering review. Independent release acceptance outstanding.",
+      "formalAcceptance": false
     }
   },
   {
@@ -948,7 +982,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "C · Commerce and checkout",
     "rootCause": "Default rate selection trusts the old zone label despite a supplied district.",
@@ -1048,6 +1082,44 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch06": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Unconfigured stores price shipping from a legacy zone",
+      "rootCause": "Default rate selection trusts the old zone label despite a supplied district.",
+      "implementedCorrection": "Resolve delivery from the supported district on both paths. Verify configured charge, version and destination before acceptance.",
+      "modifiedFiles": [
+        "ecommerce-backend/backend/controllers/analyticsController.js",
+        "ecommerce-backend/backend/controllers/basicStoreSettingsController.js",
+        "ecommerce-backend/backend/controllers/billingController.js",
+        "ecommerce-backend/backend/controllers/growthController.js",
+        "ecommerce-backend/backend/controllers/orderController.js",
+        "ecommerce-backend/backend/controllers/privacyController.js",
+        "ecommerce-backend/backend/controllers/promotionController.js",
+        "ecommerce-backend/backend/controllers/publicController.js",
+        "ecommerce-backend/backend/controllers/returnController.js",
+        "ecommerce-backend/backend/controllers/superAdminController.js",
+        "ecommerce-backend/backend/controllers/superAdminOperationsController.js",
+        "ecommerce-backend/backend/controllers/tenantRecoveryController.js",
+        "ecommerce-backend/backend/services/checkout/agreement.js",
+        "ecommerce-backend/backend/services/orders/shippingRateService.js"
+      ],
+      "positiveAndNegativeCoverage": "Exercise aliases, contradictory zone, unknown city, free shipping, changed settings and unchanged replay.",
+      "regressionFiles": [
+        "ecommerce-backend/backend/tests/integration/checkout-agreement.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/reporting-shipping.integration.test.js"
+      ],
+      "executedEvidence": [
+        "batch-06/03-SHIPPING-VARIANT-AND-QUANTITY-VALIDATION.md",
+        "batch-06/13-REGRESSION-VERIFICATION.md",
+        "batch-06/verification-results.json"
+      ],
+      "migration": "009-commerce on the 008 parent. Disposable rehearsal only. Persistent inspection, tested restore and authorization outstanding.",
+      "operationalDependencies": "Verify supported districts, alias list, delivery configuration and client refresh behavior.",
+      "residualRisk": "Old clients need to supply a supported destination and confirm current terms.",
+      "independentReview": "See Batch 6 matrix and sampled engineering review. Independent release acceptance outstanding.",
+      "formalAcceptance": false
     }
   },
   {
@@ -1058,7 +1130,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "C · Commerce and checkout",
     "rootCause": "Per-code usage and customer order history are different predicates.",
@@ -1148,6 +1220,40 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch06": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "First-order eligibility checks the coupon’s history only",
+      "rootCause": "Per-code usage and customer order history are different predicates.",
+      "implementedCorrection": "Check all accepted same-shop history using verified buyer links or the proof-bound phone digest. Cancelled and refunded purchases count. Serialize competing first benefits through the tenant checkout transaction.",
+      "modifiedFiles": [
+        "ecommerce-admin/src/pages/dashboard/Promotions.jsx",
+        "ecommerce-backend/backend/controllers/promotionController.js",
+        "ecommerce-backend/backend/models/Order.js",
+        "ecommerce-backend/backend/models/Promotion.js",
+        "ecommerce-backend/backend/services/orders/orderPricingService.js",
+        "ecommerce-backend/backend/services/promotionManagementService.js",
+        "ecommerce-backend/backend/services/promotionRules.js",
+        "ecommerce-backend/backend/services/promotionService.js",
+        "ecommerce-backend/backend/validations/promotionValidation.js"
+      ],
+      "positiveAndNegativeCoverage": "Test a prior noncoupon purchase, different coupon, cancellation, concurrent first claims and other shops.",
+      "regressionFiles": [
+        "ecommerce-backend/backend/tests/integration/promotion-management.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/promotion-policy.integration.test.js",
+        "ecommerce-backend/backend/tests/promotion-policy.test.js"
+      ],
+      "executedEvidence": [
+        "batch-06/04-PROMOTION-CORRECTNESS.md",
+        "batch-06/13-REGRESSION-VERIFICATION.md",
+        "batch-06/verification-results.json"
+      ],
+      "migration": "009-commerce on the 008 parent. Disposable rehearsal only. Persistent inspection, tested restore and authorization outstanding.",
+      "operationalDependencies": "Review legacy usage, missing identity bindings and retired merchant codes. Keep reuse off.",
+      "residualRisk": "A legacy order without a verified identity link cannot be joined by inference.",
+      "independentReview": "See Batch 6 matrix and sampled engineering review. Independent release acceptance outstanding.",
+      "formalAcceptance": false
     }
   },
   {
@@ -1158,7 +1264,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "C · Commerce and checkout",
     "rootCause": "Falsy fallback conflates zero with missing configuration. No negative eligibility result is returned.",
@@ -1262,6 +1368,40 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch06": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Buy X Get Y treats zero percent as free and accepts unmet offers",
+      "rootCause": "Falsy fallback conflates zero with missing configuration. No negative eligibility result is returned.",
+      "implementedCorrection": "Each complete group earns its configured percentage on the cheapest eligible reward units. Reject zero, missing and unearned benefits. Allocate exact shares in stable order.",
+      "modifiedFiles": [
+        "ecommerce-admin/src/pages/dashboard/Promotions.jsx",
+        "ecommerce-backend/backend/controllers/promotionController.js",
+        "ecommerce-backend/backend/models/Order.js",
+        "ecommerce-backend/backend/models/Promotion.js",
+        "ecommerce-backend/backend/services/orders/orderPricingService.js",
+        "ecommerce-backend/backend/services/promotionManagementService.js",
+        "ecommerce-backend/backend/services/promotionRules.js",
+        "ecommerce-backend/backend/services/promotionService.js",
+        "ecommerce-backend/backend/validations/promotionValidation.js"
+      ],
+      "positiveAndNegativeCoverage": "Verify mixed lines, repeated variants, multiple rewards, percentages and failed uses.",
+      "regressionFiles": [
+        "ecommerce-backend/backend/tests/integration/promotion-management.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/promotion-policy.integration.test.js",
+        "ecommerce-backend/backend/tests/promotion-policy.test.js"
+      ],
+      "executedEvidence": [
+        "batch-06/04-PROMOTION-CORRECTNESS.md",
+        "batch-06/13-REGRESSION-VERIFICATION.md",
+        "batch-06/verification-results.json"
+      ],
+      "migration": "009-commerce on the 008 parent. Disposable rehearsal only. Persistent inspection, tested restore and authorization outstanding.",
+      "operationalDependencies": "Review legacy usage, missing identity bindings and retired merchant codes. Keep reuse off.",
+      "residualRisk": "Legacy incomplete offers require an explicit merchant decision.",
+      "independentReview": "See Batch 6 matrix and sampled engineering review. Independent release acceptance outstanding.",
+      "formalAcceptance": false
     }
   },
   {
@@ -1272,7 +1412,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "C · Commerce and checkout",
     "rootCause": "Cross-field monetary rules live in a save hook and the wrong upper bound is used for eligible lines.",
@@ -1395,6 +1535,40 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch06": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Percentage validation differs across first-order, create and edit paths",
+      "rootCause": "Cross-field monetary rules live in a save hook and the wrong upper bound is used for eligible lines.",
+      "implementedCorrection": "Validate the complete merged promotion before writing, previewing and accepting it. Bound the benefit by the eligible component and reject fractional paisa.",
+      "modifiedFiles": [
+        "ecommerce-admin/src/pages/dashboard/Promotions.jsx",
+        "ecommerce-backend/backend/controllers/promotionController.js",
+        "ecommerce-backend/backend/models/Order.js",
+        "ecommerce-backend/backend/models/Promotion.js",
+        "ecommerce-backend/backend/services/orders/orderPricingService.js",
+        "ecommerce-backend/backend/services/promotionManagementService.js",
+        "ecommerce-backend/backend/services/promotionRules.js",
+        "ecommerce-backend/backend/services/promotionService.js",
+        "ecommerce-backend/backend/validations/promotionValidation.js"
+      ],
+      "positiveAndNegativeCoverage": "Check percentage limits, edited partial terms, invalid dates, missing scope and caps.",
+      "regressionFiles": [
+        "ecommerce-backend/backend/tests/integration/promotion-management.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/promotion-policy.integration.test.js",
+        "ecommerce-backend/backend/tests/promotion-policy.test.js"
+      ],
+      "executedEvidence": [
+        "batch-06/04-PROMOTION-CORRECTNESS.md",
+        "batch-06/13-REGRESSION-VERIFICATION.md",
+        "batch-06/verification-results.json"
+      ],
+      "migration": "009-commerce on the 008 parent. Disposable rehearsal only. Persistent inspection, tested restore and authorization outstanding.",
+      "operationalDependencies": "Review legacy usage, missing identity bindings and retired merchant codes. Keep reuse off.",
+      "residualRisk": "Later catalog changes may cause previously exact calculations to require review.",
+      "independentReview": "See Batch 6 matrix and sampled engineering review. Independent release acceptance outstanding.",
+      "formalAcceptance": false
     }
   },
   {
@@ -2189,7 +2363,7 @@
     "originalReleaseGate": false,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "L · Order, inventory and return lifecycle",
     "rootCause": "Request creation and settlement enforce different eligibility rules.",
@@ -2288,6 +2462,38 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch06": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Return creation does not reserve eligibility atomically",
+      "rootCause": "Request creation and settlement enforce different eligibility rules.",
+      "implementedCorrection": "Both creation paths reserve quantities using the order revision in a transaction. Rebuild available quantities from claims and custody facts. Bind replay to input and evidence.",
+      "modifiedFiles": [
+        "ecommerce-backend/backend/controllers/orderController.js",
+        "ecommerce-backend/backend/controllers/publicController.js",
+        "ecommerce-backend/backend/controllers/returnController.js",
+        "ecommerce-backend/backend/models/ReturnRequest.js",
+        "ecommerce-backend/backend/services/returns/claimLedger.js",
+        "ecommerce-backend/backend/services/returns/returnProofService.js",
+        "ecommerce-backend/backend/services/returns/returnSettlementService.js"
+      ],
+      "positiveAndNegativeCoverage": "Exercise simultaneous channel claims, exact replay, overlap, distinct partial claims, damaged receipt and rollback.",
+      "regressionFiles": [
+        "ecommerce-admin/tests/return-recovery.browser.cjs",
+        "ecommerce-backend/backend/tests/integration/finance-reporting.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/return-recovery.integration.test.js"
+      ],
+      "executedEvidence": [
+        "batch-06/08-RETURN-LIFECYCLE.md",
+        "batch-06/13-REGRESSION-VERIFICATION.md",
+        "batch-06/verification-results.json"
+      ],
+      "migration": "009-commerce on the 008 parent. Disposable rehearsal only. Persistent inspection, tested restore and authorization outstanding.",
+      "operationalDependencies": "Reconcile private proof, physical custody and collection limits on existing claims. Document any exception with an accountable owner.",
+      "residualRisk": "Ambiguous or oversized histories and zero-value settlements require review.",
+      "independentReview": "See Batch 6 matrix and sampled engineering review. Independent release acceptance outstanding.",
+      "formalAcceptance": false
     }
   },
   {
@@ -2408,7 +2614,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "M · Financial precision and settlement",
     "rootCause": "Separate definitions exist for recognized sales, provisional stock and generated metrics.",
@@ -2520,6 +2726,39 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch06": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Inventory revenue and bestseller endpoints disagree with the ledger",
+      "rootCause": "Separate definitions exist for recognized sales, provisional stock and generated metrics.",
+      "implementedCorrection": "Apply the shared dated ledger and one ranking rule to merchant analytics, inventory, exports and profitability. Keep booking, net product sales and cash separate.",
+      "modifiedFiles": [
+        "ecommerce-backend/backend/controllers/analyticsController.js",
+        "ecommerce-backend/backend/controllers/inventory.js",
+        "ecommerce-backend/backend/models/FinancialFact.js",
+        "ecommerce-backend/backend/scripts/audit-reporting-history.js",
+        "ecommerce-backend/backend/services/orders/orderAnalyticsService.js",
+        "ecommerce-backend/backend/services/orders/reportExportService.js",
+        "ecommerce-backend/backend/services/orders/reportReconciliation.js",
+        "ecommerce-backend/backend/services/orders/reportingMetrics.js",
+        "ecommerce-backend/backend/services/orders/salesReportService.js"
+      ],
+      "positiveAndNegativeCoverage": "Verify dashboard, inventory and CSV amounts before and after a partial refund and correction. Check absent costs and fully discounted goods.",
+      "regressionFiles": [
+        "ecommerce-backend/backend/tests/integration/finance-reporting.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/reporting-shipping.integration.test.js"
+      ],
+      "executedEvidence": [
+        "batch-06/06-FINANCIAL-REPORTING-CONTRACT.md",
+        "batch-06/13-REGRESSION-VERIFICATION.md",
+        "batch-06/verification-results.json"
+      ],
+      "migration": "009-commerce on the 008 parent. Disposable rehearsal only. Persistent inspection, tested restore and authorization outstanding.",
+      "operationalDependencies": "Rehearse history audit, explain production-sized distributions, review reconciliation gaps and obtain accounting approval.",
+      "residualRisk": "Historical coverage requires reconciliation of missing dates, links and costs.",
+      "independentReview": "See Batch 6 matrix and sampled engineering review. Independent release acceptance outstanding.",
+      "formalAcceptance": false
     }
   },
   {
@@ -2681,7 +2920,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "IN_PROGRESS",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "M · Financial precision and settlement",
     "rootCause": "Money precision is inconsistent between price entry, quoting and settlement.",
@@ -2794,6 +3033,39 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch06": {
+      "previousStatus": "IN_PROGRESS",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Two-decimal catalog prices are rounded to whole taka per unit",
+      "rootCause": "Money precision is inconsistent between price entry, quoting and settlement.",
+      "implementedCorrection": "Use exact integer paisa from catalog and variant pricing through line allocation, COD acceptance and event-based reports. Reject fractional results.",
+      "modifiedFiles": [
+        "ecommerce-backend/backend/models/Order.js",
+        "ecommerce-backend/backend/models/Product.js",
+        "ecommerce-backend/backend/services/checkout/agreement.js",
+        "ecommerce-backend/backend/services/orders/orderPricingService.js",
+        "ecommerce-backend/backend/services/orders/reportingMetrics.js",
+        "ecommerce-backend/backend/services/orders/salesReportService.js",
+        "ecommerce-backend/backend/services/products/bulkProductUpdates.js",
+        "packages/storefront-renderer/normalizeProduct.js"
+      ],
+      "positiveAndNegativeCoverage": "Retain 10.49 and 10.50 unit tests, explicit zero, 100 units, mixed allocations and fractional rejection.",
+      "regressionFiles": [
+        "ecommerce-backend/backend/tests/commerce-agreement.test.js",
+        "ecommerce-backend/backend/tests/integration/checkout-agreement.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/finance-reporting.integration.test.js"
+      ],
+      "executedEvidence": [
+        "batch-06/01-CANONICAL-COMMERCE-CONTRACT.md",
+        "batch-06/13-REGRESSION-VERIFICATION.md",
+        "batch-06/verification-results.json"
+      ],
+      "migration": "009-commerce on the 008 parent. Disposable rehearsal only. Persistent inspection, tested restore and authorization outstanding.",
+      "operationalDependencies": "Require independent paisa reconciliation and disposition of ambiguous costs before relying on historical reports.",
+      "residualRisk": "Major-unit compatibility fields and older receipts require preflight against stored facts.",
+      "independentReview": "See Batch 6 matrix and sampled engineering review. Independent release acceptance outstanding.",
+      "formalAcceptance": false
     }
   },
   {
@@ -2804,7 +3076,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "C · Commerce and checkout",
     "rootCause": "A shipping quote protects delivery charges, while merchandise lacks an equivalent acceptance boundary.",
@@ -2908,6 +3180,42 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch06": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Checkout can commit a price the buyer never reviewed",
+      "rootCause": "A shipping quote protects delivery charges, while merchandise lacks an equivalent acceptance boundary.",
+      "implementedCorrection": "Both adapters require a purpose-signed, buyer-specific term digest. Compare current terms before creating the order and recheck cutoff times before first commit. Replay resolves the original receipt.",
+      "modifiedFiles": [
+        "ecommerce-backend/backend/controllers/orderController.js",
+        "ecommerce-backend/backend/controllers/publicController.js",
+        "ecommerce-backend/backend/models/Order.js",
+        "ecommerce-backend/backend/services/billing/orderAccess.js",
+        "ecommerce-backend/backend/services/checkout/agreement.js",
+        "ecommerce-backend/backend/services/checkout/checkoutExecution.js",
+        "ecommerce-backend/backend/services/checkout/checkoutOtpService.js",
+        "ecommerce-storefront/src/app/[subdomain]/checkout/checkoutRecovery.mjs",
+        "ecommerce-storefront/src/app/[subdomain]/checkout/components/CheckoutReview.jsx",
+        "ecommerce-storefront/src/app/[subdomain]/checkout/page.jsx"
+      ],
+      "positiveAndNegativeCoverage": "Test higher, lower and zero prices, changed plan, concurrency, OTP, failed response, deletion, expiry, disjoint actors and browser reconfirmation.",
+      "regressionFiles": [
+        "ecommerce-admin/tests/checkout-recovery.browser.cjs",
+        "ecommerce-backend/backend/tests/database-indexes/checkout-workload.cjs",
+        "ecommerce-backend/backend/tests/integration/checkout-agreement.integration.test.js",
+        "ecommerce-backend/backend/tests/storefront-release-hardening.test.js"
+      ],
+      "executedEvidence": [
+        "batch-06/02-CHECKOUT-QUOTE-IMPLEMENTATION.md",
+        "batch-06/13-REGRESSION-VERIFICATION.md",
+        "batch-06/verification-results.json"
+      ],
+      "migration": "009-commerce on the 008 parent. Disposable rehearsal only. Persistent inspection, tested restore and authorization outstanding.",
+      "operationalDependencies": "Verify clock alignment, proof and recovery key rotation, coordinated client deployment and a representative multi-tenant load test.",
+      "residualRisk": "Shared plan contention, clock skew and key rollover need operational testing.",
+      "independentReview": "See Batch 6 matrix and sampled engineering review. Independent release acceptance outstanding.",
+      "formalAcceptance": false
     }
   },
   {
@@ -2918,7 +3226,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "C · Commerce and checkout",
     "rootCause": "A product-level winner is not necessarily the best sale on every SKU.",
@@ -3013,6 +3321,38 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch06": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Competing scheduled sales are chosen at different price levels",
+      "rootCause": "A product-level winner is not necessarily the best sale on every SKU.",
+      "implementedCorrection": "Select the winning scheduled price per variant across cards, detail, refreshed cart, picker, preview, quote and checkout. Honor upcoming and ending sale deadlines.",
+      "modifiedFiles": [
+        "ecommerce-backend/backend/models/ScheduledSale.js",
+        "ecommerce-backend/backend/services/checkout/agreement.js",
+        "ecommerce-backend/backend/services/products/productQueryService.js",
+        "ecommerce-backend/backend/services/publicProductSerializer.js",
+        "ecommerce-backend/backend/services/sales/scheduledSaleService.js",
+        "ecommerce-backend/backend/services/storeBuilder/storeBuilderService.js",
+        "packages/storefront-renderer/normalizeProduct.js"
+      ],
+      "positiveAndNegativeCoverage": "Check two prices with competing fixed and percentage winners, projected data and expiry during commit.",
+      "regressionFiles": [
+        "ecommerce-backend/backend/tests/integration/promotion-policy.integration.test.js",
+        "ecommerce-backend/backend/tests/promotion-policy.test.js",
+        "ecommerce-backend/backend/tests/storefront-release-hardening.test.js"
+      ],
+      "executedEvidence": [
+        "batch-06/05-SCHEDULED-SALE-CONSISTENCY.md",
+        "batch-06/13-REGRESSION-VERIFICATION.md",
+        "batch-06/verification-results.json"
+      ],
+      "migration": "009-commerce on the 008 parent. Disposable rehearsal only. Persistent inspection, tested restore and authorization outstanding.",
+      "operationalDependencies": "Exercise competing live schedules in preview and checkout with synchronized clocks and review campaign fan-out.",
+      "residualRisk": "Merchant previews cannot certify every future price or collection membership.",
+      "independentReview": "See Batch 6 matrix and sampled engineering review. Independent release acceptance outstanding.",
+      "formalAcceptance": false
     }
   },
   {
@@ -3023,7 +3363,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "C · Commerce and checkout",
     "rootCause": "Invalid input is converted to the broadest possible discount audience.",
@@ -3117,6 +3457,38 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch06": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Malformed scheduled-sale scope expands to all products",
+      "rootCause": "Invalid input is converted to the broadest possible discount audience.",
+      "implementedCorrection": "Require known scopes, scoped identifiers, valid duration and amounts. Prevent unknown selectors from broadening an offer.",
+      "modifiedFiles": [
+        "ecommerce-backend/backend/models/ScheduledSale.js",
+        "ecommerce-backend/backend/services/checkout/agreement.js",
+        "ecommerce-backend/backend/services/products/productQueryService.js",
+        "ecommerce-backend/backend/services/publicProductSerializer.js",
+        "ecommerce-backend/backend/services/sales/scheduledSaleService.js",
+        "ecommerce-backend/backend/services/storeBuilder/storeBuilderService.js",
+        "packages/storefront-renderer/normalizeProduct.js"
+      ],
+      "positiveAndNegativeCoverage": "Reject malformed create and partial edits and sampled unsupported percentage results.",
+      "regressionFiles": [
+        "ecommerce-backend/backend/tests/integration/promotion-policy.integration.test.js",
+        "ecommerce-backend/backend/tests/promotion-policy.test.js",
+        "ecommerce-backend/backend/tests/storefront-release-hardening.test.js"
+      ],
+      "executedEvidence": [
+        "batch-06/05-SCHEDULED-SALE-CONSISTENCY.md",
+        "batch-06/13-REGRESSION-VERIFICATION.md",
+        "batch-06/verification-results.json"
+      ],
+      "migration": "009-commerce on the 008 parent. Disposable rehearsal only. Persistent inspection, tested restore and authorization outstanding.",
+      "operationalDependencies": "Exercise competing live schedules in preview and checkout with synchronized clocks and review campaign fan-out.",
+      "residualRisk": "Unsampled catalog changes can still produce a held calculation.",
+      "independentReview": "See Batch 6 matrix and sampled engineering review. Independent release acceptance outstanding.",
+      "formalAcceptance": false
     }
   },
   {
@@ -3283,7 +3655,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "L · Order, inventory and return lifecycle",
     "rootCause": "Multiple price mutators enforce different invariants.",
@@ -3392,6 +3764,35 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch06": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Bulk price updates skip the catalog cost floor and simple-variant migration",
+      "rootCause": "Multiple price mutators enforce different invariants.",
+      "implementedCorrection": "Validate final base selling and buying prices together. Align inherited simple variants and apply percentage changes exactly once.",
+      "modifiedFiles": [
+        "ecommerce-backend/backend/models/Product.js",
+        "ecommerce-backend/backend/services/checkout/agreement.js",
+        "ecommerce-backend/backend/services/products/bulkProductUpdates.js",
+        "ecommerce-backend/backend/validations/productValidation.js",
+        "packages/storefront-renderer/normalizeProduct.js"
+      ],
+      "positiveAndNegativeCoverage": "Check fixed and mixed adjustments below the base floor, inherited and explicit zero overrides, and fractional rejection.",
+      "regressionFiles": [
+        "ecommerce-backend/backend/tests/commerce-agreement.test.js",
+        "ecommerce-backend/backend/tests/integration/checkout-agreement.integration.test.js"
+      ],
+      "executedEvidence": [
+        "batch-06/03-SHIPPING-VARIANT-AND-QUANTITY-VALIDATION.md",
+        "batch-06/13-REGRESSION-VERIFICATION.md",
+        "batch-06/verification-results.json"
+      ],
+      "migration": "009-commerce on the 008 parent. Disposable rehearsal only. Persistent inspection, tested restore and authorization outstanding.",
+      "operationalDependencies": "Review preexisting options, margins, unsupported tax settings and ambiguous stock with merchants.",
+      "residualRisk": "Legacy explicit prices that happen to match the parent may need merchant review.",
+      "independentReview": "See Batch 6 matrix and sampled engineering review. Independent release acceptance outstanding.",
+      "formalAcceptance": false
     }
   },
   {
@@ -3699,7 +4100,7 @@
     "originalReleaseGate": false,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "C · Commerce and checkout",
     "rootCause": "The offer stores a denormalized mutable category name.",
@@ -3789,6 +4190,40 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch06": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Category rename disconnects category-scoped coupons",
+      "rootCause": "The offer stores a denormalized mutable category name.",
+      "implementedCorrection": "Resolve category selection to a tenant-owned stable ID. Evaluate against the linked category after rename and hold unbound offers for explicit mapping.",
+      "modifiedFiles": [
+        "ecommerce-admin/src/pages/dashboard/Promotions.jsx",
+        "ecommerce-backend/backend/controllers/promotionController.js",
+        "ecommerce-backend/backend/models/Order.js",
+        "ecommerce-backend/backend/models/Promotion.js",
+        "ecommerce-backend/backend/services/orders/orderPricingService.js",
+        "ecommerce-backend/backend/services/promotionManagementService.js",
+        "ecommerce-backend/backend/services/promotionRules.js",
+        "ecommerce-backend/backend/services/promotionService.js",
+        "ecommerce-backend/backend/validations/promotionValidation.js"
+      ],
+      "positiveAndNegativeCoverage": "Rename a category and verify preview and final usage. Reject missing links or foreign selections.",
+      "regressionFiles": [
+        "ecommerce-backend/backend/tests/integration/promotion-management.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/promotion-policy.integration.test.js",
+        "ecommerce-backend/backend/tests/promotion-policy.test.js"
+      ],
+      "executedEvidence": [
+        "batch-06/04-PROMOTION-CORRECTNESS.md",
+        "batch-06/13-REGRESSION-VERIFICATION.md",
+        "batch-06/verification-results.json"
+      ],
+      "migration": "009-commerce on the 008 parent. Disposable rehearsal only. Persistent inspection, tested restore and authorization outstanding.",
+      "operationalDependencies": "Review legacy usage, missing identity bindings and retired merchant codes. Keep reuse off.",
+      "residualRisk": "No mapping, rename or recreation was inferred for historical records.",
+      "independentReview": "See Batch 6 matrix and sampled engineering review. Independent release acceptance outstanding.",
+      "formalAcceptance": false
     }
   },
   {
@@ -4950,7 +5385,7 @@
     "originalReleaseGate": false,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "IN_PROGRESS",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "M · Financial precision and settlement",
     "rootCause": "Financial aggregation and deduplication are largely performed in process.",
@@ -5067,6 +5502,39 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch06": {
+      "previousStatus": "OPEN",
+      "currentStatus": "IN_PROGRESS",
+      "sourceAtEntry": "Reporting work grows with full history and repeats legacy lookups",
+      "rootCause": "Financial aggregation and deduplication are largely performed in process.",
+      "implementedCorrection": "Bound dated reads and legacy joins, share placement and sales queries, add indexed event ranges, deadlines, cursors and explicit row limits.",
+      "modifiedFiles": [
+        "ecommerce-backend/backend/controllers/analyticsController.js",
+        "ecommerce-backend/backend/controllers/inventory.js",
+        "ecommerce-backend/backend/models/FinancialFact.js",
+        "ecommerce-backend/backend/scripts/audit-reporting-history.js",
+        "ecommerce-backend/backend/services/orders/orderAnalyticsService.js",
+        "ecommerce-backend/backend/services/orders/reportExportService.js",
+        "ecommerce-backend/backend/services/orders/reportReconciliation.js",
+        "ecommerce-backend/backend/services/orders/reportingMetrics.js",
+        "ecommerce-backend/backend/services/orders/salesReportService.js"
+      ],
+      "positiveAndNegativeCoverage": "Inspect a 513-fact range and rollup rerun plus manifest paging. Verify an index scan and exact linked results.",
+      "regressionFiles": [
+        "ecommerce-backend/backend/tests/integration/finance-reporting.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/reporting-shipping.integration.test.js"
+      ],
+      "executedEvidence": [
+        "batch-06/06-FINANCIAL-REPORTING-CONTRACT.md",
+        "batch-06/13-REGRESSION-VERIFICATION.md",
+        "batch-06/verification-results.json"
+      ],
+      "migration": "009-commerce on the 008 parent. Disposable rehearsal only. Persistent inspection, tested restore and authorization outstanding.",
+      "operationalDependencies": "Rehearse history audit, explain production-sized distributions, review reconciliation gaps and obtain accounting approval.",
+      "residualRisk": "High-volume and platform historical scans still require workload qualification. The guard refuses oversized periods.",
+      "independentReview": "See Batch 6 matrix and sampled engineering review. Independent release acceptance outstanding.",
+      "formalAcceptance": false
     }
   },
   {
@@ -6297,7 +6765,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "C · Commerce and checkout",
     "rootCause": "Stored variant settings do not drive the order policy.",
@@ -6409,6 +6877,35 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch06": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "The product API accepts tax and quantity policies that checkout ignores",
+      "rootCause": "Stored variant settings do not drive the order policy.",
+      "implementedCorrection": "Permit only supported tracked inventory, no oversell and zero additional tax. Enforce positive integral cart bounds and saleable stock on both adapters.",
+      "modifiedFiles": [
+        "ecommerce-backend/backend/models/Product.js",
+        "ecommerce-backend/backend/services/checkout/agreement.js",
+        "ecommerce-backend/backend/services/products/bulkProductUpdates.js",
+        "ecommerce-backend/backend/validations/productValidation.js",
+        "packages/storefront-renderer/normalizeProduct.js"
+      ],
+      "positiveAndNegativeCoverage": "Reject unsupported settings, unknown increments, conflicting quantities, 51 lines, 101 per line and 501 units.",
+      "regressionFiles": [
+        "ecommerce-backend/backend/tests/commerce-agreement.test.js",
+        "ecommerce-backend/backend/tests/integration/checkout-agreement.integration.test.js"
+      ],
+      "executedEvidence": [
+        "batch-06/03-SHIPPING-VARIANT-AND-QUANTITY-VALIDATION.md",
+        "batch-06/13-REGRESSION-VERIFICATION.md",
+        "batch-06/verification-results.json"
+      ],
+      "migration": "009-commerce on the 008 parent. Disposable rehearsal only. Persistent inspection, tested restore and authorization outstanding.",
+      "operationalDependencies": "Review preexisting options, margins, unsupported tax settings and ambiguous stock with merchants.",
+      "residualRisk": "Unsupported legacy settings require merchant review before sale.",
+      "independentReview": "See Batch 6 matrix and sampled engineering review. Independent release acceptance outstanding.",
+      "formalAcceptance": false
     }
   },
   {
@@ -6419,7 +6916,7 @@
     "originalReleaseGate": false,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "M · Financial precision and settlement",
     "rootCause": "Reporting endpoints duplicate calendar and threshold rules.",
@@ -6517,6 +7014,39 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch06": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Dashboard and inventory reports disagree on day and low-stock boundaries",
+      "rootCause": "Reporting endpoints duplicate calendar and threshold rules.",
+      "implementedCorrection": "Apply Asia/Dhaka day boundaries and honor zero in the shared variant-first threshold logic.",
+      "modifiedFiles": [
+        "ecommerce-backend/backend/controllers/analyticsController.js",
+        "ecommerce-backend/backend/controllers/inventory.js",
+        "ecommerce-backend/backend/models/FinancialFact.js",
+        "ecommerce-backend/backend/scripts/audit-reporting-history.js",
+        "ecommerce-backend/backend/services/orders/orderAnalyticsService.js",
+        "ecommerce-backend/backend/services/orders/reportExportService.js",
+        "ecommerce-backend/backend/services/orders/reportReconciliation.js",
+        "ecommerce-backend/backend/services/orders/reportingMetrics.js",
+        "ecommerce-backend/backend/services/orders/salesReportService.js"
+      ],
+      "positiveAndNegativeCoverage": "Check local midnight and explicit zero in dashboard and stock reports.",
+      "regressionFiles": [
+        "ecommerce-backend/backend/tests/integration/finance-reporting.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/reporting-shipping.integration.test.js"
+      ],
+      "executedEvidence": [
+        "batch-06/06-FINANCIAL-REPORTING-CONTRACT.md",
+        "batch-06/13-REGRESSION-VERIFICATION.md",
+        "batch-06/verification-results.json"
+      ],
+      "migration": "009-commerce on the 008 parent. Disposable rehearsal only. Persistent inspection, tested restore and authorization outstanding.",
+      "operationalDependencies": "Rehearse history audit, explain production-sized distributions, review reconciliation gaps and obtain accounting approval.",
+      "residualRisk": "Legacy UTC summaries and cache freshness need comparison.",
+      "independentReview": "See Batch 6 matrix and sampled engineering review. Independent release acceptance outstanding.",
+      "formalAcceptance": false
     }
   },
   {
@@ -6635,7 +7165,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "M · Financial precision and settlement",
     "rootCause": "Append-only evidence is supported without an authorized compensating transaction.",
@@ -6741,6 +7271,38 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch06": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Financial facts have no correction event for mistaken delivery",
+      "rootCause": "Append-only evidence is supported without an authorized compensating transaction.",
+      "implementedCorrection": "Append a signed inverse for an exact linked delivery or completed refund with dual authorization, private evidence, reason, revision and dependency checks. Preserve custody and hold affected operations.",
+      "modifiedFiles": [
+        "ecommerce-admin/src/pages/superadmin/CodReconciliation.jsx",
+        "ecommerce-backend/backend/models/FinanceEntry.js",
+        "ecommerce-backend/backend/models/FinancialFact.js",
+        "ecommerce-backend/backend/models/Order.js",
+        "ecommerce-backend/backend/services/finance/corrections.js",
+        "ecommerce-backend/backend/services/finance/facts.js",
+        "ecommerce-backend/backend/services/finance/record.js",
+        "ecommerce-backend/backend/services/orders/financialFactService.js",
+        "ecommerce-backend/backend/services/returns/financeRefund.js"
+      ],
+      "positiveAndNegativeCoverage": "Verify maker/checker separation, cross-shop denial, stale and duplicate requests, inverse in the approval period and unchanged stock.",
+      "regressionFiles": [
+        "ecommerce-backend/backend/tests/integration/finance-reporting.integration.test.js"
+      ],
+      "executedEvidence": [
+        "batch-06/07-FINANCIAL-CORRECTIONS.md",
+        "batch-06/13-REGRESSION-VERIFICATION.md",
+        "batch-06/verification-results.json"
+      ],
+      "migration": "009-commerce on the 008 parent. Disposable rehearsal only. Persistent inspection, tested restore and authorization outstanding.",
+      "operationalDependencies": "Qualify independent evidence verification and custody. Keep production approval disabled.",
+      "residualRisk": "Production verification remains disabled. Only documented inverses are supported.",
+      "independentReview": "See Batch 6 matrix and sampled engineering review. Independent release acceptance outstanding.",
+      "formalAcceptance": false
     }
   },
   {
@@ -9300,7 +9862,7 @@
     "originalReleaseGate": false,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "V · Testing and production operations",
     "rootCause": "Line and order events have the same grain.",
@@ -9379,6 +9941,35 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch06": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Growth conversion counts cart lines as orders",
+      "rootCause": "Line and order events have the same grain.",
+      "implementedCorrection": "Count each server-side shop order once and deduplicate product and order pairs. Regenerate day summaries deterministically.",
+      "modifiedFiles": [
+        "ecommerce-backend/backend/controllers/growthController.js",
+        "ecommerce-backend/backend/models/ProductDailyMetric.js",
+        "ecommerce-backend/backend/models/ShopDailyMetric.js",
+        "ecommerce-backend/backend/scripts/runAnalyticsRollup.js",
+        "ecommerce-backend/backend/services/orders/placementCounts.js",
+        "ecommerce-backend/backend/services/orders/salesReportService.js"
+      ],
+      "positiveAndNegativeCoverage": "Check repeated options, multiple products and idempotent rollup reruns.",
+      "regressionFiles": [
+        "ecommerce-backend/backend/tests/integration/finance-reporting.integration.test.js"
+      ],
+      "executedEvidence": [
+        "batch-06/06-FINANCIAL-REPORTING-CONTRACT.md",
+        "batch-06/13-REGRESSION-VERIFICATION.md",
+        "batch-06/verification-results.json"
+      ],
+      "migration": "009-commerce on the 008 parent. Disposable rehearsal only. Persistent inspection, tested restore and authorization outstanding.",
+      "operationalDependencies": "Review legacy observations, consent, retention window, raw event quality and reprocessing boundaries.",
+      "residualRisk": "Historical attribution and observation quality remain operational dependencies.",
+      "independentReview": "See Batch 6 matrix and sampled engineering review. Independent release acceptance outstanding.",
+      "formalAcceptance": false
     }
   },
   {
@@ -9389,7 +9980,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "IN_PROGRESS",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "V · Testing and production operations",
     "rootCause": "Activity collection has no distinction between browser claims and verified server events.",
@@ -9525,6 +10116,35 @@
       "residualRisk": "Old telemetry remains excluded. Consent, event deduplication and measurement reconciliation still need a separate decision.",
       "independentReview": "Outstanding. Local engineering evidence only.",
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch06": {
+      "previousStatus": "IN_PROGRESS",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Anonymous telemetry accepts unverified business and identity references",
+      "rootCause": "Activity collection has no distinction between browser claims and verified server events.",
+      "implementedCorrection": "Retain the existing scoped observation allowlist. Derive order conversions and money only from accepted server records and financial facts in live reports and rollups.",
+      "modifiedFiles": [
+        "ecommerce-backend/backend/controllers/growthController.js",
+        "ecommerce-backend/backend/models/ProductDailyMetric.js",
+        "ecommerce-backend/backend/models/ShopDailyMetric.js",
+        "ecommerce-backend/backend/scripts/runAnalyticsRollup.js",
+        "ecommerce-backend/backend/services/orders/placementCounts.js",
+        "ecommerce-backend/backend/services/orders/salesReportService.js"
+      ],
+      "positiveAndNegativeCoverage": "Reject unsupported purchase, actor and product claims. Seed false historical telemetry and verify no authoritative value change.",
+      "regressionFiles": [
+        "ecommerce-backend/backend/tests/integration/finance-reporting.integration.test.js"
+      ],
+      "executedEvidence": [
+        "batch-06/06-FINANCIAL-REPORTING-CONTRACT.md",
+        "batch-06/13-REGRESSION-VERIFICATION.md",
+        "batch-06/verification-results.json"
+      ],
+      "migration": "009-commerce on the 008 parent. Disposable rehearsal only. Persistent inspection, tested restore and authorization outstanding.",
+      "operationalDependencies": "Review legacy observations, consent, retention window, raw event quality and reprocessing boundaries.",
+      "residualRisk": "Anonymous observation volume can still distort nonfinancial funnel rates.",
+      "independentReview": "See Batch 6 matrix and sampled engineering review. Independent release acceptance outstanding.",
+      "formalAcceptance": false
     }
   },
   {
@@ -12132,7 +12752,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "C · Commerce and checkout",
     "rootCause": "Card actions use different selection rules and checkout fills in a missing decision.",
@@ -12242,6 +12862,35 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch06": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Quick Add can put an unchosen variant in an order",
+      "rootCause": "Card actions use different selection rules and checkout fills in a missing decision.",
+      "implementedCorrection": "Require a specific available option from the full product on Quick Add and Buy Now. Keep the selected attributes through confirmation.",
+      "modifiedFiles": [
+        "ecommerce-backend/backend/services/checkout/agreement.js",
+        "ecommerce-storefront/src/app/[subdomain]/checkout/components/CheckoutReview.jsx",
+        "ecommerce-storefront/src/components/storefront/StorefrontVariantPickerModal.jsx",
+        "ecommerce-storefront/src/hooks/useStorefrontProductActions.js",
+        "packages/storefront-renderer/normalizeProduct.js"
+      ],
+      "positiveAndNegativeCoverage": "Verify no first-option insert, exact zero selection, unavailable and foreign variants and stock protection.",
+      "regressionFiles": [
+        "ecommerce-backend/backend/tests/integration/checkout-agreement.integration.test.js",
+        "ecommerce-backend/backend/tests/storefront-release-hardening.test.js"
+      ],
+      "executedEvidence": [
+        "batch-06/03-SHIPPING-VARIANT-AND-QUANTITY-VALIDATION.md",
+        "batch-06/13-REGRESSION-VERIFICATION.md",
+        "batch-06/verification-results.json"
+      ],
+      "migration": "009-commerce on the 008 parent. Disposable rehearsal only. Persistent inspection, tested restore and authorization outstanding.",
+      "operationalDependencies": "Check real variant matrices, older cart contents and keyboard and mobile selection.",
+      "residualRisk": "Older saved carts with unresolved options require a fresh selection.",
+      "independentReview": "See Batch 6 matrix and sampled engineering review. Independent release acceptance outstanding.",
+      "formalAcceptance": false
     }
   },
   {
@@ -12252,7 +12901,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "C · Commerce and checkout",
     "rootCause": "There is no preview fingerprint, invalidation on edit or ordering guard for delayed validation.",
@@ -12360,6 +13009,35 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch06": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Applied coupon and displayed total outlive the inputs that earned them",
+      "rootCause": "There is no preview fingerprint, invalidation on edit or ordering guard for delayed validation.",
+      "implementedCorrection": "Key provisional discounts to relevant inputs. Clear stale estimates and reject late responses. Require verified eligibility in the whole-order quote.",
+      "modifiedFiles": [
+        "ecommerce-storefront/src/app/[subdomain]/checkout/checkoutRecovery.mjs",
+        "ecommerce-storefront/src/app/[subdomain]/checkout/components/CheckoutReview.jsx",
+        "ecommerce-storefront/src/app/[subdomain]/checkout/hooks/useCheckoutCartProducts.js",
+        "ecommerce-storefront/src/app/[subdomain]/checkout/hooks/useCheckoutCoupon.js",
+        "ecommerce-storefront/src/app/[subdomain]/checkout/page.jsx"
+      ],
+      "positiveAndNegativeCoverage": "Change email, code, quantity and price, then resolve a stale request and check the final review.",
+      "regressionFiles": [
+        "ecommerce-admin/tests/checkout-recovery.browser.cjs",
+        "ecommerce-backend/backend/tests/storefront-release-hardening.test.js"
+      ],
+      "executedEvidence": [
+        "batch-06/02-CHECKOUT-QUOTE-IMPLEMENTATION.md",
+        "batch-06/13-REGRESSION-VERIFICATION.md",
+        "batch-06/verification-results.json"
+      ],
+      "migration": "009-commerce on the 008 parent. Disposable rehearsal only. Persistent inspection, tested restore and authorization outstanding.",
+      "operationalDependencies": "Rehearse refresh transitions, slow responses, stale carts, storage restrictions and expiry on real devices.",
+      "residualRisk": "A displayed estimate stays provisional until identity, delivery and stock are revalidated.",
+      "independentReview": "See Batch 6 matrix and sampled engineering review. Independent release acceptance outstanding.",
+      "formalAcceptance": false
     }
   },
   {
@@ -12370,7 +13048,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "C · Commerce and checkout",
     "rootCause": "The product hook exposes a plain map without pending, failed or missing states.",
@@ -12473,6 +13151,35 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch06": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Checkout treats missing product checks as current cart data",
+      "rootCause": "The product hook exposes a plain map without pending, failed or missing states.",
+      "implementedCorrection": "Return explicit pending, error and refresh state. Recheck every cart ID and selected option, combine repeated demand and block obsolete lines.",
+      "modifiedFiles": [
+        "ecommerce-storefront/src/app/[subdomain]/checkout/checkoutRecovery.mjs",
+        "ecommerce-storefront/src/app/[subdomain]/checkout/components/CheckoutReview.jsx",
+        "ecommerce-storefront/src/app/[subdomain]/checkout/hooks/useCheckoutCartProducts.js",
+        "ecommerce-storefront/src/app/[subdomain]/checkout/hooks/useCheckoutCoupon.js",
+        "ecommerce-storefront/src/app/[subdomain]/checkout/page.jsx"
+      ],
+      "positiveAndNegativeCoverage": "Exercise missing refresh data, missing options, late tenant responses, retry and success.",
+      "regressionFiles": [
+        "ecommerce-admin/tests/checkout-recovery.browser.cjs",
+        "ecommerce-backend/backend/tests/storefront-release-hardening.test.js"
+      ],
+      "executedEvidence": [
+        "batch-06/02-CHECKOUT-QUOTE-IMPLEMENTATION.md",
+        "batch-06/13-REGRESSION-VERIFICATION.md",
+        "batch-06/verification-results.json"
+      ],
+      "migration": "009-commerce on the 008 parent. Disposable rehearsal only. Persistent inspection, tested restore and authorization outstanding.",
+      "operationalDependencies": "Rehearse refresh transitions, slow responses, stale carts, storage restrictions and expiry on real devices.",
+      "residualRisk": "Offline recovery depends on a working catalog and resumed customer session.",
+      "independentReview": "See Batch 6 matrix and sampled engineering review. Independent release acceptance outstanding.",
+      "formalAcceptance": false
     }
   },
   {
@@ -13352,7 +14059,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "L · Order, inventory and return lifecycle",
     "rootCause": "Rollback depends on a second request succeeding, and one shared busy ID represents all rows.",
@@ -13438,6 +14145,36 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch06": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Failed status changes can leave an optimistic terminal order in the list",
+      "rootCause": "Rollback depends on a second request succeeding, and one shared busy ID represents all rows.",
+      "implementedCorrection": "Keep the last committed order row until a matching server outcome. Distinguish uncertain, rejected and stale responses and reconcile before another action.",
+      "modifiedFiles": [
+        "ecommerce-admin/src/pages/dashboard/Returns.jsx",
+        "ecommerce-admin/src/pages/dashboard/orders/OrderList.jsx",
+        "ecommerce-backend/backend/controllers/orderController.js",
+        "ecommerce-backend/backend/controllers/returnController.js",
+        "ecommerce-backend/backend/models/ReturnRequest.js",
+        "ecommerce-backend/backend/services/returns/returnSettlementService.js"
+      ],
+      "positiveAndNegativeCoverage": "Exercise a lost response, rejection, repeat clicks and stale detail reads.",
+      "regressionFiles": [
+        "ecommerce-admin/tests/return-recovery.browser.cjs",
+        "ecommerce-backend/backend/tests/integration/return-recovery.integration.test.js"
+      ],
+      "executedEvidence": [
+        "batch-06/08-RETURN-LIFECYCLE.md",
+        "batch-06/13-REGRESSION-VERIFICATION.md",
+        "batch-06/verification-results.json"
+      ],
+      "migration": "009-commerce on the 008 parent. Disposable rehearsal only. Persistent inspection, tested restore and authorization outstanding.",
+      "operationalDependencies": "Verify ambiguous responses and delayed refresh in the operator's normal workflow.",
+      "residualRisk": "A lost acknowledgement can require a fresh authorized read.",
+      "independentReview": "See Batch 6 matrix and sampled engineering review. Independent release acceptance outstanding.",
+      "formalAcceptance": false
     }
   },
   {
@@ -13448,7 +14185,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "L · Order, inventory and return lifecycle",
     "rootCause": "Transport success is treated as proof of a state transition.",
@@ -13535,6 +14272,36 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch06": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Return deletion reports success when no return changed",
+      "rootCause": "Transport success is treated as proof of a state transition.",
+      "implementedCorrection": "Require a matched, versioned soft deletion result and show the actual disposition. Reconcile ambiguous replies.",
+      "modifiedFiles": [
+        "ecommerce-admin/src/pages/dashboard/Returns.jsx",
+        "ecommerce-admin/src/pages/dashboard/orders/OrderList.jsx",
+        "ecommerce-backend/backend/controllers/orderController.js",
+        "ecommerce-backend/backend/controllers/returnController.js",
+        "ecommerce-backend/backend/models/ReturnRequest.js",
+        "ecommerce-backend/backend/services/returns/returnSettlementService.js"
+      ],
+      "positiveAndNegativeCoverage": "Exercise invalid success envelopes, duplicate state, lost response and overlapping return changes.",
+      "regressionFiles": [
+        "ecommerce-admin/tests/return-recovery.browser.cjs",
+        "ecommerce-backend/backend/tests/integration/return-recovery.integration.test.js"
+      ],
+      "executedEvidence": [
+        "batch-06/08-RETURN-LIFECYCLE.md",
+        "batch-06/13-REGRESSION-VERIFICATION.md",
+        "batch-06/verification-results.json"
+      ],
+      "migration": "009-commerce on the 008 parent. Disposable rehearsal only. Persistent inspection, tested restore and authorization outstanding.",
+      "operationalDependencies": "Verify ambiguous responses and delayed refresh in the operator's normal workflow.",
+      "residualRisk": "Receipt and finance evidence preclude removal of settled claims.",
+      "independentReview": "See Batch 6 matrix and sampled engineering review. Independent release acceptance outstanding.",
+      "formalAcceptance": false
     }
   },
   {
@@ -13968,7 +14735,7 @@
     "originalReleaseGate": false,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "F · Frontend and publishing synchronization",
     "rootCause": "The presentation model and the order snapshot have different field shapes and pricing conventions.",
@@ -14076,6 +14843,35 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch06": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Order history loses option details and cannot explain discounted totals",
+      "rootCause": "The presentation model and the order snapshot have different field shapes and pricing conventions.",
+      "implementedCorrection": "Use the order's attributes and true zero subtotal in customer history. Present recorded discount, shipping and tax without current prices.",
+      "modifiedFiles": [
+        "ecommerce-backend/backend/models/Order.js",
+        "ecommerce-backend/backend/services/orderPrivacyService.js",
+        "ecommerce-backend/backend/services/orders/orderPricingService.js",
+        "ecommerce-storefront/src/components/account/CustomerTabs.jsx"
+      ],
+      "positiveAndNegativeCoverage": "Check privacy projection, line pricing, zero-value rendering and real receipt totals.",
+      "regressionFiles": [
+        "ecommerce-backend/backend/tests/integration/finance-reporting.integration.test.js",
+        "ecommerce-backend/backend/tests/integration/reporting-shipping.integration.test.js",
+        "ecommerce-backend/backend/tests/storefront-release-hardening.test.js"
+      ],
+      "executedEvidence": [
+        "batch-06/01-CANONICAL-COMMERCE-CONTRACT.md",
+        "batch-06/13-REGRESSION-VERIFICATION.md",
+        "batch-06/verification-results.json"
+      ],
+      "migration": "009-commerce on the 008 parent. Disposable rehearsal only. Persistent inspection, tested restore and authorization outstanding.",
+      "operationalDependencies": "Spot-check historical receipts and translations with merchants. Keep unavailable values explicit.",
+      "residualRisk": "Older missing attributes and component evidence cannot be recovered from the catalog.",
+      "independentReview": "See Batch 6 matrix and sampled engineering review. Independent release acceptance outstanding.",
+      "formalAcceptance": false
     }
   },
   {
@@ -14304,7 +15100,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "F · Frontend and publishing synchronization",
     "rootCause": "Pagination was omitted from the consumer.",
@@ -14393,6 +15189,37 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch06": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "The privacy request inbox silently stops after 20 matching rows",
+      "rootCause": "Pagination was omitted from the consumer.",
+      "implementedCorrection": "Expose bounded, tenant-filtered pages with deterministic tie-breaking and total and remaining counts. Reset page on filter changes.",
+      "modifiedFiles": [
+        "ecommerce-admin/src/App.jsx",
+        "ecommerce-admin/src/config/dashboardNavigation.jsx",
+        "ecommerce-admin/src/pages/dashboard/PrivacyRequests.jsx",
+        "ecommerce-backend/backend/controllers/privacyController.js",
+        "ecommerce-backend/backend/models/DataRequest.js",
+        "ecommerce-backend/backend/routes/adminRoutes.js",
+        "ecommerce-backend/backend/routes/storefrontRoutes.js"
+      ],
+      "positiveAndNegativeCoverage": "Read all 22 synthetic inbox entries and reject invalid limits and foreign access.",
+      "regressionFiles": [
+        "ecommerce-admin/tests/return-recovery.browser.cjs",
+        "ecommerce-backend/backend/tests/integration/return-recovery.integration.test.js"
+      ],
+      "executedEvidence": [
+        "batch-06/09-PRIVACY-AND-SHOP-CLOSURE.md",
+        "batch-06/13-REGRESSION-VERIFICATION.md",
+        "batch-06/verification-results.json"
+      ],
+      "migration": "009-commerce on the 008 parent. Disposable rehearsal only. Persistent inspection, tested restore and authorization outstanding.",
+      "operationalDependencies": "Require trained reviewers, independent proof of delivery, approved retention and secure export procedures.",
+      "residualRisk": "Concurrent changes may move offsets. Refresh before acting.",
+      "independentReview": "See Batch 6 matrix and sampled engineering review. Independent release acceptance outstanding.",
+      "formalAcceptance": false
     }
   },
   {
@@ -14403,7 +15230,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "F · Frontend and publishing synchronization",
     "rootCause": "The settings UI treats stored preferences as supported payment presentation.",
@@ -14505,6 +15332,33 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch06": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Store settings advertise mobile payment choices absent from checkout",
+      "rootCause": "The settings UI treats stored preferences as supported payment presentation.",
+      "implementedCorrection": "Limit merchant-facing configuration and checkout to COD. Reject activation of unsupported payment choices while retaining historical records.",
+      "modifiedFiles": [
+        "ecommerce-admin/src/pages/dashboard/StoreBuilder/editors/CheckoutEditor.jsx",
+        "ecommerce-admin/src/pages/dashboard/settings/ShopSettings.jsx",
+        "ecommerce-backend/backend/controllers/basicStoreSettingsController.js"
+      ],
+      "positiveAndNegativeCoverage": "Check COD containment on both order routes and shared storefront views.",
+      "regressionFiles": [
+        "ecommerce-backend/backend/tests/commerce-agreement.test.js",
+        "ecommerce-backend/backend/tests/storefront-release-hardening.test.js"
+      ],
+      "executedEvidence": [
+        "batch-06/03-SHIPPING-VARIANT-AND-QUANTITY-VALIDATION.md",
+        "batch-06/13-REGRESSION-VERIFICATION.md",
+        "batch-06/verification-results.json"
+      ],
+      "migration": "009-commerce on the 008 parent. Disposable rehearsal only. Persistent inspection, tested restore and authorization outstanding.",
+      "operationalDependencies": "Coordinate merchant communication. Keep unsupported payment infrastructure off.",
+      "residualRisk": "Online payments remain disabled. Historical preferences do not grant capability.",
+      "independentReview": "See Batch 6 matrix and sampled engineering review. Independent release acceptance outstanding.",
+      "formalAcceptance": false
     }
   },
   {
@@ -19452,7 +20306,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "A · Authorization and identity",
     "rootCause": "Intake is independent of the tier while fulfillment tools are treated as a premium feature.",
@@ -19558,6 +20412,37 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch06": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Privacy requests are accepted on plans without an in-app review path",
+      "rootCause": "Intake is independent of the tier while fulfillment tools are treated as a premium feature.",
+      "implementedCorrection": "Separate privacy intake and review from premium features. Require reviewer permission, assignment, audit, revision and recent owner authentication for sensitive actions.",
+      "modifiedFiles": [
+        "ecommerce-admin/src/App.jsx",
+        "ecommerce-admin/src/config/dashboardNavigation.jsx",
+        "ecommerce-admin/src/pages/dashboard/PrivacyRequests.jsx",
+        "ecommerce-backend/backend/controllers/privacyController.js",
+        "ecommerce-backend/backend/models/DataRequest.js",
+        "ecommerce-backend/backend/routes/adminRoutes.js",
+        "ecommerce-backend/backend/routes/storefrontRoutes.js"
+      ],
+      "positiveAndNegativeCoverage": "Check a lower tier, revoked reviewer, stale review, foreign export, mismatched subject, delivery reference and retention hold.",
+      "regressionFiles": [
+        "ecommerce-admin/tests/return-recovery.browser.cjs",
+        "ecommerce-backend/backend/tests/integration/return-recovery.integration.test.js"
+      ],
+      "executedEvidence": [
+        "batch-06/09-PRIVACY-AND-SHOP-CLOSURE.md",
+        "batch-06/13-REGRESSION-VERIFICATION.md",
+        "batch-06/verification-results.json"
+      ],
+      "migration": "009-commerce on the 008 parent. Disposable rehearsal only. Persistent inspection, tested restore and authorization outstanding.",
+      "operationalDependencies": "Require trained reviewers, independent proof of delivery, approved retention and secure export procedures.",
+      "residualRisk": "Verified delivery remains an operator attestation. Deletion and legal retention require separate authority.",
+      "independentReview": "See Batch 6 matrix and sampled engineering review. Independent release acceptance outstanding.",
+      "formalAcceptance": false
     }
   },
   {
@@ -19670,6 +20555,36 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch06": {
+      "previousStatus": "BLOCKED",
+      "currentStatus": "BLOCKED",
+      "sourceAtEntry": "No implemented tenant closure and cleanup workflow was located",
+      "rootCause": "Available status transitions and retention sweeps do not constitute a tenant offboarding procedure.",
+      "implementedCorrection": "Add a reversible, audited shop order hold, scoped recovery queues and an offboarding checklist. Preserve customer obligations and every other tenant.",
+      "modifiedFiles": [
+        "ecommerce-admin/src/pages/superadmin/SuperAdminOperations.jsx",
+        "ecommerce-admin/src/pages/superadmin/TenantRecovery.jsx",
+        "ecommerce-backend/backend/controllers/tenantRecoveryController.js",
+        "ecommerce-backend/backend/models/Shop.js",
+        "ecommerce-backend/backend/routes/superAdminRoutes.js",
+        "ecommerce-backend/backend/services/billing/orderAccess.js"
+      ],
+      "positiveAndNegativeCoverage": "Verify a pending order remains accessible, the second shop is unaffected and stale or unreasoned changes fail.",
+      "regressionFiles": [
+        "ecommerce-admin/tests/return-recovery.browser.cjs",
+        "ecommerce-backend/backend/tests/integration/return-recovery.integration.test.js"
+      ],
+      "executedEvidence": [
+        "batch-06/09-PRIVACY-AND-SHOP-CLOSURE.md",
+        "batch-06/13-REGRESSION-VERIFICATION.md",
+        "batch-06/verification-results.json"
+      ],
+      "migration": "009-commerce on the 008 parent. Disposable rehearsal only. Persistent inspection, tested restore and authorization outstanding.",
+      "operationalDependencies": "Review every closure checklist item before authorizing irreversible action.",
+      "residualRisk": "Owner approval for full closure, data disposition, retention and final cancellation is outstanding.",
+      "independentReview": "See Batch 6 matrix and sampled engineering review. Independent release acceptance outstanding.",
+      "formalAcceptance": false
     }
   },
   {
@@ -20710,7 +21625,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "M · Financial precision and settlement",
     "rootCause": "Status snapshots substitute for immutable refund entries.",
@@ -20830,6 +21745,36 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch06": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceAtEntry": "Subscription refund reporting uses mutable timestamps and full payment amounts",
+      "rootCause": "Status snapshots substitute for immutable refund entries.",
+      "implementedCorrection": "Recognize platform subscription receipts and exact partial refunds from immutable dated records. Show unavailable net when evidence conflicts.",
+      "modifiedFiles": [
+        "ecommerce-admin/src/pages/superadmin/SuperAdminBilling.jsx",
+        "ecommerce-admin/src/pages/superadmin/SuperAdminPlatform.jsx",
+        "ecommerce-backend/backend/controllers/billingController.js",
+        "ecommerce-backend/backend/controllers/superAdminController.js",
+        "ecommerce-backend/backend/controllers/superAdminOperationsController.js",
+        "ecommerce-backend/backend/services/billing/paymentVerificationService.js",
+        "ecommerce-backend/backend/services/billing/subscriptionReceipts.js"
+      ],
+      "positiveAndNegativeCoverage": "Test 12,345 paisa received and 521 plus 631 refunded in a later month, unrelated updates and excessive refunds.",
+      "regressionFiles": [
+        "ecommerce-backend/backend/tests/integration/finance-reporting.integration.test.js"
+      ],
+      "executedEvidence": [
+        "batch-06/06-FINANCIAL-REPORTING-CONTRACT.md",
+        "batch-06/13-REGRESSION-VERIFICATION.md",
+        "batch-06/verification-results.json"
+      ],
+      "migration": "009-commerce on the 008 parent. Disposable rehearsal only. Persistent inspection, tested restore and authorization outstanding.",
+      "operationalDependencies": "Reconcile invoices and refund evidence. Independent platform ledger and retention approval pending.",
+      "residualRisk": "Older mutable statuses cannot establish occurrence or value. Reconciliation is required.",
+      "independentReview": "See Batch 6 matrix and sampled engineering review. Independent release acceptance outstanding.",
+      "formalAcceptance": false
     }
   },
   {

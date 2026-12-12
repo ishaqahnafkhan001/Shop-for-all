@@ -57,7 +57,7 @@ Focused verification used the archived `a1ed0be` base with the 6C changes, Node 
 | Reporting/shipping, financial ledger, COD finance, finance refunds | 32 of 32 passed |
 | Finance reporting, subscription lifecycle, billing hardening, subscription architecture | 22 of 22 passed |
 | Expanded finance reporting, reporting/shipping, response privacy | 18 of 18 passed |
-| Finance reporting after receipt and correction validation changes | 7 of 7 passed before the final dangling-reference assertions. See the consolidated regression report for the final tree |
+| Finance reporting after receipt and correction validation changes | 7 of 7 passed before the final dangling-reference assertions. The [integrated run](13-REGRESSION-VERIFICATION.md) also passed the expanded assertions. |
 | Reporting metrics, super-admin production hardening, security hardening | 63 of 65 initially. The isolated admin dependency was missing and a source assertion expected the old inline aggregate. Installed offline dependencies and expanded the existing assertion to cover bounded shared calls, projection, limits, indexes and exclusion of mutable totals. Rerun passed 65 of 65. |
 | ESLint on the five changed admin pages | Passed |
 

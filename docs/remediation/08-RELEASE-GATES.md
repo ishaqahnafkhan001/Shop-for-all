@@ -1,5 +1,20 @@
 # Release gates
 
+## Batch 6 decision · 13 December 2026
+
+**Production remains BLOCKED.** This decision supersedes the historical gate summaries below. The [current summary](batch-06/15-BATCH-06-SUMMARY.md), [test ledger](batch-06/verification-results.json), [independent acceptance matrix](batch-06/12-INDEPENDENT-ACCEPTANCE-MATRIX.md) and [unresolved gates](batch-06/14-REMAINING-RELEASE-BLOCKERS.md) describe the candidate. The original 108 flags remain. Of these, 85 await independent review and 23 lack a completed implementation. Zero findings have formal acceptance.
+
+| Gate | Current evidence | Required before release |
+| --- | --- | --- |
+| Exact COD acceptance | Tenant and buyer-bound quote, reconfirmation, stock protection, receipt replay and election rehearsal | Coordinate all checkout clients, clocks and keys. Obtain independent recovery, contention and stock reconciliation evidence. Keep CO-05 contained. |
+| Promotion history | Approved first-purchase and reward policies, archive guard and deterministic option selection | Validate prior usage and stable mappings. Retired codes stay unavailable. Resolve held legacy data without inferred links. |
+| Accounting and returns | Signed inverse facts, distinct role checks, bounded dated reports and serialized quantity claims | Independent ledger and proof review, approved verifier and historical preflight. Preserve physical custody and refund holds. Live approval remains disabled. |
+| Privacy and closure | Plan-independent scoped inbox and reversible new-sale hold | Secure delivery evidence, retention policy, existing service obligations, cancellation and authorized closure lifecycle. |
+| Data and performance | 009-commerce, 79 models, 447 secondary indexes, restricted-role rehearsal and repeated paired workloads | Approve and rehearse managed restore and migration. Qualify the shared-plan write, period limits, pooling, memory, tail latency and supervised recovery under representative load. |
+| Operational acceptance | Local verification with a separate sampled source review | Reproduce all required gates in hosted CI and the authorized release environment, then obtain independent sign-off. No production enablement follows from local checks. |
+
+All unresolved Batch 5 controls remain, including staff overages and cancelled-subscription fulfillment. Paid AI, live courier dispatch and unqualified finance approval remain off. No change to production, staging or historical data was performed.
+
 ## Batch 5 decision · 13 December 2026
 
 **BLOCKED.** The [current report](batch-05/14-BATCH-05-SUMMARY.md), [verification](batch-05/12-REGRESSION-VERIFICATION.md) and [remaining blockers](batch-05/13-REMAINING-RELEASE-BLOCKERS.md) supersede earlier decisions below. Preserve all 108 original launch flags. Forty-five still lack a complete implementation and 63 await review. Zero are formally verified.

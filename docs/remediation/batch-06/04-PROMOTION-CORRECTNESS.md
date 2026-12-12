@@ -31,7 +31,7 @@ Ran against an isolated archive of `a1ed0be` with changes overlaid, Node 22 and 
 * `node --test tests/promotion-policy.test.js` passed 4/4. It exercises exact mixed quantities, repeated positions, remainder ties, caps, unsupported rates, malformed selectors and competing option prices.
 * The focused management and scheduled-sale integration run passed 9/9. The prior delete/recreate test now explicitly checks the approved retirement behavior, blocked reuse and retained history. The previous observation of a reset counter was superseded by the owner's decision.
 * `node scripts/runIsolatedMongo.cjs promotion-policy.integration.test.js` initially passed 7/7. Racing two verified requests for distinct first-order offers produced one 201 and one 400. Racing two buyers for the last redemption also produced one 201 and one 400. Both races left one matching accepted order and one counter increment. The aborted-redemption test read the increment in the transaction, induced an abort and read zero afterwards. Other cases cover a prior acceptance, email isolation, an unqualified basket, a committed repeated reward, category rename, missing historical IDs and invalid sale selectors.
-* The expanded suite initially passed 8/9. See the sale report for the fixture correction. The final run must include the additional historical-counter guard and the revised tests. Use the integrated Batch 6 verification evidence for the final revision.
+* The expanded suite initially passed 8/9. See the sale report for the fixture correction. The [integrated verification](13-REGRESSION-VERIFICATION.md) passed all nine cases with the historical-counter guard and revised tests.
 
 ## Deployment and reversal
 
