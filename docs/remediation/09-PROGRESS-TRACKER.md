@@ -1,5 +1,18 @@
 # Production remediation tracker · 13 December 2026
 
+## Batch 7 · Release BLOCKED
+
+[Summary](batch-07/07-BATCH-07-SUMMARY.md) · [Independent checks](batch-07/01-INDEPENDENT-ACCEPTANCE.md) · [Operations](batch-07/06-REGRESSION-AND-OPERATIONS.md) · [Workload](batch-07/05-WORKLOAD-COMPARISON.md) · [Evidence](batch-07/verification-results.json) · [Register](10-ISSUE-STATUS.json)
+
+Started at `a308d3c`. The local checkpoints are `74af912` for the monthly receipt correction and independent fixtures, `f030cf4` for shared-plan checkout and schema 010, `5ee4df1` for operational gates and browser recovery, and `7927161` for the guarded subscription test fixture. The reviewer exercised 112 distinct cases including the 13 P0 titles. These checks overlap the integrated suite. No formal acceptance was granted.
+
+| Population | OPEN | BLOCKED | IN_PROGRESS | CONTAINED | FIXED_PENDING_REVIEW | VERIFIED |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| All 153 | 34 | 11 | 9 | 1 | 98 | 0 |
+| Mandatory 108 | 9 | 5 | 8 | 1 | 85 | 0 |
+
+Twenty-five records gained evidence. All original fields and statuses remain unchanged. CO-39 and EA-31 stay in progress. EA-35 stays blocked. Require the [release gates](08-RELEASE-GATES.md) including formal acceptance, hosted CI, managed recovery, compatible writers, representative performance and operator evidence. No production, staging, push or deployment activity occurred.
+
 ## Batch 6 · Release BLOCKED
 
 [Summary](batch-06/15-BATCH-06-SUMMARY.md) · [Evidence](batch-06/verification-results.json) · [Register](10-ISSUE-STATUS.json) · [Acceptance queue](batch-06/12-INDEPENDENT-ACCEPTANCE-MATRIX.md) · [Remaining gates](batch-06/14-REMAINING-RELEASE-BLOCKERS.md)

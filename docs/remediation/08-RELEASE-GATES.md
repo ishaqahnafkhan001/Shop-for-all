@@ -1,5 +1,18 @@
 # Release gates
 
+## Batch 7 decision · 13 December 2026
+
+**Production remains BLOCKED.** This is the current decision. Earlier sections are historical. [Batch 7 summary](batch-07/07-BATCH-07-SUMMARY.md) · [Engineering review](batch-07/01-INDEPENDENT-ACCEPTANCE.md) · [Verification](batch-07/06-REGRESSION-AND-OPERATIONS.md) · [Test ledger](batch-07/verification-results.json)
+
+| Gate | New evidence | Still required |
+| --- | --- | --- |
+| Independent acceptance | A separate reviewer exercised 16 criteria and reproduced a monthly receipt mismatch. The correction passed both affected periods. | Domain owners must evaluate the [acceptance matrix](batch-06/12-INDEPENDENT-ACCEPTANCE-MATRIX.md), including historical billing and ledger reconciliation. Zero findings are VERIFIED. |
+| Shared-plan checkout | The [paired comparison](batch-07/05-WORKLOAD-COMPARISON.md) removed the observed cross-shop plan conflicts with distinct stock. The 50-line shared-stock sample still had high tail latency. | Approve budgets and qualify representative skew, collisions, edits and recovery under load. Retain all checkout and fulfillment controls. |
+| Schema and writers | [010-checkout-fences](batch-07/04-SHARED-PLAN-CHECKOUT.md) has 448 secondary indexes and 80 tested models. A [partial restore](batch-07/02-MIGRATION-AND-RESTORE.md) prevented startup. | Drain old writers. Verify a managed restore, scoped grants, definitions and all enrolled slots together. Retain compatible recovery and never downgrade across the coordination change. |
+| Service operation | [Worker replacement](batch-07/03-WORKER-RECOVERY.md), restricted roles, quorum loss, election and disposable startup passed locally. Three operational checks were added to CI. | Verify the hosted workflow and required checks. Observe supervisor restart, alerts, traffic routing and ambiguous handoff recovery on the approved host. |
+
+All [prior unresolved gates](batch-06/14-REMAINING-RELEASE-BLOCKERS.md) carry forward, with 010 superseding the earlier deployment target. Of 108 mandatory findings, 85 await review and 23 remain incomplete. Keep new orders COD only. Unqualified finance approvals, live dispatch and paid AI stay disabled. All earlier holds remain in force.
+
 ## Batch 6 decision · 13 December 2026
 
 **Production remains BLOCKED.** This decision supersedes the historical gate summaries below. The [current summary](batch-06/15-BATCH-06-SUMMARY.md), [test ledger](batch-06/verification-results.json), [independent acceptance matrix](batch-06/12-INDEPENDENT-ACCEPTANCE-MATRIX.md) and [unresolved gates](batch-06/14-REMAINING-RELEASE-BLOCKERS.md) describe the candidate. The original 108 flags remain. Of these, 85 await independent review and 23 lack a completed implementation. Zero findings have formal acceptance.

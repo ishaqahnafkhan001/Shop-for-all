@@ -190,6 +190,18 @@
       "residualRisk": "A privileged import of an unresolved old code still needs manual history review.",
       "independentReview": "See Batch 6 matrix and sampled engineering review. Independent release acceptance outstanding.",
       "formalAcceptance": false
+    },
+    "batch07": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "implementationRevision": "5ee4df1",
+      "formalAcceptance": false,
+      "scope": "A merchant edit cannot move ownership or alter counters.",
+      "result": "Protected fields returned 400. Foreign edits and deletes returned 404. Both shops retained the original rows.",
+      "remainingGate": "Pass. Reconcile legacy code ownership and counters.",
+      "evidence": [
+        "batch-07/01-INDEPENDENT-ACCEPTANCE.md"
+      ]
     }
   },
   {
@@ -372,6 +384,18 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch07": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "implementationRevision": "5ee4df1",
+      "formalAcceptance": false,
+      "scope": "A guest cannot gain account history by typing another account's address.",
+      "result": "Local and foreign mailboxes left the original users unchanged. Guest records lacked membership links. Private receipt and status messages to unproven addresses were suppressed.",
+      "remainingGate": "Pass. Review legacy identity links and delivery custody.",
+      "evidence": [
+        "batch-07/01-INDEPENDENT-ACCEPTANCE.md"
+      ]
     }
   },
   {
@@ -736,6 +760,18 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch07": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "implementationRevision": "5ee4df1",
+      "formalAcceptance": false,
+      "scope": "Recover only the original receipt with matching authority and operation.",
+      "result": "Modified cart, policy, delivery or promotion conflicted. Different actors and shops received no order identifier. Crash tests preserved the operation or held it unresolved.",
+      "remainingGate": "Pass. Repeat key rotation and failure drills on the managed topology.",
+      "evidence": [
+        "batch-07/01-INDEPENDENT-ACCEPTANCE.md"
+      ]
     }
   },
   {
@@ -972,6 +1008,18 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch07": {
+      "previousStatus": "CONTAINED",
+      "currentStatus": "CONTAINED",
+      "implementationRevision": "5ee4df1",
+      "formalAcceptance": false,
+      "scope": "Unsupported payments cannot place an order. A refund cannot overrun verified collection.",
+      "result": "Both adapters rejected unsupported methods. Earlier refund facts reduced the remaining cap. Dual approval and synthetic transport tests retained separate cash and remittance evidence.",
+      "remainingGate": "Containment passed. Release acceptance blocked by unqualified external evidence. Keep COD only.",
+      "evidence": [
+        "batch-07/01-INDEPENDENT-ACCEPTANCE.md"
+      ]
     }
   },
   {
@@ -2759,6 +2807,18 @@
       "residualRisk": "Historical coverage requires reconciliation of missing dates, links and costs.",
       "independentReview": "See Batch 6 matrix and sampled engineering review. Independent release acceptance outstanding.",
       "formalAcceptance": false
+    },
+    "batch07": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "implementationRevision": "5ee4df1",
+      "formalAcceptance": false,
+      "scope": "Delivered product net, completed refunds and booked order value must reconcile.",
+      "result": "Two units at 1,049 paisa less 1 discount and 1,049 refunded left 1,048 sales. Deducting 642 cost gave 406 profit. Dashboard, inventory and CSV agreed. Booked value retained 8,000 shipping and 100 tax.",
+      "remainingGate": "Pass. Reconcile missing historical facts, costs and volumes.",
+      "evidence": [
+        "batch-07/01-INDEPENDENT-ACCEPTANCE.md"
+      ]
     }
   },
   {
@@ -3216,6 +3276,18 @@
       "residualRisk": "Shared plan contention, clock skew and key rollover need operational testing.",
       "independentReview": "See Batch 6 matrix and sampled engineering review. Independent release acceptance outstanding.",
       "formalAcceptance": false
+    },
+    "batch07": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "implementationRevision": "5ee4df1",
+      "formalAcceptance": false,
+      "scope": "Changed commercial terms require explicit review without consuming stock or proof.",
+      "result": "Both buyer paths rejected an increase to 138,049 paisa, then offered 8,000 after a reduction to zero merchandise. Accepted replay after product removal returned one order.",
+      "remainingGate": "Pass on these paths. Rehearse clock skew and client deployment.",
+      "evidence": [
+        "batch-07/01-INDEPENDENT-ACCEPTANCE.md"
+      ]
     }
   },
   {
@@ -5864,6 +5936,20 @@
       "residualRisk": "Same-tenant sale fences and shared stock remain contention points. No production capacity evidence.",
       "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
       "formalAcceptance": false
+    },
+    "batch07": {
+      "previousStatus": "IN_PROGRESS",
+      "currentStatus": "IN_PROGRESS",
+      "implementationRevision": "5ee4df1",
+      "formalAcceptance": false,
+      "scope": "Plan coordination and checkout cost",
+      "result": "The two isolated shops shared a plan. Each of three 40-purchase runs recorded zero conflicts versus 20 on the baseline. Product contention and high tail latency remain.",
+      "remainingGate": "Qualify larger loads, slot skew, plan edits, collisions, pooling and memory on the intended topology against approved budgets.",
+      "evidence": [
+        "batch-07/04-SHARED-PLAN-CHECKOUT.md",
+        "batch-07/05-WORKLOAD-COMPARISON.md",
+        "batch-07/06-REGRESSION-AND-OPERATIONS.md"
+      ]
     }
   },
   {
@@ -6164,6 +6250,18 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch07": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "implementationRevision": "5ee4df1",
+      "formalAcceptance": false,
+      "scope": "A committed order retains one merchant notification intent.",
+      "result": "Guest and signed-in recovery each preserved one shop intent, one order receipt intent, one debit and one coupon increment.",
+      "remainingGate": "Pass on intent. Qualify delivery and duplicate handling independently.",
+      "evidence": [
+        "batch-07/01-INDEPENDENT-ACCEPTANCE.md"
+      ]
     }
   },
   {
@@ -6648,6 +6746,18 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch07": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "implementationRevision": "5ee4df1",
+      "formalAcceptance": false,
+      "scope": "A transient conflict can retry within the original purchase boundary.",
+      "result": "Sufficient stock recovered from a conflict. An unknown acknowledgement retried commit twice on one session, returned 202 and left one pending operation.",
+      "remainingGate": "Pass on transaction behavior. Require measured contention and tail-latency budgets.",
+      "evidence": [
+        "batch-07/01-INDEPENDENT-ACCEPTANCE.md"
+      ]
     }
   },
   {
@@ -7303,6 +7413,18 @@
       "residualRisk": "Production verification remains disabled. Only documented inverses are supported.",
       "independentReview": "See Batch 6 matrix and sampled engineering review. Independent release acceptance outstanding.",
       "formalAcceptance": false
+    },
+    "batch07": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "implementationRevision": "5ee4df1",
+      "formalAcceptance": false,
+      "scope": "Only an approved inverse may correct a recorded fact.",
+      "result": "Same actor and stale revision were rejected. No verifier returned 503 and created no correction. With a fixture verifier, concurrent approvals returned 200 and 409. One inverse preserved the original, booking and physical stock.",
+      "remainingGate": "Pass on the synthetic workflow. Production verifier and private evidence approval remain blocked.",
+      "evidence": [
+        "batch-07/01-INDEPENDENT-ACCEPTANCE.md"
+      ]
     }
   },
   {
@@ -7607,6 +7729,18 @@
       "residualRisk": "Identity adjudication, delivery behavior, enrollment and recovery communications require operational verification.",
       "independentReview": "Outstanding. Local engineering evidence only.",
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch07": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "implementationRevision": "5ee4df1",
+      "formalAcceptance": false,
+      "scope": "Replacing a password ends existing sessions across memberships.",
+      "result": "Sessions for two shops stopped authenticating and previously issued reset proofs no longer worked.",
+      "remainingGate": "Pass on session invalidation. Confirm the user-facing logout policy separately.",
+      "evidence": [
+        "batch-07/01-INDEPENDENT-ACCEPTANCE.md"
+      ]
     }
   },
   {
@@ -7744,6 +7878,18 @@
       "residualRisk": "Identity adjudication, delivery behavior, enrollment and recovery communications require operational verification.",
       "independentReview": "Outstanding. Local engineering evidence only.",
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch07": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "implementationRevision": "5ee4df1",
+      "formalAcceptance": false,
+      "scope": "Only one completion commits and all password records agree.",
+      "result": "Concurrent completions returned 200 and 400. Failures injected after each write preserved the prior credentials and unconsumed proof.",
+      "remainingGate": "Pass. Rehearse actual recovery delivery and shared identity review.",
+      "evidence": [
+        "batch-07/01-INDEPENDENT-ACCEPTANCE.md"
+      ]
     }
   },
   {
@@ -9434,6 +9580,20 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch07": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "implementationRevision": "5ee4df1",
+      "formalAcceptance": false,
+      "scope": "Migration interruption and restore",
+      "result": "Verified refusal of incomplete 009 and 010 stages and partial plan recovery. Rechecked 448 indexes and both restored digests.",
+      "remainingGate": "Qualify managed recovery, legacy data, privileges and compatible cutover.",
+      "evidence": [
+        "batch-07/02-MIGRATION-AND-RESTORE.md",
+        "batch-07/04-SHARED-PLAN-CHECKOUT.md",
+        "batch-07/06-REGRESSION-AND-OPERATIONS.md"
+      ]
     }
   },
   {
@@ -9583,6 +9743,19 @@
       "residualRisk": "Verify probes and proxy routing on the actual hosting platform.",
       "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
       "formalAcceptance": false
+    },
+    "batch07": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "implementationRevision": "5ee4df1",
+      "formalAcceptance": false,
+      "scope": "Worker health and service readiness",
+      "result": "Observed fleet readiness loss after a forced child exit, recovery under a different owner and readiness transition during disposable startup.",
+      "remainingGate": "Verify probe routing, stale-heartbeat budgets and alerts in the intended environment.",
+      "evidence": [
+        "batch-07/03-WORKER-RECOVERY.md",
+        "batch-07/06-REGRESSION-AND-OPERATIONS.md"
+      ]
     }
   },
   {
@@ -11810,6 +11983,18 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch07": {
+      "previousStatus": "IN_PROGRESS",
+      "currentStatus": "IN_PROGRESS",
+      "implementationRevision": "5ee4df1",
+      "formalAcceptance": false,
+      "scope": "Reproducible local gates and workflow coverage",
+      "result": "Added restricted-role, worker replacement and workload checks to the isolated CI path. Local checks passed.",
+      "remainingGate": "Observe the complete hosted workflow and confirm failing checks block releases.",
+      "evidence": [
+        "batch-07/06-REGRESSION-AND-OPERATIONS.md"
+      ]
     }
   },
   {
@@ -12313,6 +12498,19 @@
       "residualRisk": "Require deployment evidence, on-call alerting, failover and process supervision.",
       "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
       "formalAcceptance": false
+    },
+    "batch07": {
+      "previousStatus": "BLOCKED",
+      "currentStatus": "BLOCKED",
+      "implementationRevision": "5ee4df1",
+      "formalAcceptance": false,
+      "scope": "Supervised worker replacement",
+      "result": "A local parent detected readiness loss and launched a replacement. The replacement drained cleanly.",
+      "remainingGate": "Require operator evidence of automatic restart, readiness, alerting and shutdown on the selected host.",
+      "evidence": [
+        "batch-07/03-WORKER-RECOVERY.md",
+        "batch-07/06-REGRESSION-AND-OPERATIONS.md"
+      ]
     }
   },
   {
@@ -13038,6 +13236,18 @@
       "residualRisk": "A displayed estimate stays provisional until identity, delivery and stock are revalidated.",
       "independentReview": "See Batch 6 matrix and sampled engineering review. Independent release acceptance outstanding.",
       "formalAcceptance": false
+    },
+    "batch07": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "implementationRevision": "5ee4df1",
+      "formalAcceptance": false,
+      "scope": "Stale promotion at final confirmation",
+      "result": "Both account and guest browser checks restored the BDT 80 delivery charge, kept the cart and typed code, and observed no purchase effects.",
+      "remainingGate": "Independently accept the full client and checkout matrix.",
+      "evidence": [
+        "batch-07/06-REGRESSION-AND-OPERATIONS.md"
+      ]
     }
   },
   {
@@ -16893,6 +17103,18 @@
       "residualRisk": "Confirm custom-domain propagation and treatment of old commercial holds.",
       "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
       "formalAcceptance": false
+    },
+    "batch07": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "implementationRevision": "5ee4df1",
+      "formalAcceptance": false,
+      "scope": "The sales cutoff must abort a new order even after a reservation starts committing. An earlier accepted purchase must remain recoverable.",
+      "result": "At the exact paid-term cutoff for a guest and the cancellation cutoff for an account, the new submission returned 403, the attempt became failed and aborted, the OTP remained unspent, and the earlier receipt replayed with 200.",
+      "remainingGate": "Pass on the local pre-commit check. Acknowledgement can occur later. Existing fulfillment policy and access to returns require separate review.",
+      "evidence": [
+        "batch-07/01-INDEPENDENT-ACCEPTANCE.md"
+      ]
     }
   },
   {
@@ -17352,6 +17574,18 @@
       "residualRisk": "Review old pending attempts separately.",
       "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
       "formalAcceptance": false
+    },
+    "batch07": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "implementationRevision": "5ee4df1",
+      "formalAcceptance": false,
+      "scope": "Rejection cannot extend grace or undo prior cancellation.",
+      "result": "With one of three grace days elapsed, rejection and replay retained the exact original end, deadline, past-due status and entitlement version. A separate case preserved immediate cancellation.",
+      "remainingGate": "Pass. Check older terms and actual billing queues.",
+      "evidence": [
+        "batch-07/01-INDEPENDENT-ACCEPTANCE.md"
+      ]
     }
   },
   {
@@ -17835,6 +18069,18 @@
       "residualRisk": "Old invoices without the new terms must be reviewed before further action.",
       "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
       "formalAcceptance": false
+    },
+    "batch07": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "implementationRevision": "5ee4df1",
+      "formalAcceptance": false,
+      "scope": "Submitted invoice amount, payable cycle and receipt terms must stay consistent.",
+      "result": "Changed amount, cycle and receipt data could not authorize approval. An invalid amount caused no payment insertion.",
+      "remainingGate": "Pass. Hold legacy terms without receipts.",
+      "evidence": [
+        "batch-07/01-INDEPENDENT-ACCEPTANCE.md"
+      ]
     }
   },
   {
@@ -18366,6 +18612,18 @@
       "residualRisk": "No automatic repair or cross-shop inference.",
       "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
       "formalAcceptance": false
+    },
+    "batch07": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "implementationRevision": "5ee4df1",
+      "formalAcceptance": false,
+      "scope": "Plan changes require the correct billing grant and recent authentication on either route.",
+      "result": "Role and freshness denials preserved database state. Authorized changes advanced entitlement once and produced matching audit records.",
+      "remainingGate": "Pass. Validate production grants and audit retention.",
+      "evidence": [
+        "batch-07/01-INDEPENDENT-ACCEPTANCE.md"
+      ]
     }
   },
   {
@@ -19168,6 +19426,19 @@
       "residualRisk": "Exercise larger tenants, restoration and failed-page alerting on a production-equivalent replica.",
       "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
       "formalAcceptance": false
+    },
+    "batch07": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "implementationRevision": "5ee4df1",
+      "formalAcceptance": false,
+      "scope": "Lease takeover",
+      "result": "The replacement resumed at 32 of 33 after natural lease expiry. No stale completion succeeded and only one completion audit was recorded.",
+      "remainingGate": "Verify lease budgets, recovery and alerting with representative queues and concurrent workers.",
+      "evidence": [
+        "batch-07/03-WORKER-RECOVERY.md",
+        "batch-07/06-REGRESSION-AND-OPERATIONS.md"
+      ]
     }
   },
   {
@@ -19812,6 +20083,19 @@
       "residualRisk": "Observe saturation, drain behavior and timing on deployed infrastructure.",
       "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
       "formalAcceptance": false
+    },
+    "batch07": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "implementationRevision": "5ee4df1",
+      "formalAcceptance": false,
+      "scope": "Scheduler progress and recovery",
+      "result": "The perpetual queue and scheduler isolation regression passed. The worker rehearsal observed no failed scheduler lane on the corrected role.",
+      "remainingGate": "Measure fairness and timer delays under sustained backlog on the intended host.",
+      "evidence": [
+        "batch-07/03-WORKER-RECOVERY.md",
+        "batch-07/06-REGRESSION-AND-OPERATIONS.md"
+      ]
     }
   },
   {
@@ -20023,6 +20307,19 @@
       "residualRisk": "Inspect unsupported legacy jobs individually without replay.",
       "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
       "formalAcceptance": false
+    },
+    "batch07": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "implementationRevision": "5ee4df1",
+      "formalAcceptance": false,
+      "scope": "Scoped duplicate enqueue and uncertain handoff",
+      "result": "Transactional duplicate and changed-input regressions passed. One uncertain handoff stayed held after replacement.",
+      "remainingGate": "Qualify actual provider reconciliation, idempotency and tenant isolation under load.",
+      "evidence": [
+        "batch-07/03-WORKER-RECOVERY.md",
+        "batch-07/06-REGRESSION-AND-OPERATIONS.md"
+      ]
     }
   },
   {
@@ -21775,6 +22072,18 @@
       "residualRisk": "Older mutable statuses cannot establish occurrence or value. Reconciliation is required.",
       "independentReview": "See Batch 6 matrix and sampled engineering review. Independent release acceptance outstanding.",
       "formalAcceptance": false
+    },
+    "batch07": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "implementationRevision": "5ee4df1",
+      "formalAcceptance": false,
+      "scope": "Use independently dated partial refunds with valid receipt links or withhold net.",
+      "result": "The two-period contradiction above failed before and passed after the status check. A separate over-refund fixture withheld net.",
+      "remainingGate": "Pass after correction on the selected fixtures. Require independent platform ledger reconciliation.",
+      "evidence": [
+        "batch-07/01-INDEPENDENT-ACCEPTANCE.md"
+      ]
     }
   },
   {
