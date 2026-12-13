@@ -239,3 +239,34 @@ test('PL-27 missing usage and billable failed response consume full conservative
     assert.equal((await Budget.findById('tenant:' + record.shopId)).exposureMicros, 3);
     assert.equal((await quota()).used, 0);
 });
+
+test('PL-27 platform settings surface held budget after the 24-hour attempt window', async t => {
+    const ctx = await createLaunchSafetyContext(t);
+    const Budget = require('../../models/AiSpendBudget');
+    const shopId = ctx.data.shops.shopA._id;
+    const old = new Date(Date.now() - 25 * 3600000);
+    const attemptId = randomUUID();
+    await Ledger.create({
+        shopId, requestId: randomUUID(), feature: 'product.content', accountingVersion: 2, createdAt: old,
+        status: 'failed', settlement: 'released', receiptPrunedAt: old, providerOutcome: 'unknown',
+        attempts: [{ attemptId, provider: 'openai', startedAt: old, endedAt: old, outcome: 'unknown', reservedMicros: 3 }]
+    });
+    await Budget.create({ _id: 'platform', active: [attemptId], unknown: 1, attempts: 1, exposureMicros: 3 });
+    const before = await Budget.findById('platform').lean();
+    const path = '/api/super-admin/settings';
+    assert.equal((await ctx.vendorAClient().get(path)).status, 403);
+    const response = await ctx.superAdminClient().get(path);
+    assert.equal(response.status, 200);
+    const health = response.body.data.aiHealth;
+    assert.equal(health.state, 'needs_attention');
+    assert.equal(health.spending.reviewRequired, true);
+    assert.equal(health.spending.recordedUnknownOutcomes, 1);
+    assert.equal(health.spending.inflightOrHeld, 1);
+    assert.deepEqual(health.attempts, {});
+    assert.equal(health.unknownTokenAttempts, 0);
+    assert.equal(health.reportedTokens, 0);
+    assert.equal(health.lastAttemptAt, null);
+    assert.equal(health.providerCost, null);
+    assert.equal(JSON.stringify(health).includes(attemptId), false);
+    assert.deepEqual(await Budget.findById('platform').lean(), before);
+});

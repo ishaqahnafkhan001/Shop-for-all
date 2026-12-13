@@ -104,7 +104,9 @@ const SuperAdminPlatform = () => {
                 }
             })
             .catch(error => {
-                if (error.code !== 'ERR_CANCELED') toast.error(`${workspace.title} could not be loaded`);
+                if (error.code === 'ERR_CANCELED') return;
+                if (mode === 'settings') setData(null);
+                toast.error(`${workspace.title} could not be loaded`);
             })
             .finally(() => {
                 if (!controller.signal.aborted) setLoading(false);
@@ -262,6 +264,7 @@ const SuperAdminPlatform = () => {
         </div>
     );
 
+    const spending = data?.aiHealth?.spending;
     const renderSettings = () => (
         <div className="grid gap-5 p-5 lg:grid-cols-2">
             {[
@@ -284,9 +287,32 @@ const SuperAdminPlatform = () => {
                     </div>
                 </section>
             ))}
-            <p className="lg:col-span-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-                This page exposes configuration readiness only. Secret values are never returned to the browser.
-            </p>
+            <section className="space-y-3 rounded-xl border border-slate-200 p-4 text-sm lg:col-span-2" aria-live="polite">
+                <h2 className="text-base font-black">AI usage review</h2>
+                {typeof spending?.reviewRequired === 'boolean' ? (
+                    <>
+                        <p className="font-bold">{label(data.aiHealth.state)}</p>
+                        <dl className="grid gap-2 sm:grid-cols-2">
+                            {[
+                                ['In progress or held', spending.inflightOrHeld],
+                                ['Recorded unknown outcomes (cumulative)', spending.recordedUnknownOutcomes],
+                                ['Overdue operations (all ages)', data.aiHealth.staleOperations],
+                                ['Unknown outcomes (last 24 hours)', data.aiHealth.attempts?.unknown ?? 0]
+                            ].map(([title, value]) => (
+                                <div key={title} className="flex justify-between gap-3 rounded-lg bg-slate-50 px-3 py-2">
+                                    <dt>{title}</dt><dd className="font-bold">{value}</dd>
+                                </div>
+                            ))}
+                        </dl>
+                        <p className="text-slate-600">These counts can overlap. An overdue operation may have stopped before any paid request.</p>
+                        {spending.reviewRequired && (
+                            <p className="rounded-lg bg-amber-50 p-3 text-amber-900">
+                                Refresh after current requests finish. Review any remaining holds or overdue operations and avoid retrying attempts with unknown outcomes.
+                            </p>
+                        )}
+                    </>
+                ) : <p className="text-amber-900">AI usage data is unavailable. Refresh to check again.</p>}
+            </section>
         </div>
     );
 
