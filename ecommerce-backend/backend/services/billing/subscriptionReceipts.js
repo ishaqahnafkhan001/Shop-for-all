@@ -69,7 +69,7 @@ async function readReceipts(monthStart, nextMonthStart, session) {
         { $match: { kind: { $in: kinds }, occurredAt: range } }, { $limit: MAX_EVENTS + 1 },
         { $set: { invoiceKey: { $convert: { input: '$snapshot.invoiceId', to: 'objectId', onError: null } } } },
         { $lookup: { from: Invoice.collection.name, localField: 'invoiceKey', foreignField: '_id',
-            pipeline: [{ $project: { shopId: 1, currentPaymentId: 1, currency: 1, amountPaisa: 1, paidAt: 1 } }], as: 'invoice' } },
+            pipeline: [{ $project: { shopId: 1, currentPaymentId: 1, status: 1, currency: 1, amountPaisa: 1, paidAt: 1 } }], as: 'invoice' } },
         { $lookup: { from: Fact.collection.name, localField: 'payment_id', foreignField: 'payment_id',
             pipeline: [{ $match: { payment_id: { $type: 'objectId' }, kind: { $in: kinds } } }, { $limit: 501 }], as: 'history' } }
     ]).session(session).option({ maxTimeMS: 6000 });
@@ -77,7 +77,9 @@ async function readReceipts(monthStart, nextMonthStart, session) {
     const result = reconcile(events);
     const mismatched = events.some(event => {
         const invoice = event.invoice[0], receipt = event.history.find(item => item.kind === 'subscription_receipt');
-        return !invoice || !receipt || invoice.currency !== 'BDT' || String(invoice.shopId) !== String(event.shop_id) ||
+        // Counts alone can balance a cancelled invoice against a different
+        // paid invoice missing its receipt. Validate the link even for a later refund.
+        return !invoice || invoice.status !== 'paid' || !receipt || invoice.currency !== 'BDT' || String(invoice.shopId) !== String(event.shop_id) ||
             String(invoice.currentPaymentId) !== String(event.payment_id) ||
             invoice.amountPaisa !== receipt.snapshot?.amountPaisa || +invoice.paidAt !== +receipt.occurredAt;
     });
