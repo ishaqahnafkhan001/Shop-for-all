@@ -41,6 +41,17 @@ Object.assign(env, {
     HTTP_PROXY: 'http://127.0.0.1:1', HTTPS_PROXY: 'http://127.0.0.1:1', NO_PROXY: 'localhost,127.0.0.1,::1',
     NODE_OPTIONS: '--require "' + path.join(__dirname, 'local-only.cjs').replaceAll('\\', '/') + '"'
 });
+const staging = process.argv[3] === '--synthetic-staging';
+if (process.argv.length > 3 && (!staging || !task.startsWith('build-') || process.argv.length !== 4)) {
+    throw Error('Expected a build and --synthetic-staging');
+}
+if (staging) {
+    const { synthetic, inspect } = require('./staging-preflight.cjs');
+    const settings = synthetic();
+    if (!inspect(settings).passed) throw Error('Synthetic staging configuration mismatch');
+    for (const key of ['API_URL', 'NEXT_PUBLIC_API_URL', 'NEXT_PUBLIC_PLATFORM_DOMAIN', 'VITE_API_URL']) delete env[key];
+    Object.assign(env, task === 'build-admin' ? settings.admin : settings.nextBuild);
+}
 if (task === 'backend' || task === 'admin') {
     Object.assign(env, {
         NODE_ENV: 'test', JWT_SECRET: 'test-only-session', CSRF_SECRET: require('node:crypto').randomBytes(32).toString('hex'),
@@ -69,6 +80,10 @@ async function run() {
         const child = spawn(process.execPath, args, { cwd, env, stdio: 'inherit', windowsHide: true });
         const [status] = await once(child, 'close');
         process.exitCode = status ?? 1;
+        if (status === 0 && staging) {
+            const { checkBuild } = require('./staging-preflight.cjs');
+            console.log(JSON.stringify(checkBuild(cwd, task === 'build-admin')));
+        }
         if (status === 0 && (task === 'build-deployment' || task === 'build-storefront')) {
             const media = path.join(cwd, '.next/static/media');
             const outputs = fs.readdirSync(media).filter(name => name.endsWith('.woff2'))

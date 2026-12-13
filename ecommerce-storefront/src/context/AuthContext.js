@@ -2,29 +2,11 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import API from '@/api/api';
+import { getCurrentSubdomain } from '@/lib/storefrontTenant.mjs';
 import { sessionSequence } from '../../../packages/http/browser.mjs';
 
 // 1. Create the context
 const AuthContext = createContext();
-
-const getCurrentSubdomain = () => {
-    if (typeof window === 'undefined') return '';
-
-    const hostname = window.location.hostname.toLowerCase();
-    const reservedHosts = ['localhost', '127.0.0.1', 'scaleup.codes', 'www.scaleup.codes', 'shop.scaleup.codes', 'admin.scaleup.codes'];
-
-    if (hostname.includes('.localhost')) {
-        const localSubdomain = hostname.split('.localhost')[0];
-        return localSubdomain && localSubdomain !== 'localhost' ? localSubdomain : '';
-    }
-
-    if (hostname.endsWith('.scaleup.codes')) {
-        const [subdomain] = hostname.split('.');
-        return ['www', 'api', 'admin'].includes(subdomain) ? '' : subdomain;
-    }
-
-    return reservedHosts.includes(hostname) ? '' : hostname;
-};
 
 // 2. Create the Provider component
 export const AuthProvider = ({ children }) => {

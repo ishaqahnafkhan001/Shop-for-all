@@ -229,7 +229,8 @@ test('storefront proxy and API proxy preserve custom-domain host context', () =>
     assert.match(storefrontProxy, /return NextResponse\.rewrite\(new URL\(`\/\$\{hostname\}\$\{url\.pathname\}`/);
     assert.match(proxy, /headers\.set\('x-storefront-host', hostname\)/);
     assert.match(homepage, /storefrontHost:\s*host/);
-    assert.match(authContext, /return reservedHosts\.includes\(hostname\) \? '' : hostname/);
+    assert.match(authContext, /import \{ getCurrentSubdomain \} from '@\/lib\/storefrontTenant\.mjs'/);
+    assert.match(authContext, /subdomain \|\| getCurrentSubdomain\(\)/);
     assert.match(seo, /isCustomDomainFullyVerified/);
     assert.match(seo, /customDomain\?\.ownershipVerified === true/);
     assert.match(seo, /customDomain\?\.routingVerified === true/);

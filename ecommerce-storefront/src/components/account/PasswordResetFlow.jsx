@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'react-hot-toast';
 import API from '@/api/api';
+import { getCurrentSubdomain } from '@/lib/storefrontTenant.mjs';
 
 const emptyOtp = () => Array(6).fill('');
 
@@ -24,25 +25,6 @@ const getStrengthLabel = (score) => {
     if (score <= 2) return 'Weak';
     if (score <= 4) return 'Good';
     return 'Strong';
-};
-
-const getCurrentSubdomain = () => {
-    if (typeof window === 'undefined') return '';
-
-    const hostname = window.location.hostname.toLowerCase();
-    const reservedHosts = ['localhost', '127.0.0.1', 'scaleup.codes', 'www.scaleup.codes', 'shop.scaleup.codes', 'admin.scaleup.codes'];
-
-    if (hostname.includes('.localhost')) {
-        const localSubdomain = hostname.split('.localhost')[0];
-        return localSubdomain && localSubdomain !== 'localhost' ? localSubdomain : '';
-    }
-
-    if (hostname.endsWith('.scaleup.codes')) {
-        const [tenant] = hostname.split('.');
-        return ['www', 'api', 'admin', 'shop', 'scaleup'].includes(tenant) ? '' : tenant;
-    }
-
-    return reservedHosts.includes(hostname) ? '' : hostname;
 };
 
 export default function PasswordResetFlow({ subdomain, onBack, onComplete, presentationVariant }) {

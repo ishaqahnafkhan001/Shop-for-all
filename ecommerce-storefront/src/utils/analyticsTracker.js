@@ -1,28 +1,10 @@
 "use client";
 
 import API from '@/api/api';
+import { getCurrentSubdomain } from '@/lib/storefrontTenant.mjs';
 
 const SESSION_KEY = 'scaleup_analytics_session_id';
 export const ANALYTICS_CONSENT_KEY = 'scaleup_analytics_consent';
-
-const getCurrentSubdomain = () => {
-    if (typeof window === 'undefined') return '';
-
-    const hostname = window.location.hostname.toLowerCase();
-    const reservedHosts = ['localhost', '127.0.0.1', 'scaleup.codes', 'www.scaleup.codes', 'shop.scaleup.codes', 'admin.scaleup.codes'];
-
-    if (hostname.includes('.localhost')) {
-        const localSubdomain = hostname.split('.localhost')[0];
-        return localSubdomain && localSubdomain !== 'localhost' ? localSubdomain : '';
-    }
-
-    if (hostname.endsWith('.scaleup.codes')) {
-        const [subdomain] = hostname.split('.');
-        return ['www', 'api', 'admin'].includes(subdomain) ? '' : subdomain;
-    }
-
-    return reservedHosts.includes(hostname) ? '' : hostname;
-};
 
 const getSessionId = () => {
     if (typeof window === 'undefined') return '';
