@@ -65,7 +65,7 @@ test('all MongoDB and browser suites go through the ownership gate before fixtur
     assert.ok(integrations.length >= 34);
     for (const journey of ['billing', 'catalog-workspace', 'product-activity', 'product-draft-photos',
         'product-editor', 'product-publishing', 'reporting-shipping', 'super-admin-registration',
-        'checkout-recovery', 'storage-disabled-checkout', 'cod-reconciliation', 'shipment-conflict', 'store-editor']) {
+        'checkout-recovery', 'checkout-coupon', 'storage-disabled-checkout', 'cod-reconciliation', 'shipment-conflict', 'store-editor']) {
         assert.ok(browsers.includes(journey + '.browser.cjs'), 'Missing browser journey ' + journey);
     }
     assert.deepEqual(await testFiles(['--browser']), browsers.sort().map(name => path.join(admin, name)));

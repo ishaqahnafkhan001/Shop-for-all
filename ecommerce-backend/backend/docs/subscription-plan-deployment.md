@@ -3,22 +3,13 @@
 Subscription capability definitions are security-sensitive and live in
 `config/subscriptionPlans.js`.
 
-Run this migration before deploying a new API or worker version:
+Production remains blocked. API and worker startup check credentials, migration receipts, indexes and checkout guard coverage. They never synchronize plans. Keep all older writers offline during any future coordinated schema and application cutover, including old operators' copies of the synchronization script. An old writer could change terms without invalidating current checkout guards.
 
-```bash
-npm run sync:plans
-```
+On a disposable or separately authorized environment, first verify the additive `010-checkout-fences` release and a working backup. Inspect without writing using `npm run sync:plans -- --dry-run`. This lists planned operations. Separately review aliases, feature changes, legacy revisions, unresolved rollouts and active term decisions. Leave existing plan and checkout data untouched until authorized.
 
-The API and worker also run the same idempotent synchronization before accepting
-traffic. Startup fails when synchronization cannot complete. Commercial prices
-and limits already stored in `VendorPlan` remain editable; canonical capability
-flags, Store Builder access, and badge eligibility are synchronized from code.
+An authorized operator can run `npm run sync:plans` in a maintenance window. Synchronization preserves current commercial overrides, applies versioned defaults and coordinates updates with enrolled checkout guards inside each plan transaction. It advances the administrative edit version, keeping the rollout revision and cursor. If any plan fails, earlier plans may already have committed. Stop, inspect persisted versions and guard coverage, and reconcile before retry. Normal edits go through the audited plan endpoint. Never write a definition or reconstruct missing guards by hand.
 
-Use this command to inspect the planned changes without writing:
-
-```bash
-npm run sync:plans -- --dry-run
-```
+See the [checkout qualification notes](../../../docs/remediation/batch-07/04-SHARED-PLAN-CHECKOUT.md) for guard activation, conflicts and rollback constraints.
 
 The worker runs subscription lifecycle processing automatically. Optional tuning:
 

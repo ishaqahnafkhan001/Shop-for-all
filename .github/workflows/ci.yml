@@ -59,6 +59,15 @@ jobs:
       - name: Three-member checkout election
         if: ${{ !cancelled() && steps.mongo.outcome == 'success' }}
         run: bash ../../scripts/verification/build-offline.sh election
+      - name: Restricted MongoDB roles and protected plan guards
+        if: ${{ !cancelled() && steps.mongo.outcome == 'success' }}
+        run: bash ../../scripts/verification/build-offline.sh restricted
+      - name: Supervised worker recovery on a private replica
+        if: ${{ !cancelled() && steps.mongo.outcome == 'success' }}
+        run: bash ../../scripts/verification/build-offline.sh worker-recovery
+      - name: Checkout workload and effect reconciliation
+        if: ${{ !cancelled() && steps.mongo.outcome == 'success' }}
+        run: bash ../../scripts/verification/build-offline.sh workload
       - name: Install locked browser runner and its Chromium binary
         id: browser
         if: ${{ !cancelled() }}
