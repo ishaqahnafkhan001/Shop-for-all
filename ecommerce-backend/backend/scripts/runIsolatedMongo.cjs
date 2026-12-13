@@ -54,6 +54,9 @@ async function bootstrap(child, owner) {
 }
 
 async function testFiles(names) {
+    if (names.length === 1 && names[0] === '--capacity') {
+        return [path.join(root, 'tests/database-indexes/checkout-capacity.cjs')];
+    }
     if (names.length === 1 && names[0] === '--workload') {
         return [path.join(root, 'tests/database-indexes/checkout-workload.cjs')];
     }

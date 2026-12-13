@@ -1,0 +1,65 @@
+# CO-39 capacity qualification plan
+
+**Production remains BLOCKED.** Use this procedure to measure a candidate, preserve transaction guarantees and decide where to stop. The number of registered merchants is a data volume, distinct from concurrent buyers or an approved sales rate. No hosting allocation, historical distribution or owner-approved service budget was supplied. Review the [results](07-CAPACITY-RESULTS.md) and the [previous comparison](../batch-07/05-WORKLOAD-COMPARISON.md) before choosing infrastructure.
+
+## Repeatable local run
+
+1. Start with a clean archive of the reviewed source. Keep application environment files and inherited database endpoints out. Use Node 22, the locked backend dependencies and a trusted local MongoDB 7 executable. In `ecommerce-backend/backend` run `npm ci --offline --no-audit --no-fund` followed by `node --test tests/isolated-mongo-guard.test.js`.
+2. Set only the runner's `SFA_TEST_MONGOD` path for MongoDB. Run `node scripts/runIsolatedMongo.cjs --capacity`. Do not pass a database, fixture, seed URL, credentials, provider access or an existing directory. Each invocation starts a fresh loopback replica with a 256 MiB WiredTiger cache, verifies its PID, member list, directory and private run marker, then starts the approved fixture. This is an opt-in workload. The fast tests and [Batch 7 workload](../../../ecommerce-backend/backend/tests/database-indexes/checkout-workload.cjs) retain their original behavior.
+3. Keep raw logs local. Preserve only aggregate `CAPACITY HOST`, `INVENTORY`, `PHASE`, `CEILING`, `STOP` and `TOTAL` diagnostics, status, exact revisions and hashes. Require a zero exit with the final totals and a pass in TAP. Repeat on a fresh replica. Record all failures, host competition and overlays. Where differences matter, rerun alternating builds on a reserved host with equal process and cache limits. Never turn a stopped stage into a success claim.
+4. Run `node scripts/runCheckoutElection.cjs` and `node scripts/runWorkerRecovery.cjs` separately on their own guarded topologies. The integration harness deliberately prevents worker startup. Do not start a worker against the benchmark database. Use the [regression ledger](16-REGRESSION-VERIFICATION.md) for independent failover and worker evidence.
+
+## Population and request mix
+
+The [seeder](../../../ecommerce-backend/backend/tests/database-indexes/capacity-data.cjs) grows one private registry to 100, 500, 1,000 and 2,000 merchants. Each population includes two harness shops used for permissions and evidence. Generated tenants follow the four real plan definitions in a deterministic ten-shop cycle. Each has one live subscription. The seeded history uses generated guest records and one-item COD orders with exact accepted pricing derived from synthetic templates. Each seeded tenant contributes one queued receipt job, aged 60 seconds. The worker never delivers it. Every catalog product has one option, 1,003 units including three reserved, and differentiated prices. Catalog sizes stay within plan limits.
+
+| Plan | Approximate share | Products per generated shop | Guest buyers | Earlier orders | Promotion |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Beginner | 40% | 12–18 | 4 | 8 | None |
+| Starter | 30% | 32–38 | 8 | 16 | 10% |
+| Growth | 20% | 58–64 | 12 | 24 | 10% |
+| Pro | 10% | 96–102 | 16 | 36 | 10% |
+
+These are hypothesized small-shop catalogs. Bulk fixtures model collection and index pressure. They omit the lifecycle and complete financial, identity, media, reservation and audit history of an actual fleet. The [driver](../../../ecommerce-backend/backend/tests/database-indexes/checkout-capacity.cjs) generates and verifies isolated OTP proofs with no recipient transport. A [separate child](../../../ecommerce-backend/backend/tests/database-indexes/capacity-load.cjs) gets a CSRF token, requests a server-signed quote for the guest proof and submits the signed terms over HTTP. The API process also generates fixtures, schedules waves, measures commands and checks effects. The client, service and database share a host.
+
+* Each mixed wave rotates across tenants by a stride of 37. Every 40th request including the first takes 50 lines and 500 units, including 100 of the first line. Other requests use one line or three lines with four units. Approximately one in four requests considers a coupon, subject to plan support. These are new guest buyers. Account checkout remains covered in the separate baseline and browser suites.
+* At 500 shops, use 15 paired waves each for different slots on one plan, two distinct shops on one slot and two buyers competing on one product. No customer or proof is shared. The initial probes also exercise simultaneous first use, a plan edit interleaved at the guard, a last coupon, term expiry, a dropped client response followed by exact same-key replay, and a private multipart support image concurrent with checkout. A second vendor must have no access. The final harness adds wrong-tenant proof denial and a two-buyer race at a one-unit reservation floor.
+* A delayed probe adds 25 ms before each quote and submission and 40 ms before each transactional stock write. This simulates client delay and a slow operation at the application boundary. It measures neither actual network latency nor database impairment. Prove those separately on an approved isolated topology.
+* The benchmark uses the 64 existing guard rows per enrolled plan. Measure generated ObjectIds as allocated, including other model allocations between shops. For a second distribution, assign a synthetic historical counter stride of 16. Compare per-tier occupancy, maximum load and the fraction of unordered same-plan pairs sharing a slot. Record actual requests per slot and collisions within each wave. The stride series is a sensitivity test. No historical identifiers were read. Before approval an authorized operator must compute the same per-plan histograms on a scrubbed representative copy, weight by observed traffic and disclose only aggregate cells. No guard reassignment is authorized.
+
+## Scheduler and safety stops
+
+The local ramp is 2, 5, 10 and 25 simultaneous buyers across the four registry sizes, with optional 50 and 100 buyer probes at the largest size. A mixed phase starts with 100 requests. If the ramp is still eligible at 1,000 and 2,000 shops, each of those stages uses 50 requests to preserve public write headroom. A frozen ramp uses 100 mixed requests at width two. Keep the test-mode 600 public requests per 15 minutes limit. Skip a burst if the remaining allowance is insufficient. Never disable the limiter, raise the Mongo pool, increase guard count or weaken retry bounds to pass a phase.
+
+| Local boundary | Response |
+| --- | --- |
+| Mixed or burst host busy at least 95%, free memory below 1,200 MiB, API peak above 768 MiB or event-loop p99 above 250 ms | Freeze the concurrency ramp. Subsequent mixed phases use at most two buyers. |
+| Submission p95 above 1,500 ms, observed retry exhaustion, pool wait p99 above 500 ms or at least 80 connections in use | Same freeze. The public action permits at most one exact same-key HTTP retry for an explicit in-progress response after the wave drains. |
+| Host free memory below 768 MiB before a seed batch or wave, or API RSS at least 1 GiB before a wave | Stop the final harness. Require a fresh controlled repeat. |
+| Unplanned response, pending operation, lost confirmation, unexpected monetary or inventory difference, concurrent session commands, failed pool checkout, failed commit or inconsistent guard coverage | Fail closed. Preserve the operation and review context. Never authorize a blind retry. |
+
+The event and resource thresholds are conservative local choices. They confer no approval to test infrastructure. A frozen ramp still checks larger database populations serially at the lower buyer width, provided the hard headroom checks pass. Treat those observations as short correctness exercises. Host-wide busy time includes all processes. An API using less than a single core can still be affected by contention on the host. Do not discount that signal.
+
+## Reading the measurements
+
+The [meter](../../../ecommerce-backend/backend/tests/database-indexes/capacity-metrics.cjs) records driver command counts, failures by collection, transaction overlap, pool peaks and waits, event-loop delay, API CPU core equivalents, system CPU busy, process memory and sampled server residency and WiredTiger cache occupancy. Resident and cache metrics are proxies for working-set pressure. Query plans cover representative bounded lookups. Synthetic backlog age measures time since the earliest queued job became eligible. Worker drain rate requires a separate rehearsal.
+
+* Report active distinct shops, attempted buyers, peak in-flight transactions and successful unique orders per wall second separately. Phase throughput includes proof generation, CSRF, quote, submission, any recovery, barrier waiting and follow-up drain. Seeding and post-phase verification are outside that window. This is a closed-loop sample with no arrival-rate guarantee.
+* Report nearest-rank p50, p95, p99 and maximum milliseconds with the denominator. Quote starts after CSRF. Submission covers each individual call. End to end starts at quote and includes the wave barrier and retries through final accepted response. A small-sample p99 can be the maximum. Do not pool percentiles across phases. The original HTTP workload timed different boundaries.
+* Read-only quotes intentionally close with an abort. Keep quote and submission counters separate. Collection conflicts count MongoDB write-conflict errors. Submission aborts include business denials and other work interleaved inside the same measurement window. Extra evidence and administrative requests contribute to that window's command counts. Count total customer retries, explicit retry exhaustion and unresolved outcomes independently.
+* Every accepted operation must match the order, exact COD liability and recomputed accepted snapshot, confirmed receipt, tenant, product and variant, per-line movement, reservation floor and both stored balances, coupon count, consumed proof, consent and two notification intents. Denials must preserve their proof and produce no accepted order. Check all enrolled slot sets, total debits, accepted keys and pending rows again at the end.
+
+## Service objectives proposed for review
+
+Before staging, record the proposed host's CPU quota, memory, database tier and cache, connection limits, replication latency and storage IOPS, worker count, regional placement, provider quotas, ingress body budgets and shared limiter cost. Confirm the active population and hourly demand. The following **proposals need owner and operator approval**. They assume a dedicated API allocation, a separate worker and driver, and the intended multi-member database with production-equivalent limits. The local workstation cannot certify them.
+
+| Area | Proposed trial gate |
+| --- | --- |
+| Correctness | Zero duplicate acceptances, unauthorized tenant effects, unexplained paisa or inventory discrepancies, lost committed receipts, unproven retries or unresolved outcomes treated as accepted. Recover or hold every uncertain operation under its original identity. |
+| Service | At least 99.9% of eligible, valid requests complete without an infrastructure error over a 30-day service window. Separately measure business denials and deliberate fault injection. |
+| Throughput | Start with five completed purchases/s sustained for 30 minutes and ten/s for 60 seconds, subject to revised signed demand and safe quotas. Measure at least 10,000 requests per decision stratum across at least three repeat windows before accepting a p99. |
+| Latency | Quote p95/p99 within 250/750 ms. One to three lines submit within 500/1,500 ms. Maximum carts submit within 1,000/2,500 ms. End-to-end purchase p99 within 4 seconds excluding OTP delivery and buyer review. |
+| Conflicts | Under normal traffic target fewer than 5% transaction aborts per submission, fewer than 1% same-key HTTP retries and zero exhausted attempts. Evaluate deliberate same-item races separately. |
+| Recovery | Alert on lost worker readiness within 45 seconds. Resume a reclaimable cursor within 120 seconds and complete a single-page recovery within 180 seconds. Recover a visible checkout receipt within 60 seconds after majority visibility returns. Hold an unresolved handoff for evidence with no automatic second dispatch. |
+
+In a separately approved environment, run both sustained and burst tests with production admission rules, authenticated and guest traffic, background queues draining, large real-format private uploads, replica failover, added latency and delayed storage. Compare matched runs with and without simultaneous plan edits. Stop on any correctness failure or approved resource limit. A proposed change to the slot count would require a new migration, dual-compatibility analysis and a writer cutover plan. Retain 64 here.

@@ -41,6 +41,9 @@ test('runner strips application and provider configuration, Node preloads and ar
     await assert.rejects(testFiles(['--workload', 'checkout-recovery.integration.test.js']), /basenames/);
     await assert.rejects(testFiles(['checkout-workload.cjs']), /basenames/);
     assert.deepEqual(await testFiles(['--workload']), [path.join(__dirname, 'database-indexes/checkout-workload.cjs')]);
+    assert.deepEqual(await testFiles(['--capacity']), [path.join(__dirname, 'database-indexes/checkout-capacity.cjs')]);
+    await assert.rejects(testFiles(['--capacity', '--workload']), /basenames/);
+    await assert.rejects(testFiles(['checkout-capacity.cjs']), /basenames/);
     await assert.rejects(testFiles(['billing.browser.cjs']), /basenames/);
     await assert.rejects(testFiles(['--browser', '../billing.browser.cjs']), /basenames/);
     await assert.rejects(testFiles(['--browser', '--require']), /basenames/);
