@@ -14,7 +14,7 @@ const InventoryLog = require('../models/InventoryLog');
 const ReturnRequest = require('../models/ReturnRequest');
 const refundValue = require('../services/returns/refundValue');
 const { enqueueOrderReceipt } = require('../services/orders/orderEmailService');
-const { decrementVariantStockAtomically } = require('../services/inventoryStockService');
+const { decrementCheckoutStock } = require('../services/inventoryStockService');
 const {
     enqueueLowStockAlertsForLogs
 } = require('../services/inventoryLowStockAlertService');
@@ -196,12 +196,11 @@ exports.createPublicOrder = async (req, res) => {
             deliveryRate, proofUntil: proof.proofUntil, checkDeadline });
         const { byId, orderItems, pricing, promotion: promotionSnapshot, admission, assertCurrent } = cart;
         const logsToInsert = [];
+        const debits = await decrementCheckoutStock({ cart, shopId, session, checkDeadline });
         for (const { item, index, id } of cart.lines) {
             const product = byId.get(id);
             const variantId = orderItems[index].variantId;
-            const stockUpdate = await decrementVariantStockAtomically({
-                timeoutMS: checkDeadline(), product, shopId, variantId, quantity: item.quantity, session
-            });
+            const stockUpdate = debits[index];
             logsToInsert[index] = {
                 shop_id: shopId, productId: product._id, variantId, change: -item.quantity, type: 'ORDER',
                 beforeStock: stockUpdate.beforeStock, afterStock: stockUpdate.afterStock, user: orderCustomer._id,

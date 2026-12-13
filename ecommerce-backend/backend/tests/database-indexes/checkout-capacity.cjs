@@ -290,14 +290,21 @@ async function probes(t, state) {
     const extra = {};
     await phase(state, 'upload-and-lost-response', 2, 2, i => ({ shop: pro[i], quantities: ordinary }),
         { concurrent: () => upload(extra), extra, discard: true });
-    const update = Product.updateOne;
-    const slow = t.mock.method(Product, 'updateOne', async function (...args) {
-        if (args[2]?.session && args[1]?.$inc?.['variants.$.stock']) await delay(40);
+    const update = Product.bulkWrite;
+    const delayedProducts = new Set();
+    const slow = t.mock.method(Product, 'bulkWrite', async function (...args) {
+        if (args[1]?.session && args[0]?.[0]?.updateOne?.update?.$inc?.['variants.$.stock']) {
+            assert.equal(args[0].length, ordinary.length);
+            delayedProducts.add(String(args[0][0].updateOne.filter._id));
+            // Keep the former injected delay of 40 ms per line.
+            await delay(40 * args[0].length);
+        }
         return update.apply(this, args);
     });
     try {
         await phase(state, 'delayed-client-and-stock-write', 2, 4, i => ({ shop: pro[i], quantities: ordinary }),
             { latency: 25, extra: { injectedStockDelayMs: 40 } });
+        assert.equal(delayedProducts.size, 4, 'Every ordinary purchase must exercise the injected delay.');
     } finally { slow.mock.restore(); }
     const first = pro[0];
     await phase(state, 'foreign-tenant', 2, 2, i => ({ shop: pro[i], quantities: ordinary }),

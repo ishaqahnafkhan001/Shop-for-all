@@ -96,7 +96,7 @@ function observe(client) {
         if (!op) return;
         inflight.delete(e.requestId);
         busySessions.delete(op.sid);
-        if (e.failure?.code === 112) {
+        if (e.failure?.code === 112 || e.reply?.writeErrors?.some(err => err.code === 112)) {
             active.writeConflicts++;
             const target = typeof op.collection === 'string' ? op.collection : op.commandName;
             active.conflictsByCollection[target] = (active.conflictsByCollection[target] || 0) + 1;
@@ -257,10 +257,12 @@ async function negativeControls(work, t) {
     assert.equal(rejected.status, 400);
     assert.equal(rejected.body.code, 'INVALID_PROMOTION');
     // Keep deterministic exhaustion separate from the measured real conflicts.
-    const real = Product.updateOne;
+    const real = Product.bulkWrite;
     let hits = 0;
-    const hook = t.mock.method(Product, 'updateOne', function (...args) {
-        if (args[2]?.session && args[1]?.$inc?.['variants.$.stock']) {
+    const hook = t.mock.method(Product, 'bulkWrite', function (...args) {
+        if (args[1]?.session && args[0]?.[0]?.updateOne?.update?.$inc?.['variants.$.stock']) {
+            assert.equal(args[0].length, maximum.length);
+            assert.equal(args[1].ordered, true);
             hits++;
             throw Object.assign(new Error('synthetic conflict'), { code: 112 });
         }

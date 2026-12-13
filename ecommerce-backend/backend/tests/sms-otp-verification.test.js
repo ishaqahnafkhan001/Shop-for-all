@@ -62,12 +62,13 @@ test('checkout phone OTP routes are mounted and final order paths consume proof 
 
     const loggedInBlock = orderController.slice(orderController.indexOf('exports.createOrder'), orderController.indexOf('exports.cancelOrder'));
     const loggedInConsumeIndex = loggedInBlock.indexOf('await consumeCheckoutPhoneProof');
-    const loggedInStockIndex = loggedInBlock.indexOf('decrementVariantStockAtomically');
+    const loggedInStockIndex = loggedInBlock.indexOf('await decrementCheckoutStock(');
     assert.ok(loggedInConsumeIndex > -1 && loggedInConsumeIndex < loggedInStockIndex);
+    assert.match(read('services/inventoryStockService.js'), /async function decrementCheckoutStock[\s\S]*session\?\.inTransaction\(\)[\s\S]*decrementVariantStockAtomically\([\s\S]*await Product\.bulkWrite/);
 
     const publicBlock = publicController.slice(publicController.indexOf('exports.createPublicOrder'), publicController.indexOf('exports.getPublicShopDetails'));
     const publicConsumeIndex = publicBlock.indexOf('await consumeCheckoutPhoneProof');
-    const publicStockIndex = publicBlock.indexOf('decrementVariantStockAtomically');
+    const publicStockIndex = publicBlock.indexOf('await decrementCheckoutStock(');
     assert.ok(publicConsumeIndex > -1 && publicConsumeIndex < publicStockIndex);
 });
 

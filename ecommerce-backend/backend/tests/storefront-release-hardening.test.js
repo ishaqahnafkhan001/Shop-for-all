@@ -775,12 +775,11 @@ for (const audience of ['guest', 'customer']) for (const [override, expected] of
       proofConsumed = true;
       return { proofUntil: new Date(Date.now() + 10000) };
     },
-    decrementVariantStockAtomically: async () => {
+    decrementCheckoutStock: async args => {
       assert.equal(proofConsumed, true);
-      return {
-        beforeStock: 5,
-        afterStock: 3
-      };
+      assert.equal(args.session, session);
+      assert.equal(args.cart.lines.length, 1);
+      return [{ beforeStock: 5, afterStock: 3 }];
     },
     getScheduledSaleLinePrice: async () => null,
     enqueueOrderReceipt: async () => {},

@@ -78,7 +78,7 @@ function meter(client) {
         if (!op) return;
         operations.delete(e.requestId);
         sessions.delete(op.session);
-        if (e.failure?.code === 112) {
+        if (e.failure?.code === 112 || e.reply?.writeErrors?.some(err => err.code === 112)) {
             const target = typeof op.target === 'string' ? op.target : op.commandName;
             stats.conflicts[target] = (stats.conflicts[target] || 0) + 1;
         }

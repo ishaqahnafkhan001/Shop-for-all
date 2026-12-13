@@ -186,3 +186,83 @@ test('FE-01 checkout refuses missing, foreign and archived variant selections be
     assert.equal((await f.submit(input)).status, 400);
     await f.untouched(input);
 });
+
+// Keep the wire path real. In particular an ordered MongoDB batch does not
+// throw when one update matches zero documents.
+for (const guest of [true, false]) test('CO-39 ordered debits preserve repeated-line balances and replay for ' +
+    (guest ? 'guest' : 'account'), async t => {
+    const f = await setup(t, guest);
+    const before = f.variant.stock;
+    const reserved = before - 3;
+    assert.ok(reserved > 0);
+    await Product.collection.updateOne({ ...f.scope, _id: f.product._id },
+        { $set: { 'variants.0.inventory.reservedStock': reserved } });
+    const items = [1, 2].map(quantity => ({ productId: f.product._id, variantId: f.variant._id, quantity }));
+    const payload = await f.issue({ items });
+    const bulk = Product.bulkWrite;
+    const measured = t.mock.method(Product, 'bulkWrite', async function (ops, options) {
+        assert.ok(options.session.inTransaction());
+        assert.equal(options.ordered, true);
+        assert.ok(options.timeoutMS > 0 && options.timeoutMS <= 4000);
+        assert.equal(ops.length, 2);
+        for (const [i, { updateOne: op }] of ops.entries()) {
+            assert.equal(String(op.filter.shop_id), String(f.shop._id));
+            const selected = op.filter.variants.$elemMatch;
+            assert.equal(String(selected._id), String(f.variant._id));
+            assert.equal(selected.stock.$eq, before - i);
+            assert.equal(selected.stock.$gte, reserved + items[i].quantity);
+            assert.equal(selected['inventory.reservedStock'], reserved);
+        }
+        return bulk.call(this, ops, options);
+    });
+    const placed = await f.submit(payload);
+    assert.equal(placed.status, 201, placed.text);
+    const retry = await f.submit(payload);
+    assert.equal(retry.status, 200);
+    assert.equal(retry.body.orderId, placed.body.orderId);
+    assert.equal(measured.mock.callCount(), 1);
+    const rows = await InventoryLog.find({ ...f.scope, referenceId: placed.body.orderId }).sort({ idempotencyKey: 1 }).lean();
+    assert.deepEqual(rows.map(r => [r.beforeStock, r.change, r.afterStock]),
+        [[before, -1, before - 1], [before - 1, -2, reserved]]);
+    const v = (await Product.findById(f.product._id)).variants.id(f.variant._id);
+    assert.deepEqual([v.stock, v.inventory.stock, v.inventory.reservedStock], [reserved, reserved, reserved]);
+});
+
+test('CO-39 a partial ordered match aborts earlier debits, proof, promotion and movements', async t => {
+    const f = await setup(t);
+    const items = [1, 2].map(quantity => ({ productId: f.product._id, variantId: f.variant._id, quantity }));
+    const payload = await f.issue({ items, promotionCode: 'SAVEA' });
+    const bulk = Product.bulkWrite;
+    let matched;
+    t.mock.method(Product, 'bulkWrite', async function (ops, options) {
+        ops[1].updateOne.filter.variants.$elemMatch['inventory.reservedStock'] = 999;
+        const result = await bulk.call(this, ops, options);
+        matched = result.matchedCount;
+        return result;
+    }, { times: 1 });
+    const denied = await f.submit(payload);
+    assert.equal(matched, 1);
+    assert.equal(denied.body.code, 'INSUFFICIENT_STOCK');
+    await f.untouched(payload);
+    assert.equal(await InventoryLog.countDocuments({ ...f.scope, productId: f.product._id, type: 'ORDER' }), 0);
+    assert.equal((await Promotion.findOne({ ...f.scope, code: 'SAVEA' })).usageCount, 0);
+    assert.equal((await f.submit(payload)).status, 201);
+});
+
+test('CO-39 a concurrent reservation change during a multi-line debit preserves the entire floor', async t => {
+    const f = await setup(t, false);
+    const items = [1, 2].map(quantity => ({ productId: f.product._id, variantId: f.variant._id, quantity }));
+    const payload = await f.issue({ items });
+    const bulk = Product.bulkWrite;
+    const raced = t.mock.method(Product, 'bulkWrite', async function (ops, options) {
+        await Product.collection.updateOne({ ...f.scope, _id: f.product._id },
+            { $set: { 'variants.0.inventory.reservedStock': f.variant.stock - 2 } });
+        return bulk.call(this, ops, options);
+    }, { times: 1 });
+    const denied = await f.submit(payload);
+    assert.equal(raced.mock.callCount(), 1);
+    assert.equal(denied.body.code, 'INSUFFICIENT_STOCK');
+    await f.untouched(payload);
+    const v = (await Product.findById(f.product._id)).variants.id(f.variant._id);
+    assert.equal(v.inventory.reservedStock, f.variant.stock - 2);
+});

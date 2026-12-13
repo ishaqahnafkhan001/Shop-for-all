@@ -15,7 +15,7 @@ const { createOrderSchema, updateOrderStatusSchema } = require('../validations/o
 const InventoryLog = require('../models/InventoryLog');
 const Shop = require('../models/Shop'); // Make sure to import your Shop model
 const { logAudit } = require('../services/auditLogService');
-const { decrementVariantStockAtomically } = require('../services/inventoryStockService');
+const { decrementCheckoutStock } = require('../services/inventoryStockService');
 const ConsentLog = require('../models/ConsentLog');
 const { recordCheckoutMarketingConsent } = require('../services/marketing/marketingPreferenceService');
 const { dispatch } = require('../services/orders/shipmentIntent');
@@ -149,12 +149,11 @@ exports.createOrder = async (req, res) => {
             deliveryRate, proofUntil: proof.proofUntil, checkDeadline });
         const { byId, orderItems, pricing, promotion: promotionSnapshot, admission, assertCurrent } = cart;
         const inventoryLogs = [];
+        const debits = await decrementCheckoutStock({ cart, shopId, session, checkDeadline });
         for (const { item, index, id } of cart.lines) {
             const product = byId.get(id);
             const variantId = orderItems[index].variantId;
-            const stockUpdate = await decrementVariantStockAtomically({
-                timeoutMS: checkDeadline(), product, shopId, variantId, quantity: item.quantity, session
-            });
+            const stockUpdate = debits[index];
             inventoryLogs[index] = {
                 shop_id: shopId, productId: product._id, variantId, change: -item.quantity, type: 'ORDER',
                 beforeStock: stockUpdate.beforeStock, afterStock: stockUpdate.afterStock, user: userId,
