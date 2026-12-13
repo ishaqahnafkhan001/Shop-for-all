@@ -13,7 +13,7 @@ const {
 } = require('./subscriptionService');
 
 const { amountInPaisa, digestTerms, validateInvoice } = require('./invoiceService');
-const { createHash } = require('node:crypto');
+const { receiptFingerprint } = require('./paymentProof');
 const { toTaka } = require('../finance/money');
 const getActorId = (req) => req?.user?.accountId || req?.user?.account_id || req?.user?._id || null;
 
@@ -33,10 +33,8 @@ const submitManualPayment = async ({
     if (!transactionId || transactionId.length > 120) throw new Error('Transaction reference is required (maximum 120 characters).');
     const paid = amountInPaisa(amount);
     if (screenshotUrl) throw new Error('Payment links are not accepted. Upload a file.');
-    const receiptDigest = createHash('sha256')
-        .update(JSON.stringify([String(shopId), String(invoiceId), provider, paid, transactionId,
-            String(senderNumber || '').trim(), screenshot?.mimetype || null, getActorId(req)]))
-        .update(screenshot?.buffer || '').digest('hex');
+    const receiptDigest = receiptFingerprint({ shopId, invoiceId, provider, amountPaisa: paid,
+        transactionId, senderNumber, submittedBy: getActorId(req), mime: screenshot?.mimetype, bytes: screenshot?.buffer });
     const resourceId = new (require('mongoose').Types.ObjectId)();
     const purpose = 'payment';
     const assets = screenshot ? require('../assets/privateAssets') : null;

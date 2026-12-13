@@ -181,6 +181,14 @@ function signature(key, req, row, expires) {
     return crypto.createHmac('sha256',key).update(aad(row))
         .update(JSON.stringify([actor.id, actor.sessionId, row.revision, expires])).digest('hex');
 }
+async function readContent(row) {
+    const payload = await Asset.findOne({ _id: row._id, revision: row.revision, state: 'committed' }).select('+sealed');
+    if (!payload || !aad(row).equals(aad(payload))) deny();
+    const data = decrypt(payload);
+    if (row.purpose === 'payment' && !await require('../billing/paymentProof').matchesPaymentProof(row, data)) deny();
+    return data;
+}
+
 async function issue(options) {
     const { req, assetId } = options;
     if (!hexId(assetId)) deny();
@@ -188,6 +196,9 @@ async function issue(options) {
     if (!row) deny();
     await authorize(req,row,false);
     if (!await referenced(row) || !keys('private-content').some(entry => entry.id === row.keyId)) deny();
+    if (row.purpose === 'payment') {
+        try { await readContent(row); } catch { deny(); }
+    }
     const [{ id, key }] = keys('private-grant');
     const expires = Date.now() + 60000;
     const token = [id,row._id,expires,signature(key,req,row,expires)].join('.');
@@ -207,9 +218,8 @@ async function serve(req,res) {
         if (!row || !crypto.timingSafeEqual(Buffer.from(claim), Buffer.from(signature(entry.key,req,row,expires)))) deny();
         await authorize(req,row,false);
         if (!await referenced(row)) deny();
-        const payload = await Asset.findOne({ _id, revision: row.revision, state: 'committed' }).select('+sealed');
-        if (!payload || !aad(row).equals(aad(payload)) || expires <= Date.now()) deny();
-        const data = decrypt(payload);
+        const data = await readContent(row);
+        if (expires <= Date.now()) deny();
         res.set('Content-Disposition','attachment; filename="evidence"');
         return res.type(row.mime).send(data);
     } catch {

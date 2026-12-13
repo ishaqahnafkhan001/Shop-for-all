@@ -160,3 +160,71 @@ test('manual payment proof accepts an uploaded file only and requires recent pla
     assert.equal(reviewed.status, 200);
     await readGrant(admin, owner, reviewed.body.data.url);
 });
+
+test('payment proof issuance and redemption recheck invoice terms, payer and the uploaded receipt', async t => {
+    const ctx = await createLaunchSafetyContext(t);
+    const owner = ctx.vendorAClient();
+    const admin = ctx.superAdminClient();
+    const Invoice = require('../../models/Invoice');
+    const Asset = require('../../models/PrivateAsset');
+    const path = '/api/admin/billing/invoices';
+    const quote = (await owner.unsafePost(path, { planName: 'Pro', billingCycle: 'monthly' })).body.data;
+    const route = path + '/' + quote.id + '/submit-payment';
+    const fields = { provider: 'manual_bkash', amount: quote.amount, transactionId: 'fixture-' + quote.id, senderNumber: '01700000000' };
+    const submitted = await owner.unsafePost(route, await fileForm(fields, 'screenshot'));
+    assert.equal(submitted.status, 201, submitted.body.error);
+    const payment = await Payment.findById(submitted.body.data.id).select('+screenshotAssetId +receiptDigest').lean();
+    const invoice = await Invoice.findById(payment.invoiceId).lean();
+    const asset = await Asset.findById(payment.screenshotAssetId).select('+sealed');
+    const base = '/api/super-admin/billing/payments/' + payment._id;
+    const review = () => admin.get(base + '/proof');
+    await elevate(admin);
+    const issued = await review();
+    assert.equal(issued.status, 200);
+    const grant = issued.body.data.url;
+    await readGrant(admin, owner, grant);
+
+    // Bypass immutable fields in the disposable fixture only, one inconsistency at a time.
+    const foreign = ctx.data.shops.shopB._id;
+    const mismatches = [];
+    const cases = [
+        [Invoice, invoice, 'shopId', foreign],
+        [Invoice, invoice, 'currentPaymentId', foreign],
+        [Invoice, invoice, 'planRevision', invoice.planRevision + 1],
+        [Payment, payment, 'invoiceId', foreign],
+        [Payment, payment, 'planName', 'Unrelated plan'],
+        [Payment, payment, 'amount', payment.amount + 1],
+        [Payment, payment, 'amountPaisa', payment.amountPaisa + 1],
+        [Payment, payment, 'termsDigest', null],
+        [Payment, payment, 'transactionId', 'different-reference'],
+        [Payment, payment, 'senderNumber', '01700000001'],
+        [Payment, payment, 'provider', 'manual_bank'],
+        [Payment, payment, 'submittedBy', foreign],
+        [Payment, payment, 'receiptDigest', '0'.repeat(64)],
+        [Asset, asset, 'sealed', Buffer.alloc(asset.sealed.length)]
+    ];
+    for (const [model, original, field, replacement] of cases) {
+        const replace = value => model.collection.updateOne({ _id: original._id }, { $set: { [field]: value } });
+        assert.equal((await replace(replacement)).modifiedCount, 1);
+        try {
+            const fresh = await review();
+            const redeemed = await admin.get(grant);
+            if (fresh.status !== 400 || fresh.body.data?.url || redeemed.status !== 404 ||
+                redeemed.body?.error !== 'Evidence unavailable') {
+                mismatches.push([model.modelName, field, fresh.status, redeemed.status]);
+            }
+        } finally {
+            await replace(original[field]);
+        }
+    }
+    assert.deepEqual(mismatches, []);
+    await readGrant(admin, owner, grant);
+
+    // Previous attempts remain attributable after a legitimate rejection and resubmission.
+    const rejected = await admin.unsafePatch(base + '/reject', { reason: 'Fixture resubmission requested' });
+    assert.equal(rejected.status, 200, rejected.body.error);
+    const retry = await owner.unsafePost(route, await fileForm({ ...fields, transactionId: 'retry-' + quote.id }, 'screenshot'));
+    assert.equal(retry.status, 201, retry.body.error);
+    assert.notEqual(retry.body.data.id, submitted.body.data.id);
+    await readGrant(admin, owner, (await review()).body.data.url);
+});
