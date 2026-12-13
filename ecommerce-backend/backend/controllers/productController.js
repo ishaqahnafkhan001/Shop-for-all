@@ -1115,10 +1115,7 @@ exports.exportProductsCsv = async (req, res) => {
             'seoDescription'
         ];
 
-        const escapeCsv = (value) => {
-            const raw = value === undefined || value === null ? '' : String(value);
-            return /[",\r\n]/.test(raw) ? `"${raw.replace(/"/g, '""')}"` : raw;
-        };
+        const { csvCell } = require('../services/orders/reportExportService');
 
         const rows = products.map(product => [
             product._id,
@@ -1134,7 +1131,7 @@ exports.exportProductsCsv = async (req, res) => {
             product.lowStockThreshold,
             product.seo?.title,
             product.seo?.description
-        ].map(escapeCsv).join(','));
+        ].map(csvCell).join(','));
 
         res.setHeader('Content-Type', 'text/csv');
         res.setHeader('Content-Disposition', 'attachment; filename="products.csv"');

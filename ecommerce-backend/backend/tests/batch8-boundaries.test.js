@@ -112,3 +112,37 @@ test('EA-33 production server requests have one explicit API destination and one
         assert.throws(() => platformDomain(value, 'production'), /PLATFORM_DOMAIN/);
     }
 });
+
+test('B8-LOG cache diagnostics never relay client messages, connection strings or command arguments', async t => {
+    const file = require.resolve('../services/cacheService');
+    const redis = require.resolve('ioredis');
+    const saved = [require.cache[file], require.cache[redis]];
+    const env = process.env;
+    t.after(() => {
+        process.env = env;
+        for (const [i, entry] of [file, redis].entries()) {
+            if (saved[i]) require.cache[entry] = saved[i];
+            else delete require.cache[entry];
+        }
+    });
+    const calls = [];
+    t.mock.method(console, 'error', (...args) => calls.push(args));
+    process.env = { ...env, REDIS_URL: 'synthetic' };
+    const fail = () => { throw Error('private detail'); };
+    require.cache[redis] = { exports: class {
+        on(_event, callback) { callback(Error('private detail')); }
+        get() { fail(); }
+        set() { fail(); }
+        del() { fail(); }
+    } };
+    delete require.cache[file];
+    const cache = require(file);
+    await cache.get('synthetic');
+    await cache.set('synthetic', 'value', 120);
+    await cache.del('synthetic');
+    assert.ok(calls.length >= 3);
+    for (const args of calls) {
+        assert.equal(args.length, 1);
+        assert.match(args[0], /^redis_cache_[a-z_]+$/);
+    }
+});

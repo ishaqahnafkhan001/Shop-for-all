@@ -9,4 +9,4 @@ const salesReportCsv = report => {
     const rows = [columns, row('summary', report.summary), ...report.salesByDay.map(data => row('day', data, [data.date, '', ''])), ...report.products.map(data => row('product', data, ['', data._id, data.title]))];
     return '\uFEFF' + rows.map(values => values.map(cell).join(',')).join('\r\n') + '\r\n';
 };
-module.exports = { salesReportCsv };
+module.exports = { salesReportCsv, csvCell: cell };

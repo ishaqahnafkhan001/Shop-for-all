@@ -90,3 +90,25 @@ test('Growth custom evidence intervals stay bounded and preserve historical date
     assert.throws(() => getGrowthInterval('custom', { from: '2020-01-01', to: interval.to }));
     assert.throws(() => getGrowthInterval('custom', { from: interval.from, to: '2099-01-01' }));
 });
+
+test('B8-CSV catalog export keeps typed numeric prices and protects textual labels with the sales cell policy', async t => {
+    const Product = require('../models/Product');
+    const { exportProductsCsv } = require('../controllers/productController');
+    const tenantId = '123456789012345678901234';
+    t.mock.method(Product, 'find', query => {
+        assert.deepEqual(query, { shop_id: tenantId, isDeleted: false });
+        return { sort: async () => [{
+            _id: tenantId, title: ' +sample', category: '@fixture', tags: ['A,B'], pricing: { sellingPrice: 12.35 }
+        }] };
+    });
+    let output;
+    await exportProductsCsv({ tenantId, query: {} }, {
+        setHeader() {},
+        status(value) { assert.equal(value, 200); return this; },
+        send(text) { output = text; }
+    });
+    assert.ok(output.includes(`"' +sample"`));
+    assert.ok(output.includes(`"'@fixture"`));
+    assert.ok(output.includes('"A,B"'));
+    assert.ok(output.includes(',12.35,'));
+});
