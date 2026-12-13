@@ -1,4 +1,16 @@
-# Production remediation tracker · 13 December 2026
+# Production remediation tracker · 14 December 2026
+
+## Batch 10 · 14 December 2026
+
+**Production BLOCKED. Staging BLOCKED.** [Summary](batch-10/07-BATCH-10-SUMMARY.md) · [15 holds](batch-10/01-HOLD-REVIEW.md) · [Performance](batch-10/02-CHECKOUT-PERFORMANCE.md) · [Staging drill](batch-10/03-STAGING-QUALIFICATION.md) · [Tests](batch-10/06-REGRESSION.md) · [Ledger](batch-10/verification-results.json)
+
+No status change in the 108 mandatory entries. Of the 15 holds, nine are IN_PROGRESS, five BLOCKED and one CONTAINED. The remaining 93 require independent review. No entry is VERIFIED.
+
+The selected runs passed 1,517 cases, including all 139 cited blocker cases and all 13 original P0 integration cases. All 74 integration files and 26 browser files are covered and every earlier title is represented.
+
+Both database ramps on each revision froze at two concurrent requests because of host CPU. The 100-caller in-memory result confirms scheduling only. Mixed checkout used four fewer commands per completion and still regressed on five of eight paired p95 observations. Database capacity at 100 concurrent submissions remains unqualified.
+
+The local synthetic preflight and compiled drill passed. The artifacts contain fixture settings and cannot ship. Operators still need to verify hosted CI, staging configuration, replica behavior, provider outcomes and recovery budgets.
 
 ## Batch 9 · 13 December 2026
 

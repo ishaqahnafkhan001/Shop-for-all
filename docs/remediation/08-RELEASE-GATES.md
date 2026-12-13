@@ -1,5 +1,17 @@
 # Release gates
 
+## Batch 10 · 14 December 2026
+
+**Production BLOCKED. Staging BLOCKED.** [Summary](batch-10/07-BATCH-10-SUMMARY.md) · [15 holds](batch-10/01-HOLD-REVIEW.md) · [Performance](batch-10/02-CHECKOUT-PERFORMANCE.md) · [Staging drill](batch-10/03-STAGING-QUALIFICATION.md) · [Tests](batch-10/06-REGRESSION.md) · [Ledger](batch-10/verification-results.json)
+
+No status change in the 108 mandatory entries. Of the 15 holds, nine are IN_PROGRESS, five BLOCKED and one CONTAINED. The remaining 93 require independent review. No entry is VERIFIED.
+
+Both database ramps on each revision froze at two concurrent requests because of host CPU. The 100-caller in-memory result confirms scheduling only. Mixed checkout used four fewer commands per completion and still regressed on five of eight paired p95 observations. Database capacity at 100 concurrent submissions remains unqualified.
+
+The local synthetic preflight and compiled drill passed. The artifacts contain fixture settings and cannot ship. Operators still need to verify hosted CI, staging configuration, replica behavior, provider outcomes and recovery budgets.
+
+COD only. Integer paisa, rejection of fractional paisa and deterministic largest-remainder allocation continue. Historical accepted totals, first-order eligibility including cancellations and refunds, retired code protection and cheapest eligible Buy X Get Y allocation are unchanged. Finance still requires two distinct, explicitly authorized actors with recent authentication and private evidence. The live verifier, carrier acceptance and paid AI remain disabled. No historical rewrite or operational approval took place.
+
 ## Batch 9 · 13 December 2026
 
 **Production BLOCKED. Staging BLOCKED.** [Summary](batch-09/08-BATCH-09-SUMMARY.md) · [15 mandatory holds](batch-09/01-BLOCKER-REVIEW.md) · [Checkout evidence](batch-09/02-CHECKOUT-PERFORMANCE.md) · [Staging qualification](batch-09/04-STAGING-QUALIFICATION.md) · [Regression](batch-09/07-REGRESSION.md) · [Ledger](batch-09/verification-results.json)
