@@ -1148,7 +1148,7 @@
     "batch11": {
       "previousStatus": "CONTAINED",
       "currentStatus": "CONTAINED",
-      "sourceRevision": "ca44412",
+      "sourceRevision": "48f9716",
       "engineeringReview": "HELD",
       "localEvidence": "The read-only COD queue now retains disagreements about recorded actor pairs, order terms, amounts, evidence references and reversal targets. An empty page cannot establish settlement. COD remains the only approved method.",
       "remainingGate": "Finance and carrier operators must reconcile historical obligations, verify custody and qualify an independent verifier. Mocked approvals never qualify real funds.",
@@ -1160,7 +1160,8 @@
         "batch-11/06-REGRESSION.md",
         "batch-11/07-BATCH-11-SUMMARY.md",
         "batch-11/verification-results.json",
-        "batch-11/04-OBLIGATION-REVIEW.md"
+        "batch-11/04-OBLIGATION-REVIEW.md",
+        "batch-11/05-OPERATOR-EVIDENCE.md"
       ]
     }
   },
@@ -2472,7 +2473,7 @@
     "batch11": {
       "previousStatus": "IN_PROGRESS",
       "currentStatus": "IN_PROGRESS",
-      "sourceRevision": "ca44412",
+      "sourceRevision": "48f9716",
       "engineeringReview": "HELD",
       "localEvidence": "Local cancellation and recovery cases cover a single stock credit and uncertain handoff. The carrier acceptance boundary and post-suspension policy remain open.",
       "remainingGate": "A carrier operator must establish the real acceptance boundary and recovery lookup contract for both providers.",
@@ -2483,7 +2484,8 @@
         "batch-11/01-HOLD-REVIEW.md",
         "batch-11/06-REGRESSION.md",
         "batch-11/07-BATCH-11-SUMMARY.md",
-        "batch-11/verification-results.json"
+        "batch-11/verification-results.json",
+        "batch-11/05-OPERATOR-EVIDENCE.md"
       ]
     }
   },
@@ -2676,7 +2678,7 @@
     "batch11": {
       "previousStatus": "IN_PROGRESS",
       "currentStatus": "IN_PROGRESS",
-      "sourceRevision": "ca44412",
+      "sourceRevision": "48f9716",
       "engineeringReview": "HELD",
       "localEvidence": "Local queue and recovery cases retain holds for ambiguous dispatch and replacement. No provider request was sent.",
       "remainingGate": "Qualify cross-provider duplicate control and lookup. Reconcile old submissions independently before attempting a replacement.",
@@ -2687,7 +2689,8 @@
         "batch-11/01-HOLD-REVIEW.md",
         "batch-11/06-REGRESSION.md",
         "batch-11/07-BATCH-11-SUMMARY.md",
-        "batch-11/verification-results.json"
+        "batch-11/verification-results.json",
+        "batch-11/05-OPERATOR-EVIDENCE.md"
       ]
     }
   },
@@ -6710,9 +6713,9 @@
     "batch11": {
       "previousStatus": "IN_PROGRESS",
       "currentStatus": "IN_PROGRESS",
-      "sourceRevision": "ca44412",
+      "sourceRevision": "48f9716",
       "engineeringReview": "HELD",
-      "localEvidence": "Two single-line waves reached 100 concurrent submissions. Submit p95 was 1691.41 and 1722.68 ms. Both exceeded the 1500 ms limit. Peak connections stayed below 80 and both reconciliations balanced.",
+      "localEvidence": "Two guarded bursts reached 100 simultaneous HTTP submissions at 48f9716. Submit p95 was 1711.47 and 1713.77 ms against a 1500 ms limit. See the performance report for all stops and reconciliations. Sustained heavy carts and shared-slot contention at that width remain unqualified.",
       "remainingGate": "SRE must qualify heavy carts, collision skew, first use and edits with realistic replicas and approved latency and recovery budgets.",
       "operationalQualification": "OUTSTANDING",
       "ownerDecision": null,
@@ -6723,7 +6726,8 @@
         "batch-11/07-BATCH-11-SUMMARY.md",
         "batch-11/verification-results.json",
         "batch-11/02-CHECKOUT-PERFORMANCE.md",
-        "batch-11/checkout-results.json"
+        "batch-11/checkout-results.json",
+        "batch-11/05-OPERATOR-EVIDENCE.md"
       ]
     }
   },
@@ -7267,9 +7271,9 @@
     "batch11": {
       "previousStatus": "IN_PROGRESS",
       "currentStatus": "IN_PROGRESS",
-      "sourceRevision": "ca44412",
+      "sourceRevision": "48f9716",
       "engineeringReview": "HELD",
-      "localEvidence": "The read queue releases before transaction admission. Receipt replay, initial lookup and cross-session recovery retain the existing proof and consent requirements. Cross-device provider guarantees are unobserved.",
+      "localEvidence": "Campaign consent, interrupted sends and recovery remain covered locally. Cancelled campaigns stay visible for review even if the cached count is empty. A reference cannot initiate delivery or prove provider acceptance.",
       "remainingGate": "Confirm provider key windows, legacy recipient consent and recovery if browser state is lost or a different device submits the same content.",
       "operationalQualification": "OUTSTANDING",
       "ownerDecision": null,
@@ -7279,8 +7283,8 @@
         "batch-11/06-REGRESSION.md",
         "batch-11/07-BATCH-11-SUMMARY.md",
         "batch-11/verification-results.json",
-        "batch-11/02-CHECKOUT-PERFORMANCE.md",
-        "batch-11/checkout-results.json"
+        "batch-11/04-OBLIGATION-REVIEW.md",
+        "batch-11/05-OPERATOR-EVIDENCE.md"
       ]
     }
   },
@@ -10054,7 +10058,7 @@
     "batch11": {
       "previousStatus": "IN_PROGRESS",
       "currentStatus": "IN_PROGRESS",
-      "sourceRevision": "ca44412",
+      "sourceRevision": "48f9716",
       "engineeringReview": "HELD",
       "localEvidence": "Local checks cover application access to private evidence. Stored provider and cache copies remain unverified.",
       "remainingGate": "Storage operators must prove older provider URLs and cached copies are no longer deliverable. Revoking an application token alone is insufficient.",
@@ -10065,7 +10069,8 @@
         "batch-11/01-HOLD-REVIEW.md",
         "batch-11/06-REGRESSION.md",
         "batch-11/07-BATCH-11-SUMMARY.md",
-        "batch-11/verification-results.json"
+        "batch-11/verification-results.json",
+        "batch-11/05-OPERATOR-EVIDENCE.md"
       ]
     }
   },
@@ -10294,9 +10299,9 @@
     "batch11": {
       "previousStatus": "BLOCKED",
       "currentStatus": "BLOCKED",
-      "sourceRevision": "ca44412",
+      "sourceRevision": "48f9716",
       "engineeringReview": "HELD",
-      "localEvidence": "The COD review reads scoped reference fields without fetching evidence bytes. Local delivery tests cannot establish scanning, retention or actual provider access.",
+      "localEvidence": "Local cases exercise private support and return evidence subject to parent visibility. No historic storage, independent scanning or real delivery path was qualified.",
       "remainingGate": "Verify retained key versions, third-party caches, content scanning and controlled evidence delivery. Keep legacy direct links held.",
       "operationalQualification": "OUTSTANDING",
       "ownerDecision": null,
@@ -10306,7 +10311,7 @@
         "batch-11/06-REGRESSION.md",
         "batch-11/07-BATCH-11-SUMMARY.md",
         "batch-11/verification-results.json",
-        "batch-11/04-OBLIGATION-REVIEW.md"
+        "batch-11/05-OPERATOR-EVIDENCE.md"
       ]
     }
   },
@@ -12370,7 +12375,7 @@
     "batch11": {
       "previousStatus": "BLOCKED",
       "currentStatus": "BLOCKED",
-      "sourceRevision": "ca44412",
+      "sourceRevision": "48f9716",
       "engineeringReview": "HELD",
       "localEvidence": "Local identity and staff fixtures exercise mismatch reconciliation. No historical identity was read or changed.",
       "remainingGate": "An authorized identity administrator must reconcile historical mismatches individually. The reviewer has no legacy-data evidence.",
@@ -12381,7 +12386,8 @@
         "batch-11/01-HOLD-REVIEW.md",
         "batch-11/06-REGRESSION.md",
         "batch-11/07-BATCH-11-SUMMARY.md",
-        "batch-11/verification-results.json"
+        "batch-11/verification-results.json",
+        "batch-11/05-OPERATOR-EVIDENCE.md"
       ]
     }
   },
@@ -13026,9 +13032,9 @@
     "batch11": {
       "previousStatus": "IN_PROGRESS",
       "currentStatus": "IN_PROGRESS",
-      "sourceRevision": "ca44412",
+      "sourceRevision": "48f9716",
       "engineeringReview": "HELD",
-      "localEvidence": "A synthetic compiled proxy passed through a limited response, a temporary outage and recovery. The fixture cannot establish ingress accounting or distributed quota behavior.",
+      "localEvidence": "Bounded checkout windows apply to each process. The compiled proxy preserved a synthetic 429 and retry guidance. Real shared accounting and ingress behavior remain unobserved.",
       "remainingGate": "SRE must verify shared TLS storage, access separation, eviction, failover, ingress client identity and distributed request accounting on real replicas.",
       "operationalQualification": "OUTSTANDING",
       "ownerDecision": null,
@@ -13039,7 +13045,8 @@
         "batch-11/07-BATCH-11-SUMMARY.md",
         "batch-11/verification-results.json",
         "batch-11/03-STAGING-QUALIFICATION.md",
-        "batch-11/release-manifest.json"
+        "batch-11/release-manifest.json",
+        "batch-11/05-OPERATOR-EVIDENCE.md"
       ]
     }
   },
@@ -13376,7 +13383,7 @@
     "batch11": {
       "previousStatus": "BLOCKED",
       "currentStatus": "BLOCKED",
-      "sourceRevision": "ca44412",
+      "sourceRevision": "48f9716",
       "engineeringReview": "HELD",
       "localEvidence": "Local worker and custody tests use isolated fixtures. No key rotation, historical reprocessing or live dispatch took place.",
       "remainingGate": "Security operations must establish actual key custody and legacy ciphertext reconciliation before retiring a key. Keep live dispatch disabled.",
@@ -13387,7 +13394,8 @@
         "batch-11/01-HOLD-REVIEW.md",
         "batch-11/06-REGRESSION.md",
         "batch-11/07-BATCH-11-SUMMARY.md",
-        "batch-11/verification-results.json"
+        "batch-11/verification-results.json",
+        "batch-11/05-OPERATOR-EVIDENCE.md"
       ]
     }
   },
@@ -13701,7 +13709,7 @@
     "batch11": {
       "previousStatus": "IN_PROGRESS",
       "currentStatus": "IN_PROGRESS",
-      "sourceRevision": "ca44412",
+      "sourceRevision": "48f9716",
       "engineeringReview": "HELD",
       "localEvidence": "Offline locked installs, local verification and fixture builds supply reproducible inputs for hosted qualification. Required check enforcement and host capacity remain unobserved.",
       "remainingGate": "Require a private hosted run, observed duration and memory, deliberately failing required checks and actual protected-branch enforcement. No remote run observed.",
@@ -13714,7 +13722,8 @@
         "batch-11/07-BATCH-11-SUMMARY.md",
         "batch-11/verification-results.json",
         "batch-11/03-STAGING-QUALIFICATION.md",
-        "batch-11/release-manifest.json"
+        "batch-11/release-manifest.json",
+        "batch-11/05-OPERATOR-EVIDENCE.md"
       ]
     }
   },
@@ -14037,7 +14046,7 @@
     "batch11": {
       "previousStatus": "BLOCKED",
       "currentStatus": "BLOCKED",
-      "sourceRevision": "ca44412",
+      "sourceRevision": "48f9716",
       "engineeringReview": "HELD",
       "localEvidence": "The synthetic staging drill checked compiled administrator routes, chunks and fonts and signed forwarding through the local Next server. No hosted configuration, DNS, TLS or actual edge delivery was exercised.",
       "remainingGate": "Verify each host, build-time variable, server-only URL, DNS and forwarding secret at the intended deployment. Current environment approval remains unavailable.",
@@ -14050,7 +14059,8 @@
         "batch-11/07-BATCH-11-SUMMARY.md",
         "batch-11/verification-results.json",
         "batch-11/03-STAGING-QUALIFICATION.md",
-        "batch-11/release-manifest.json"
+        "batch-11/release-manifest.json",
+        "batch-11/05-OPERATOR-EVIDENCE.md"
       ]
     }
   },
@@ -23359,7 +23369,7 @@
     "batch11": {
       "previousStatus": "BLOCKED",
       "currentStatus": "BLOCKED",
-      "sourceRevision": "ca44412",
+      "sourceRevision": "48f9716",
       "engineeringReview": "HELD",
       "localEvidence": "Unresolved COD discrepancies remain visible to authorized reviewers. Current closure holds still block checkout after a transaction retry. No disposal, closure or effect on another shop is authorized.",
       "remainingGate": "Owner approval is required for export, unresolved obligations, cancellation, evidence retention and disposal. Keep other shops untouched.",
@@ -23373,7 +23383,8 @@
         "batch-11/verification-results.json",
         "batch-11/04-OBLIGATION-REVIEW.md",
         "batch-11/02-CHECKOUT-PERFORMANCE.md",
-        "batch-11/checkout-results.json"
+        "batch-11/checkout-results.json",
+        "batch-11/05-OPERATOR-EVIDENCE.md"
       ]
     }
   },
@@ -23980,7 +23991,7 @@
     "batch11": {
       "previousStatus": "IN_PROGRESS",
       "currentStatus": "IN_PROGRESS",
-      "sourceRevision": "ca44412",
+      "sourceRevision": "48f9716",
       "engineeringReview": "HELD",
       "localEvidence": "Paid AI stays disabled. Local entitlement and usage cases cannot settle older usage, prices or ceilings.",
       "remainingGate": "AI and finance owners must reconcile legacy exposure, provider pricing and usage with approved hard ceilings. Paid calls remain disabled.",
@@ -23991,7 +24002,8 @@
         "batch-11/01-HOLD-REVIEW.md",
         "batch-11/06-REGRESSION.md",
         "batch-11/07-BATCH-11-SUMMARY.md",
-        "batch-11/verification-results.json"
+        "batch-11/verification-results.json",
+        "batch-11/05-OPERATOR-EVIDENCE.md"
       ]
     }
   },
@@ -24953,9 +24965,9 @@
     "batch11": {
       "previousStatus": "IN_PROGRESS",
       "currentStatus": "IN_PROGRESS",
-      "sourceRevision": "ca44412",
+      "sourceRevision": "48f9716",
       "engineeringReview": "HELD",
-      "localEvidence": "Read-only comparison keeps incomplete proposal references visible without returning private evidence. Historical proof retirement and custody still require independent review.",
+      "localEvidence": "Pending payment references remain read-only. Local cases cover payer attribution and private proof access. No payment was authorized and no historical custody or disposal could be established.",
       "remainingGate": "Review old public proof URLs, evidence retention, scanning and retained key versions. Real custody and financial authority remain unresolved.",
       "operationalQualification": "OUTSTANDING",
       "ownerDecision": null,
@@ -24965,7 +24977,8 @@
         "batch-11/06-REGRESSION.md",
         "batch-11/07-BATCH-11-SUMMARY.md",
         "batch-11/verification-results.json",
-        "batch-11/04-OBLIGATION-REVIEW.md"
+        "batch-11/04-OBLIGATION-REVIEW.md",
+        "batch-11/05-OPERATOR-EVIDENCE.md"
       ]
     }
   }

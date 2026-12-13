@@ -47,7 +47,7 @@ A private archive of 72eca39 used the new scripts with separate copies of the [B
 
 A second archive started with empty output directories and offline locked dependencies. Both the Vite administrator build and the Next deployment-profile build succeeded with synthetic settings. The preflight and compiled exercise passed. After synchronizing all 22 implementation paths at `ca44412`, both checks passed again with identical output. The [output identities](release-manifest.json) cover 151 administrator files and 597 storefront files after build exclusions.
 
-The observations in the table above were reproduced in both fresh runs. The drill found 64 distinct lazy targets among 141 modules, verified the three deep links and observed recovery through the 429, 503 and 200 sequence. Staging and production both returned BLOCKED. The builds are disposable and ineligible for promotion.
+The observations in the table above were reproduced in both fresh runs. The drill found 64 distinct lazy targets among 141 modules, verified the three deep links and observed recovery through the 429, 503 and 200 sequence. Staging and production both returned BLOCKED. The builds are disposable and ineligible for promotion. Both administrator profiles contained the revised COD review notice. The later checkout correction in `48f9716` changed only the billing service and its integration tests. See the [operator checklist](05-OPERATOR-EVIDENCE.md) for the remaining work on the intended infrastructure.
 
 ## Evidence still needed
 

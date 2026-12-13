@@ -1,0 +1,149 @@
+{
+  "date": "2026-12-14",
+  "timeZone": "Asia/Dhaka",
+  "staging": "BLOCKED",
+  "production": "BLOCKED",
+  "deployable": false,
+  "intakeRevision": "72eca399ecb63ce548d7c35aa156dabcdf77be22",
+  "implementation": "48f97163b44f6056d40a3bb0909ed43d16e28500",
+  "source": {
+    "revision": "48f97163b44f6056d40a3bb0909ed43d16e28500",
+    "tree": "0fa1a0e73bfb62de5de4409e2b512a070e1c7a03",
+    "node": "v22.23.5",
+    "platform": "win32",
+    "architecture": "x64",
+    "backendTree": "dfac9a6cc80d958d1967475f0a8d0e1da1a28480",
+    "locks": [
+      {
+        "name": "ecommerce-admin/package-lock.json",
+        "sha256": "a9149d6796dfc60fb840e41455cb0a755f49aaf5b386d1b9753c3d751235c7d4"
+      },
+      {
+        "name": "ecommerce-backend/backend/package-lock.json",
+        "sha256": "c149b5607d03b0209693bd36856b2344cbc1c57994f58e4200900b16a80b8d53"
+      },
+      {
+        "name": "ecommerce-backend/package-lock.json",
+        "sha256": "a5091cf25c0ff4cded6669c97f75ee25d13eecc522c0268158f8aa263fe7bac4"
+      },
+      {
+        "name": "ecommerce-storefront/package-lock.json",
+        "sha256": "5d351a7e767623a0584dde976a5f4d32e15e859fda0927e613681435fbd70db8"
+      },
+      {
+        "name": "package-lock.json",
+        "sha256": "c0db0411051912fbd6e8d8188e770be4429792cb213e2342ff499d49431d6f6e"
+      },
+      {
+        "name": "scripts/verification/browser/package-lock.json",
+        "sha256": "1f678a6ff58453382671bab3f6b89bb078f7b15a0a3df05d8de8c990fb09794b"
+      }
+    ],
+    "schema": [
+      {
+        "version": "001-indexes",
+        "checksum": "12e2784849df3a37570d36015831ee1c5ff33ac401c1e17b2731ac6d6ef9f050",
+        "indexCount": 417
+      },
+      {
+        "version": "002-checkout",
+        "checksum": "92a76065603b39b820d683c1e70cd2ad4b3163d40f19a47b4127686ff7f9ebd3",
+        "indexCount": 418
+      },
+      {
+        "version": "003-recovery",
+        "checksum": "65f4fcf710f920f859c2c30f838080de4305b142a7854f92896f91b02ae85e51",
+        "indexCount": 422
+      },
+      {
+        "version": "004-finance",
+        "checksum": "bd284375be14eaceb266be63ad31bd104eca7f555c484a505ce9ed433ebf63b6",
+        "indexCount": 426
+      },
+      {
+        "version": "005-shipment",
+        "checksum": "8e4f893f91398c859b8d48e1c82f653670ab4e1a726472b27c3b9914ad72bc33",
+        "indexCount": 432
+      },
+      {
+        "version": "006-identity",
+        "checksum": "1f3c44715927035707b08aa4f3fb999b3a5c6cc1c51abe743f09694de8e1a455",
+        "indexCount": 435
+      },
+      {
+        "version": "007-private-assets",
+        "checksum": "441a9563eb6ded63b1806c78c0ea8af506239401ce8eab63150cf8bd78140909",
+        "indexCount": 437
+      },
+      {
+        "version": "008-capacity",
+        "checksum": "7d9ceaf8b161bd23ed4e936d0a297704a622fae9958fb86b036f3e5c533603e3",
+        "indexCount": 440
+      },
+      {
+        "version": "009-commerce",
+        "checksum": "d00213a9ad94b3df7b9fd4ef30592977e4a9bc02ea399418393dda5be123c66e",
+        "indexCount": 447
+      },
+      {
+        "version": "010-checkout-fences",
+        "checksum": "a9ffe58a4119115e297d99d32fc44ec29c62c5cecc2d2d8abd2610fad50e3cb1",
+        "indexCount": 448
+      }
+    ],
+    "release": "010-checkout-fences",
+    "deployable": false,
+    "purpose": "Local or CI verification only. Uses synthetic configuration. No signed package or image."
+  },
+  "outputs": [
+    {
+      "profile": "local",
+      "kind": "admin",
+      "directory": "ecommerce-admin/dist",
+      "excluded": [],
+      "files": 151,
+      "bytes": 4215635,
+      "sha256": "ee462cd90d35e8aaf3f9b426bd8b8691ad6efbdce398dfd6a3022601c01bda59"
+    },
+    {
+      "profile": "local",
+      "kind": "webpack",
+      "directory": "ecommerce-storefront/.next",
+      "excluded": [
+        "cache",
+        "dev",
+        "diagnostics",
+        "trace",
+        "trace-build"
+      ],
+      "files": 277,
+      "bytes": 6561884,
+      "sha256": "fd8111581e19c2922202ddee08519ebd1ba5c9e6feaafe762ef1eb5914e193cd"
+    },
+    {
+      "profile": "synthetic staging",
+      "kind": "admin",
+      "directory": "ecommerce-admin/dist",
+      "excluded": [],
+      "files": 151,
+      "bytes": 4215671,
+      "sha256": "2958cb911a87b10c7d49596f7d5c371832d9ecd4ab63aa82fc125b0b915b3852"
+    },
+    {
+      "profile": "synthetic staging",
+      "kind": "deployment",
+      "directory": "ecommerce-storefront/.next",
+      "excluded": [
+        "cache",
+        "dev",
+        "diagnostics",
+        "trace",
+        "trace-build"
+      ],
+      "files": 597,
+      "bytes": 19255276,
+      "sha256": "4d659d342cc7c96675d1381fd50d776bab3b200738737ffa18dcbfe25f9d5a21"
+    }
+  ],
+  "limits": "Local fixture builds only. Both administrator bundles contain the Batch 11 read-only review notice. Storefront source is unchanged from intake. Both build profiles ran in isolated archives with synthetic settings. Only the local synthetic staging outputs were used for the delivery drill. No approval, signing, hosted parity or deployment."
+}
