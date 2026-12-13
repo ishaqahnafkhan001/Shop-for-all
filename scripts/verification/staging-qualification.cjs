@@ -20,7 +20,7 @@ const blocked = { staging: 'BLOCKED', production: 'BLOCKED', deployable: false }
 const listeners = new Set();
 
 // local-only already rejects public connections. This standalone process
-// further limits connections to the two specific servers started by the drill.
+// further limits connections to the specific servers started by the drill.
 function ownServersOnly() {
     const { Socket } = require('node:net');
     const connect = Socket.prototype.connect;
@@ -55,7 +55,7 @@ function checkAdminEntry(dir) {
 
 // The client accepts only a listening server object owned by this process.
 // The Host header models the public edge. No redirect is followed.
-async function request(server, host, route, method = 'GET', origin) {
+async function request(server, host, route, method = 'GET', origin, limit = 262144) {
     const address = server.address();
     assert.equal(address.address, loopback);
     listeners.add(address.port);
@@ -68,12 +68,15 @@ async function request(server, host, route, method = 'GET', origin) {
     const response = once(req, 'response');
     req.end(body);
     const [res] = await response;
-    let text = '';
+    const chunks = [];
+    let size = 0;
     for await (const chunk of res) {
-        text += chunk;
-        assert.ok(text.length <= 262144);
+        size += chunk.length;
+        assert.ok(size <= limit);
+        chunks.push(chunk);
     }
-    return { status: res.statusCode, headers: res.headers, text };
+    const bytes = Buffer.concat(chunks);
+    return { status: res.statusCode, headers: res.headers, bytes, get text() { return bytes.toString('utf8'); } };
 }
 
 async function close(server) {
@@ -83,6 +86,11 @@ async function close(server) {
     server.close();
     server.closeAllConnections();
     await closed;
+}
+
+async function adminChecks(dir, layout, profile, imports) {
+    const { adminDelivery, moduleLinks } = require('./staging-admin.cjs');
+    return adminDelivery({ dir, layout, profile, request, close, imports: imports || await moduleLinks(dir) });
 }
 
 async function workerChecks(layout) {
@@ -134,7 +142,9 @@ function fixtureUpstream(profile, secret) {
             socket: { remoteAddress: profile.api.TRUSTED_PROXY_IPS }, get: key => headers.get(key) ?? undefined };
         policy.headers(req, { status: () => assert.fail('API refused synthetic forwarding') }, () => state.accepted++);
         assert.equal(req.storefrontHost, expected.host);
-        return Response.json({ fixture: state.calls }, { headers: { 'cache-control': 'public, max-age=300' } });
+        const responseHeaders = { 'cache-control': 'public, max-age=300', 'x-request-id': 'fixture-' + state.calls };
+        if (expected.status !== 200) responseHeaders['retry-after'] = '5';
+        return Response.json({ fixture: state.calls }, { status: expected.status, headers: responseHeaders });
     };
     return state;
 }
@@ -159,15 +169,22 @@ async function storefrontChecks(profile) {
         assert.equal(login.headers.location, profile.nextBuild.NEXT_PUBLIC_ADMIN_PANEL_URL);
         const merchant = 'merchant.' + rootHost;
         const quote = '/api/storefront/merchant/checkout/quote?lang=bn';
-        for (const [host, route, method] of [
-            [rootHost, '/api/auth/check-subdomain?subdomain=merchant', 'GET'],
-            [merchant, quote, 'POST'],
-            ['brand.invalid', '/api/storefront/brand.invalid/checkout/quote?lang=bn', 'POST']
+        const replies = [];
+        for (const [host, route, method, status] of [
+            [rootHost, '/api/auth/check-subdomain?subdomain=merchant', 'GET', 200],
+            [merchant, quote, 'POST', 200],
+            ['brand.invalid', '/api/storefront/brand.invalid/checkout/quote?lang=bn', 'POST', 200],
+            [merchant, quote, 'POST', 429],
+            [merchant, quote, 'POST', 503],
+            [merchant, quote, 'POST', 200]
         ]) {
-            upstream.expected = { host, route, method };
+            upstream.expected = { host, route, method, status };
             const res = await request(server, host, route, method, 'https://' + host);
             upstream.expected = null;
-            assert.equal(res.status, 200);
+            replies.push(res.status);
+            assert.equal(res.status, status);
+            assert.equal(res.headers['x-request-id'], 'fixture-' + replies.length);
+            assert.equal(res.headers['retry-after'], status === 200 ? undefined : '5');
             assert.deepEqual(JSON.parse(res.text), { fixture: upstream.calls });
             assert.match(res.headers['cache-control'], /private/);
             assert.match(res.headers['cache-control'], /no-store/);
@@ -175,9 +192,9 @@ async function storefrontChecks(profile) {
         }
         assert.equal((await request(server, merchant, quote, 'POST', 'https://other.invalid')).status, 403);
         assert.equal((await request(server, merchant, '/api/auth/check-subdomain?subdomain=merchant')).status, 403);
-        assert.equal(upstream.calls, 3);
-        assert.equal(upstream.accepted, 3);
-        return { loginRedirect: login.status, signedForwards: upstream.accepted, refusedBeforeForwarding: 2 };
+        assert.equal(upstream.calls, 6);
+        assert.equal(upstream.accepted, 6);
+        return { loginRedirect: login.status, signedForwards: upstream.accepted, replies, refusedBeforeForwarding: 2 };
     } finally {
         await close(server);
         await app.close();
@@ -199,9 +216,10 @@ async function run() {
     const outputs = [buildIdentity('admin'), buildIdentity('deployment')];
     const literals = [checkBuild(admin, true), checkBuild(storefront, false)].map(check => check.matchedPublicSettings);
     const adminAssets = checkAdminEntry(admin);
+    const delivery = await adminChecks(admin, layout, profile);
     const readiness = await workerChecks(layout);
     const routing = await storefrontChecks(profile);
-    return { ...blocked, passed: true, profile: 'synthetic', outputs, literals, adminAssets, readiness, routing };
+    return { ...blocked, passed: true, profile: 'synthetic', outputs, literals, adminAssets, delivery, readiness, routing };
 }
 
 if (require.main === module) {
@@ -213,4 +231,4 @@ if (require.main === module) {
     run().then(result => console.log(JSON.stringify(result)), fail);
 }
 
-module.exports = { fixtureEnvironment, checkAdminEntry, workerChecks };
+module.exports = { fixtureEnvironment, checkAdminEntry, adminChecks, workerChecks };

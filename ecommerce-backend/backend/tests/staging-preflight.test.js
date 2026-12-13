@@ -120,6 +120,43 @@ test('EA-31 production worker probe follows loss and recovery on a disposable lo
     assert.deepEqual(await workerChecks(deployment()), [503, 200, 503]);
 });
 
+test('EA-33 admin deep links require lazy chunks and stylesheet fonts beyond the HTML entry', async t => {
+    const { adminChecks, checkAdminEntry } = require('../../../scripts/verification/staging-qualification.cjs');
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'sfa-admin-delivery-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const assets = path.join(dir, 'dist/assets');
+    fs.mkdirSync(assets, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'dist/index.html'),
+        '<script type="module" src="/assets/index.js"></script><link rel="stylesheet" href="/assets/index.css">');
+    fs.writeFileSync(path.join(assets, 'index.js'), 'import("./orders.js")');
+    fs.writeFileSync(path.join(assets, 'index.css'), '@font-face{src:url(/assets/body.woff2)}');
+    // The standalone compiled check uses Vite. This fixture exercises the
+    // HTTP and traversal code even when only backend dependencies are installed.
+    const imports = (file, text) => {
+        assert.ok(text.includes('import'));
+        return file === '/assets/index.js'
+            ? { links: ['/assets/orders.js'], lazy: ['./orders.js'] }
+            : { links: ['/assets/index.js'], lazy: [] };
+    };
+    const verify = () => adminChecks(dir, deployment(), synthetic(), imports);
+    assert.equal(checkAdminEntry(dir), 2);
+    await assert.rejects(verify, { code: 'ENOENT' });
+    fs.writeFileSync(path.join(assets, 'orders.js'), 'import "./index.js"');
+    await assert.rejects(verify, { code: 'ENOENT' });
+    fs.writeFileSync(path.join(assets, 'body.woff2'), Buffer.from([0, 1, 192, 255]));
+    assert.deepEqual(await verify(), { deepLinks: 3, modules: 2, styles: 1, fonts: 1, lazyTargets: 1 });
+});
+
+test('EA-33 synthetic admin delivery refuses fallback drift before serving any files', async () => {
+    const { adminChecks } = require('../../../scripts/verification/staging-qualification.cjs');
+    const layout = deployment();
+    layout.admin.rewrites[0].destination = '/other.html';
+    await assert.rejects(() => adminChecks(__dirname, layout, synthetic(), () => assert.fail('no module expected')),
+        { code: 'ERR_ASSERTION' });
+});
+
 test('EA-33 storefront signing, API proxy trust and worker links agree under the same isolated profile', async t => {
     const { api, worker, nextRuntime } = synthetic();
     const saved = process.env;
