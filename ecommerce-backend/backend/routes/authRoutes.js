@@ -1,7 +1,7 @@
 // routes/authRoutes.js
 
 const express = require('express');
-const rateLimit = require('express-rate-limit');
+const { trafficLimit } = require('../middlewares/trafficLimit');
 const router = express.Router();
 
 // =========================
@@ -79,7 +79,7 @@ router.post(
 router.post(
     '/step-up',
     protect,
-    rateLimit({
+    trafficLimit('stepUp', {
         windowMs: 15 * 60 * 1000,
         max: process.env.NODE_ENV === 'production' ? 8 : 80,
         standardHeaders: true,
@@ -90,7 +90,7 @@ router.post(
 );
 
 const { inspectStaff, acceptStaff } = require('../services/staff/invitations');
-const invitationLimiter = rateLimit({
+const invitationLimiter = trafficLimit('invitationLimiter', {
     windowMs: 15 * 60 * 1000,
     max: process.env.NODE_ENV === 'production' ? 10 : 200,
     standardHeaders: true, legacyHeaders: false,
@@ -103,7 +103,7 @@ router.post('/support-invitations/accept', invitationLimiter, acceptSupportInvit
 // Retire old path proofs without disclosing whether they were ever valid.
 router.get('/support-invitations/:token', (_req, res) => res.status(404).json({ error: 'Request a new invitation.' }));
 
-const recoveryLimit = rateLimit({
+const recoveryLimit = trafficLimit('recoveryLimit', {
     windowMs: 15 * 60 * 1000,
     max: 60,
     standardHeaders: true,

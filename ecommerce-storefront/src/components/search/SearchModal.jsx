@@ -17,7 +17,7 @@ export default function SearchModal({
     const [query, setQuery] = useState("");
     const {theme} = useStorefrontTheme();
     const atelier = getStorefrontPresentationVariant(theme) === 'atelier-editorial';
-    const dialogRef = useAtelierDialog({enabled: atelier, open: isOpen, onClose});
+    const dialogRef = useAtelierDialog({enabled: true, open: isOpen, onClose});
 
     useEffect(() => {
         if (!isOpen) {
@@ -60,7 +60,7 @@ export default function SearchModal({
     if (!isOpen) return null;
 
     return (
-        <div ref={dialogRef} data-atelier-dialog={atelier ? "search" : undefined} role={atelier ? "dialog" : undefined} aria-modal={atelier || undefined} aria-label={atelier ? "Search products" : undefined} className="fixed inset-0 z-[100] flex items-start justify-center bg-slate-950/65 p-3 backdrop-blur-sm sm:p-4">
+        <div ref={dialogRef} data-atelier-dialog={atelier ? "search" : undefined} role="dialog" aria-modal="true" aria-label="Search products" className="fixed inset-0 z-[100] flex items-start justify-center bg-slate-950/65 p-3 backdrop-blur-sm sm:p-4">
             <div className="mt-4 w-full max-w-3xl overflow-hidden rounded-[1.75rem] border border-white/20 bg-white shadow-2xl shadow-slate-950/30 sm:mt-10">
 
                 {/* Header */}
@@ -70,9 +70,8 @@ export default function SearchModal({
                     </div>
 
                     <input
-                        autoFocus
                         type="text"
-                        aria-label={atelier ? 'Search products' : undefined}
+                        aria-label="Search products"
                         placeholder="Search products, categories, descriptions..."
                         value={query}
                         onChange={(e) => setQuery(e.target.value)}

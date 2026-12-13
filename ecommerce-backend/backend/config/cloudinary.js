@@ -179,6 +179,7 @@ class CloudinaryMulterStorage {
             try {
                 if (truncated) return cb(Object.assign(new Error('Uploaded file exceeds the size limit'), { code: 'LIMIT_FILE_SIZE' }));
                 const buffer = Buffer.concat(chunks);
+                chunks.length = 0;
                 if (this.bufferValidator && !await this.bufferValidator(buffer, file, req)) {
                     return cb(new Error('Uploaded file content does not match an allowed media format'));
                 }
@@ -367,14 +368,9 @@ const catalogImageUpload = multer({
     }
 });
 
-const streamUpload = (buffer, options) => new Promise((resolve, reject) => {
-    const stream = cloudinary.uploader.upload_stream(options, (error, result) => {
-        if (error) return reject(error);
-        resolve(result);
-    });
-
-    stream.end(buffer);
-});
+const streamUpload = require('../middlewares/uploadAdmission').uploadStream(
+    (options, callback) => cloudinary.uploader.upload_stream(options, callback)
+);
 
 const uploadDraftProductImage = async (file, target, recordIntent) => {
     if (!file.mimetype.startsWith('image/') || !await validateProductMediaBuffer(file.buffer, file)) {

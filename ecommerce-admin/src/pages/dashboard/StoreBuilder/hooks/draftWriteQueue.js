@@ -20,7 +20,7 @@ export function createDraftWriteQueue({ save, remove, initialVersion = null }) {
                 return result;
             });
         },
-        async pause() { paused = true; generation += 1; await tail; },
+        async pause() { paused = true; generation += 1; await tail; return version; },
         resume() { if (!closed) paused = false; },
         resetVersion(next) { version = next ?? null; },
         async clear({ clearServer = true } = {}) {

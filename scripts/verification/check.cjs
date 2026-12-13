@@ -37,7 +37,7 @@ for (const key of ['PATH', 'SystemRoot', 'TEMP', 'TMP', 'TMPDIR', 'HOME', 'USERP
 const api = 'http://127.0.0.1:1/api';
 Object.assign(env, {
     CI: 'true', NEXT_TELEMETRY_DISABLED: '1', NEXT_FONT_GOOGLE_MOCKED_RESPONSES: path.join(__dirname, 'google-fonts.cjs'),
-    API_URL: api, NEXT_PUBLIC_API_URL: api, VITE_API_URL: api,
+    NEXT_PUBLIC_PLATFORM_DOMAIN: 'scaleup.codes', API_URL: api, NEXT_PUBLIC_API_URL: api, VITE_API_URL: api,
     HTTP_PROXY: 'http://127.0.0.1:1', HTTPS_PROXY: 'http://127.0.0.1:1', NO_PROXY: 'localhost,127.0.0.1,::1',
     NODE_OPTIONS: '--require "' + path.join(__dirname, 'local-only.cjs').replaceAll('\\', '/') + '"'
 });

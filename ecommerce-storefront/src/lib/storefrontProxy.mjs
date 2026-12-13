@@ -1,3 +1,4 @@
+import { platformDomain } from './deployment.mjs';
 import crypto from 'node:crypto';
 
 const storeReads = [
@@ -54,7 +55,7 @@ export function proxyTarget(request, path, base) {
     const rawHost = request.headers.get('host')?.toLowerCase();
     const hostname = parseStorefrontHost(rawHost);
     const forwarded = request.headers.get('x-forwarded-host');
-    const rootDomain = process.env.NEXT_PUBLIC_PLATFORM_DOMAIN || 'scaleup.codes';
+    const rootDomain = platformDomain();
     const root = [rootDomain, 'www.' + rootDomain, 'shop.' + rootDomain, 'localhost'].includes(hostname);
     if (!hostname || (forwarded !== null && forwarded.toLowerCase() !== rawHost) ||
         !allowedPath(request.method, path, root)) return null;

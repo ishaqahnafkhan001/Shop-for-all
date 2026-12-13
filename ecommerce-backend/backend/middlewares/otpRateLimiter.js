@@ -1,4 +1,5 @@
-const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
+const { ipKeyGenerator } = require('express-rate-limit');
+const { trafficLimit } = require('./trafficLimit');
 
 const getIdentifier = (req) => (
     req.body?.phone ||
@@ -8,7 +9,7 @@ const getIdentifier = (req) => (
     ''
 );
 
-const otpRateLimiter = rateLimit({
+const otpRateLimiter = trafficLimit('otpRateLimiter', {
     windowMs: 15 * 60 * 1000,
     max: process.env.NODE_ENV === 'production' ? 12 : 120,
     standardHeaders: true,

@@ -69,7 +69,7 @@ export function useAutosaveRecovery({ shopKey, enabled, currentSnapshot, theme,
 
     const pause = async () => {
         window.clearTimeout(timerRef.current);
-        await queueRef.current?.pause();
+        return (await queueRef.current?.pause()) ?? null;
     };
     const clearRecovery = async ({ clearServer = true } = {}) => {
         window.clearTimeout(timerRef.current);

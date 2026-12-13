@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 
-// Only an opted-in Atelier dialog uses this presentation-level focus boundary.
+// Shared keyboard boundary for opted-in dialogs across all themes.
 // It owns no authentication, OTP, upload or request state.
 export function useAtelierDialog({
   enabled,
@@ -32,6 +32,10 @@ export function useAtelierDialog({
     const firstInput = dialog.querySelector('input:not([disabled]):not([type="checkbox"]):not([type="file"]),textarea:not([disabled])');
     (firstInput || focusable()[0])?.focus();
     const keydown = event => {
+      if (event.key === 'Tab' && actions.current.busy && !focusable().length) {
+        event.preventDefault();
+        return;
+      }
       if (event.key === 'Escape') {
         event.preventDefault();
         event.stopPropagation();
@@ -64,5 +68,10 @@ export function useAtelierDialog({
       if (previous?.isConnected) previous.focus();
     };
   }, [enabled, open]);
+  // The code field appears after an asynchronous transition within the
+  // existing dialog. Move focus once the disabled state is lifted.
+  useEffect(() => {
+    if (enabled && open && !busy) dialogRef.current?.querySelector('input[autocomplete="one-time-code"]:not([disabled])')?.focus();
+  }, [enabled, open, busy]);
   return dialogRef;
 }

@@ -630,7 +630,7 @@ test('active OTP dialog exposes resend states, sanitizes pasted input and preser
     setOtp: v => {
       value = v;
     }
-  });
+  }).props.render();
   find(node, n => n.props?.id === 'checkout-modal-otp').props.onChange({
     target: {
       value: '12a3456z'
@@ -641,7 +641,7 @@ test('active OTP dialog exposes resend states, sanitizes pasted input and preser
     ...base,
     presentationVariant: 'default',
     sending: true
-  });
+  }).props.render();
   let enabled = 0;
   walk(busy, n => {
     if (n.type === 'button' && !n.props.disabled) enabled++;

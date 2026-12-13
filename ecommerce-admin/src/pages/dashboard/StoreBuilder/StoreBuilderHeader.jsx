@@ -75,7 +75,7 @@ export const StoreBuilderHeader = ({
     };
 
     return (
-        <header data-builder-header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
+        <header data-builder-header className="sticky top-0 z-50 border-b border-slate-200 bg-white/95 backdrop-blur">
             <div className="mx-auto flex max-w-[1800px] flex-wrap items-center justify-between gap-3 px-4 py-3">
                 <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">

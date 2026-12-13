@@ -1,12 +1,6 @@
 import { parseStorefrontHost, signedHost } from './storefrontProxy.mjs';
 
-const getBackendApiUrl = () => {
-    const configuredUrl = process.env.API_URL || process.env.NEXT_PUBLIC_API_URL;
-
-    if (configuredUrl) return configuredUrl.replace(/\/$/, '');
-    if (process.env.NODE_ENV === 'production') return 'https://api.scaleup.codes/api';
-    return 'http://localhost:4000/api';
-};
+import { backendApiUrl as getBackendApiUrl, platformDomain as configuredDomain } from './deployment.mjs';
 
 const buildUrl = (path, params = {}) => {
     const url = new URL(`${getBackendApiUrl()}${path}`);
@@ -46,16 +40,13 @@ const isCustomDomainHost = (host = '') => {
     if (!cleanHost) return false;
     if (cleanHost === 'localhost' || cleanHost === '127.0.0.1') return false;
     if (cleanHost.endsWith('.localhost')) return false;
-    if (cleanHost === 'scaleup.codes' || cleanHost.endsWith('.scaleup.codes')) return false;
+    if (cleanHost === configuredDomain() || cleanHost.endsWith('.' + configuredDomain())) return false;
     return cleanHost.includes('.');
 };
 
 export const getStorefrontPlanRedirectUrl = (error, pathname = '/') => {
     if (error?.body?.code !== 'CUSTOM_DOMAIN_PLAN_INACTIVE') return '';
-    const platformDomain = String(process.env.NEXT_PUBLIC_PLATFORM_DOMAIN || 'scaleup.codes')
-        .trim()
-        .toLowerCase()
-        .replace(/^\.+|\.+$/g, '');
+    const platformDomain = configuredDomain();
     const host = String(error?.body?.platformHost || '').trim().toLowerCase();
     if (!platformDomain || (host !== platformDomain && !host.endsWith(`.${platformDomain}`))) return '';
     const safePath = String(pathname || '/').startsWith('/') && !String(pathname).startsWith('//')

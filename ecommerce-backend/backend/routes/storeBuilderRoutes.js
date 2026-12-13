@@ -1,6 +1,6 @@
 const { blockBillingSuspendedShop } = require('../middlewares/billingGate');
 const express = require('express');
-const rateLimit = require('express-rate-limit');
+const { trafficLimit } = require('../middlewares/trafficLimit');
 const router = express.Router();
 
 const { protect } = require('../middlewares/auth');
@@ -32,21 +32,21 @@ const {
 } = require('../controllers/storeBuilderController');
 const { checkVendorCustomDomainDns } = require('../controllers/customDomainController');
 
-const storeBuilderWriteLimiter = rateLimit({
+const storeBuilderWriteLimiter = trafficLimit('storeBuilderWriteLimiter', {
     windowMs: 5 * 60 * 1000,
     limit: 60,
     standardHeaders: true,
     legacyHeaders: false,
     message: { success: false, code: 'RATE_LIMITED', error: 'Too many Store Builder changes. Please wait a moment.' }
 });
-const storeBuilderUploadLimiter = rateLimit({
+const storeBuilderUploadLimiter = trafficLimit('storeBuilderUploadLimiter', {
     windowMs: 15 * 60 * 1000,
     limit: 80,
     standardHeaders: true,
     legacyHeaders: false,
     message: { success: false, code: 'RATE_LIMITED', error: 'Too many Store Builder uploads. Please try again later.' }
 });
-const storeBuilderAiLimiter = rateLimit({
+const storeBuilderAiLimiter = trafficLimit('storeBuilderAiLimiter', {
     windowMs: 15 * 60 * 1000,
     limit: 12,
     standardHeaders: true,

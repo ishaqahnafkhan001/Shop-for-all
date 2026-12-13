@@ -2,7 +2,7 @@ const { existingOrder } = require('../services/billing/orderAccess');
 const express = require('express');
 const router = express.Router();
 const multer = require('multer');
-const rateLimit = require('express-rate-limit');
+const { trafficLimit } = require('../middlewares/trafficLimit');
 
 // =========================
 // Middlewares
@@ -340,7 +340,7 @@ const productAiImageUpload = (req, res, next) => {
         next();
     });
 };
-const productAiLimiter = rateLimit({
+const productAiLimiter = trafficLimit('productAiLimiter', {
     windowMs: 15 * 60 * 1000,
     max: process.env.NODE_ENV === 'production' ? 30 : 120,
     standardHeaders: true,
@@ -350,7 +350,7 @@ const productAiLimiter = rateLimit({
         message: 'Too many AI suggestion requests. Please try again later.'
     }
 });
-const brandingMutationLimiter = rateLimit({
+const brandingMutationLimiter = trafficLimit('brandingMutationLimiter', {
     windowMs: 15 * 60 * 1000,
     max: 30,
     standardHeaders: true,

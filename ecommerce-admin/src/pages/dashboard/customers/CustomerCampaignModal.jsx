@@ -1,16 +1,16 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { submitCampaign } from './campaignOperation.mjs';
 import { X } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import API from '../../../api/api';
 
 const CustomerCampaignModal = ({
-    isOpen,
+    isOpen, shopId, userId,
     onClose,
     mode = 'plain',
     recipientCount = 0,
     shopName = 'Your store'
 }) => {
-    const attempt = useRef(null);
     const [subject, setSubject] = useState('');
     const [message, setMessage] = useState('');
     const [productId, setProductId] = useState('');
@@ -90,24 +90,20 @@ const CustomerCampaignModal = ({
             const endpoint = mode === 'product'
                 ? '/admin/customers/product-email-campaigns'
                 : '/admin/customers/email-campaigns';
-            const signature = JSON.stringify([mode, subject, message, productId]);
-            if (attempt.current?.signature !== signature) {
-                attempt.current = { signature, id: crypto.randomUUID() };
-            }
-            const response = await API.post(endpoint, {
-                operationId: attempt.current.id,
-                subject,
-                message,
-                ...(mode === 'product' ? { productId } : {})
-            });
-            attempt.current = null;
+            const response = await submitCampaign(
+                { shopId, userId, mode, subject, message, productId },
+                operationId => API.post(endpoint, {
+                    operationId, subject, message,
+                    ...(mode === 'product' ? { productId } : {})
+                })
+            );
             toast.success(`Campaign queued for ${response.data?.data?.recipientCount ?? 0} consented customers.`);
             API.get('/admin/customers/email-campaigns').then(({ data }) => {
                 setCampaigns(data.data || []);
                 setEligibleCount(data.eligibleRecipientCount ?? 0);
             }).catch(() => setHistoryError('Campaign queued; refresh history to see progress.'));
         } catch (error) {
-            toast.error(error.response?.data?.error || 'Failed to queue email campaign.');
+            toast.error(error.response?.data?.error || 'Check campaign history. Retry the same text in this browser only after checking the outcome.');
         } finally {
             setSending(false);
         }

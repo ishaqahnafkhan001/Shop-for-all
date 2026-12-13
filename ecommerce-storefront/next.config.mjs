@@ -1,5 +1,11 @@
+import { backendApiUrl, platformDomain } from './src/lib/deployment.mjs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+
+if (process.env.NODE_ENV === 'production') {
+  backendApiUrl()
+  platformDomain()
+}
 
 const projectRoot = path.dirname(fileURLToPath(import.meta.url))
 const workspaceRoot = path.resolve(projectRoot, '..')

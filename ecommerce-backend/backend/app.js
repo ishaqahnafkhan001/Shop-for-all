@@ -5,7 +5,7 @@ const express = require('express');
 const cookieParser = require('cookie-parser');
 const cors = require('cors');
 const helmet = require('helmet');
-const rateLimit = require('express-rate-limit');
+const { trafficLimit } = require('./middlewares/trafficLimit');
 
 const connectDB = require('./config/db');
 
@@ -51,7 +51,7 @@ const buildInfo = {
 
 const isProduction = process.env.NODE_ENV === 'production';
 
-const generalLimiter = rateLimit({
+const generalLimiter = trafficLimit('generalLimiter', {
     windowMs: 15 * 60 * 1000,
     max: isProduction ? 1000 : 5000,
     standardHeaders: true,
@@ -59,7 +59,7 @@ const generalLimiter = rateLimit({
     message: req => ({ success: false, code: 'RATE_LIMITED', requestId: req.id, error: 'Too many requests. Please try again later.' })
 });
 
-const authLimiter = rateLimit({
+const authLimiter = trafficLimit('authLimiter', {
     windowMs: 15 * 60 * 1000,
     max: isProduction ? 30 : 300,
     // Session restoration and CSRF token reads already have the general API limit.
@@ -72,7 +72,7 @@ const authLimiter = rateLimit({
     }
 });
 
-const publicWriteLimiter = rateLimit({
+const publicWriteLimiter = trafficLimit('publicWriteLimiter', {
     windowMs: 15 * 60 * 1000,
     max: isProduction ? 60 : 600,
     standardHeaders: true,
@@ -108,6 +108,7 @@ app.use(requestContext);
 app.use(helmet());
 app.use(boundary.headers);
 app.use(cors(boundary.cors));
+app.use(require('./middlewares/uploadAdmission').uploadAdmission());
 app.use(express.json({
     limit: '1mb',
     verify: (req, res, body) => {
@@ -129,7 +130,7 @@ app.get('/api/health', readiness);
 app.get('/api/ready', readiness);
 async function readiness(req, res) {
     res.set('Cache-Control', 'no-store');
-    if (!await databaseReady()) return res.status(503).json({ success: false, status: 'unavailable' });
+    if (!await databaseReady() || !await require('./middlewares/trafficLimit').quotaReady()) return res.status(503).json({ success: false, status: 'unavailable' });
     return res.status(200).json({
         success: true,
         status: 'ok',
@@ -147,7 +148,8 @@ app.use('/api/auth', authLimiter, authRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/storefront', storefrontRoutes);
 app.use('/api/public', publicWriteLimiter, publicRoutes);
-app.use('/api/public/marketing', publicWriteLimiter, marketingRoutes);
+// The parent /api/public middleware already charges this request.
+app.use('/api/public/marketing', marketingRoutes);
 app.use('/api/webhooks/resend', resendWebhookRoutes);
 app.use('/api/analytics', publicWriteLimiter, analyticsEventRoutes);
 app.use('/api/admin/inventory', inventoryRoutes);
@@ -174,11 +176,29 @@ app.get('/', (req, res) => {
 app.use((req, res) => res.status(404).json({
     success: false, code: 'ROUTE_NOT_FOUND', requestId: req.id, error: 'Route not found.'
 }));
+app.use((error, req, res, next) => {
+    if (error?.code !== 'QUOTA_UNAVAILABLE') return next(error);
+    return res.status(503).json({ success: false, code: error.code, requestId: req.id, error: 'Service unavailable.' });
+});
 app.use(errorHandler);
 
 const PORT = process.env.PORT || 5000;
 
 const startServer = async () => {
+    if (isProduction) {
+        const domain = process.env.PLATFORM_ROOT_DOMAIN;
+        if (!domain || !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(domain) ||
+            !process.env.API_HOSTS || !process.env.ADMIN_APP_URL || !process.env.PUBLIC_API_URL) {
+            throw Error('Explicit API and storefront origins required');
+        }
+        const api = new URL(process.env.PUBLIC_API_URL);
+        if (api.protocol !== 'https:' || api.username || api.password || api.port || api.search || api.hash ||
+            !['/', '/api', '/api/'].includes(api.pathname) ||
+            !process.env.API_HOSTS.split(',').map(value => value.trim()).includes(api.hostname)) {
+            throw Error('API destination mismatch');
+        }
+    }
+    if (!await require('./middlewares/trafficLimit').quotaReady()) throw Error('Shared traffic quotas unavailable');
     await connectDB();
     const host = process.env.NODE_ENV === 'development' && process.env.SFA_ISOLATED_DEV === '1' ? '127.0.0.1' : '0.0.0.0';
     app.listen(PORT, host, () => {

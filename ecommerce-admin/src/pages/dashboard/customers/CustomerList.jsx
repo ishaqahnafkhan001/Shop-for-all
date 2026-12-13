@@ -340,6 +340,8 @@ const CustomerList = () => {
                             mode={campaignMode || 'plain'}
                             recipientCount={pagination.total}
                             shopName={user?.shopName}
+                            shopId={user?.shopId || user?.shop_id}
+                            userId={user?.id || user?._id}
                         />
                     )}
                 </Suspense>

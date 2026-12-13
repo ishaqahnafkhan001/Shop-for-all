@@ -1,7 +1,7 @@
 const Shop = require('../models/Shop');
 const cache = require('../services/cacheService');
 const { logAudit } = require('../services/auditLogService');
-const { normalizeThemeForShop } = require('../services/storeBuilder/storeBuilderService');
+const { normalizeThemeForShop, buildRevisionFilter } = require('../services/storeBuilder/storeBuilderService');
 const { PLATFORM_ROOT_DOMAIN } = require('../utils/domainUtils');
 const { cloudinary } = require('../config/cloudinary');
 
@@ -34,6 +34,8 @@ const cleanupUploadedAsset = async (file) => {
 };
 
 const serializeBasicSettings = (shop) => ({
+    expectedShopId: String(shop._id),
+    themeRevision: Number(shop.themeRevision || 0),
     shopName: shop.shopName,
     subdomain: shop.subdomain,
     platformStoreUrl: shop.subdomain
@@ -70,7 +72,7 @@ const invalidateBasicSettingsCache = shopId => Promise.all([
 exports.getBasicStoreSettings = async (req, res) => {
     try {
         const shop = await Shop.findById(req.tenantId)
-            .select('shopName subdomain theme.logoUrl theme.faviconUrl theme.footer theme.policies theme.paymentSettings')
+            .select('shopName subdomain themeRevision theme.logoUrl theme.faviconUrl theme.footer theme.policies theme.paymentSettings')
             .lean();
         if (!shop) return res.status(404).json({ success: false, error: 'Shop not found.' });
         return res.status(200).json({ success: true, data: serializeBasicSettings(shop) });
@@ -79,10 +81,27 @@ exports.getBasicStoreSettings = async (req, res) => {
     }
 };
 
+// Keep settings and the public version in one conditional write. Reusing
+// the complete theme from an older read must never undo a concurrent publish.
+const commitSettings = async (shop, updates, body = {}) => {
+    const revision = Number(shop.themeRevision || 0);
+    if ((body.expectedShopId !== undefined && String(body.expectedShopId) !== String(shop._id)) ||
+        (body.themeRevision !== undefined && Number(body.themeRevision) !== revision)) {
+        throw Object.assign(new Error('Store settings changed. Reload before saving.'), { statusCode: 409, code: 'THEME_CONFLICT' });
+    }
+    const result = await Shop.findOneAndUpdate(buildRevisionFilter(shop._id, revision),
+        { $set: updates, $inc: { themeRevision: 1 } },
+        { returnDocument: 'after', runValidators: true }).select('shopName subdomain theme themeRevision').lean();
+    if (!result) throw Object.assign(new Error('Store settings changed. Reload before saving.'), {
+        statusCode: 409, code: 'THEME_CONFLICT'
+    });
+    return result;
+};
+
 exports.updateBasicStoreSettings = async (req, res) => {
     try {
         const shop = await Shop.findById(req.tenantId)
-            .select('shopName subdomain theme');
+            .select('shopName subdomain theme themeRevision searchAliases').lean();
         if (!shop) return res.status(404).json({ success: false, error: 'Shop not found.' });
 
         const before = serializeBasicSettings(shop);
@@ -136,18 +155,20 @@ exports.updateBasicStoreSettings = async (req, res) => {
             paymentSettings: shop.theme?.paymentSettings?.toObject?.() ?? shop.theme?.paymentSettings
         };
 
-        shop.shopName = incomingName;
-        shop.theme = await normalizeThemeForShop(mergedTheme, shop);
-        await shop.save();
+        const updated = await commitSettings(shop, {
+            shopName: incomingName,
+            searchAliases: shop.searchAliases || [],
+            theme: await normalizeThemeForShop(mergedTheme, { ...shop, shopName: incomingName })
+        }, payload);
         await invalidateBasicSettingsCache(shop._id);
-        const after = serializeBasicSettings(shop);
+        const after = serializeBasicSettings(updated);
         await logAudit({
             req,
             shop_id: shop._id,
             action: 'shop.basic_settings_updated',
             entityType: 'Shop',
             entityId: shop._id,
-            entityLabel: shop.shopName,
+            entityLabel: updated.shopName,
             before,
             after
         });
@@ -166,12 +187,13 @@ exports.updateBasicStoreSettings = async (req, res) => {
 };
 
 exports.uploadBasicStoreBrandAsset = async (req, res) => {
+    let writeStarted = false;
     try {
         if (!req.file?.path) {
             return res.status(400).json({ success: false, error: 'A logo or icon file is required.' });
         }
         const target = req.body?.target === 'favicon' ? 'faviconUrl' : 'logoUrl';
-        const shop = await Shop.findById(req.tenantId).select('shopName subdomain theme');
+        const shop = await Shop.findById(req.tenantId).select('shopName subdomain theme themeRevision searchAliases').lean();
         if (!shop) {
             await cleanupUploadedAsset(req.file);
             return res.status(404).json({ success: false, error: 'Shop not found.' });
@@ -181,8 +203,9 @@ exports.uploadBasicStoreBrandAsset = async (req, res) => {
             ...(shop.theme?.toObject ? shop.theme.toObject() : shop.theme || {}),
             [target]: req.file.path
         };
-        shop.theme = await normalizeThemeForShop(mergedTheme, shop);
-        await shop.save();
+        const theme = await normalizeThemeForShop(mergedTheme, shop);
+        writeStarted = true;
+        const updated = await commitSettings(shop, { theme }, req.body);
         await invalidateBasicSettingsCache(shop._id);
         await logAudit({
             req,
@@ -196,11 +219,12 @@ exports.uploadBasicStoreBrandAsset = async (req, res) => {
         return res.status(200).json({
             success: true,
             message: target === 'faviconUrl' ? 'Browser icon updated.' : 'Store logo updated.',
-            data: serializeBasicSettings(shop)
+            data: serializeBasicSettings(updated)
         });
     } catch (error) {
-        await cleanupUploadedAsset(req.file);
-        return res.status(400).json({
+        // A lost acknowledgement may already have made this asset public.
+        if (!writeStarted || error.code === 'THEME_CONFLICT') await cleanupUploadedAsset(req.file);
+        return res.status(error.statusCode || 400).json({
             success: false,
             error: error.message || 'Unable to upload this brand asset.'
         });

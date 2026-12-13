@@ -1,5 +1,5 @@
 const express = require('express');
-const rateLimit = require('express-rate-limit');
+const { trafficLimit } = require('../middlewares/trafficLimit');
 const { protect } = require('../middlewares/auth');
 const { authorize } = require('../middlewares/role');
 const { supportUpload } = require('../middlewares/privateUploads');
@@ -16,7 +16,7 @@ const {
 
 const router = express.Router();
 
-const supportWriteLimiter = rateLimit({
+const supportWriteLimiter = trafficLimit('supportWriteLimiter', {
     windowMs: 15 * 60 * 1000,
     max: process.env.NODE_ENV === 'production' ? 30 : 300,
     standardHeaders: true,

@@ -1,5 +1,5 @@
 const express = require('express');
-const rateLimit = require('express-rate-limit');
+const { trafficLimit } = require('../middlewares/trafficLimit');
 const router = express.Router();
 const {
     requirePlatformPermission,
@@ -22,7 +22,7 @@ const {
     runSuperAdminBillingLifecycleCheck
 } = require('../controllers/billingController');
 
-const sensitiveBillingLimiter = rateLimit({
+const sensitiveBillingLimiter = trafficLimit('sensitiveBillingLimiter', {
     windowMs: 15 * 60 * 1000,
     max: process.env.NODE_ENV === 'production' ? 60 : 600,
     standardHeaders: true,

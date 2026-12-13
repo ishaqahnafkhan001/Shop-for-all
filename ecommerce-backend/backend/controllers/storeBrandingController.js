@@ -167,7 +167,7 @@ exports.updateStoreBranding = async (req, res) => {
                     'branding.updatedAt': now,
                     'branding.updatedBy': req.user?._id || req.user?.id || null
                 },
-                $inc: { 'branding.version': 1 }
+                $inc: { 'branding.version': 1, themeRevision: 1 }
             },
             { new: true, runValidators: true }
         ).select(BRANDING_SELECT).lean();
@@ -260,7 +260,7 @@ exports.uploadStoreBrandingAsset = async (req, res) => {
                     'branding.updatedAt': now,
                     'branding.updatedBy': req.user?._id || req.user?.id || null
                 },
-                $inc: { 'branding.version': 1 }
+                $inc: { 'branding.version': 1, themeRevision: 1 }
             },
             { new: true, runValidators: true }
         ).select(BRANDING_SELECT).lean();
@@ -341,7 +341,7 @@ exports.removeStoreBrandingAsset = async (req, res) => {
                     'branding.updatedAt': new Date(),
                     'branding.updatedBy': req.user?._id || req.user?.id || null
                 },
-                $inc: { 'branding.version': 1 }
+                $inc: { 'branding.version': 1, themeRevision: 1 }
             },
             { new: true, runValidators: true }
         ).select(BRANDING_SELECT).lean();
@@ -410,7 +410,7 @@ exports.resetStoreBranding = async (req, res) => {
                     'branding.updatedAt': new Date(),
                     'branding.updatedBy': req.user?._id || req.user?.id || null
                 },
-                $inc: { 'branding.version': 1 }
+                $inc: { 'branding.version': 1, themeRevision: 1 }
             },
             { new: true, runValidators: true }
         ).select(BRANDING_SELECT).lean();

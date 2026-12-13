@@ -204,7 +204,7 @@ const getStoreBuilderBootstrap = async ({ shopId }) => {
             ? Review.find({ shop_id: shop._id, rating: 5, _id: { $in: selectedReviewIds }, ...Review.getEligibilityQuery() }).select('_id product_id name rating comment createdAt').lean()
             : [],
         getSeoStatistics(shop._id),
-        StoreBuilderRevision.find({ shop_id: shop._id }).select('revision publishedByName source restoredFromRevision changeSummary createdAt').sort({ revision: -1 }).limit(10).lean(),
+        StoreBuilderRevision.find({ shop_id: shop._id }).select('revision publishedByName source changeScope restoredFromRevision changeSummary createdAt').sort({ revision: -1 }).limit(10).lean(),
         getShopPlanAccess(shop)
     ]);
 
@@ -329,10 +329,9 @@ const createRevisionRecord = async ({ shop, revision, req, source, changeScope, 
     return record;
 };
 
-const supportsTransactions = () => {
-    const topologyType = mongoose.connection?.client?.topology?.description?.type;
-    return ['ReplicaSetWithPrimary', 'Sharded'].includes(topologyType);
-};
+// Direct connections to a replica set report topology "Single" even when
+// transactions are supported. Never fall back to partial writes on a live DB.
+const supportsTransactions = () => Boolean(mongoose.connection?.client);
 
 const publishStoreBuilder = async ({
     shopId,
@@ -342,6 +341,7 @@ const publishStoreBuilder = async ({
     customDomain,
     storewideDiscount,
     expectedRevision,
+    expectedDraftUpdatedAt,
     source = 'publish',
     changeScope = 'storefront',
     restoredFromRevision = null,
@@ -380,6 +380,15 @@ const publishStoreBuilder = async ({
         changeSummary.push({ area: 'SEO', message: 'Store search aliases changed.' });
     }
     const publishWarnings = [];
+    // Absent versions come from older clients. Never remove a different snapshot
+    // on their behalf. A current client explicitly declares no draft or its token.
+    const draftFilter = expectedDraftUpdatedAt === undefined ? {
+        shop_id: shopId, basedOnRevision: expected,
+        theme: normalizedTheme, searchAliases: aliasResult.aliases,
+        storewideDiscount: Number(storewideDiscount ?? current.storewideDiscount ?? 0),
+        'customDomain.domain': customDomain?.domain || null
+    } : { ...draftWriteFilter(shopId, expectedDraftUpdatedAt), basedOnRevision: expected };
+    let revisionRecord;
     const update = {
         theme: normalizedTheme,
         searchAliases: aliasResult.aliases,
@@ -412,7 +421,7 @@ const publishStoreBuilder = async ({
             throw error;
         }
         try {
-            await createRevisionRecord({
+            revisionRecord = await createRevisionRecord({
                 shop: savedShop,
                 revision,
                 req,
@@ -496,32 +505,38 @@ const publishStoreBuilder = async ({
             throw error;
         }
 
-        const draftCleanup = draftCleanupScope === 'seo'
-            ? StoreBuilderDraft.updateOne(
-                { shop_id: shopId },
-                {
-                    $set: {
-                        'theme.seo': normalizedTheme.seo || {},
-                        searchAliases: aliasResult.aliases,
-                        basedOnRevision: revision,
-                        updatedBy: getActorId(req)
-                    }
-                }
-            )
-            : StoreBuilderDraft.deleteOne({ shop_id: shopId });
-        if (session) {
-            await draftCleanup.session(session);
+        if (expectedDraftUpdatedAt === null) {
+            // An insert racing this snapshot stays intact. A pre-existing draft
+            // must be resolved before publishing an editor that never loaded it.
+            if (session && await StoreBuilderDraft.findOne({ shop_id: shopId }).select('_id').session(session).lean()) {
+                throw draftConflict();
+            }
         } else {
-            try {
-                await draftCleanup;
-            } catch (error) {
-                publishWarnings.push('DRAFT_CLEANUP_PENDING');
-                logger.warn('store_builder_draft_cleanup_pending', {
-                    shopId,
-                    revision,
-                    requestId: req?.id,
-                    error
-                });
+            const nextStamp = new Date(Math.max(Date.now(), new Date(expectedDraftUpdatedAt || 0).getTime() + 1));
+            const seoOnly = draftCleanupScope === 'seo';
+            const draftCleanup = seoOnly
+                ? StoreBuilderDraft.updateOne(draftFilter, { $set: {
+                    'theme.seo': normalizedTheme.seo || {},
+                    searchAliases: aliasResult.aliases,
+                    basedOnRevision: revision,
+                    updatedBy: getActorId(req),
+                    updatedAt: nextStamp
+                } }, { timestamps: false })
+                : StoreBuilderDraft.deleteOne(draftFilter);
+            if (session) {
+                const result = await draftCleanup.session(session);
+                const matched = seoOnly ? result.matchedCount : result.deletedCount;
+                if (expectedDraftUpdatedAt !== undefined && matched !== 1) throw draftConflict();
+                if (!matched && await StoreBuilderDraft.findOne({ shop_id: shopId }).select('_id').session(session).lean()) {
+                    publishWarnings.push('DRAFT_PRESERVED');
+                }
+            } else {
+                try {
+                    await draftCleanup;
+                } catch (error) {
+                    publishWarnings.push('DRAFT_CLEANUP_PENDING');
+                    logger.warn('store_builder_draft_cleanup_pending', { shopId, revision, requestId: req?.id, error });
+                }
             }
         }
         savedShop.theme = normalizeTheme(toJsonSafeTheme(savedShop.theme));
@@ -564,41 +579,52 @@ const publishStoreBuilder = async ({
     const access = await getShopPlanAccess(savedShop);
     return {
         ...savedShop,
+        revisionRecord: {
+            _id: revisionRecord._id, revision, source, changeScope, restoredFromRevision,
+            createdAt: revisionRecord.createdAt, publishedByName: revisionRecord.publishedByName, changeSummary
+        },
         planAccess: safePlanAccess(access),
         changeSummary,
         warnings: publishWarnings
     };
 };
 
-const restoreStoreBuilderRevision = async ({ shopId, revisionId, expectedRevision, req }) => {
+const resolveStoreBuilderRevision = async ({ shopId, revisionId }) => {
     const revision = await StoreBuilderRevision.findOne({ _id: revisionId, shop_id: shopId }).lean();
     if (!revision) return null;
-    let theme = revision.theme;
-    let customDomain = revision.customDomain;
-    let storewideDiscount = revision.storewideDiscount;
-    let draftCleanupScope = 'all';
-    if (revision.changeScope === 'homepage-seo') {
-        const current = await Shop.findById(shopId).select('theme customDomain storewideDiscount').lean();
-        if (!current) return null;
-        theme = {
-            ...(current.theme || {}),
-            seo: revision.theme?.seo || {}
-        };
-        customDomain = current.customDomain;
-        storewideDiscount = current.storewideDiscount;
-        draftCleanupScope = 'seo';
+    const current = await Shop.findById(shopId).select('theme themeRevision customDomain storewideDiscount shopName').lean();
+    if (!current) return null;
+    const seoOnly = revision.changeScope === 'homepage-seo';
+    if (seoOnly && !(await getShopPlanAccess(shopId)).features?.homepageSeo) {
+        throw Object.assign(new Error('Homepage SEO access is required for this revision.'), {
+            code: 'HOMEPAGE_SEO_ACCESS_REQUIRED', statusCode: 403
+        });
     }
+    // A historical snapshot cannot re-establish domain ownership or DNS verification.
+    return {
+        ...revision,
+        theme: seoOnly ? normalizeTheme({ ...current.theme, seo: revision.theme?.seo || {} }) : revision.theme,
+        customDomain: current.customDomain || {},
+        storewideDiscount: seoOnly ? current.storewideDiscount : revision.storewideDiscount,
+        basedOnRevision: Number(current.themeRevision || 0)
+    };
+};
+
+const restoreStoreBuilderRevision = async ({ shopId, revisionId, expectedRevision, expectedDraftUpdatedAt, req }) => {
+    const revision = await resolveStoreBuilderRevision({ shopId, revisionId });
+    if (!revision) return null;
     return publishStoreBuilder({
         shopId,
         req,
-        theme,
+        theme: revision.theme,
         searchAliases: revision.searchAliases,
-        customDomain,
-        storewideDiscount,
-        expectedRevision,
+        customDomain: revision.customDomain,
+        storewideDiscount: revision.storewideDiscount,
+        expectedRevision: expectedRevision ?? revision.basedOnRevision,
+        expectedDraftUpdatedAt,
         source: 'restore',
         changeScope: revision.changeScope || 'storefront',
-        draftCleanupScope,
+        draftCleanupScope: revision.changeScope === 'homepage-seo' ? 'seo' : 'all',
         restoredFromRevision: revision.revision,
         audit: {
             action: 'store_builder.revision_restored',
@@ -621,5 +647,7 @@ module.exports = {
     getStoreBuilderBootstrap,
     saveStoreBuilderDraft,
     publishStoreBuilder,
+    resolveStoreBuilderRevision,
+    buildRevisionFilter,
     restoreStoreBuilderRevision
 };

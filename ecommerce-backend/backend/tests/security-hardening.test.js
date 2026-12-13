@@ -1048,7 +1048,7 @@ test('storefront conversion UX keeps recommendations tenant-scoped and checkout 
     assert.doesNotMatch(checkoutPage, /Please verify your phone number before placing the order/);
     let verified = 0, prevented = 0, stopped = 0;
     const otpProps = { open: true, state: 'otp_input', otp: '123456', onVerifyCode: () => verified++ };
-    const modal = ui.CheckoutOtpModal(otpProps);
+    const modal = ui.CheckoutOtpModal(otpProps).props.render();
     modal.props.children.props.onSubmit({ preventDefault: () => prevented++, stopPropagation: () => stopped++ });
     assert.equal(verified, 1); assert.equal(prevented, 1); assert.equal(stopped, 1);
     const otpHtml = ui.render(ui.CheckoutOtpModal, otpProps);

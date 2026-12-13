@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 
-const PLATFORM_DOMAIN = 'scaleup.codes';
+import { platformDomain } from './lib/deployment.mjs';
+
+const PLATFORM_DOMAIN = platformDomain();
 const RESERVED_HOSTS = new Set([
     PLATFORM_DOMAIN,
     `www.${PLATFORM_DOMAIN}`,

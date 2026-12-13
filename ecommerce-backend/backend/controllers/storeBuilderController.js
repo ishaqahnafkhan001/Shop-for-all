@@ -34,6 +34,7 @@ const { logAudit } = require('../services/auditLogService');
 const {
     getStoreBuilderBootstrap,
     publishStoreBuilder,
+    resolveStoreBuilderRevision,
     restoreStoreBuilderRevision,
     saveStoreBuilderDraft
 } = require('../services/storeBuilder/storeBuilderService');
@@ -218,7 +219,8 @@ exports.updateStoreBuilderSettings = async (req, res) => {
             searchAliases,
             customDomain: nextCustomDomain,
             storewideDiscount,
-            expectedRevision,
+            expectedRevision: expectedRevision ?? Number(currentShopForPlan.themeRevision || 0),
+            expectedDraftUpdatedAt: req.body.expectedDraftUpdatedAt,
             audit: {
                 action: 'store_builder.published',
                 entityType: 'ShopTheme',
@@ -381,6 +383,7 @@ exports.getStoreBuilderSeoBootstrap = async (req, res) => {
 
 exports.saveStoreBuilderSeoDraft = async (req, res) => {
     try {
+        assertDraftTenant(req);
         const data = await saveStoreBuilderSeoDraft({
             shopId: req.tenantId,
             req,
@@ -397,6 +400,7 @@ exports.saveStoreBuilderSeoDraft = async (req, res) => {
 
 exports.deleteStoreBuilderSeoDraft = async (req, res) => {
     try {
+        assertDraftTenant(req);
         const data = await deleteStoreBuilderSeoDraft({ shopId: req.tenantId, req });
         if (!data) return res.status(404).json({ success: false, error: 'Shop not found' });
         return res.status(200).json({
@@ -411,6 +415,7 @@ exports.deleteStoreBuilderSeoDraft = async (req, res) => {
 
 exports.publishStoreBuilderSeo = async (req, res) => {
     try {
+        assertDraftTenant(req);
         const data = await publishStoreBuilderSeo({
             shopId: req.tenantId,
             req,
@@ -612,7 +617,7 @@ exports.saveStoreBuilderDraft = async (req, res) => {
             customDomain: req.body?.customDomain || {},
             storewideDiscount: req.body?.storewideDiscount,
             basedOnRevision: req.body?.basedOnRevision,
-            expectedDraftUpdatedAt: req.body?.expectedDraftUpdatedAt,
+            expectedDraftUpdatedAt: req.body?.expectedDraftUpdatedAt ?? null,
             planAccess: req.planAccess
         });
         if (!draft) return res.status(404).json({ success: false, error: 'Shop not found' });
@@ -632,8 +637,10 @@ exports.saveStoreBuilderDraft = async (req, res) => {
 exports.deleteStoreBuilderDraft = async (req, res) => {
     try {
         assertDraftTenant(req);
-        const result = await StoreBuilderDraft.deleteOne(draftWriteFilter(req.tenantId, req.body?.expectedDraftUpdatedAt));
-        if (req.body?.expectedDraftUpdatedAt !== undefined && !result.deletedCount
+        const version = req.body?.expectedDraftUpdatedAt;
+        const result = version == null ? { deletedCount: 0 } :
+            await StoreBuilderDraft.deleteOne(draftWriteFilter(req.tenantId, version));
+        if (!result.deletedCount
             && await StoreBuilderDraft.findOne({ shop_id: req.tenantId }).select('_id').lean()) throw draftConflict();
         res.status(200).json({ success: true, message: 'Draft discarded' });
     } catch (err) {
@@ -663,10 +670,11 @@ exports.getStoreBuilderRevisions = async (req, res) => {
 
 exports.getStoreBuilderRevision = async (req, res) => {
     try {
-        const revision = await StoreBuilderRevision.findOne({ _id: req.params.id, shop_id: req.tenantId }).select('-__v').lean();
+        const revision = await resolveStoreBuilderRevision({ revisionId: req.params.id, shopId: req.tenantId });
         if (!revision) return res.status(404).json({ success: false, error: 'Store Builder revision not found' });
         res.status(200).json({ success: true, data: revision });
     } catch (err) {
+        if (err.statusCode === 403) return sendStoreBuilderError(res, err, 'Access denied');
         res.status(400).json({ success: false, error: 'Invalid Store Builder revision' });
     }
 };
@@ -678,6 +686,7 @@ exports.restoreStoreBuilderRevision = async (req, res) => {
             shopId: req.tenantId,
             revisionId: req.params.id,
             expectedRevision: req.body?.expectedRevision,
+            expectedDraftUpdatedAt: req.body?.expectedDraftUpdatedAt,
             req
         });
         if (!restored) return res.status(404).json({ success: false, error: 'Store Builder revision not found' });

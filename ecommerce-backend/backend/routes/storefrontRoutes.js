@@ -5,7 +5,7 @@ const express = require('express');
 const router = express.Router();
 const deliveryRates = require('../controllers/deliveryRatesController');
 
-const rateLimit = require('express-rate-limit');
+const { trafficLimit } = require('../middlewares/trafficLimit');
 
 // =========================
 // Middlewares
@@ -70,7 +70,7 @@ const {
 } = require('../controllers/collectionController');
 
 
-const publicOrderLookupLimiter = rateLimit({
+const publicOrderLookupLimiter = trafficLimit('publicOrderLookupLimiter', {
     windowMs: 15 * 60 * 1000,
     max: process.env.NODE_ENV === 'production' ? 30 : 300,
     standardHeaders: true,
@@ -78,7 +78,7 @@ const publicOrderLookupLimiter = rateLimit({
     message: req => ({ success: false, code: 'ORDER_RATE_LIMITED', requestId: req.id, error: 'Too many order access attempts. Please try again later.' })
 });
 
-const publicOrderActionLimiter = rateLimit({
+const publicOrderActionLimiter = trafficLimit('publicOrderActionLimiter', {
     windowMs: 15 * 60 * 1000,
     max: process.env.NODE_ENV === 'production' ? 20 : 200,
     standardHeaders: true,
@@ -177,6 +177,7 @@ router.post(
     '/:subdomain/products/:id/reviews',
     resolveTenant,
     protect,
+    require('../middlewares/role').authorize('Customer'),
     addProductReview
 );
 

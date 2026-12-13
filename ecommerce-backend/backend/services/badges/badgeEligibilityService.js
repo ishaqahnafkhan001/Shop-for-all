@@ -51,7 +51,28 @@ const hasFacebookLink = (shop) => {
 
 const getReviewStats = async (shopId) => {
     const [stats] = await Review.aggregate([
-        { $match: { shop_id: shopId } },
+        { $match: { shop_id: shopId, ...Review.getEligibilityQuery(), rating: { $in: [1, 2, 3, 4, 5] } } },
+        // A legacy author or product pointer alone is not evidence of a buyer.
+        // Require the same reciprocal active membership as a new customer session.
+        { $lookup: { from: 'products', localField: 'product_id', foreignField: '_id', as: 'item',
+            pipeline: [{ $match: { shop_id: shopId, isDeleted: { $ne: true } } }, { $project: { _id: 1 } }] } },
+        { $unwind: '$item' },
+        { $lookup: { from: 'users', localField: 'user_id', foreignField: '_id', as: 'buyer',
+            pipeline: [{ $match: { shop_id: shopId, status: 'Active', role: 'Customer', checkoutGuest: { $ne: true } } },
+                { $project: { membership_id: 1, account_id: 1, email: 1 } }] } },
+        { $unwind: '$buyer' },
+        { $lookup: { from: 'shopmemberships', localField: 'buyer.membership_id', foreignField: '_id', as: 'membership',
+            pipeline: [{ $match: { shop_id: shopId, role: 'Customer', status: 'Active' } },
+                { $project: { legacyUser_id: 1, account_id: 1 } }] } },
+        { $unwind: '$membership' },
+        { $match: { $expr: { $and: [
+            { $eq: ['$membership.legacyUser_id', '$buyer._id'] },
+            { $eq: ['$membership.account_id', '$buyer.account_id'] }
+        ] } } },
+        { $lookup: { from: 'accounts', localField: 'buyer.account_id', foreignField: '_id', as: 'account',
+            pipeline: [{ $match: { status: 'Active', platformRole: 'None' } }, { $project: { email: 1 } }] } },
+        { $unwind: '$account' },
+        { $match: { $expr: { $eq: ['$account.email', '$buyer.email'] } } },
         {
             $group: {
                 _id: '$shop_id',

@@ -89,8 +89,10 @@ export function useHomepageSeo() {
     const autosaveTimer = useRef(null);
     const saveRequest = useRef(null);
 
+    const draftVersion = useRef(null);
     const hydrate = useCallback((payload) => {
         const data = payload?.data || payload;
+        draftVersion.current = data?.draft?.updatedAt ?? null;
         const publishedSeo = data?.published?.seo || {};
         const publishedAliases = data?.published?.searchAliases || [];
         const activeSeo = data?.draft?.seo || publishedSeo;
@@ -122,6 +124,7 @@ export function useHomepageSeo() {
                 data = buildLegacySeoBootstrap(fallbackResponse);
             }
             if (preserveDraft) {
+                draftVersion.current = data?.draft?.updatedAt ?? null;
                 setBootstrap(data);
                 setThemeRevision(Number(data?.themeRevision || 0));
                 setSavedSeo(data?.published?.seo || {});
@@ -165,18 +168,26 @@ export function useHomepageSeo() {
             const response = await API.put('/store-builder/admin/seo/draft', {
                 seo: draftSeo,
                 searchAliases: cleanAliases(draftAliases),
-                basedOnRevision: themeRevision
+                basedOnRevision: themeRevision,
+                expectedShopId: bootstrap?.shop?._id,
+                expectedDraftUpdatedAt: draftVersion.current
             }, { signal: controller.signal });
+            draftVersion.current = response.data.data.updatedAt;
             setDraftStatus(response.data?.data?.stale ? 'conflict' : 'saved');
             if (!quiet) toast.success('SEO draft saved');
             return response.data?.data;
         } catch (requestError) {
             if (requestError.code === 'ERR_CANCELED') return null;
+            if (requestError.response?.status === 409) {
+                setDraftStatus('conflict');
+                setConflict(requestError.response.data);
+                return null;
+            }
             setDraftStatus(typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'failed');
             if (!quiet) toast.error(requestError.response?.data?.error || 'SEO draft could not be saved.');
             return null;
         }
-    }, [bootstrap?.compatibilityMode, draftAliases, draftSeo, isDirty, themeRevision]);
+    }, [bootstrap, draftAliases, draftSeo, isDirty, themeRevision]);
 
     useEffect(() => {
         window.clearTimeout(autosaveTimer.current);
@@ -222,6 +233,8 @@ export function useHomepageSeo() {
                 };
             } else {
                 const response = await API.post('/store-builder/admin/seo/publish', {
+                    expectedShopId: bootstrap?.shop?._id,
+                    expectedDraftUpdatedAt: draftVersion.current,
                     seo: draftSeo,
                     searchAliases: cleanAliases(draftAliases),
                     expectedRevision: themeRevision
@@ -260,18 +273,23 @@ export function useHomepageSeo() {
         } finally {
             setPublishing(false);
         }
-    }, [bootstrap?.compatibilityMode, bootstrap?.legacyTheme, draftAliases, draftSeo, load, themeRevision]);
+    }, [bootstrap?.compatibilityMode, bootstrap?.legacyTheme, bootstrap?.shop?._id, draftAliases, draftSeo, load, themeRevision]);
 
     const discardDraft = useCallback(async () => {
         if (!bootstrap?.compatibilityMode) {
-            await API.delete('/store-builder/admin/seo/draft');
+            await API.delete('/store-builder/admin/seo/draft', { data: {
+                expectedShopId: bootstrap?.shop?._id, expectedDraftUpdatedAt: draftVersion.current
+            } });
+            await load();
+            toast.success('SEO draft discarded');
+            return;
         }
         setDraftSeo(savedSeo);
         setDraftAliases(savedAliases);
         setConflict(null);
         setDraftStatus('idle');
         toast.success('SEO draft discarded');
-    }, [bootstrap?.compatibilityMode, savedAliases, savedSeo]);
+    }, [bootstrap?.compatibilityMode, bootstrap?.shop?._id, load, savedAliases, savedSeo]);
 
     const rebaseDraftOnLatest = useCallback(async () => {
         await load({ preserveDraft: true });

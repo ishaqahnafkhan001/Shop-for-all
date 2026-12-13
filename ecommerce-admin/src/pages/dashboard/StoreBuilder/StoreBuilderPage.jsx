@@ -1115,24 +1115,25 @@ const StoreBuilderPage = () => {
     };
 
     const resetStyling = () => {
+        // Reset styling by allowlist. Leave search verification, commercial
+        // settings, merchant content and opaque extensions untouched.
         setTheme(prev => loadBuilderTheme({
-            logoUrl: prev.logoUrl,
-            faviconUrl: prev.faviconUrl,
-            hero: prev.hero,
-            navigation: prev.navigation,
-            footer: prev.footer,
-            policies: prev.policies,
-            allProducts: prev.allProducts,
-            homepageSections: prev.homepageSections,
+            ...prev,
+            preset: defaultTheme.preset,
+            presentationVariant: defaultTheme.presentationVariant,
+            fontFamily: defaultTheme.fontFamily,
+            productGridStyle: defaultTheme.productGridStyle,
+            colors: defaultTheme.colors,
+            header: defaultTheme.header,
+            typography: defaultTheme.typography,
+            layout: defaultTheme.layout,
+            productCard: defaultTheme.productCard,
+            mobile: defaultTheme.mobile,
             checkoutBranding: {
-                ...defaultTheme.checkoutBranding,
-                logoUrl: prev.checkoutBranding?.logoUrl || '',
-                bannerText: prev.checkoutBranding?.bannerText || '',
-                trustMessage: prev.checkoutBranding?.trustMessage || defaultTheme.checkoutBranding.trustMessage
-            },
-            paymentSettings: prev.paymentSettings
+                ...prev.checkoutBranding,
+                buttonStyle: defaultTheme.checkoutBranding.buttonStyle
+            }
         }));
-        setStorewideDiscount(0);
         toast.success('Default styling restored. Save changes to publish it.');
     };
 
@@ -1263,6 +1264,10 @@ const StoreBuilderPage = () => {
         try {
             const { data } = await API.get(`/store-builder/admin/revisions/${revisionId}`);
             const revision = data.data;
+            if (revision.basedOnRevision !== themeRevision) {
+                setThemeConflict({ latestRevision: revision.basedOnRevision });
+                return;
+            }
             applyBuilderSnapshot(stableStringify({
                 theme: revision.theme,
                 searchAliases: revision.searchAliases || [],
@@ -1280,8 +1285,10 @@ const StoreBuilderPage = () => {
         if (!window.confirm('Publish this historical revision as a new storefront revision?')) return;
         setSaving(true);
         try {
-            await autosave.pause();
-            const { data } = await API.post(`/store-builder/admin/revisions/${revisionId}/restore`, { expectedRevision: themeRevision, expectedShopId: hydratedShopKey });
+            const expectedDraftUpdatedAt = await autosave.pause();
+            const { data } = await API.post(`/store-builder/admin/revisions/${revisionId}/restore`, {
+                expectedRevision: themeRevision, expectedShopId: hydratedShopKey, expectedDraftUpdatedAt
+            });
             const savedShop = data.data;
             const nextTheme = loadBuilderTheme(savedShop.theme || {});
             const nextSearchAliases = Array.isArray(savedShop.searchAliases) ? savedShop.searchAliases : [];
@@ -1300,6 +1307,7 @@ const StoreBuilderPage = () => {
             lastHistorySnapshotRef.current = snapshot;
             setEditorHistory({ past: [], future: [] });
             await autosave.clearRecovery({ clearServer: false });
+            if (savedShop.revisionRecord?._id) setRevisions(prev => [savedShop.revisionRecord, ...prev].slice(0, 10));
             const refreshed = await reloadBootstrap({ keepCurrent: true }).catch(() => null);
             if (refreshed?.revisions) setRevisions(refreshed.revisions);
             toast.success('Historical revision restored and published as a new revision.');
@@ -1445,7 +1453,7 @@ const StoreBuilderPage = () => {
                 expectedRevision: themeRevision,
                 expectedShopId: hydratedShopKey
             };
-            await autosave.pause();
+            payload.expectedDraftUpdatedAt = await autosave.pause();
             const { data } = await API.patch('/store-builder/admin', payload);
             const savedShop = data.data || {};
             const hasSavedTheme = savedShop.theme && Object.keys(savedShop.theme).length > 0;
@@ -1468,13 +1476,13 @@ const StoreBuilderPage = () => {
             setLastSavedAt(publishedAt);
             setLastPublishedAt(publishedAt);
             setThemeRevision(nextRevision);
-            setRevisions(prev => [{
-                _id: `revision-${nextRevision}`,
-                revision: nextRevision,
-                source: 'publish',
-                changeSummary: savedShop.changeSummary || publishChangeSummary,
-                createdAt: publishedAt
-            }, ...prev.filter(item => Number(item.revision) !== nextRevision)].slice(0, 10));
+            if (savedShop.revisionRecord?._id) {
+                setRevisions(prev => [savedShop.revisionRecord,
+                    ...prev.filter(item => Number(item.revision) !== nextRevision)].slice(0, 10));
+            } else {
+                const refreshed = await reloadBootstrap({ keepCurrent: true }).catch(() => null);
+                if (refreshed?.revisions) setRevisions(refreshed.revisions);
+            }
             lastHistorySnapshotRef.current = publishedSnapshot;
             setEditorHistory({ past: [], future: [] });
             setPublishReviewOpen(false);
@@ -1487,6 +1495,12 @@ const StoreBuilderPage = () => {
                 toast.success('Store design published. Your preview is up to date.');
             }
         } catch (err) {
+            if (err.response?.status === 409 && err.response?.data?.code === 'DRAFT_CONFLICT') {
+                setThemeConflict(err.response.data);
+                setPublishReviewOpen(false);
+                toast.error('Another editor changed this draft. Reload to review it before publishing.');
+                return;
+            }
             if (err.response?.status === 409 && err.response?.data?.code === 'THEME_CONFLICT') {
                 setThemeConflict({
                     latestRevision: err.response.data.latestRevision,
@@ -1495,6 +1509,11 @@ const StoreBuilderPage = () => {
                 });
                 setPublishReviewOpen(false);
                 toast.error('A newer storefront version was published. Your draft is still safe.');
+                return;
+            }
+            if (!err.response || err.response.status >= 500) {
+                setPublishReviewOpen(false);
+                setThemeConflict({ message: 'Publication status is uncertain. Reload and check version history before retrying.' });
                 return;
             }
             toast.error(err.response?.data?.error || 'Failed to save store builder');
@@ -1760,9 +1779,9 @@ const StoreBuilderPage = () => {
                 <div className="mx-auto max-w-[1600px] px-4 pt-4">
                     <div className="flex flex-col gap-3 rounded-lg border border-amber-300 bg-amber-50 p-4 sm:flex-row sm:items-center sm:justify-between">
                         <div>
-                            <p className="text-sm font-black text-amber-950">A newer storefront revision exists</p>
+                            <p className="text-sm font-black text-amber-950">{themeConflict.latestRevision != null ? 'A newer storefront revision exists' : 'Review before publishing'}</p>
                             <p className="mt-1 text-xs leading-5 text-amber-800">
-                                Revision {themeConflict.latestRevision} was published elsewhere. Your draft is safe; reload only when you are ready to discard or reconcile it.
+                                {themeConflict.message || themeConflict.error || 'Reload to compare your draft with the current storefront.'}
                             </p>
                         </div>
                         <div className="flex shrink-0 gap-2">

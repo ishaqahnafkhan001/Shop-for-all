@@ -61,7 +61,7 @@ async function frontend(fixture, kind, origin, api) {
         env: {
             ...fixture.env, CI: 'true', NODE_ENV: kind === 'admin' ? 'development' : 'production',
             ...(kind === 'storefront' ? { STOREFRONT_PROXY_SECRET: process.env.STOREFRONT_PROXY_SECRET } : {}),
-            API_URL: api, VITE_API_URL: api, NEXT_PUBLIC_API_URL: api, NEXT_PUBLIC_USE_DIRECT_API: 'false',
+            NEXT_PUBLIC_PLATFORM_DOMAIN: 'scaleup.codes', API_URL: api, VITE_API_URL: api, NEXT_PUBLIC_API_URL: api, NEXT_PUBLIC_USE_DIRECT_API: 'false',
             NEXT_TELEMETRY_DISABLED: '1', NODE_OPTIONS: `--require "${guard}"`
         },
         stdio: ['ignore', 'ignore', 'inherit', 'ipc']

@@ -1,3 +1,4 @@
+import { backendApiUrl } from '../lib/deployment.mjs';
 import LandingPageClient from "./LandingPageClient";
 import {
     DEFAULT_TRIAL_DAYS,
@@ -117,8 +118,7 @@ const buildFaqJsonLd = (trialDays) => ({
 const fallbackPricing = { plans: [], trialDays: DEFAULT_TRIAL_DAYS };
 
 const getPublicPricing = async () => {
-    const baseUrl = (process.env.API_URL || process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api')
-        .replace(/\/$/, '');
+    const baseUrl = backendApiUrl();
     try {
         const response = await fetch(`${baseUrl}/public/plans`, {
             cache: "no-store"
