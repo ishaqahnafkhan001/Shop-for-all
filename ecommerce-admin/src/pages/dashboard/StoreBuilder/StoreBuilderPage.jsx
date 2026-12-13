@@ -1759,7 +1759,7 @@ const StoreBuilderPage = () => {
             />
 
             {recoveryDraft && (
-                <div className="mx-auto max-w-[1600px] px-4 pt-4">
+                <div className={`mx-auto max-w-[1600px] px-4 pt-4 ${inspectorOpen ? 'xl:pr-[396px] 2xl:pr-4' : ''}`}>
                     <div className="flex flex-col gap-3 rounded-lg border border-blue-200 bg-blue-50 p-4 sm:flex-row sm:items-center sm:justify-between">
                         <div>
                             <p className="text-sm font-black text-blue-950">Unpublished draft found</p>
@@ -1776,7 +1776,7 @@ const StoreBuilderPage = () => {
             )}
 
             {themeConflict && (
-                <div className="mx-auto max-w-[1600px] px-4 pt-4">
+                <div className={`mx-auto max-w-[1600px] px-4 pt-4 ${inspectorOpen ? 'xl:pr-[396px] 2xl:pr-4' : ''}`}>
                     <div className="flex flex-col gap-3 rounded-lg border border-amber-300 bg-amber-50 p-4 sm:flex-row sm:items-center sm:justify-between">
                         <div>
                             <p className="text-sm font-black text-amber-950">{themeConflict.latestRevision != null ? 'A newer storefront revision exists' : 'Review before publishing'}</p>
