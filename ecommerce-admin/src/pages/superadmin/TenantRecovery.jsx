@@ -98,7 +98,7 @@ export default function TenantRecovery({ user }) {
         {page && page.lane === lane && (!readOnly || hasPlatformPermission(user, '*')) && <>
             <p className="font-bold">{page.name} · {page.held ? 'New orders paused' : 'No closure hold'} · Revision {page.revision}</p>
             {readOnly && <p>References only. Check each outcome in its original workflow. Do not retry or settle from this list.</p>}
-            {lane === 'proposals' && <p>This list checks approval links only. Verify reviewers, amounts, reversals and evidence in the finance ledger even if the list is empty.</p>}
+            {lane === 'proposals' && <p>Orders appear when approval is missing or the records disagree. Verify authority, evidence and settlement in the finance ledger even if this page is empty.</p>}
             {lane === 'campaigns' && <p>All cancelled campaigns appear here because delivery counts can be out of date.</p>}
             <p>Checked {page.scanned} records on this page · {page.items.length} to review</p>
             <ul className="divide-y">{page.items.map(({ ref, reason }, index) => (

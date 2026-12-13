@@ -34,7 +34,7 @@ function page(response, shop, lane) {
     assert.equal(data.lane, lane);
     assert.ok(data.scanned <= 25);
     assert.equal(data.items.length <= data.scanned, true);
-    assert.doesNotMatch(response.text, /private-marker|amount|paisa|sender|subject|customer|recipient|sealed|hash|operationId|evidence|transactionId/i);
+    assert.doesNotMatch(response.text, /private-marker|amount|paisa|sender|subject|customer|recipient|sealed|hash|operationId|evidence|transactionId|actorId|userId|returnId|reverses|refundRevision/i);
     for (const item of data.items) {
         assert.deepEqual(Object.keys(item).sort(), ['reason', 'ref']);
         assert.match(item.ref, /^[a-f0-9]{24}$/);
@@ -117,18 +117,31 @@ test('CO-05 proposal review needs an explicit finance grant and an approval remo
     assert.equal(await snapshot(), approved);
 });
 
+// Synthetic stored rows only. A matching pair exercises triage and has no
+// authenticated evidence, entitlement to settle, or corresponding order.
+const hash = () => createHash('sha256').update(randomUUID()).digest('hex');
+function pair(shop, kind = 'collection') {
+    const shared = {
+        shop_id: shop._id, order_id: id(), operationId: randomUUID(), kind, currency: 'BDT', source: 'manual',
+        amountPaisa: 5000, expectedPaisa: 5000, shippingPaisa: 0, taxPaisa: 0, refundRevision: 0, snapshotHash: hash(),
+        ...(kind === 'refund' && { returnId: id() }),
+        ...(kind === 'reversal' && { reverses: randomUUID() }),
+        ...(kind === 'correction' && { reverses: String(id()) })
+    };
+    const source = { ...shared, _id: id(), revision: 1, event: 'proposal', actorId: id(), userId: id(),
+        referenceHash: hash(), evidenceHash: hash() };
+    const approval = { ...shared, _id: id(), proposalId: source._id, revision: 2, event: 'approval',
+        actorId: id(), userId: id() };
+    return { source, approval };
+}
+
 test('PL-24 the proposal review cursor advances past linked approvals and retains disputes and mismatches', async t => {
     const ctx = await createLaunchSafetyContext(t);
     const { shopA, shopB } = ctx.data.shops;
     const { maker } = await financeActors(ctx);
-    // Only the reference fields matter in these synthetic, non-settlement fixtures.
-    const proposals = Array.from({ length: 28 }, () => ({
-        _id: id(), shop_id: shopA._id, order_id: id(), revision: 1, event: 'proposal',
-        operationId: randomUUID(), kind: 'collection'
-    }));
-    const links = proposals.map(row => ({
-        ...row, _id: id(), proposalId: row._id, revision: 2, event: 'approval'
-    }));
+    const rows = Array.from({ length: 28 }, () => pair(shopA));
+    const proposals = rows.map(row => row.source);
+    const links = rows.map(row => row.approval);
     links[25].event = 'hold';
     links[26].shop_id = shopB._id;
     links[27].order_id = id();
@@ -141,5 +154,47 @@ test('PL-24 the proposal review cursor advances past linked approvals and retain
     const last = page(await maker.get(path + '&after=' + first.next), shopA, 'proposals');
     assert.equal(last.next, null);
     assert.deepEqual(last.items.map(i => i.ref), proposals.slice(25).map(row => String(row.order_id)));
+    assert.equal(await snapshot(), before);
+});
+
+test('CO-05 linked approvals with repeated reviewers or inconsistent recorded terms remain read-only review items', async t => {
+    const ctx = await createLaunchSafetyContext(t);
+    const { shopA } = ctx.data.shops;
+    const { maker } = await financeActors(ctx);
+    const valid = ['collection', 'remittance', 'refund', 'reversal', 'correction'].map(kind => pair(shopA, kind));
+    const inconsistent = [
+        ['collection', (a, p) => { a.actorId = p.actorId; }],
+        ['collection', (a, p) => { a.userId = p.userId; }],
+        ['collection', a => { delete a.actorId; }],
+        ['collection', a => { a.amountPaisa++; }],
+        ['collection', a => { a.expectedPaisa++; }],
+        ['collection', a => { a.currency = 'other'; }],
+        ['collection', a => { a.source = 'other'; }],
+        ['collection', a => { a.snapshotHash = hash(); }],
+        ['collection', (a, p) => { delete p.evidenceHash; }],
+        ['collection', (a, p) => { delete p.referenceHash; }],
+        ['collection', (a, p) => { a.amountPaisa = p.amountPaisa = 0.5; }],
+        ['collection', (a, p) => { a.operationId = p.operationId = 'private-marker'; }],
+        ['refund', a => { a.refundRevision++; }],
+        ['refund', a => { a.returnId = id(); }],
+        ['refund', a => { a.shippingPaisa++; }],
+        ['refund', a => { a.taxPaisa++; }],
+        ['reversal', a => { a.reverses = randomUUID(); }],
+        ['correction', a => { a.reverses = String(id()); }]
+    ].map(([kind, change]) => {
+        const row = pair(shopA, kind);
+        change(row.approval, row.source);
+        return row;
+    });
+    const rows = [...valid, ...inconsistent];
+    await Entry.collection.insertMany(rows.flatMap(row => [row.source, row.approval]));
+    const before = await snapshot();
+    const response = await maker.get(review(shopA, 'proposals'));
+    const result = page(response, shopA, 'proposals');
+    assert.equal(result.scanned, rows.length);
+    assert.equal(result.next, null);
+    assert.deepEqual(result.items, inconsistent.map(({ source }) => ({
+        ref: String(source.order_id), reason: 'Check proposal and approval in the finance ledger'
+    })));
     assert.equal(await snapshot(), before);
 });

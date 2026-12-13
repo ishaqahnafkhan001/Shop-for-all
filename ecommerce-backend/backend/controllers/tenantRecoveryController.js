@@ -17,22 +17,54 @@ const task = (ref, reason) => {
     return { ref, reason };
 };
 
-// Match references for this page only. This cannot verify actors, amounts,
-// reversals or evidence. Verification remains in the finance ledger.
-async function withoutLinkedApproval(shopId, page) {
-    if (!page.length) return page;
+// Compare recorded fields only. Never open sealed evidence, infer settlement or
+// use a clean page as authority to act. The finance ledger remains authoritative.
+const agreementFields = ['amountPaisa', 'expectedPaisa', 'shippingPaisa', 'taxPaisa', 'refundRevision'];
+const pairFields = 'operationId order_id revision kind actorId userId source currency returnId reverses snapshotHash ' +
+    agreementFields.join(' ');
+const objectId = value => value instanceof mongoose.Types.ObjectId;
+const digest = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
+const operation = value => typeof value === 'string' &&
+    /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(value);
+
+function consistentPair(proposal, approval) {
+    if (!approval || !objectId(proposal._id) || !objectId(approval.proposalId) ||
+        !proposal._id.equals(approval.proposalId) || !objectId(proposal.order_id) ||
+        !objectId(approval.order_id) || !proposal.order_id.equals(approval.order_id) ||
+        !Number.isSafeInteger(proposal.revision) || proposal.revision < 1 ||
+        !Number.isSafeInteger(approval.revision) || approval.revision !== proposal.revision + 1 ||
+        proposal.kind !== approval.kind) return false;
+    for (const field of ['actorId', 'userId']) {
+        if (!objectId(proposal[field]) || !objectId(approval[field]) || proposal[field].equals(approval[field])) return false;
+    }
+    if (proposal.source !== 'manual' || approval.source !== 'manual' ||
+        proposal.currency !== 'BDT' || approval.currency !== 'BDT' ||
+        !digest(proposal.referenceHash) || !digest(proposal.evidenceHash) ||
+        !digest(proposal.snapshotHash) || proposal.snapshotHash !== approval.snapshotHash ||
+        proposal.reverses !== approval.reverses) return false;
+    for (const field of agreementFields) {
+        if (!Number.isSafeInteger(proposal[field]) || proposal[field] < 0 || proposal[field] !== approval[field]) return false;
+    }
+    if (proposal.kind === 'refund') {
+        return proposal.reverses == null && objectId(proposal.returnId) && objectId(approval.returnId) &&
+            proposal.returnId.equals(approval.returnId);
+    }
+    if (proposal.returnId != null || approval.returnId != null) return false;
+    if (proposal.kind === 'reversal') return operation(proposal.reverses);
+    if (proposal.kind === 'correction') return typeof proposal.reverses === 'string' && /^[a-f0-9]{24}$/.test(proposal.reverses);
+    return ['collection', 'remittance'].includes(proposal.kind) && proposal.reverses == null;
+}
+
+async function proposalsForReview(shopId, page) {
+    const ids = page.map(row => row.operationId).filter(operation);
+    if (!ids.length) return page;
     const approvals = await FinanceEntry.find({ shop_id: shopId, event: 'approval',
-        operationId: { $in: page.map(row => row.operationId) } })
-        .select('operationId proposalId order_id revision kind').limit(page.length + 1)
+        operationId: { $in: ids } })
+        .select(pairFields + ' proposalId').limit(page.length + 1)
         .readConcern('majority').maxTimeMS(3000).lean();
     const linked = new Map(approvals.map(row => [row.operationId, row]));
     if (linked.size !== approvals.length || approvals.length > page.length) throw Error('Conflicting approvals');
-    return page.filter(proposal => {
-        const approval = linked.get(proposal.operationId);
-        return !approval || !proposal._id.equals(approval.proposalId) ||
-            !proposal.order_id.equals(approval.order_id) || proposal.kind !== approval.kind ||
-            approval.revision !== proposal.revision + 1;
-    });
+    return page.filter(proposal => !consistentPair(proposal, linked.get(proposal.operationId)));
 }
 
 // The page size bounds returned rows. It cannot bound documents examined by MongoDB.
@@ -62,8 +94,8 @@ const lanes = {
         'orderId state', row => ({ ref: row.orderId, reason: row.state }), 'platform.shipping.view'],
     finance: [FinanceEntry, { event: 'hold' }, 'order_id',
         row => ({ ref: row.order_id, reason: 'Recorded financial dispute' }), '*'],
-    proposals: [FinanceEntry, { event: 'proposal' }, 'order_id operationId revision kind',
-        row => task(row.order_id, 'Check proposal without linked approval'), '*'],
+    proposals: [FinanceEntry, { event: 'proposal' }, pairFields + ' referenceHash evidenceHash',
+        row => task(row.order_id, 'Check proposal and approval in the finance ledger'), '*'],
     payments: [require('../models/PaymentTransaction'), { status: 'pending' }, '_id',
         row => task(row._id, 'Pending billing review'), '*', 'shopId'],
     // refreshCampaignCounts skips cancellations, so even a zero can hide an unresolved handoff.
@@ -106,7 +138,7 @@ exports.review = async (req, res) => {
         const rows = await model.find({ [tenant]: shopId, ...match, ...(after ? { _id: { $gt: after } } : {}) })
             .sort({ _id: 1 }).limit(26).select(fields).readConcern('majority').maxTimeMS(3000).lean();
         const page = rows.slice(0, 25);
-        const review = lane === 'proposals' ? await withoutLinkedApproval(shopId, page) : page;
+        const review = lane === 'proposals' ? await proposalsForReview(shopId, page) : page;
         res.json({ success: true, data: { ...summary(shop), lane, scanned: page.length,
             next: rows.length > 25 ? page.at(-1)._id : null, items: review.map(summarize).filter(Boolean) } });
     } catch (error) {
