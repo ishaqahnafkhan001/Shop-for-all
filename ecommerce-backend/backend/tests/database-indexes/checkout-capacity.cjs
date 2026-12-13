@@ -27,6 +27,7 @@ const OTP = require('../../models/OTP');
 const Asset = require('../../models/PrivateAsset');
 const { seed, product, price, reserved, initial, occupancy } = require('./capacity-data.cjs');
 const { round, mib, dist, database, meter } = require('./capacity-metrics.cjs');
+const { recordWave, assess, verdict } = require('./capacity-diagnostic.cjs');
 
 const maximum = [100, 16, ...Array(48).fill(8)];
 const ordinary = [1, 2, 1];
@@ -180,19 +181,13 @@ async function phase(state, label, width, n, choose, { beforeSubmit, concurrent,
     const scheduled = occupancy(shops, () => 0);
     monitor.start();
     for (let at = 0; at < n; at += width) {
+        monitor.setPhase('proof');
         assert.ok(mib(os.freemem()) >= 768 && mib(process.memoryUsage().rss) < 1024,
             'Stop the local workload on memory pressure.');
         const wave = Array.from({ length: Math.min(width, n - at) }, (_, j) => choose(at + j, j));
-        for (const [i, { shop }] of wave.entries()) {
-            active.add(asId(shop));
-            scheduled[shop.tier].counts[Guard.slotFor(shop._id)]++;
-            for (const prior of wave.slice(0,i)) {
-                if (prior.shop === shop || shop.tier !== prior.shop.tier) continue;
-                peers++;
-                if (Guard.slotFor(prior.shop._id) === Guard.slotFor(shop._id)) collisions++;
-            }
-        }
-        monitor.setPhase('proof');
+        const traffic = recordWave(wave, Guard.slotFor, scheduled, active);
+        peers += traffic.peers;
+        collisions += traffic.collisions;
         const work = await Promise.all(wave.map(prepare));
         monitor.setPhase('quote');
         await send('quote', { payloads: work.map(w => w.payload), latency });
@@ -248,16 +243,6 @@ async function phase(state, label, width, n, choose, { beforeSubmit, concurrent,
     };
     info('PHASE', report);
     return report;
-}
-
-function stopReason(row) {
-    if (row.minFreeMiB < 1200 || row.rssPeakMiB > 768) return 'memory';
-    if (row.eventLoopMs.p99 > 250) return 'eventLoop';
-    if (row.poolWaitMs.p99 > 500 || row.maxInUse >= 80) return 'connections';
-    if (row.submitMs.p95 > 1500) return 'latency';
-    if (row.retryExhaustions) return 'retries';
-    if (row.hostBusyPct >= 95) return 'hostCpu';
-    return null;
 }
 
 async function concurrentEvidence(ctx) {
@@ -357,6 +342,11 @@ async function probes(t, state) {
 }
 
 test('CO-39 isolated merchant mix, concentrated traffic and coordinated purchase recovery', { timeout: 900000 }, async t => {
+    const stages = [];
+    let reported = false, skippedForQuota = null;
+    t.after(() => {
+        if (!reported) info('VERDICT', verdict(stages, skippedForQuota, true));
+    });
     const { MongoClient } = mongoose.mongo;
     const connect = MongoClient.prototype.connect;
     const hook = t.mock.method(MongoClient.prototype, 'connect', function (...args) {
@@ -410,8 +400,10 @@ test('CO-39 isolated merchant mix, concentrated traffic and coordinated purchase
         // host has actually cleared the preceding stages.
         const samples = frozen || size <= 500 ? 100 : 50;
         const stats = await phase(state, 'mix-' + size, ceiling, samples, choose);
-        if (!frozen && stopReason(stats)) {
-            frozen = stopReason(stats);
+        const assessment = assess(stats);
+        stages.push(assessment);
+        if (!frozen && assessment.reasons.length) {
+            frozen = assessment.reasons[0];
             info('CEILING', { size, width: ceiling, frozen });
             ceiling = 2;
         }
@@ -419,9 +411,15 @@ test('CO-39 isolated merchant mix, concentrated traffic and coordinated purchase
     // Respect the same public request quota as the application fixture.
     // Higher widths get separate short probes, never a hidden limiter bypass.
     for (const width of [50, 100]) {
-        if (frozen || phoneSequence + width + 10 > 590) break;
+        if (frozen) break;
+        if (phoneSequence + width + 10 > 590) {
+            skippedForQuota = 'ramp-' + width;
+            break;
+        }
         const row = await phase(state, 'ramp-' + width, width, width, i => ({ shop: shops[1000 + i] }));
-        frozen = stopReason(row);
+        const assessment = assess(row);
+        stages.push(assessment);
+        frozen = assessment.reasons[0] ?? null;
         if (frozen) info('CEILING', { size: 2000, width, frozen });
     }
     assert.equal(await Attempt.countDocuments({ state: 'pending' }), 0);
@@ -429,6 +427,8 @@ test('CO-39 isolated merchant mix, concentrated traffic and coordinated purchase
     assert.equal(await InventoryLog.countDocuments({ type: 'ORDER' }), state.lines);
     assert.equal(await Attempt.countDocuments({ state: 'confirmed' }), state.purchases);
     await verifyActiveFixture();
+    info('VERDICT', verdict(stages, skippedForQuota));
+    reported = true;
     info('TOTAL', { requests: phoneSequence, accepted: state.purchases, codPaisa: state.total,
         lines: state.lines, touchedProducts: state.stock.size, couponUses: [...state.coupons.values()].reduce((a,b) => a+b,0),
         heldUnknown: 0, checked: true, frozen });
