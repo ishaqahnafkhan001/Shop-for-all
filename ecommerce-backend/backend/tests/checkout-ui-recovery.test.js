@@ -39,6 +39,10 @@ test('Only an explicit receipt confirms checkout. Ambiguous and untrusted respon
         [409, 'CHECKOUT_KEY_CONFLICT', 'conflict'], [403, 'CHECKOUT_AUTH_EXPIRED', 'expired'],
         [401, undefined, 'signIn'], [409, 'INSUFFICIENT_STOCK', 'stock'], [400, undefined, 'pending'],
     ]) assert.deepEqual(result(status, { code }), { state });
+    const held = { code: 'PLAN_REVIEW_REQUIRED', error: 'Untrusted internal details' };
+    assert.equal(result(409, held).state, 'review');
+    assert.doesNotMatch(result(409, held).message, /Untrusted/);
+    assert.deepEqual(result(409, held, true), { state: 'pending' });
     assert.equal(result(400, { code: 'SHIPPING_REVIEW_REQUIRED' }).refreshQuote, true);
     assert.equal(result(400, { code: 'INVALID_CHECKOUT' }).state, 'review');
     assert.equal(result(400, { code: 'CHECKOUT_CONTACT_INVALID' }).state, 'review');

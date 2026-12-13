@@ -51,12 +51,8 @@ async function authorizeSale(shopId, session, promotionCode) {
                 const changed = await Model.updateOne({ _id: id }, { $inc: { saleFence: 1 } }, options);
                 if (!changed.matchedCount) reject();
             }
-            // Plan edits do not necessarily touch the tenant. Use the same
-            // transactional fence as quota admission, as late as possible.
-            const planWrite = await VendorPlan.updateOne({ _id: stored._id, slug: stored.slug,
-                configRevision: stored.configRevision ?? { $exists: false } },
-            { $inc: { salesRevision: 1 } }, options);
-            if (!planWrite.matchedCount || !allowsSubscriptionAction({ shop, subscription, action: 'sale' })) reject();
+            await VendorPlan.fenceCheckout(stored, shopId, session);
+            if (!allowsSubscriptionAction({ shop, subscription, action: 'sale' })) reject();
         }
     };
 }

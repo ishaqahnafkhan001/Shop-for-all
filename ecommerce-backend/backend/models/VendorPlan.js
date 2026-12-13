@@ -1,4 +1,6 @@
 const mongoose = require('mongoose');
+const Fence = require('./PlanCheckoutFence');
+const { version: fenceVersion } = require('../config/planCheckoutFences');
 const { PLAN_ORDER } = require('../config/subscriptionPlans');
 
 const vendorPlanSchema = new mongoose.Schema({
@@ -104,6 +106,7 @@ const vendorPlanSchema = new mongoose.Schema({
         default: null
     },
     rollout: { type: mongoose.Schema.Types.Mixed, default: null },
+    checkoutFenceVersion: { type: Number, enum: [fenceVersion] },
     salesRevision: { type: Number, default: 0 },
     configRevision: {
         type: Number,
@@ -112,11 +115,92 @@ const vendorPlanSchema = new mongoose.Schema({
     }
 }, { timestamps: true });
 
-// Old snapshots and alias lookups remain readable. Only canonical keys may be
-// written, including by update operations that normally skip validation.
-vendorPlanSchema.pre(['updateOne', 'updateMany', 'findOneAndUpdate', 'replaceOne'], function () {
-    this.setOptions({ runValidators: true });
+// Share a write between a plan edit and each checkout without making all
+// shops write to the plan. Bootstrap uses the original parent CAS, so two
+// first orders or an edit racing first use cannot observe partial enrollment.
+const coordinated = Symbol('coordinatedPlanUpdate');
+const enrollment = new WeakSet();
+const stamp = () => new mongoose.Types.ObjectId();
+const review = () => Object.assign(Error('Plan checkout controls need review.'), {
+    code: 'PLAN_REVIEW_REQUIRED', statusCode: 409
 });
+const revisionOf = plan => {
+    if (plan.configRevision === undefined) return 0; // Legacy pre-versioned plan
+    if (!Number.isSafeInteger(plan.configRevision) || plan.configRevision < 1) throw review();
+    return plan.configRevision;
+};
+
+vendorPlanSchema.statics.fenceCheckout = async function (plan, shopId, session) {
+    if (!session?.inTransaction()) throw review();
+    const revision = revisionOf(plan);
+    const planId = plan._id;
+    if (plan.checkoutFenceVersion === undefined) {
+        enrollment.add(session);
+        try {
+            const enroll = await this.updateOne({ _id: planId, slug: plan.slug,
+                configRevision: plan.configRevision ?? { $exists: false }, checkoutFenceVersion: { $exists: false } },
+            { $inc: { salesRevision: 1 }, $set: { checkoutFenceVersion: fenceVersion } }, { session, timestamps: false });
+            if (enroll.modifiedCount !== 1) throw review();
+        } finally {
+            enrollment.delete(session);
+        }
+        try {
+            await Fence.insertMany(Fence.slots.map(slot => ({ planId, slot, revision, stamp: stamp() })),
+                { session, ordered: true });
+        } catch (error) {
+            if (error.code === 11000) throw review();
+            throw error;
+        }
+        return;
+    }
+    if (plan.checkoutFenceVersion !== fenceVersion) throw review();
+    const changed = await Fence.updateOne({ planId, slot: Fence.slotFor(shopId), revision },
+        { $set: { stamp: stamp() } }, { session });
+    if (changed.modifiedCount !== 1) throw review();
+};
+
+// Both administrator edits and the explicit synchronizer must use this path.
+// The returned parent is the transactional postimage. A plan can have enrolled
+// since the caller read it, without changing its commercial version.
+vendorPlanSchema.statics.writeDefinition = async function (current, fields, session, { sync = false } = {}) {
+    if (!session?.inTransaction() || Object.hasOwn(fields, 'checkoutFenceVersion')) throw review();
+    const revision = revisionOf(current);
+    const query = this.findOneAndUpdate({
+        _id: current._id, __v: current.__v ?? { $exists: false },
+        configRevision: current.configRevision ?? { $exists: false }
+    }, { $set: fields, $inc: sync ? { __v: 1 } : { __v: 1, configRevision: 1 } },
+    { returnDocument: 'after', runValidators: true, session });
+    query[coordinated] = true;
+    const updated = await query;
+    if (!updated || updated.checkoutFenceVersion === undefined) return updated;
+    if (updated.checkoutFenceVersion !== fenceVersion) throw review();
+    // Every slot must be present at the old revision. Always change the stamp,
+    // even on a seed synchronization preserving the rollout revision.
+    const result = await Fence.updateMany({ planId: current._id, slot: { $in: Fence.slots }, revision },
+        { $set: { stamp: stamp(), revision: sync ? revision : revision + 1 } }, { session });
+    if (result.modifiedCount !== Fence.slots.length) throw review();
+    return updated;
+};
+
+// Keep operational counters and cursor writes independent. An uncoordinated
+// definition update cannot match an enrolled plan, even if enrollment races it.
+vendorPlanSchema.pre(['updateOne', 'updateMany', 'findOneAndUpdate'], function () {
+    this.setOptions({ runValidators: true });
+    if (this[coordinated] || enrollment.has(this.getOptions().session)) return;
+    const update = this.getUpdate();
+    if (Array.isArray(update) || this.getOptions().upsert) throw review();
+    if (Object.hasOwn(update, 'checkoutFenceVersion') || Object.entries(update).some(([op, changes]) =>
+        op === '$rename' || Object.hasOwn(changes, 'checkoutFenceVersion'))) throw review();
+    const operational = Object.entries(update).every(([op, changes]) =>
+        ['$set', '$inc', '$setOnInsert'].includes(op) && Object.keys(changes).every(key =>
+            ['salesRevision', '__v', 'updatedAt', 'createdAt'].includes(key) || key.startsWith('rollout.')));
+    if (!operational) this.and([{ checkoutFenceVersion: { $exists: false } }]);
+});
+vendorPlanSchema.pre('save', function () {
+    if (!this.isNew || this.checkoutFenceVersion !== undefined) throw review();
+});
+vendorPlanSchema.pre(['replaceOne', 'findOneAndReplace', 'findOneAndDelete', 'deleteOne', 'deleteMany',
+    'bulkWrite'], function () { throw review(); });
 
 vendorPlanSchema.index(
     { slug: 1 },

@@ -4,6 +4,7 @@ const { isDeepStrictEqual } = require('node:util');
 const { PLAN_ORDER } = require('../config/subscriptionPlans');
 const { parseCustomDomainAssignment } = require('../utils/domainUtils');
 const { latest, indexName, fail } = require('./manifest');
+const { completeCheckoutFences } = require('./checkoutFenceCoverage');
 const DDL_TIMEOUT = 120000;
 
 // Key order is significant. Text indexes appear in listIndexes as _fts/_ftsx.
@@ -167,6 +168,10 @@ async function inspect(db, { preflight = false, now, release = latest } = {}) {
                 blocked.push({ name, index: i.name, reason: 'unexpected-constraint' });
             }
         }
+    }
+    if (manifest.plancheckoutfences && !blocked.some(item => item.name === 'plancheckoutfences') &&
+        !await completeCheckoutFences(db)) {
+        blocked.push({ name: 'plancheckoutfences', reason: 'inconsistent-plan-fences' });
     }
     return { version, checksum, missing, blocked, retained, retention };
 }

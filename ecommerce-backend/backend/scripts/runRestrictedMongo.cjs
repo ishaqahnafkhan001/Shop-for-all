@@ -34,6 +34,8 @@ function grants(database, role) {
     ];
     if (role === 'api' || role === 'worker') return [
         read, grant(role === 'api' ? 'notifications' : 'jobs', crud),
+        ...(role === 'api' ? [grant('plancheckoutfences', ['insert', 'update']), grant('vendorplans', ['update']),
+            grant('orders', ['insert'])] : []),
         grant('financeentries', ['insert']), grant('financialfacts', ['insert'])
     ];
     throw Error('Unknown fixture role');
@@ -147,6 +149,24 @@ async function exercise(admin, owner, database) {
             await forbidden(() => db.collection(metadata).updateOne({ _id: latest.version }, { $set: { probe: true } }));
             await forbidden(() => db.collection('accounts').insertOne({ _id: 'blocked' }));
             await forbidden(() => db.client.db(database + '_other').collection('users').findOne({}));
+            const slots = db.collection('plancheckoutfences');
+            const key = { planId: new ObjectId(), slot: 0 };
+            if (role === 'api') {
+                await db.client.withSession(async session => {
+                    session.startTransaction({ readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' } });
+                    await slots.insertOne({ ...key, revision: 1, stamp: new ObjectId() }, { session });
+                    const changed = await slots.updateOne(key, { $set: { stamp: new ObjectId() } }, { session });
+                    assert.equal(changed.modifiedCount, 1);
+                    await assert.rejects(slots.insertOne({ ...key, revision: 1, stamp: new ObjectId() }, { session }),
+                        { code: 11000 });
+                    await session.abortTransaction();
+                });
+                assert.equal(await slots.countDocuments(key), 0);
+            } else {
+                await forbidden(() => slots.insertOne(key));
+                await forbidden(() => slots.updateOne(key, { $set: { stamp: new ObjectId() } }));
+            }
+            await forbidden(() => slots.deleteOne(key));
             for (const name of ['financeentries', 'financialfacts']) {
                 const facts = db.collection(name);
                 const { insertedId } = await facts.insertOne({

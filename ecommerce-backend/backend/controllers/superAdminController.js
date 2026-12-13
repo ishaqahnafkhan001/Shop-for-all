@@ -1111,14 +1111,7 @@ exports.upsertPlan = async (req, res) => {
                     return created;
                 }
 
-                const updated = await VendorPlan.findOneAndUpdate(
-                    { _id: current._id, __v: current.__v || 0 },
-                    {
-                        $set: payload,
-                        $inc: { __v: 1, configRevision: 1 }
-                    },
-                    { new: true, runValidators: true, session }
-                );
+                const updated = await VendorPlan.writeDefinition(current, payload, session);
                 if (!updated) {
                     const conflict = new Error('This plan was changed by another administrator. Reload and try again.');
                     conflict.code = 'PLAN_CONFIG_CONFLICT';

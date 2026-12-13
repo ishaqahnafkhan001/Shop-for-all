@@ -49,7 +49,8 @@ async function start(adminClient, owner, database) {
     const runtime = await create('developer', [...grants(database, 'inspect'),
         ...Object.keys(latest.manifest).map(collection => ({
             resource: { db: database, collection },
-            actions: ['financeentries', 'financialfacts'].includes(collection) ? ['insert'] : ['insert','update','remove']
+            actions: ['financeentries', 'financialfacts'].includes(collection) ? ['insert'] :
+                collection === 'plancheckoutfences' ? ['insert','update'] : ['insert','update','remove']
         }))]);
     const fixture = clientFor(owner, database, runtime);
     try {

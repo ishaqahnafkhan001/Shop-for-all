@@ -70,6 +70,16 @@ const buildPlanUpdate = (plan, existing = null, now = new Date()) => {
     };
 };
 
+// Sync is an explicit operator action. Protect concurrent administrator edits
+// and invalidate in-flight admissions even when preserving the rollout revision.
+async function synchronizeExisting(existing, fields) {
+    await mongoose.connection.transaction(async session => {
+        if (!await VendorPlan.writeDefinition(existing, fields, session, { sync: true })) {
+            throw Error('The plan changed during synchronization. Inspect current terms before retrying.');
+        }
+    }, { readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' }, readPreference: 'primary' });
+}
+
 const syncSubscriptionPlans = async ({ dryRun = false, logger = console } = {}) => {
     assertValidPlanCapabilityMatrix(PLAN_DEFINITIONS);
     const now = new Date();
@@ -85,9 +95,7 @@ const syncSubscriptionPlans = async ({ dryRun = false, logger = console } = {}) 
 
         const update = buildPlanUpdate(plan, existing, now);
         if (existing) {
-            await VendorPlan.findByIdAndUpdate(existing._id, { $set: update }, {
-                runValidators: true
-            });
+            await synchronizeExisting(existing, update);
             summary.updated += 1;
         } else {
             try {
@@ -99,11 +107,7 @@ const syncSubscriptionPlans = async ({ dryRun = false, logger = console } = {}) 
                 // Another explicit seed can have inserted the canonical slug.
                 const concurrent = await VendorPlan.findOne({ slug: plan.slug }).lean();
                 if (!concurrent) throw error;
-                await VendorPlan.findByIdAndUpdate(
-                    concurrent._id,
-                    { $set: buildPlanUpdate(plan, concurrent, now) },
-                    { runValidators: true }
-                );
+                await synchronizeExisting(concurrent, buildPlanUpdate(plan, concurrent, now));
                 summary.updated += 1;
             }
         }
@@ -118,6 +122,7 @@ const runCli = async () => {
     }
     await mongoose.connect(process.env.MONGO_URI || process.env.MONGODB_URI, { autoIndex: false, autoCreate: false });
     const dryRun = process.argv.includes('--dry-run');
+    if (!dryRun) await require('../migrations/schema').verifyRuntime(mongoose.connection.db);
     const summary = await syncSubscriptionPlans({ dryRun });
     console.log(dryRun
         ? 'Subscription plan dry run completed; no records changed.'

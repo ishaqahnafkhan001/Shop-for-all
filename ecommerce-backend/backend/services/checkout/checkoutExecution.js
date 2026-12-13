@@ -40,6 +40,7 @@ const errors = {
     QUOTE_EXPIRED: [409, 'This quote expired. Refresh and confirm the latest total.'],
     QUANTITY_CONFLICT: [409, 'Choose a valid quantity for the selected option.'],
     PRODUCT_UNAVAILABLE: [409, 'An option is unavailable. Please review the cart.'],
+    PLAN_REVIEW_REQUIRED: [409, 'This store cannot accept orders until its plan is reviewed.'],
     SUBSCRIPTION_INACTIVE: [403, 'This store is not accepting new orders.'],
     CHECKOUT_NOT_PLACED: [409, 'The previous purchase did not commit.'],
     CHECKOUT_CONTACT_INVALID: [400, 'Enter a valid checkout email.'],
@@ -60,6 +61,7 @@ const errors = {
 };
 function rejectCheckout(req, res, err) {
     const key = Object.hasOwn(errors, err?.code) ? err.code : 'CHECKOUT_RETRYABLE';
+    if (key === 'PLAN_REVIEW_REQUIRED') logger.warn('checkout_plan_review_required', { requestId: req.id });
     const [status, error] = errors[key];
     return res.status(status).json({ success: false, code: key === 'OUT_OF_STOCK' ? 'INSUFFICIENT_STOCK' : key,
         requestId: req.id, error, ...(['QUOTE_CHANGED', 'QUOTE_EXPIRED'].includes(key) && err.quote ? { quote: err.quote } : {}) });

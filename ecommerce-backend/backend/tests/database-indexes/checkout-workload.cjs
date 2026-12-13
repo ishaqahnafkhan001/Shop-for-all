@@ -84,14 +84,23 @@ function observe(client) {
             transactions.set(key, performance.now());
             active.peakTransactions = Math.max(active.peakTransactions, transactions.size);
         }
-        inflight.set(e.requestId, { sid, key, commandName });
+        const collection = command[commandName];
+        if (commandName === 'update' || commandName === 'findAndModify') {
+            if (collection === 'vendorplans') active.planWrites++;
+            if (collection === 'plancheckoutfences') active.fenceWrites++;
+        }
+        inflight.set(e.requestId, { sid, key, commandName, collection });
     });
     function end(e) {
         const op = inflight.get(e.requestId);
         if (!op) return;
         inflight.delete(e.requestId);
         busySessions.delete(op.sid);
-        if (e.failure?.code === 112) active.writeConflicts++;
+        if (e.failure?.code === 112) {
+            active.writeConflicts++;
+            const target = typeof op.collection === 'string' ? op.collection : op.commandName;
+            active.conflictsByCollection[target] = (active.conflictsByCollection[target] || 0) + 1;
+        }
         if (['commitTransaction', 'abortTransaction'].includes(op.commandName)) {
             const elapsed = performance.now() - transactions.get(op.key);
             if (op.commandName === 'commitTransaction') {
@@ -280,6 +289,7 @@ async function measure(work, { name, quantities, promo, width, waves }, t) {
     const serverMiB = async () => (await db.admin().command({ serverStatus: 1 })).mem.resident;
     const stats = {
         commands: 0, transactionCommands: 0, starts: 0, writeConflicts: 0, overlaps: 0,
+        conflictsByCollection: {}, planWrites: 0, fenceWrites: 0,
         withMaxTime: 0, commitBounded: 0, longestCommitLimit: 0,
         lineCommands: 0, lineBounded: 0, longestLineLimit: 0,
         aborted: [], committed: [], wireCommit: [], failedCommits: 0, wait: [], peakTransactions: 0,
@@ -360,6 +370,7 @@ async function measure(work, { name, quantities, promo, width, waves }, t) {
         withMaxTime: stats.withMaxTime, commitBounded: stats.commitBounded, longestCommitLimit: stats.longestCommitLimit,
         lineCommands: stats.lineCommands, lineBounded: stats.lineBounded, longestLineLimit: stats.longestLineLimit,
         commandsPerOrder: round(stats.commands / n), txStarted: stats.starts, aborted: stats.aborted.length,
+        conflictsByCollection: stats.conflictsByCollection, planWrites: stats.planWrites, fenceWrites: stats.fenceWrites,
         writeConflicts: stats.writeConflicts, txRetries: stats.starts - latency.length,
         httpRetries: latency.length - n, peakTransactions: stats.peakTransactions,
         overlaps: stats.overlaps, httpMs: distribution(latency), purchaseMs: distribution(eventual),
@@ -435,7 +446,14 @@ test('CO-39 bounded checkout workload through the real HTTP and transaction path
     await Promotion.create({ shop_id: shopB._id, name: 'Control', code: 'SAVEA', type: 'PERCENTAGE', value: 10, isActive: false });
     // The first shop now has an active sale only on the original 50 items.
     const fresh = [await createProduct({ shop, title: 'Wide', slug: 'wide', stock: initialStock })];
-    await measure({ ...work, catalog: fresh, previous: { stock: [initialStock], uses: previous.uses }, second },
-        { name: 'twoShops', quantities: single, promo: false, width: 4, waves: 10 }, t);
+    const shared = { ...work, catalog: fresh, previous: { stock: [initialStock], uses: previous.uses }, second };
+    const plans = await require('../../models/Subscription').find({ shopId: { $in: [shop._id, shopB._id] } })
+        .select('planId').lean();
+    assert.equal(plans.length, 2);
+    assert.ok(plans[0].planId && plans[0].planId.equals(plans[1].planId));
+    await measure(shared, { name: 'twoShops', quantities: single, promo: false, width: 4, waves: 10 }, t);
+    // Preserve the original 240 purchases, then isolate one buyer per shop.
+    // There is no competition for stock, customer, proof, subscription or coupon here.
+    await measure(shared, { name: 'distinctStock', quantities: single, promo: false, width: 2, waves: 20 }, t);
     await verifyActiveFixture();
 });

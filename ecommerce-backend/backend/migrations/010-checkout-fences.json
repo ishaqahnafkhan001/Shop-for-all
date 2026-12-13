@@ -1,0 +1,13 @@
+{
+  "plancheckoutfences": [
+    [
+      {
+        "planId": 1,
+        "slot": 1
+      },
+      {
+        "unique": true
+      }
+    ]
+  ]
+}

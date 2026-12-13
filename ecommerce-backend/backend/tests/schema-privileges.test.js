@@ -32,7 +32,12 @@ test('manifest release order, cumulative hashes and inherited constraints cannot
 
 test('application role admits scoped data writes and rejects effective DDL, ledger writes and global grants', async () => {
     const deny = { code: 'DATABASE_ROLE_REVIEW_REQUIRED' };
-    await verifyPrivileges(auth([reads, resource('orders', 'insert', 'update')]));
+    const checkout = [reads, resource('orders', 'insert', 'update'), resource('vendorplans', 'update')];
+    await verifyPrivileges(auth([...checkout, resource('plancheckoutfences', 'insert', 'update')]));
+    for (const actions of [[], ['insert'], ['update'], ['insert', 'update', 'remove']]) {
+        await assert.rejects(verifyPrivileges(auth([...checkout, resource('plancheckoutfences', ...actions)])), deny);
+    }
+    await assert.rejects(verifyPrivileges(auth([reads, resource('orders', 'insert', 'update')])), deny);
     await assert.rejects(verifyPrivileges(auth([reads], [])), deny);
     for (const extra of [
         resource('financeentries', 'update'), resource('financeentries', 'remove'),

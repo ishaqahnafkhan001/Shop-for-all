@@ -54,6 +54,10 @@ test('EA-14 empty replica, interrupted writer, contested lock, resumption and si
         assert.equal(options.autoIndex, false);
         return { connection: { db: {
             databaseName: db.databaseName,
+            client: { startSession(options) {
+                assert.deepEqual(options, { snapshot: true });
+                return db.client.startSession(options);
+            } },
             admin: () => ({ command: command => {
                 assert.deepEqual(command, { hello: 1 });
                 return db.admin().command(command);
@@ -69,7 +73,14 @@ test('EA-14 empty replica, interrupted writer, contested lock, resumption and si
                     findOne: filter => db.collection(name).findOne(filter),
                     listIndexes: () => db.collection(name).listIndexes()
                 };
-                return { listIndexes() { reads.push(name); return db.collection(name).listIndexes(); } };
+                return {
+                    listIndexes() { reads.push(name); return db.collection(name).listIndexes(); },
+                    find(filter, options) {
+                        assert.ok(['plancheckoutfences', 'vendorplans'].includes(name));
+                        assert.ok(options.session.snapshotEnabled && options.maxTimeMS <= 4000);
+                        return db.collection(name).find(filter, options);
+                    }
+                };
             } } } };
     };
     await Promise.all([connectDB(open, 'fixture-api'), connectDB(open, 'fixture-worker')]);

@@ -22,6 +22,7 @@ async function verifyPrivileges(db, mode = 'runtime') {
         const permissions = grants.get(name) || new Set();
         for (const action of actions) {
             if (['financeentries', 'financialfacts'].includes(name) && ['update', 'remove'].includes(action)) deny();
+            if (name === 'plancheckoutfences' && action === 'remove') deny();
             const scopedWrite = crud.has(action) && (mode === 'runtime'
                 ? Object.hasOwn(latest.manifest, name) : name === metadata);
             const schemaWrite = mode !== 'runtime' && (
@@ -39,6 +40,11 @@ async function verifyPrivileges(db, mode = 'runtime') {
         if (!has(name, 'listIndexes') || (mode !== 'runtime' && !has(name, 'find'))) deny();
         if (mode === 'migration' && (!has(name, 'createIndex') || !has(name, 'createCollection'))) deny();
     }
+    // A checkout writer must be able to enroll a plan and touch a guard.
+    // Read-only and dedicated background roles do not accept new orders.
+    if (mode === 'runtime' && has('orders', 'insert') &&
+        (!has('plancheckoutfences', 'update') || !has('plancheckoutfences', 'insert') ||
+            !has('plancheckoutfences', 'find') || !has('vendorplans', 'update'))) deny();
     if (mode === 'migration' && (!has(metadata, 'createCollection') ||
         [...crud].some(action => !has(metadata, action)))) deny();
 }

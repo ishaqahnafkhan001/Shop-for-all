@@ -85,6 +85,9 @@ export function checkoutOutcome(response, checkingStatus) {
 
     // A missing receipt or failed status lookup cannot prove non-commit.
     if (!checkingStatus) {
+        if (status === 409 && data?.code === 'PLAN_REVIEW_REQUIRED') {
+            return { state: 'review', message: 'This store cannot accept orders until its plan is reviewed.' };
+        }
         if (status === 409 && ['QUOTE_CHANGED', 'QUOTE_EXPIRED'].includes(data?.code) && data.quote?.token) {
             return { state: 'changed', quote: data.quote };
         }
