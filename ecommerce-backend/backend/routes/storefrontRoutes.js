@@ -11,6 +11,21 @@ const { trafficLimit } = require('../middlewares/trafficLimit');
 // Middlewares
 // =========================
 const { resolveTenant } = require('../middlewares/tenant');
+const { withCheckoutRead } = require('../services/checkout/checkoutWindow');
+const { rejectCheckout } = require('../services/checkout/checkoutExecution');
+
+// Release the lookup slot before Express continues into authentication or
+// checkout. The existing middleware still verifies each request from storage.
+async function resolveCheckoutTenant(req, res, next) {
+    let verified = false;
+    try {
+        await withCheckoutRead(res, () => resolveTenant(req, res, () => { verified = true; }));
+    } catch (error) {
+        if (!res.destroyed && !res.headersSent) return rejectCheckout(req, res, error);
+        return;
+    }
+    if (verified && !res.destroyed) next();
+}
 const { protect } = require('../middlewares/auth');
 const { otpRateLimiter } = require('../middlewares/otpRateLimiter');
 const { returnProofUpload } = require('../middlewares/privateUploads');
@@ -200,8 +215,8 @@ router.post(
 );
 
 const { quoteHandler } = require('../services/checkout/agreement');
-router.post('/:subdomain/checkout/quote', resolveTenant, quoteHandler(true));
-router.post('/:subdomain/checkout/quote/account', resolveTenant, protect, quoteHandler(false));
+router.post('/:subdomain/checkout/quote', resolveCheckoutTenant, quoteHandler(true));
+router.post('/:subdomain/checkout/quote/account', resolveCheckoutTenant, protect, quoteHandler(false));
 
 const discovery = require('../services/checkout/checkoutDiscovery');
 router.post('/:subdomain/checkout/recovery/send-otp', resolveTenant, otpRateLimiter, discovery.send);
@@ -219,7 +234,7 @@ router.post(
 
 router.post(
     '/:subdomain/orders',
-    resolveTenant,
+    resolveCheckoutTenant,
     protect,
     createOrder
 );

@@ -137,3 +137,68 @@ test('CO-39 execution bounds 100 submissions before sessions and drains through 
     assert.equal(reservations.size, 98);
     assert.ok(reservations.has('1'));
 });
+
+test('CO-39 100 initial receipt reads stay bounded before session admission and status is independent', async () => {
+    const { execution } = require('../services/checkout/checkoutExecution');
+    const full = Promise.withResolvers();
+    const drain = Promise.withResolvers();
+    let active = 0, peak = 0, opened = 0, reads = 0;
+    const { run, status } = execution({
+        checkBuyer: async () => {},
+        find: async id => {
+            if (id.key === 'lookup') return null;
+            reads++;
+            peak = Math.max(peak, ++active);
+            if (active === 24) full.resolve();
+            await drain.promise;
+            active--;
+            // An existing record with a different actor must never enter a transaction.
+            return { version: 1, actor: 'other' };
+        },
+        start() { opened++; throw new Error('Unexpected transaction'); }
+    });
+    const client = key => ({
+        req: { tenantId: 'test', user: { accountId: 'a', _id: 'b' }, get: () => undefined,
+            body: { checkoutSessionId: key, phoneVerificationToken: 'fixture',
+                items: [{ productId: 'a'.repeat(24), quantity: 1 }] } },
+        res: Object.assign(new EventEmitter(), {
+            set() {}, status(code) { this.code = code; return this; }, json(body) { this.body = body; }
+        })
+    });
+    const clients = Array.from({ length: 100 }, (_, i) => client(String(i)));
+    const tasks = clients.map(({ req, res }) => run({ req, res, shopId: 'test', guest: false }));
+    try {
+        await full.promise;
+        assert.equal(reads, 24);
+        const lookup = client('lookup');
+        await status(lookup.req, lookup.res);
+        assert.equal(lookup.res.body.code, 'CHECKOUT_AUTH_EXPIRED');
+        assert.equal(reads, 24);
+    } finally {
+        drain.resolve();
+        await Promise.all(tasks);
+    }
+    for (const { res } of clients) {
+        assert.equal(res.code, 403);
+        assert.equal(res.body.code, 'CHECKOUT_AUTH_EXPIRED');
+        assert.equal(res.listenerCount('close'), 0);
+    }
+    assert.deepEqual({ reads, active, peak, opened }, { reads: 100, active: 0, peak: 24, opened: 0 });
+});
+
+test('CO-39 pre-session queue wait reduces both transaction and queue deadlines', async t => {
+    const { withCheckoutRead, transactionDeadline, acquireTransaction } = require('../services/checkout/checkoutWindow');
+    let clock = 10000;
+    t.mock.method(Date, 'now', () => clock);
+    const res = new EventEmitter();
+    const read = withCheckoutRead(res, async () => 'read');
+    clock += 2500;
+    assert.equal(await read, 'read');
+    assert.equal(transactionDeadline(res, 6000) - clock, 3500);
+    assert.equal(transactionDeadline(res, 12000) - clock, 9500);
+    const second = withCheckoutRead(res, async () => 'unused');
+    clock += 1500;
+    await assert.rejects(second, { code: 'CHECKOUT_RETRYABLE' });
+    const denied = acquireTransaction(new EventEmitter(), clock);
+    await assert.rejects(denied, { code: 'CHECKOUT_RETRYABLE' });
+});

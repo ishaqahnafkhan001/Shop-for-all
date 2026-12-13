@@ -8,7 +8,7 @@ const { authorizeSale } = require('../billing/orderAccess');
 const { validateCart, fault, rejectCheckout, digest } = require('./checkoutExecution');
 const { getOrderShippingRate, districtKey } = require('../orders/shippingRateService');
 const { normalizeBDPhone } = require('../../utils/phoneUtils');
-const { checkoutWindow } = require('./checkoutWindow');
+const { transactionDeadline, acquireTransaction } = require('./checkoutWindow');
 const { checkoutCatalog } = require('./checkoutCatalog');
 const { sellableStock, consistentBalance } = require('../inventoryQuantity');
 const { buildOrderLineItem, applyPromotionToTotals } = require('../orders/orderPricingService');
@@ -111,7 +111,7 @@ async function agreement({ body, shopId, session, customer, address, deliveryRat
         throw fault('INVALID_PROMOTION');
     }
     const code = body.promotionCode?.trim().toUpperCase() || '';
-    const admission = await authorizeSale(shopId, session, code);
+    const admission = await authorizeSale(shopId, session, code, deliveryRate);
     const cart = await priceLines({ shopId, session, admission, items: body.items, checkDeadline });
     const { subtotal, promotionItems, orderItems, revisions, saleContext } = cart;
     const promo = await applyPromotionToTotals({ shopId, session, code, admission, subtotal, items: promotionItems,
@@ -169,18 +169,28 @@ const quoteHandler = guest => async (req, res) => {
         const address = destination(body, phone);
         if (!phone || typeof body.phoneVerificationToken !== 'string' || body.phoneVerificationToken.length > 512 ||
             typeof body.checkoutSessionId !== 'string' || body.checkoutSessionId.length > 120) throw fault('INVALID_CHECKOUT');
-        const deadline = Date.now() + 6000;
-        release = await checkoutWindow.acquire(res, Math.min(deadline, Date.now() + 4000));
-        if (res.destroyed || deadline <= Date.now()) throw fault('CHECKOUT_RETRYABLE');
+        const deadline = transactionDeadline(res, 6000);
+        release = await acquireTransaction(res, deadline);
+        const checkDeadline = () => {
+            const remaining = deadline - Date.now();
+            if (res.destroyed || remaining <= 0) throw fault('CHECKOUT_RETRYABLE');
+            return Math.min(remaining, 4000);
+        };
+        checkDeadline();
         session = await mongoose.startSession({ defaultTimeoutMS: Math.max(1, deadline - Date.now()) });
+        checkDeadline();
         session.startTransaction({ readConcern: { level: 'snapshot' } });
         const customer = guest ? null : await checkAuthenticatedBuyer({ shopId, user: req.user, session });
+        checkDeadline();
         const proof = await consumeCheckoutPhoneProof({ shopId, phone, items: body.items, readOnly: true,
             checkoutSessionId: body.checkoutSessionId, verificationToken: body.phoneVerificationToken, session });
+        checkDeadline();
         const deliveryRate = await getOrderShippingRate({ shopId, district: address.city, token: body.shipping?.quoteToken, session });
-        const quote = await agreement({ body, shopId, address, customer, session, deliveryRate,
+        checkDeadline();
+        const quote = await agreement({ body, shopId, address, customer, session, deliveryRate, checkDeadline,
             proofUntil: proof.proofUntil, preview: true });
         await session.abortTransaction();
+        checkDeadline();
         return res.status(200).json({ success: true, quote });
     } catch (err) {
         if (!res.destroyed) return rejectCheckout(req, res, err);

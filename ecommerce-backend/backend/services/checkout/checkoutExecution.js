@@ -7,7 +7,7 @@ const { setTimeout: delay } = require('node:timers/promises');
 const mongoose = require('mongoose');
 const CheckoutAttempt = require('../../models/CheckoutAttempt');
 const recovery = require('./checkoutReconciliation');
-const { checkoutWindow } = require('./checkoutWindow');
+const { transactionDeadline, acquireTransaction, withCheckoutRead } = require('./checkoutWindow');
 const { sanitizeOrderForCustomer } = require('../orderPrivacyService');
 const { enqueueCheckoutNotifications } = require('./checkoutNotifications');
 const { checkAuthenticatedBuyer } = require('./checkoutIdentity');
@@ -138,13 +138,13 @@ const repository = {
     start: remaining => mongoose.startSession({ defaultTimeoutMS: remaining }),
     find: id => recovery.latest(CheckoutAttempt.findOne({ _id: id._id, shop_id: id.shopId })),
     fetch: recovery.findOrder,
-    reserve: async (id, order, proofUntil) => {
+    reserve: async (id, order, proofUntil, acceptedReceipt) => {
         const record = {
             _id: id._id, shop_id: id.shopId, orderId: order._id, customerId: order.customer,
             actor: id.actor, sessionDigest: id.sessionDigest, fingerprint: id.fingerprint,
             activeSession: id.sessionDigest, operationId: id.operationId,
             phase: 'prepared', state: 'pending', reconcileAfter: new Date(Date.now() + 30000),
-            version: VERSION, receipt: JSON.parse(JSON.stringify(snapshot(order, id.guest))), proofUntil,
+            version: VERSION, receipt: JSON.parse(JSON.stringify(acceptedReceipt)), proofUntil,
             ...(id.guest ? { contact: recovery.contactHash(id.shopId, order.shipping.address.phone) } : {})
         };
         record.receiptDigest = recovery.receiptDigest(record);
@@ -198,17 +198,23 @@ function execution(store) {
         return true;
     }
 
-    async function run({ req, res, guest, shopId, place }) {
+    async function run({ req, res, guest, shopId, resolveShopId, place }) {
         res.set?.('Cache-Control', 'no-store');
         let id, release;
         try {
-            if (!shopId) throw fault('INVALID_CHECKOUT');
             validateCart(req.body.items);
-            if (!guest) await store.checkBuyer({ shopId, user: req.user, session: null });
-            id = identity(req, shopId, guest);
-            if (await recover(id, req, res)) return;
-            const deadline = Date.now() + 12000;
-            release = await checkoutWindow.acquire(res, Math.min(deadline, Date.now() + 4000));
+            const replay = await withCheckoutRead(res, async () => {
+                // Resolve public routes under the same short read slot as recovery.
+                // The transactional route lookup still runs independently on each attempt.
+                if (guest && resolveShopId) shopId = await resolveShopId();
+                if (!shopId) throw fault('INVALID_CHECKOUT');
+                if (!guest) await store.checkBuyer({ shopId, user: req.user, session: null });
+                id = identity(req, shopId, guest);
+                return recover(id, req, res);
+            });
+            if (replay) return;
+            const deadline = transactionDeadline(res, 12000);
+            release = await acquireTransaction(res, deadline);
             if (res.destroyed) return;
             const checkDeadline = () => {
                 const remaining = deadline - Date.now();
@@ -231,7 +237,8 @@ function execution(store) {
                     if (!(proofUntil > new Date())) throw fault('CHECKOUT_AUTH_EXPIRED');
                     result.assertCurrent?.();
                     reservation = order;
-                    await store.reserve(id, order, proofUntil);
+                    const acceptedReceipt = snapshot(order, guest);
+                    await store.reserve(id, order, proofUntil, acceptedReceipt);
                     checkDeadline();
                     result.assertCurrent?.();
                     await store.beginCommit(id, order);
@@ -261,7 +268,7 @@ function execution(store) {
                     for (const effect of result.afterCommit || []) {
                         Promise.resolve().then(effect).catch(() => logger.warn('checkout_followup_failed', { requestId: req.id }));
                     }
-                    return receipt(res, snapshot(order, guest), false);
+                    return receipt(res, acceptedReceipt, false);
                 } catch (err) {
                     if (reserved) return pending(req, res);
                     if (session.inTransaction()) await session.abortTransaction().catch(() => {});

@@ -336,3 +336,58 @@ test('CO-39 a legacy string sibling matching a BSON variant blocks both preview 
     }
     await f.untouched(payload);
 });
+
+for (const guest of [true, false]) test('CO-39 ' + (guest ? 'guest' : 'account') +
+    ' checkout reads one shop per transaction and a retry rechecks the shop hold', async t => {
+    const f = await setup(t, guest);
+    const payload = await f.issue();
+    const Shop = require('../../models/Shop');
+    const User = require('../../models/User');
+    const find = Shop.collection.findOne;
+    const sessions = new Map();
+    t.mock.method(Shop.collection, 'findOne', async function (query, options) {
+        const tx = options?.session;
+        if (tx?.inTransaction()) sessions.set(tx.transaction, (sessions.get(tx.transaction) || 0) + 1);
+        return find.apply(this, arguments);
+    });
+    const preview = await f.preview(payload);
+    assert.equal(preview.status, 200, preview.text);
+    assert.deepEqual([...sessions.values()], [1]);
+    sessions.clear();
+
+    const create = t.mock.method(User, 'create');
+    const debit = Product.updateOne;
+    let changed = false;
+    t.mock.method(Product, 'updateOne', async function (query, update, options) {
+        if (!changed && update.$inc?.['variants.$.stock'] === -1) {
+            changed = true;
+            await Shop.collection.updateOne({ _id: f.shop._id }, { $set: { 'closureReview.held': true } });
+            throw Object.assign(new Error('Synthetic snapshot conflict'), { code: 112 });
+        }
+        return debit.apply(this, arguments);
+    });
+    const result = await f.submit(payload);
+    assert.equal(changed, true);
+    assert.equal(result.body.code, 'SUBSCRIPTION_INACTIVE', result.text);
+    assert.deepEqual([...sessions.values()], [1, 1]);
+    assert.equal(create.mock.callCount(), 0);
+    await f.untouched(payload);
+});
+
+test('CO-39 a quote that exhausts its budget during cleanup returns retryable without using the proof', async t => {
+    const f = await setup(t);
+    const payload = await f.issue();
+    const original = mongo.ClientSession.prototype.abortTransaction;
+    const clock = Date.now;
+    const aborted = t.mock.method(mongo.ClientSession.prototype, 'abortTransaction', async function (...args) {
+        const result = await original.apply(this, args);
+        t.mock.method(Date, 'now', () => clock() + 6001);
+        return result;
+    }, { times: 1 });
+    const response = await f.preview(payload);
+    assert.equal(aborted.mock.callCount(), 1);
+    assert.equal(response.status, 503, response.text);
+    assert.equal(response.body.code, 'CHECKOUT_RETRYABLE');
+    assert.equal(response.body.quote, undefined);
+    await f.untouched(payload);
+});

@@ -1,12 +1,13 @@
 const { parseTaka, toTaka } = require('../finance/money');
 const { signProof, verifyProof } = require('../identity/proofMac');
-const Shop = require('../../models/Shop');
+const { checkoutDelivery } = require('../checkout/checkoutShop');
 const fail = message => Object.assign(new Error(message), { statusCode: 400, code: 'SHIPPING_REVIEW_REQUIRED' });
 const districts = 'Bagerhat,Bandarban,Barguna,Barishal,Bhola,Bogura,Brahmanbaria,Chandpur,Chattogram,Chuadanga,Cox\'s Bazar,Cumilla,Dhaka,Dinajpur,Faridpur,Feni,Gaibandha,Gazipur,Gopalganj,Habiganj,Jamalpur,Jashore,Jhalokati,Jhenaidah,Joypurhat,Khagrachhari,Khulna,Kishoreganj,Kurigram,Kushtia,Lakshmipur,Lalmonirhat,Madaripur,Magura,Manikganj,Meherpur,Moulvibazar,Munshiganj,Mymensingh,Naogaon,Narail,Narayanganj,Narsingdi,Natore,Netrokona,Nilphamari,Noakhali,Pabna,Panchagarh,Patuakhali,Pirojpur,Rajbari,Rajshahi,Rangamati,Rangpur,Satkhira,Shariatpur,Sherpur,Sirajganj,Sunamganj,Sylhet,Tangail,Thakurgaon'.split(',');
 const districtKey = value => {
     const key = String(value || '').normalize('NFKC').trim().toLowerCase().replace(/\s+/g, ' ');
     return ({ chittagong: 'chattogram', comilla: 'cumilla', bogra: 'bogura', jessore: 'jashore', barisal: 'barishal' })[key] || key;
 };
+const areas = new Map(districts.map(name => [districtKey(name), name]));
 const settingsFor = shop => shop?.deliveryRates?.configured ? {
     configured: true, baseArea: shop.deliveryRates.baseArea,
     insideCharge: shop.deliveryRates.insideCharge, outsideCharge: shop.deliveryRates.outsideCharge,
@@ -14,7 +15,7 @@ const settingsFor = shop => shop?.deliveryRates?.configured ? {
 } : { configured: false, baseArea: 'Dhaka', insideCharge: 80, outsideCharge: 120, version: 0, currency: 'BDT', boundary: 'district' };
 const normalizeSettings = body => {
     const baseArea = String(body.baseArea || '').trim().replace(/\s+/g, ' ');
-    const canonicalArea = districts.find(item => districtKey(item) === districtKey(baseArea));
+    const canonicalArea = areas.get(districtKey(baseArea));
     if (!canonicalArea) throw fail('Select a supported base district.');
     const charge = value => {
         if (value === '' || value === null || value === undefined || typeof value === 'boolean') throw fail('Enter both delivery charges.');
@@ -29,7 +30,7 @@ const normalizeSettings = body => {
 };
 const resolveRate = (settings, district) => {
     const key = districtKey(district);
-    if (!districts.some(item => districtKey(item) === key)) throw fail('Select the actual delivery district.');
+    if (!areas.has(key)) throw fail('Select the actual delivery district.');
     const ruleId = key === districtKey(settings.baseArea) ? 'inside' : 'outside';
     return { ruleId, zone: `${ruleId === 'inside' ? 'Inside' : 'Outside'} ${settings.baseArea} district`,
         configurationVersion: settings.version, originalCharge: ruleId === 'inside' ? settings.insideCharge : settings.outsideCharge,
@@ -48,16 +49,16 @@ const verifyQuote = (token, shopId, rate) => {
     if (quote.shopId !== String(shopId) || !Number.isSafeInteger(quote.expiresAt) || quote.expiresAt <= Date.now() || quote.configurationVersion !== rate.configurationVersion || quote.originalCharge !== rate.originalCharge || districtKey(quote.district) !== districtKey(rate.district) || quote.ruleId !== rate.ruleId) throw fail('Delivery charges changed or expired. Review the updated charge before ordering.');
     return quote.expiresAt;
 };
-const getOrderShippingRate = async ({ shopId, district, token, session }) => {
-    const shop = await Shop.findById(shopId).select('deliveryRates').session(session || null).lean();
-    if (!shop) throw fail('Store not found.');
-    const settings = settingsFor(shop);
-    // Legacy zone labels never select the charge, even on unconfigured shops.
-    const rate = resolveRate(settings, district);
-    if (token || settings.configured) {
-        // The transport credential is never persisted in the rate snapshot.
-        Object.defineProperty(rate, 'validUntil', { value: verifyQuote(token, shopId, rate) });
-    }
-    return rate;
-};
+const getOrderShippingRate = ({ shopId, district, token, session, route }) =>
+    checkoutDelivery(shopId, session, route, (deliveryRates, found) => {
+        if (!found) throw fail('Store not found.');
+        const settings = settingsFor({ deliveryRates });
+        // Legacy zone labels never select the charge, even on unconfigured shops.
+        const rate = resolveRate(settings, district);
+        if (token || settings.configured) {
+            // The transport credential is never persisted in the rate snapshot.
+            Object.defineProperty(rate, 'validUntil', { value: verifyQuote(token, shopId, rate) });
+        }
+        return rate;
+    });
 module.exports = { districts, districtKey, settingsFor, normalizeSettings, resolveRate, issueQuote, verifyQuote, getOrderShippingRate };

@@ -167,3 +167,46 @@ test('PL-01 missing guard blocks purchase and rolls back the complete definition
     assert.deepEqual(await f.guards(), remaining);
     assert.deepEqual(await f.state(), before);
 });
+
+test('CO-39 sale admission binds the joined plan to its exact tenant, slug and live revision', async t => {
+    const f = await fixture(t);
+    const Subscription = require('../../models/Subscription');
+    const shopId = f.shopA._id;
+    const plan = await f.plan();
+    const lookup = t.mock.method(Plan, 'findOne');
+    const fresh = await transaction(t);
+    const terms = await authorizeSale(shopId, fresh);
+    assert.deepEqual(terms.pricingPolicy.slice(0, 2), [String(plan._id), plan.configRevision]);
+    assert.equal(lookup.mock.callCount(), 0, 'canonical plan needs no second lookup');
+    await fresh.abortTransaction();
+
+    const before = await f.state();
+    const request = await f.prepare();
+    await Subscription.collection.updateOne({ shopId }, { $set: { activePlanSlug: 'starter' } });
+    const denied = await f.submit(request);
+    assert.equal(denied.body.code, 'SUBSCRIPTION_INACTIVE', denied.text);
+    assert.deepEqual(await f.state(), before);
+    const proof = await OTP.findOne({ 'metadata.checkoutSessionId': request.checkoutSessionId });
+    assert.ok(proof.verifiedAt && !proof.consumedAt && !proof.usedAt);
+    const other = await transaction(t);
+    const neighbor = await authorizeSale(f.shopB._id, other);
+    assert.equal(neighbor.pricingPolicy[0], String(plan._id));
+});
+
+test('CO-39 legacy plan text retains the original scoped lookup and cannot silently select a different plan', async t => {
+    const f = await fixture(t);
+    const Subscription = require('../../models/Subscription');
+    const shopId = f.shopA._id;
+    const original = await f.plan();
+    await Subscription.collection.updateOne({ shopId }, { $set: { planId: String(f.planId) } });
+    const lookup = t.mock.method(Plan, 'findOne');
+    const tx = await transaction(t);
+    const terms = await authorizeSale(shopId, tx);
+    assert.equal(lookup.mock.callCount(), 1);
+    assert.equal(terms.pricingPolicy[0], String(f.planId));
+    assert.equal(terms.pricingPolicy[1], original.configRevision);
+    await tx.abortTransaction();
+    await Subscription.collection.updateOne({ shopId }, { $set: { planId: String(new mongoose.Types.ObjectId()) } });
+    const retry = await transaction(t);
+    await assert.rejects(authorizeSale(shopId, retry), { code: 'SUBSCRIPTION_INACTIVE' });
+});

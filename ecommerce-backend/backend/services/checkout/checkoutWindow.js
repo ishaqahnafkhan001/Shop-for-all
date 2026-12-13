@@ -46,4 +46,30 @@ function createWindow(limit, backlog) {
 // One shared FIFO for both kinds of snapshot work. Leave pool capacity
 // for early tenant checks, independent receipt decisions and recovery.
 const checkoutWindow = createWindow(24, 96);
-module.exports = { createWindow, checkoutWindow };
+// Route verification and initial buyer/receipt reads precede a transaction.
+// Bound their pressure independently. Never hold a read slot while waiting
+// for a transaction slot, or queue status and independent recovery here.
+const reads = createWindow(24, 96);
+const spent = new WeakMap();
+const waitUsed = res => spent.get(res) || 0;
+const transactionDeadline = (res, budget) => Date.now() + budget - waitUsed(res);
+const acquireTransaction = (res, deadline) =>
+    checkoutWindow.acquire(res, Math.min(deadline, transactionDeadline(res, 4000)));
+
+async function withCheckoutRead(res, work) {
+    const started = Date.now();
+    const used = waitUsed(res);
+    const release = await reads.acquire(res, started + 4000 - used);
+    try {
+        const elapsed = used + Math.max(0, Date.now() - started);
+        if (elapsed >= 4000 || res.destroyed) {
+            throw Object.assign(new Error('Checkout unavailable.'), { code: 'CHECKOUT_RETRYABLE' });
+        }
+        spent.set(res, elapsed);
+        return await work();
+    } finally {
+        release();
+    }
+}
+
+module.exports = { createWindow, checkoutWindow, withCheckoutRead, transactionDeadline, acquireTransaction };

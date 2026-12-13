@@ -49,6 +49,7 @@ const {
     verifyPublicOrderAccessOtp,
     requireOrderAccess
 } = require('../services/orders/orderAccessService');
+const { checkoutRoute } = require('../services/checkout/checkoutShop');
 const { getOrderShippingRate } = require('../services/orders/shippingRateService');
 const { hasFeature } = require('../services/shops/featureAccessService');
 const { getShopPlanAccess } = require('../services/billing/planAccessService');
@@ -77,11 +78,8 @@ const getPublicShopBySubdomain = async (subdomain, session = null) => {
             isActive: true
         };
 
-    const query = Shop.findOne(shopQuery).select('_id subdomain');
-
-    if (session) query.session(session);
-
-    const shop = await query.lean();
+    const shop = session ? await checkoutRoute(shopQuery, session)
+        : await Shop.findOne(shopQuery).select('_id subdomain').lean();
     if (shop && identifier.includes('.') && !(await hasFeature(shop._id, 'customDomain'))) {
         return null;
     }
@@ -168,14 +166,17 @@ exports.createPublicOrder = async (req, res) => {
     let resolvedShop, normalizedCustomerPhone;
     try {
         normalizedCustomerPhone = normalizeGuestContact({ customer, shipping, shippingAddress });
-        resolvedShop = await getPublicShopBySubdomain(subdomain);
     } catch (err) { return rejectCheckout(req, res, err); }
-    return executeCheckout({ req, res, guest: true, shopId: resolvedShop?._id, place: async (session, checkoutIdempotencyKey, checkDeadline) => {
+    const resolveShopId = async () => {
+        resolvedShop = await getPublicShopBySubdomain(subdomain);
+        return resolvedShop?._id;
+    };
+    return executeCheckout({ req, res, guest: true, resolveShopId, place: async (session, checkoutIdempotencyKey, checkDeadline) => {
         const shop = await getPublicShopBySubdomain(subdomain, session);
         if (!shop || String(resolvedShop._id) !== String(shop._id)) throw fault('INVALID_CHECKOUT');
         const shopId = shop._id;
         const normalizedAddress = destination(req.body, normalizedCustomerPhone);
-        const deliveryRate = await getOrderShippingRate({ shopId, district: normalizedAddress.city,
+        const deliveryRate = await getOrderShippingRate({ shopId, route: shop, district: normalizedAddress.city,
             token: shipping?.quoteToken, session });
         const proof = await consumeCheckoutPhoneProof({
             shopId: shop._id,
@@ -186,16 +187,16 @@ exports.createPublicOrder = async (req, res) => {
             session
         });
 
-        const orderCustomer = await createGuestCustomer({
-            shopId: shop._id, customer, phone: normalizedCustomerPhone, session,
-            marketingOptIn: consent.marketingEmailOptIn === true
-        });
-
         const cart = await agreement({ body: req.body, shopId, session, customer: null, address: normalizedAddress,
             deliveryRate, proofUntil: proof.proofUntil, checkDeadline });
         const { byId, orderItems, pricing, promotion: promotionSnapshot, admission, assertCurrent } = cart;
         const logsToInsert = [];
         const debits = await decrementCheckoutStock({ cart, shopId, session, checkDeadline });
+        // Avoid a disposable user insert on stale quotes and failed stock claims.
+        const orderCustomer = await createGuestCustomer({
+            shopId: shop._id, customer, phone: normalizedCustomerPhone, session,
+            marketingOptIn: consent.marketingEmailOptIn === true
+        });
         for (const { item, index, id } of cart.lines) {
             const product = byId.get(id);
             const variantId = orderItems[index].variantId;
