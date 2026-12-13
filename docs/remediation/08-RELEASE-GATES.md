@@ -1,5 +1,15 @@
 # Release gates
 
+## Batch 11 · 14 December 2026
+
+**Production BLOCKED. Staging BLOCKED.** [Summary](batch-11/07-BATCH-11-SUMMARY.md) · [15 holds](batch-11/01-HOLD-REVIEW.md) · [Performance](batch-11/02-CHECKOUT-PERFORMANCE.md) · [Staging](batch-11/03-STAGING-QUALIFICATION.md) · [Operations](batch-11/05-OPERATOR-EVIDENCE.md) · [Tests](batch-11/06-REGRESSION.md) · [Ledger](batch-11/verification-results.json)
+
+All 15 remaining mandatory holds stay in place. Nine are IN_PROGRESS, five are BLOCKED and one is CONTAINED. The other 93 mandatory findings await independent review. None is VERIFIED.
+
+The two 100-submission bursts at 48f9716 recorded submit p95 of 1,711.47 and 1,713.77 ms, compared with 1,911.83 and 1,908.32 ms at 72eca39. Both final runs exceeded the 1,500 ms limit. Both final runs peaked at 77 connections, below the stop at 80. The intake peaks were 96 and 80.
+
+The local synthetic staging drill passed. Hosted CI, intended infrastructure, service budgets, independent acceptance and provider qualification remain outstanding. No push or deployment occurred.
+
 ## Batch 10 · 14 December 2026
 
 **Production BLOCKED. Staging BLOCKED.** [Summary](batch-10/07-BATCH-10-SUMMARY.md) · [15 holds](batch-10/01-HOLD-REVIEW.md) · [Performance](batch-10/02-CHECKOUT-PERFORMANCE.md) · [Staging drill](batch-10/03-STAGING-QUALIFICATION.md) · [Tests](batch-10/06-REGRESSION.md) · [Ledger](batch-10/verification-results.json)
