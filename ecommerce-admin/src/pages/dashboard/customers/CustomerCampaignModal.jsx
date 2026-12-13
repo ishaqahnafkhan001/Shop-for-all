@@ -93,7 +93,7 @@ const CustomerCampaignModal = ({
             const response = await submitCampaign(
                 { shopId, userId, mode, subject, message, productId },
                 operationId => API.post(endpoint, {
-                    operationId, subject, message,
+                    operationId, expectedShopId: shopId, expectedUserId: userId, subject, message,
                     ...(mode === 'product' ? { productId } : {})
                 })
             );

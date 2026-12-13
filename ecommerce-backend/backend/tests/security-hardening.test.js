@@ -849,6 +849,8 @@ test('customer email campaigns are tenant-scoped, queued, and product-safe', () 
     assert.match(template, /escapeHtml/);
     assert.doesNotMatch(template, /buyingPrice|costPrice|supplier|adminNote|internal/);
     assert.match(customers, /CustomerCampaignModal/);
+    assert.match(modal, /expectedShopId: shopId, expectedUserId: userId/);
+    assert.match(customers, /<CustomerCampaignModal\s+key=\{.*user.*shopId.*user.*id/);
     assert.match(modal, /\/admin\/customers\/email-campaigns/);
     assert.match(modal, /\/admin\/customers\/product-email-campaigns/);
 });

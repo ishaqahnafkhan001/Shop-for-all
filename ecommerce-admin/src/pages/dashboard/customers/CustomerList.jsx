@@ -335,6 +335,7 @@ const CustomerList = () => {
                     )}
                     {campaignMode && (
                         <CustomerCampaignModal
+                            key={`${user?.shopId || user?.shop_id}:${user?.id || user?._id}:${campaignMode}`}
                             isOpen={Boolean(campaignMode)}
                             onClose={() => setCampaignMode(null)}
                             mode={campaignMode || 'plain'}

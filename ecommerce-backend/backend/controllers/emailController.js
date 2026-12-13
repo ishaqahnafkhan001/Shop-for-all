@@ -166,7 +166,20 @@ exports.setCustomerMarketingSuppression = async (req, res) => {
     }
 };
 
+// The composing tab can outlive a shop switch or a new login in another tab.
+// These values are preconditions only. The authenticated request owns the job.
+function campaignContextMatches(req, res) {
+    const matches = (value, current) => typeof value === 'string' &&
+        /^[a-f0-9]{24}$/.test(value) && value === String(current);
+    if (matches(req.body?.expectedShopId, req.tenantId) &&
+        matches(req.body?.expectedUserId, req.user?._id)) return true;
+    res.status(409).json({ success: false, code: 'CAMPAIGN_CONTEXT_CHANGED',
+        error: 'Reload the dashboard and confirm the shop and account before composing a campaign.' });
+    return false;
+}
+
 exports.createCustomerEmailCampaign = async (req, res) => {
+    if (!campaignContextMatches(req, res)) return;
     try {
         const { subject, message } = req.body;
         const { campaign, job, replayed } = await createCampaignJob({
@@ -211,6 +224,7 @@ exports.createCustomerEmailCampaign = async (req, res) => {
     }
 };
 exports.createProductEmailCampaign = async (req, res) => {
+    if (!campaignContextMatches(req, res)) return;
     try {
         const { subject, message, productId } = req.body;
         const { campaign, job, replayed } = await createCampaignJob({

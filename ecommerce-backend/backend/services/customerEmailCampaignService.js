@@ -16,6 +16,9 @@ const { hasFeature } = require('./shops/featureAccessService');
 const { assertJobEntitlementStillValid } = require('./workers/jobEntitlementService');
 const { createUnsubscribeUrl } = require('./marketing/marketingPreferenceService');
 
+const { PLATFORM_ROOT_DOMAIN, isValidHostname, getPlatformSubdomainFromHostname,
+    isCustomDomainFullyVerified, isValidCustomDomain, normalizeCustomDomain } = require('../utils/domainUtils');
+
 const RETRY_WINDOW_MS = 23 * 60 * 60 * 1000; // Resend retains idempotency keys for 24 hours.
 const MAX_ATTEMPTS = 3;
 const cleanText = (value = '', max = 2000) => String(value || '').trim().slice(0, max);
@@ -30,13 +33,26 @@ const customerQuery = (shopId) => ({
     'marketingEmail.suppressedAt': null
 });
 
-const buildStoreBaseUrl = (shop = {}) => {
-    const domain = shop.customDomain?.status === 'Verified' ? shop.customDomain?.domain : '';
-    if (domain) return `https://${domain}`;
-    const appDomain = String(process.env.STOREFRONT_DOMAIN || process.env.APP_DOMAIN || 'localhost:3000')
-        .replace(/^https?:\/\//, '').replace(/\/$/, '');
-    return `${appDomain.includes('localhost') ? 'http' : 'https'}://${shop.subdomain}.${appDomain}`;
+const buildStoreBaseUrl = (shop = {}, customAllowed = false) => {
+    const custom = shop.customDomain;
+    if (customAllowed && isCustomDomainFullyVerified(custom) &&
+        normalizeCustomDomain(custom.domain) === custom.domain && isValidCustomDomain(custom.domain)) {
+        return 'https://' + custom.domain;
+    }
+    const host = shop.subdomain + '.' + PLATFORM_ROOT_DOMAIN;
+    if (!shop.subdomain || !isValidHostname(host) || normalizeCustomDomain(host) !== host ||
+        getPlatformSubdomainFromHostname(host) !== shop.subdomain ||
+        (process.env.NODE_ENV === 'production' && process.env.PLATFORM_ROOT_DOMAIN !== PLATFORM_ROOT_DOMAIN)) {
+        return '';
+    }
+    return 'https://' + host;
 };
+
+async function destination(shop) {
+    if (!shop) return '';
+    const customAllowed = isCustomDomainFullyVerified(shop.customDomain) && await hasFeature(shop._id, 'customDomain');
+    return buildStoreBaseUrl(shop, customAllowed);
+}
 
 const createCampaignJob = async ({ shopId, sentBy, type, subject, operationId, message = '', productId = null }) => {
     if (typeof operationId !== 'string' || !/^[a-f0-9-]{36}$/.test(operationId)) {
@@ -90,6 +106,10 @@ const createCampaignJob = async ({ shopId, sentBy, type, subject, operationId, m
         };
     }
 
+    const storeBaseUrl = type === 'product' ? await destination(shop) : '';
+    if (type === 'product' && !storeBaseUrl) {
+        throw Object.assign(new Error('Store destination unavailable.'), { statusCode: 503 });
+    }
     const customers = await User.find(customerQuery(shopId)).select('fullName email').lean();
     if (customers.length === 0) {
         const error = new Error('No customers have opted in to marketing email for this store.');
@@ -111,7 +131,7 @@ const createCampaignJob = async ({ shopId, sentBy, type, subject, operationId, m
     try {
         campaign = await CustomerEmailCampaign.create({
             shopId, sentBy, operationId, inputFingerprint, type, subject: cleanSubject, message: cleanMessage,
-            storeName: shop.shopName || 'Store', senderEmail: getFromEmail('admin'), storeBaseUrl: buildStoreBaseUrl(shop),
+            storeName: shop.shopName || 'Store', senderEmail: getFromEmail('admin'), storeBaseUrl,
             productId: product?._id || null, productSnapshot: product,
             recipientCount: customers.length, recipientSnapshotReady: false, status: 'preparing'
         });
@@ -193,25 +213,45 @@ const refreshCampaignCounts = async (campaign) => {
     return { pending, status };
 };
 
+function validRetry(recipient, now, attempt = recipient.attempts) {
+    const first = recipient.firstSubmissionAt;
+    return recipient.provider === 'resend' && recipient.idempotencyKey ===
+        'campaign/' + recipient.campaignId + '/customer/' + recipient.customerId &&
+        first instanceof Date && +first <= +now && +now - first < RETRY_WINDOW_MS &&
+        Number.isInteger(attempt) && attempt > 0 && attempt < MAX_ATTEMPTS;
+}
+
 const claimRecipient = async (row, now) => {
     const staleAt = new Date(now.getTime() - 5 * 60 * 1000);
     const claimable = row.status === 'queued' ||
         (row.status === 'retryable' && row.nextAttemptAt && row.nextAttemptAt <= now) ||
         (row.status === 'submitting' && row.claimedAt && row.claimedAt <= staleAt);
     if (!claimable) return null;
+    const retry = row.status === 'retryable';
+    const observed = retry ? {
+        provider: row.provider, customerId: row.customerId, idempotencyKey: row.idempotencyKey,
+        firstSubmissionAt: row.firstSubmissionAt ?? null, attempts: row.attempts, nextAttemptAt: row.nextAttemptAt
+    } : {};
+    if (retry && !validRetry(row, now)) {
+        await CustomerEmailRecipient.updateOne({
+            _id: row._id, shopId: row.shopId, campaignId: row.campaignId, status: row.status, ...observed
+        }, { $set: { status: 'uncertain', nextAttemptAt: null,
+            lastError: 'Retry evidence requires review.' }, $unset: { claimId: '' } });
+        return null;
+    }
     const claimId = crypto.randomUUID();
     const recipient = await CustomerEmailRecipient.findOneAndUpdate(
         {
             _id: row._id, shopId: row.shopId, campaignId: row.campaignId,
             status: row.status, attempts: { $lt: MAX_ATTEMPTS },
-            ...(row.status === 'retryable' ? { nextAttemptAt: { $lte: now } } : {}),
+            ...observed,
             ...(row.status === 'submitting' ? { claimedAt: { $lte: staleAt } } : {})
         },
         { $set: {
             status: 'submitting', claimId, claimedAt: now, nextAttemptAt: null,
             firstSubmissionAt: row.firstSubmissionAt || now
         }, $inc: { attempts: 1 } },
-        { new: true }
+        { returnDocument: 'after' }
     );
     if (!recipient) return null;
     if (row.status === 'submitting' && (row.provider !== 'resend' ||
@@ -231,9 +271,7 @@ const classifySendError = (error, recipient) => {
     if (code === 'invalid_idempotent_request') return 'uncertain';
     if (recipient.provider === 'resend' && status >= 400 && status < 500 &&
         status !== 429 && code !== 'concurrent_idempotent_requests') return 'failed';
-    if (recipient.provider === 'resend' && status === 429 &&
-        Date.now() - new Date(recipient.firstSubmissionAt || recipient.claimedAt).getTime() < RETRY_WINDOW_MS &&
-        recipient.attempts < MAX_ATTEMPTS) return 'retryable';
+    if (status === 429 && code !== 'concurrent_idempotent_requests' && validRetry(recipient, new Date())) return 'retryable';
     return 'uncertain';
 };
 
@@ -270,7 +308,7 @@ const processCustomerEmailCampaignJob = async (job) => {
             { $set: { status: 'cancelled', lastError: 'Customer email campaigns are not included in the current plan.' } });
         return { cancelled: true, reason: 'Customer email campaigns are not included in the current plan.' };
     }
-    if (campaign.status === 'cancelled') return { cancelled: true, reason: 'Campaign cancelled.' };
+    if (!['queued', 'sending'].includes(campaign.status)) return { cancelled: true, reason: 'Campaign no longer active.' };
     await CustomerEmailCampaign.updateOne(
         { _id: campaign._id, shopId: job.shop_id, status: 'queued' },
         { $set: { status: 'sending', lastError: '' } }
@@ -308,12 +346,22 @@ const processCustomerEmailCampaignJob = async (job) => {
                 { $set: { status: 'uncertain', lastError: 'Mail provider or sender changed after campaign was queued.' }, $unset: { claimId: '' } });
             continue;
         }
+        const linkChanged = campaign.type === 'product' && (!campaign.storeBaseUrl ||
+            campaign.storeBaseUrl !== await destination(await Shop.findById(job.shop_id).select('subdomain customDomain').lean()));
+        // Keep the opt-in read last, after any asynchronous destination checks.
         const customer = await User.findOne({
             _id: recipient.customerId, ...customerQuery(job.shop_id), email: recipient.email
         }).select('_id').lean();
         if (!customer) {
             await CustomerEmailRecipient.updateOne(scope,
                 { $set: { status: 'suppressed', lastError: 'Marketing consent absent or customer unavailable.' }, $unset: { claimId: '' } });
+            continue;
+        }
+        // Account for time spent on consent, authority and destination lookups.
+        if (linkChanged || (row.status === 'retryable' && !validRetry(recipient, new Date(), recipient.attempts - 1))) {
+            await CustomerEmailRecipient.updateOne(scope,
+                { $set: { status: 'uncertain', lastError: 'Store destination or retry window requires review.' },
+                    $unset: { claimId: '' } });
             continue;
         }
         try {
