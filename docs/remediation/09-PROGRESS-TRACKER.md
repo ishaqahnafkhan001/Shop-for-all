@@ -1,5 +1,11 @@
 # Production remediation tracker · 13 December 2026
 
+## Batch 9 · 13 December 2026
+
+**Production BLOCKED. Staging BLOCKED.** [Summary](batch-09/08-BATCH-09-SUMMARY.md) · [15 mandatory holds](batch-09/01-BLOCKER-REVIEW.md) · [Checkout evidence](batch-09/02-CHECKOUT-PERFORMANCE.md) · [Staging qualification](batch-09/04-STAGING-QUALIFICATION.md) · [Regression](batch-09/07-REGRESSION.md) · [Ledger](batch-09/verification-results.json)
+
+Started at 96156c3. Local code through d1da70e. Reviewed all 15 unresolved mandatory implementation holds. Updated checkout, courier availability, campaign consent and recovery, billing receipt verification, quota readiness and storefront routing. Preserved all 153 entries, 108 mandatory flags, original severities and estimates. Overall counts remain 25 open, ten in progress, eleven blocked, one contained, 106 pending review and zero verified. The selected 1,496 passing cases retain all 1,465 prior titles. [Register](10-ISSUE-STATUS.json) records the evidence and outstanding condition for each hold. No historical changes, remote action or external qualification.
+
 ## Batch 8 · Release BLOCKED
 
 [Summary](batch-08/18-BATCH-08-SUMMARY.md) · [23 intake findings](batch-08/01-EXACT-MANDATORY-BLOCKERS.md) · [Independent review](batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md) · [Remaining gates](batch-08/17-REMAINING-RELEASE-BLOCKERS.md) · [Test evidence](batch-08/verification-results.json) · [Register](10-ISSUE-STATUS.json)

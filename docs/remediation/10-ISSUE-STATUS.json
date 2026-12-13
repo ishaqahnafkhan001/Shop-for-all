@@ -1108,6 +1108,24 @@
         "batch-08/02-APPLICATION-CORRECTIONS.md",
         "batch-08/15-OWNER-DECISIONS.md"
       ]
+    },
+    "batch09": {
+      "previousStatus": "CONTAINED",
+      "currentStatus": "CONTAINED",
+      "sourceRevision": "d1da70e",
+      "engineeringReview": "HELD",
+      "localEvidence": "COD-only submission and the unavailable finance verifier remain enforced. No payment authority or release method changed.",
+      "remainingGate": "Finance and carrier operators must reconcile historical obligations, verify custody and qualify an independent verifier. Mocked approvals never qualify real funds.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": "Production finance verification, carrier and retention approval",
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-09/01-BLOCKER-REVIEW.md",
+        "batch-09/06-DISPATCH-AND-CAMPAIGNS.md",
+        "batch-09/07-REGRESSION.md",
+        "batch-09/08-BATCH-09-SUMMARY.md",
+        "batch-09/verification-results.json"
+      ]
     }
   },
   {
@@ -2379,6 +2397,24 @@
         "batch-08/02-APPLICATION-CORRECTIONS.md",
         "batch-08/15-OWNER-DECISIONS.md"
       ]
+    },
+    "batch09": {
+      "previousStatus": "IN_PROGRESS",
+      "currentStatus": "IN_PROGRESS",
+      "sourceRevision": "d1da70e",
+      "engineeringReview": "HELD",
+      "localEvidence": "New unavailable dispatch leaves cancellation and exact stock restoration available. Previously submitted and uncertain outcomes remain held.",
+      "remainingGate": "A carrier operator must establish the real acceptance boundary and recovery lookup contract for both providers.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-09/01-BLOCKER-REVIEW.md",
+        "batch-09/06-DISPATCH-AND-CAMPAIGNS.md",
+        "batch-09/07-REGRESSION.md",
+        "batch-09/08-BATCH-09-SUMMARY.md",
+        "batch-09/verification-results.json"
+      ]
     }
   },
   {
@@ -2530,6 +2566,24 @@
         "batch-08/01-EXACT-MANDATORY-BLOCKERS.md",
         "batch-08/02-APPLICATION-CORRECTIONS.md",
         "batch-08/15-OWNER-DECISIONS.md"
+      ]
+    },
+    "batch09": {
+      "previousStatus": "IN_PROGRESS",
+      "currentStatus": "IN_PROGRESS",
+      "sourceRevision": "d1da70e",
+      "engineeringReview": "HELD",
+      "localEvidence": "Unavailable Pathao and REDX create no intent or job. Existing replay, provider exclusion and historical conflicts remain enforced.",
+      "remainingGate": "Qualify cross-provider duplicate control and lookup. Reconcile old submissions independently before attempting a replacement.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-09/01-BLOCKER-REVIEW.md",
+        "batch-09/06-DISPATCH-AND-CAMPAIGNS.md",
+        "batch-09/07-REGRESSION.md",
+        "batch-09/08-BATCH-09-SUMMARY.md",
+        "batch-09/verification-results.json"
       ]
     }
   },
@@ -6510,6 +6564,25 @@
         "batch-08/07-CAPACITY-RESULTS.md",
         "batch-08/15-OWNER-DECISIONS.md"
       ]
+    },
+    "batch09": {
+      "previousStatus": "IN_PROGRESS",
+      "currentStatus": "IN_PROGRESS",
+      "sourceRevision": "d1da70e",
+      "engineeringReview": "HELD",
+      "localEvidence": "Ordered multi-line debits reduced commands. Shared stock and slot conflicts persist. The 100-buyer diagnostic crossed event-loop, pool and latency stop limits.",
+      "remainingGate": "SRE must qualify heavy carts, collision skew, first use and edits with realistic replicas and approved latency and recovery budgets.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-09/01-BLOCKER-REVIEW.md",
+        "batch-09/02-CHECKOUT-PERFORMANCE.md",
+        "batch-09/07-REGRESSION.md",
+        "batch-09/08-BATCH-09-SUMMARY.md",
+        "batch-09/verification-results.json",
+        "batch-09/checkout-results.json"
+      ]
     }
   },
   {
@@ -7011,6 +7084,24 @@
         "batch-08/01-EXACT-MANDATORY-BLOCKERS.md",
         "batch-08/02-APPLICATION-CORRECTIONS.md",
         "batch-08/15-OWNER-DECISIONS.md"
+      ]
+    },
+    "batch09": {
+      "previousStatus": "IN_PROGRESS",
+      "currentStatus": "IN_PROGRESS",
+      "sourceRevision": "d1da70e",
+      "engineeringReview": "HELD",
+      "localEvidence": "The dashboard and API check the composing shop and actor. Delayed retries need current evidence. Recipient opt-in is checked after product routing. Chrome retained one operation across a lost response and reload.",
+      "remainingGate": "Confirm provider key windows, legacy recipient consent and recovery if browser state is lost or a different device submits the same content.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-09/01-BLOCKER-REVIEW.md",
+        "batch-09/06-DISPATCH-AND-CAMPAIGNS.md",
+        "batch-09/07-REGRESSION.md",
+        "batch-09/08-BATCH-09-SUMMARY.md",
+        "batch-09/verification-results.json"
       ]
     }
   },
@@ -9745,6 +9836,24 @@
         "batch-08/02-APPLICATION-CORRECTIONS.md",
         "batch-08/15-OWNER-DECISIONS.md"
       ]
+    },
+    "batch09": {
+      "previousStatus": "IN_PROGRESS",
+      "currentStatus": "IN_PROGRESS",
+      "sourceRevision": "d1da70e",
+      "engineeringReview": "HELD",
+      "localEvidence": "Evidence read regression cases retain actor, grant, private transport and reference checks. No assessment of old provider copies or cache withdrawal was possible locally.",
+      "remainingGate": "Storage operators must prove older provider URLs and cached copies are no longer deliverable. Revoking an application token alone is insufficient.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": "Identity evidence retention",
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-09/01-BLOCKER-REVIEW.md",
+        "batch-09/05-PAYMENT-PROOF.md",
+        "batch-09/07-REGRESSION.md",
+        "batch-09/08-BATCH-09-SUMMARY.md",
+        "batch-09/verification-results.json"
+      ]
     }
   },
   {
@@ -9932,6 +10041,24 @@
         "batch-08/01-EXACT-MANDATORY-BLOCKERS.md",
         "batch-08/02-APPLICATION-CORRECTIONS.md",
         "batch-08/15-OWNER-DECISIONS.md"
+      ]
+    },
+    "batch09": {
+      "previousStatus": "BLOCKED",
+      "currentStatus": "BLOCKED",
+      "sourceRevision": "d1da70e",
+      "engineeringReview": "HELD",
+      "localEvidence": "Support, returns and verification regression checks retained existing private delivery restrictions. Actual scanning, retention and controlled retrieval remain unqualified.",
+      "remainingGate": "Verify retained key versions, third-party caches, content scanning and controlled evidence delivery. Keep legacy direct links held.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": "Private evidence retention",
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-09/01-BLOCKER-REVIEW.md",
+        "batch-09/05-PAYMENT-PROOF.md",
+        "batch-09/07-REGRESSION.md",
+        "batch-09/08-BATCH-09-SUMMARY.md",
+        "batch-09/verification-results.json"
       ]
     }
   },
@@ -11957,6 +12084,23 @@
         "batch-08/02-APPLICATION-CORRECTIONS.md",
         "batch-08/15-OWNER-DECISIONS.md"
       ]
+    },
+    "batch09": {
+      "previousStatus": "BLOCKED",
+      "currentStatus": "BLOCKED",
+      "sourceRevision": "d1da70e",
+      "engineeringReview": "HELD",
+      "localEvidence": "Existing reciprocal identity, membership and role checks remain. Synthetic checks cannot reconcile legacy accounts or authorize a historical merge.",
+      "remainingGate": "An authorized identity administrator must reconcile historical mismatches individually. The reviewer has no legacy-data evidence.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-09/01-BLOCKER-REVIEW.md",
+        "batch-09/07-REGRESSION.md",
+        "batch-09/08-BATCH-09-SUMMARY.md",
+        "batch-09/verification-results.json"
+      ]
     }
   },
   {
@@ -12559,6 +12703,24 @@
         "batch-08/02-APPLICATION-CORRECTIONS.md",
         "batch-08/15-OWNER-DECISIONS.md"
       ]
+    },
+    "batch09": {
+      "previousStatus": "IN_PROGRESS",
+      "currentStatus": "IN_PROGRESS",
+      "sourceRevision": "d1da70e",
+      "engineeringReview": "HELD",
+      "localEvidence": "Two isolated Express processes shared a synthetic TLS peer. Verified positive authentication, readiness script checks and no replay after lost replies. No managed Redis or failover was exercised.",
+      "remainingGate": "SRE must verify shared TLS storage, access separation, eviction, failover, ingress client identity and distributed request accounting on real replicas.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-09/01-BLOCKER-REVIEW.md",
+        "batch-09/03-QUOTA-QUALIFICATION.md",
+        "batch-09/07-REGRESSION.md",
+        "batch-09/08-BATCH-09-SUMMARY.md",
+        "batch-09/verification-results.json"
+      ]
     }
   },
   {
@@ -12856,6 +13018,23 @@
         "batch-08/02-APPLICATION-CORRECTIONS.md",
         "batch-08/15-OWNER-DECISIONS.md"
       ]
+    },
+    "batch09": {
+      "previousStatus": "BLOCKED",
+      "currentStatus": "BLOCKED",
+      "sourceRevision": "d1da70e",
+      "engineeringReview": "HELD",
+      "localEvidence": "No courier key material changed. Historical versions and ciphertext remain unqualified. Both live adapters remain unavailable.",
+      "remainingGate": "Security operations must establish actual key custody and legacy ciphertext reconciliation before retiring a key. Keep live dispatch disabled.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-09/01-BLOCKER-REVIEW.md",
+        "batch-09/07-REGRESSION.md",
+        "batch-09/08-BATCH-09-SUMMARY.md",
+        "batch-09/verification-results.json"
+      ]
     }
   },
   {
@@ -13126,6 +13305,24 @@
         "batch-08/02-APPLICATION-CORRECTIONS.md",
         "batch-08/08-HOSTED-CI-READINESS.md",
         "batch-08/15-OWNER-DECISIONS.md"
+      ]
+    },
+    "batch09": {
+      "previousStatus": "IN_PROGRESS",
+      "currentStatus": "IN_PROGRESS",
+      "sourceRevision": "d1da70e",
+      "engineeringReview": "HELD",
+      "localEvidence": "Local build, manifest, dependency integrity, role, election, worker and regression evidence is available. Hosted execution and branch enforcement remain unobserved.",
+      "remainingGate": "Require a private hosted run, observed duration and memory, deliberately failing required checks and actual protected-branch enforcement. No remote run observed.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-09/01-BLOCKER-REVIEW.md",
+        "batch-09/04-STAGING-QUALIFICATION.md",
+        "batch-09/07-REGRESSION.md",
+        "batch-09/08-BATCH-09-SUMMARY.md",
+        "batch-09/verification-results.json"
       ]
     }
   },
@@ -13406,6 +13603,24 @@
         "batch-08/01-EXACT-MANDATORY-BLOCKERS.md",
         "batch-08/02-APPLICATION-CORRECTIONS.md",
         "batch-08/15-OWNER-DECISIONS.md"
+      ]
+    },
+    "batch09": {
+      "previousStatus": "BLOCKED",
+      "currentStatus": "BLOCKED",
+      "sourceRevision": "d1da70e",
+      "engineeringReview": "HELD",
+      "localEvidence": "The configured storefront domain now governs client tenant hints. A synthetic staging profile exercised proxy binding, URLs, service contracts and compiled public settings. No deployment settings were inspected.",
+      "remainingGate": "Verify each host, build-time variable, server-only URL, DNS and forwarding secret at the intended deployment. Current environment approval remains unavailable.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-09/01-BLOCKER-REVIEW.md",
+        "batch-09/04-STAGING-QUALIFICATION.md",
+        "batch-09/07-REGRESSION.md",
+        "batch-09/08-BATCH-09-SUMMARY.md",
+        "batch-09/verification-results.json"
       ]
     }
   },
@@ -22675,6 +22890,23 @@
         "batch-08/02-APPLICATION-CORRECTIONS.md",
         "batch-08/15-OWNER-DECISIONS.md"
       ]
+    },
+    "batch09": {
+      "previousStatus": "BLOCKED",
+      "currentStatus": "BLOCKED",
+      "sourceRevision": "d1da70e",
+      "engineeringReview": "HELD",
+      "localEvidence": "No account closure, data disposal or export policy changed. Owner and retention decisions are still required.",
+      "remainingGate": "Owner approval is required for export, unresolved obligations, cancellation, evidence retention and disposal. Keep other shops untouched.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": "Irreversible closure and retention",
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-09/01-BLOCKER-REVIEW.md",
+        "batch-09/07-REGRESSION.md",
+        "batch-09/08-BATCH-09-SUMMARY.md",
+        "batch-09/verification-results.json"
+      ]
     }
   },
   {
@@ -23240,6 +23472,23 @@
         "batch-08/01-EXACT-MANDATORY-BLOCKERS.md",
         "batch-08/02-APPLICATION-CORRECTIONS.md",
         "batch-08/15-OWNER-DECISIONS.md"
+      ]
+    },
+    "batch09": {
+      "previousStatus": "IN_PROGRESS",
+      "currentStatus": "IN_PROGRESS",
+      "sourceRevision": "d1da70e",
+      "engineeringReview": "HELD",
+      "localEvidence": "Paid AI remains disabled. Synthetic guard tests cannot prove historical spend, service pricing or approved budget ceilings.",
+      "remainingGate": "AI and finance owners must reconcile legacy exposure, provider pricing and usage with approved hard ceilings. Paid calls remain disabled.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": "Provider budget approval",
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-09/01-BLOCKER-REVIEW.md",
+        "batch-09/07-REGRESSION.md",
+        "batch-09/08-BATCH-09-SUMMARY.md",
+        "batch-09/verification-results.json"
       ]
     }
   },
@@ -24160,6 +24409,24 @@
         "batch-08/01-EXACT-MANDATORY-BLOCKERS.md",
         "batch-08/02-APPLICATION-CORRECTIONS.md",
         "batch-08/15-OWNER-DECISIONS.md"
+      ]
+    },
+    "batch09": {
+      "previousStatus": "IN_PROGRESS",
+      "currentStatus": "IN_PROGRESS",
+      "sourceRevision": "d1da70e",
+      "engineeringReview": "HELD",
+      "localEvidence": "Payment receipt content and recorded invoice terms are checked before a grant and again on redemption. Fourteen synthetic mismatches were held. No settlement or historical action was taken.",
+      "remainingGate": "Review old public proof URLs, evidence retention, scanning and retained key versions. Real custody and financial authority remain unresolved.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": "Financial proof retention",
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-09/01-BLOCKER-REVIEW.md",
+        "batch-09/05-PAYMENT-PROOF.md",
+        "batch-09/07-REGRESSION.md",
+        "batch-09/08-BATCH-09-SUMMARY.md",
+        "batch-09/verification-results.json"
       ]
     }
   }

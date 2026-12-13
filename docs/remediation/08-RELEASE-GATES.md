@@ -1,5 +1,18 @@
 # Release gates
 
+## Batch 9 · 13 December 2026
+
+**Production BLOCKED. Staging BLOCKED.** [Summary](batch-09/08-BATCH-09-SUMMARY.md) · [15 mandatory holds](batch-09/01-BLOCKER-REVIEW.md) · [Checkout evidence](batch-09/02-CHECKOUT-PERFORMANCE.md) · [Staging qualification](batch-09/04-STAGING-QUALIFICATION.md) · [Regression](batch-09/07-REGRESSION.md) · [Ledger](batch-09/verification-results.json)
+
+This decision supersedes the earlier checkpoints. All original release flags and severities remain. Nine mandatory controls are in progress, five blocked and CO-05 contained. The other 93 need formal review. No control is VERIFIED.
+
+| Gate | Local evidence and outstanding conditions |
+| --- | --- |
+| Checkout | Multi-line stock debits require full ordered transaction success. Slot and stock collisions still force retries. The width-100 diagnostic crossed latency, event-loop and pool limits. Require representative sustained load, approved budgets and real topology evidence before any admission decision. |
+| Authority and providers | COD only. No independent finance verifier, courier activation, real messaging approval or paid AI. Retain manual reconciliation and private evidence holds. Require privacy, identity, commercial and finance decisions. |
+| Environment | Compiled synthetic public settings and local routing checks passed. Managed quotas, actual DNS, ingress, service settings, private hosted checks, signed artifacts and branch protection remain unverified. |
+| Operations | Preserve 010-compatible writers and all transaction fences. Local role, worker and election checks passed. Require witnessed restore, cutover, rollback, alerts, custody and authorization on a dedicated target. No staging or production deployment occurred. |
+
 ## Batch 8 decision · 13 December 2026
 
 **Production BLOCKED. Staging deployment not cleared.** This decision supersedes the earlier checkpoints below. See [summary](batch-08/18-BATCH-08-SUMMARY.md), [remaining 15](batch-08/17-REMAINING-RELEASE-BLOCKERS.md), [verification](batch-08/16-REGRESSION-VERIFICATION.md) and [ledger](batch-08/verification-results.json).
