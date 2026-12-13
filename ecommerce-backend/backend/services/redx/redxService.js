@@ -8,14 +8,20 @@ const API_VERSION = '/v1.0.0-beta';
 const DEFAULT_WEIGHT_GRAMS = 500;
 
 const getApiBaseUrl = () => {
-    const rawBaseUrl = String(process.env.REDX_BASE_URL || '').trim().replace(/\/+$/, '');
-    if (!rawBaseUrl) {
+    const withProtocol = String(process.env.REDX_BASE_URL || '').trim().replace(/\/+$/, '');
+    if (!withProtocol) {
         throw new Error('RedX base URL is not configured');
     }
 
-    const withProtocol = /^https?:\/\//i.test(rawBaseUrl) ? rawBaseUrl : `https://${rawBaseUrl}`;
-    const withoutVersion = withProtocol.replace(/\/v1\.0\.0-beta\/?$/i, '');
-    return `${withoutVersion}${API_VERSION}`;
+    const withoutVersion = withProtocol.replace(/\/v1\.0\.0-beta$/i, '');
+    if (!/^https:\/\/[a-z0-9.-]+$/i.test(withoutVersion)) throw new Error('Invalid RedX HTTPS origin');
+    return new URL(withoutVersion).origin + API_VERSION;
+};
+
+const timeoutMs = () => {
+    const value = Number(process.env.REDX_TIMEOUT_MS || 15000);
+    if (!Number.isSafeInteger(value) || value < 1 || value > 120000) throw new Error('Invalid RedX timeout');
+    return value;
 };
 
 const getRedxConfig = (shop) => shop?.couriers?.redx || {};
@@ -37,7 +43,7 @@ const getRedxToken = (shop, tokenOverride = '') => {
 const getClient = (shop) => axios.create({
     baseURL: getApiBaseUrl(),
     maxRedirects: 0,
-    timeout: Number(process.env.REDX_TIMEOUT_MS || 15000),
+    timeout: timeoutMs(),
     headers: {
         'Content-Type': 'application/json',
         'API-ACCESS-TOKEN': `Bearer ${getRedxToken(shop)}`
@@ -47,7 +53,7 @@ const getClient = (shop) => axios.create({
 const getClientWithToken = (shop, tokenOverride = '') => axios.create({
     baseURL: getApiBaseUrl(),
     maxRedirects: 0,
-    timeout: Number(process.env.REDX_TIMEOUT_MS || 15000),
+    timeout: timeoutMs(),
     headers: {
         'Content-Type': 'application/json',
         'API-ACCESS-TOKEN': `Bearer ${getRedxToken(shop, tokenOverride)}`

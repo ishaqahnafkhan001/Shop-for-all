@@ -4,9 +4,12 @@ const { openPathao } = require('../utils/secretCrypto');
 const SANDBOX_BASE_URL = 'https://courier-api-sandbox.pathao.com';
 const LIVE_BASE_URL = 'https://api-hermes.pathao.com';
 // null selects the platform account, while a boolean selects a linked merchant account.
-const getBaseUrl = (isLive = null) => (isLive === null
-    ? (process.env.PATHAO_BASE_URL || SANDBOX_BASE_URL)
-    : (isLive ? LIVE_BASE_URL : SANDBOX_BASE_URL)).replace(/\/+$/, '');
+const getBaseUrl = (isLive = null) => {
+    if (isLive !== null) return isLive ? LIVE_BASE_URL : SANDBOX_BASE_URL;
+    const origin = String(process.env.PATHAO_BASE_URL || SANDBOX_BASE_URL).trim().replace(/\/+$/, '');
+    if (!/^https:\/\/[a-z0-9.-]+$/i.test(origin)) throw new Error('Invalid Pathao HTTPS origin');
+    return new URL(origin).origin;
+};
 
 // 1. Updated Token Generator (Accepts custom credentials)
 exports.getPathaoToken = async (customCreds = null, shopId = null) => {
@@ -35,7 +38,7 @@ exports.createPathaoOrder = async (token, payload, isLive = null) => {
     try {
         const baseUrl = getBaseUrl(isLive);
         const { data } = await axios.post(`${baseUrl}/aladdin/api/v1/orders`, payload, {
-            maxRedirects: 0,
+            timeout: 15000, maxRedirects: 0,
             headers: {
                 Authorization: `Bearer ${token}`,
                 'Content-Type': 'application/json'
@@ -49,11 +52,10 @@ exports.createPathaoOrder = async (token, payload, isLive = null) => {
 exports.getPathaoStores = async (token, isLive = null) => {
     try {
         const { data } = await axios.get(`${getBaseUrl(isLive)}/aladdin/api/v1/stores`, {
-            maxRedirects: 0,
+            timeout: 15000, maxRedirects: 0,
             headers: {
                 Authorization: `Bearer ${token}`
-            },
-            timeout: 15000
+            }
         });
 
         return data;
@@ -67,7 +69,7 @@ exports.getPathaoStores = async (token, isLive = null) => {
 exports.getPathaoCities = async (token) => {
     try {
         const { data } = await axios.get(`${getBaseUrl(null)}/aladdin/api/v1/city-list`, {
-            maxRedirects: 0,
+            timeout: 15000, maxRedirects: 0,
             headers: { Authorization: `Bearer ${token}` }
         });
         // Safely extract the array no matter how Pathao wraps it
@@ -80,7 +82,7 @@ exports.getPathaoCities = async (token) => {
 exports.getPathaoZones = async (token, cityId) => {
     try {
         const { data } = await axios.get(`${getBaseUrl(null)}/aladdin/api/v1/cities/${cityId}/zone-list`, {
-            maxRedirects: 0,
+            timeout: 15000, maxRedirects: 0,
             headers: { Authorization: `Bearer ${token}` }
         });
         return data?.data?.data || data?.data || [];
@@ -92,7 +94,7 @@ exports.getPathaoZones = async (token, cityId) => {
 exports.getPathaoAreas = async (token, zoneId) => {
     try {
         const { data } = await axios.get(`${getBaseUrl(null)}/aladdin/api/v1/zones/${zoneId}/area-list`, {
-            maxRedirects: 0,
+            timeout: 15000, maxRedirects: 0,
             headers: { Authorization: `Bearer ${token}` }
         });
 
@@ -115,7 +117,7 @@ exports.getPathaoAreas = async (token, zoneId) => {
 exports.createPathaoStore = async (token, payload) => {
     try {
         const { data } = await axios.post(`${getBaseUrl(null)}/aladdin/api/v1/stores`, payload, {
-            maxRedirects: 0,
+            timeout: 15000, maxRedirects: 0,
             headers: {
                 Authorization: `Bearer ${token}`,
                 'Content-Type': 'application/json'
