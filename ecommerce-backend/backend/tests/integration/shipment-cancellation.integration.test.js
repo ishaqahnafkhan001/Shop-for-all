@@ -4,10 +4,12 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { courierContext, redx } = require('../helpers/courierFixture.cjs');
-const { makeCheckoutPayload, addCheckoutProof, Order, Product, InventoryLog } = require('../helpers/launchSafetyHarness');
+const { makeCheckoutPayload, addCheckoutProof, Order, Product, InventoryLog, Shop } = require('../helpers/launchSafetyHarness');
 const { createOrderAccessToken } = require('../../services/orders/orderAccessService');
+const adapter = require('../../services/orders/dispatchAdapter');
 const { claimNextJob } = require('../../services/jobQueueService');
 const Job = require('../../models/Job');
+const Subscription = require('../../models/Subscription');
 const { processCourierJob } = require('../../services/courierJobService');
 const Intent = require('../../models/ShipmentIntent');
 const FinancialFact = require('../../models/FinancialFact');
@@ -44,6 +46,67 @@ async function setup(t, authenticated = false) {
     };
     return { orderId, endpoint, queue, merchant, cancel, status, effect, ctx, duringToken, duringParcel };
 }
+
+for (const provider of ['pathao', 'redx']) {
+    test('unavailable ' + provider + ' dispatch leaves a new order cancellable without a shipment', async t => {
+        const f = await setup(t);
+        const shopId = f.ctx.data.shops.shopA._id;
+        const snapshot = () => Promise.all([
+            Order.findById(f.orderId).lean(),
+            Shop.findById(shopId).select('__v').lean(),
+            Subscription.findOne({ shopId }).select('__v').lean()
+        ]);
+        const before = await snapshot();
+        t.mock.method(adapter, 'available', () => false);
+        const reply = provider === 'pathao'
+            ? await f.ctx.vendorAClient().unsafePost(f.endpoint + '/pathao', {})
+            : await f.queue();
+        assert.equal(reply.status, 503);
+        assert.equal(reply.body.code, 'SHIPMENT_UNAVAILABLE');
+        assert.equal(reply.body.success, false);
+        assert.equal(reply.body.jobId, undefined);
+        assert.deepEqual(await snapshot(), before);
+        assert.equal(await Intent.countDocuments({ orderId: f.orderId }), 0);
+        assert.equal(await Job.countDocuments({ queue: 'courier' }), 0);
+        await f.effect(false);
+        assert.equal((await f.cancel()).status, 200);
+        await f.effect(true);
+    });
+}
+
+test('disabled dispatch preserves replay, competing carrier conflict and uncertain handoff review', async t => {
+    const f = await setup(t);
+    const queued = await f.queue();
+    assert.equal(queued.status, 202);
+    t.mock.method(adapter, 'available', () => false);
+    const replay = await f.queue();
+    assert.equal(replay.status, 202);
+    assert.equal(replay.body.jobId, queued.body.jobId);
+    const competing = await f.ctx.vendorAClient().unsafePost(f.endpoint + '/pathao', {});
+    assert.equal(competing.status, 409);
+    assert.equal(competing.body.code, 'SHIPMENT_CONFLICT');
+    await Intent.updateOne({ orderId: f.orderId }, { $set: { state: 'unknown', submittedAt: new Date() } });
+    await Order.updateOne({ _id: f.orderId }, { $set: { shipmentState: 'unknown' } });
+    const review = await f.queue();
+    assert.equal(review.status, 409);
+    assert.equal(review.body.code, 'SHIPMENT_REVIEW_REQUIRED');
+    assert.equal((await f.cancel()).status, 409);
+    assert.equal(await Intent.countDocuments({ orderId: f.orderId }), 1);
+    assert.equal(await Job.countDocuments({ queue: 'courier' }), 1);
+    await f.effect(false);
+});
+
+test('a legacy courier job still requires review when dispatch is unavailable', async t => {
+    const f = await setup(t);
+    await Job.create({ shop_id: f.ctx.data.shops.shopA._id, queue: 'courier', name: 'pathao.sync_order',
+        payload: { orderId: String(f.orderId) }, status: 'dead' });
+    t.mock.method(adapter, 'available', () => false);
+    const reply = await f.queue();
+    assert.equal(reply.status, 409);
+    assert.equal(reply.body.code, 'SHIPMENT_REVIEW_REQUIRED');
+    assert.equal(await Intent.countDocuments({ orderId: f.orderId }), 0);
+    await f.effect(false);
+});
 
 for (const account of [false, true]) {
     test('verified ' + (account ? 'account' : 'guest') + ' cancellation fences the queued shipment before claim', async t => {

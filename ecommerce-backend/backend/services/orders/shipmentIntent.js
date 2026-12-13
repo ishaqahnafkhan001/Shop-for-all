@@ -11,10 +11,12 @@ const { allowsSubscriptionAction } = require('../billing/subscriptionAccessResol
 const { getCourierSummary, COURIER_CREDENTIAL_SELECT } = require('../courierConfigService');
 const { toLocalBDPhone } = require('../../utils/phoneUtils');
 const { enqueueJob } = require('../jobQueueService');
+const adapter = require('./dispatchAdapter');
 const { shipmentAmount, inputPaisa, CollectionHold } = require('./codPolicy');
 const { accepted } = require('../finance/accepted');
 const { facts } = require('../finance/facts');
 
+class ShipmentUnavailable extends Error {}
 const hold = () => { throw new CollectionHold('Check the order, courier settings and verified collection amount.'); };
 const conflict = (review = false) => {
     const error = new Error(review ? 'Shipment outcome requires review. Do not resend.' :
@@ -137,6 +139,9 @@ async function queue({ shopId, orderId, provider, body }, session) {
         await Job.exists({ shop_id: shopId, queue: 'courier',
             'payload.orderId': { $in: [order._id, String(order._id)] } }).session(session))) conflict(true);
 
+    // Existing operations retain their replay and review semantics. Abort the
+    // transaction, including eligibility writes, before reserving a new one.
+    if (adapter.available() !== true) throw new ShipmentUnavailable();
     const generation = order.shipmentVersion + 1;
     const operationId = payload.operationId = randomUUID();
     const now = new Date();
@@ -169,6 +174,10 @@ async function dispatch(req, res, provider, body) {
                 payment: { method: order.payment.method, status: order.payment.status } },
             message: replay ? 'Shipment already queued' : 'Shipment queued' });
     } catch (error) {
+        if (error instanceof ShipmentUnavailable) {
+            return res.status(503).json({ success: false, requestId: req.id,
+                code: 'SHIPMENT_UNAVAILABLE', error: 'Courier dispatch is unavailable. No shipment was queued.' });
+        }
         const status = error.code === 11000 ? 409 : [400, 404, 409].includes(error.statusCode) ? error.statusCode : 503;
         const review = status === 503 || error.code === 'SHIPMENT_REVIEW_REQUIRED';
         return res.status(status).json({ success: false, requestId: req.id,
