@@ -46,7 +46,8 @@ async function fixture(t) {
     assert.equal(first.status, 201, first.text);
     assert.equal((await guards()).length, 64);
     assert.ok(await completeCheckoutFences(mongoose.connection.db));
-    return { planId, shopA, shopB, prepare, submit, state, guards, edit, plan, initial, first };
+    const preview = body => client.unsafePost('/api/storefront/launchshopa/checkout/quote', body);
+    return { planId, shopA, shopB, prepare, preview, submit, state, guards, edit, plan, initial, first };
 }
 
 for (const revoke of [false, true]) test('PL-01 an enrolled plan edit during checkout fences ' +
@@ -209,4 +210,34 @@ test('CO-39 legacy plan text retains the original scoped lookup and cannot silen
     await Subscription.collection.updateOne({ shopId }, { $set: { planId: String(new mongoose.Types.ObjectId()) } });
     const retry = await transaction(t);
     await assert.rejects(authorizeSale(shopId, retry), { code: 'SUBSCRIPTION_INACTIVE' });
+});
+
+test('CO-39 matching legacy plan fields still require the model lookup on quote and purchase', async t => {
+    const f = await fixture(t);
+    const Subscription = require('../../models/Subscription');
+    const shopId = f.shopA._id;
+    const request = await f.prepare();
+    const before = await f.state();
+    const original = await f.plan();
+    const lookup = t.mock.method(Plan, 'findOne');
+    async function check() {
+        for (const send of [f.preview, f.submit]) {
+            const calls = lookup.mock.callCount();
+            const result = await send(request);
+            assert.equal(result.body.code, 'SUBSCRIPTION_INACTIVE', result.text);
+            assert.ok(lookup.mock.callCount() > calls);
+            assert.deepEqual(await f.state(), before);
+            const proof = await OTP.findOne({ 'metadata.checkoutSessionId': request.checkoutSessionId });
+            assert.ok(proof.verifiedAt && !proof.consumedAt && !proof.usedAt);
+        }
+    }
+    const slug = ' Pro ';
+    await Plan.collection.updateOne({ _id: f.planId }, { $set: { slug } });
+    await Subscription.collection.updateOne({ shopId }, { $set: { activePlanSlug: slug } });
+    await check();
+    // Distinct BSON types with the same printed ID must never be interchangeable.
+    const textId = String(new mongoose.Types.ObjectId());
+    await Plan.collection.insertOne({ ...original, _id: textId, name: 'Legacy plan' });
+    await Subscription.collection.updateOne({ shopId }, { $set: { activePlanSlug: original.slug, planId: textId } });
+    await check();
 });

@@ -1,5 +1,7 @@
 'use strict';
 
+const { Types } = require('mongoose');
+const { PLAN_ORDER } = require('../../config/subscriptionPlans');
 const Shop = require('../../models/Shop');
 const { shopForSale } = require('../checkout/checkoutShop');
 const Subscription = require('../../models/Subscription');
@@ -29,8 +31,12 @@ async function saleTerms(shopId, session) {
     ]).session(session);
     if (rows.length !== 1) return null;
     const { definition, ...subscription } = rows[0];
-    const stored = definition.length === 1 && definition[0].slug === subscription.activePlanSlug &&
-        String(definition[0]._id) === String(subscription.planId) ? definition[0] : null;
+    // Aggregation skips schema setters. Only reuse canonical values for
+    // which the model's ObjectId cast and slug normalization are no-ops.
+    const stored = definition.length === 1 && PLAN_ORDER.includes(subscription.activePlanSlug) &&
+        definition[0].slug === subscription.activePlanSlug &&
+        subscription.planId instanceof Types.ObjectId && definition[0]._id instanceof Types.ObjectId &&
+        definition[0]._id.equals(subscription.planId) ? definition[0] : null;
     return { subscription, stored };
 }
 
