@@ -33,8 +33,7 @@ const {
     shouldBlockStatusUpdateForStockRestoration
 } = require('../services/orders/orderStatusService');
 const {
-    notifyCustomerOrderStatus,
-    enqueueOrderReceipt
+    notifyCustomerOrderStatus
 } = require('../services/orders/orderEmailService');
 const {
     enqueueLowStockAlertsForLogs
@@ -197,7 +196,6 @@ exports.createOrder = async (req, res) => {
                 ip: req.ip, userAgent: req.headers['user-agent'], session
             });
         }
-        await enqueueOrderReceipt({ shopId, order, customer, session });
 
         await redeemPromotion({ shopId, promotionSnapshot, session });
 
@@ -213,6 +211,7 @@ exports.createOrder = async (req, res) => {
         await admission.fence();
         return {
             order: order, proofUntil: proof.proofUntil, assertCurrent,
+            customer: customer, admission,
             afterCommit: [
                 () => reportingCache.delPattern('admin:dashboard-overview:' + shopId + ':*'),
                 () => enqueueLowStockAlertsForLogs(logsWithRef, byId),

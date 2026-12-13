@@ -40,6 +40,10 @@ async function authorizeSale(shopId, session, promotionCode) {
             session.inTransaction() && String(tenant) === String(shopId),
         permitsScheduledSales: (tenant, tx) => features.scheduledSales && tx === session &&
             session.inTransaction() && String(tenant) === String(shopId),
+        notificationVersion(tenant, tx) {
+            if (tx !== session || !session.inTransaction() || String(tenant) !== String(shopId)) reject();
+            return subscription.entitlementVersion ?? null;
+        },
         assertCurrent() {
             if (!allowsSubscriptionAction({ shop, subscription, action: 'sale' })) reject();
         },

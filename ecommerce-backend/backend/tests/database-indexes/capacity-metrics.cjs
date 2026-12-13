@@ -30,7 +30,18 @@ async function database(db) {
 }
 
 function meter(client) {
-    let stats, phase, inUse = 0, queued = 0, peakHeap, peakRss, timer, wall, cpu, prev, loop, free;
+    let stats, phase, phaseStarted, phaseCpu, inUse = 0, queued = 0, peakHeap, peakRss, timer, wall, cpu, prev, loop, free;
+    function enterPhase(key) {
+        if (phaseStarted !== undefined) {
+            const record = stats.phases[phase];
+            const elapsed = process.cpuUsage(phaseCpu);
+            record.wallMs += performance.now() - phaseStarted;
+            record.cpuMs += (elapsed.user + elapsed.system) / 1000;
+        }
+        phase = key;
+        phaseStarted = key ? performance.now() : undefined;
+        if (key) phaseCpu = process.cpuUsage();
+    }
     const operations = new Map(), sessions = new Set(), tx = new Set();
     const sample = () => {
         const memory = process.memoryUsage();
@@ -40,12 +51,19 @@ function meter(client) {
     };
     client.on('connectionCheckOutStarted', () => {
         queued++;
-        if (stats) stats.maxWaiting = Math.max(stats.maxWaiting, queued);
+        if (stats) {
+            stats.maxWaiting = Math.max(stats.maxWaiting, queued);
+            const sample = stats.phases[phase];
+            sample.maxWaiting = Math.max(sample.maxWaiting, queued);
+        }
     });
     client.on('connectionCheckedOut', event => {
         queued--; inUse++;
         if (stats) {
             stats.maxInUse = Math.max(stats.maxInUse, inUse);
+            const sample = stats.phases[phase];
+            sample.maxInUse = Math.max(sample.maxInUse, inUse);
+            sample.maxWaitMs = Math.max(sample.maxWaitMs, event.durationMS);
             stats.poolWait.push(event.durationMS);
         }
     });
@@ -58,6 +76,10 @@ function meter(client) {
         if (!stats) return;
         const { command, commandName } = e;
         stats.commands[phase]++;
+        const targetName = command[commandName];
+        const group = typeof targetName === 'string' ? commandName + '/' + targetName : commandName;
+        const groups = stats.phases[phase].commandCounts;
+        groups[group] = (groups[group] || 0) + 1;
         if (command.autocommit !== false) return;
         const session = command.lsid.id.toString('hex');
         if (sessions.has(session)) stats.overlap++;
@@ -92,16 +114,18 @@ function meter(client) {
     client.on('commandSucceeded', finish);
     client.on('commandFailed', finish);
     return {
-        setPhase(key) { phase = key; },
+        setPhase: enterPhase,
         start() {
             assert.ok(!stats && !operations.size && !tx.size && !sessions.size);
-            phase = 'proof';
+            const bucket = () => ({ maxWaiting: 0, maxInUse: 0, maxWaitMs: 0, cpuMs: 0, wallMs: 0, commandCounts: {} });
             const phases = () => ({ proof: 0, quote: 0, submit: 0, adjacent: 0 });
             stats = {
+                phases: { proof: bucket(), quote: bucket(), submit: bucket(), adjacent: bucket() },
                 commands: phases(), aborts: phases(), maxTransactions: phases(), conflicts: {},
                 planWrites: 0, guardWrites: 0, commitFailures: 0, commits: [], overlap: 0,
                 poolWait: [], maxInUse: 0, maxWaiting: 0, checkoutFailures: 0
             };
+            enterPhase('proof');
             loop = monitorEventLoopDelay({ resolution: 10 });
             loop.enable();
             peakHeap = peakRss = 0;
@@ -121,6 +145,12 @@ function meter(client) {
             sample();
             loop.disable();
             assert.ok(!inUse && !queued && !operations.size && !sessions.size && !tx.size);
+            enterPhase(null);
+            for (const [key, value] of Object.entries(stats.phases)) {
+                value.cpuMs = round(value.cpuMs);
+                value.wallMs = round(value.wallMs);
+                assert.equal(Object.values(value.commandCounts).reduce((a,b) => a + b, 0), stats.commands[key]);
+            }
             const { poolWait, commits, ...observed } = stats;
             stats = undefined;
             assert.equal(observed.overlap, 0);

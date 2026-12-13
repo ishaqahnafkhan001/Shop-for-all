@@ -124,8 +124,12 @@ test('both checkout paths enqueue the receipt before commit and worker handles i
     const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
     for (const file of ['controllers/orderController.js', 'controllers/publicController.js']) {
         const source = read(file);
-        assert.match(source, /executeCheckout\(\{[\s\S]*?place: async \(session,[\s\S]*?await enqueueOrderReceipt\(\{[^}]*session[^}]*\}\);[\s\S]*?afterCommit:/);
+        assert.match(source, /executeCheckout\(\{[\s\S]*?place: async \(session,[\s\S]*?await admission.fence\(\);[\s\S]*?customer: \w+, admission,[\s\S]*?afterCommit:/);
+        const paired = read('services/checkout/checkoutNotifications.js');
+        assert.match(paired, /orderReceiptRequest\(\{ shopId: shop_id, order, customer, session \}\)/);
+        assert.match(paired, /await Job.insertMany\(pending, \{ session, ordered: true, timeoutMS: checkDeadline\(\)/);
         const runner = read('services/checkout/checkoutExecution.js');
+        assert.match(runner, /notify: enqueueCheckoutNotifications/);
         assert.match(runner, /await place\(session,[\s\S]*?await store.notify\([\s\S]*?await session.commitTransaction\(\{ timeoutMS:[^;]+\}\);/);
     }
     const worker = read('workers/index.js');

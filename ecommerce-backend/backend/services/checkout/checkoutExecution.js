@@ -7,8 +7,9 @@ const { setTimeout: delay } = require('node:timers/promises');
 const mongoose = require('mongoose');
 const CheckoutAttempt = require('../../models/CheckoutAttempt');
 const recovery = require('./checkoutReconciliation');
+const { checkoutWindow } = require('./checkoutWindow');
 const { sanitizeOrderForCustomer } = require('../orderPrivacyService');
-const { enqueueNewOrder } = require('../shopEventNotificationService');
+const { enqueueCheckoutNotifications } = require('./checkoutNotifications');
 const { checkAuthenticatedBuyer } = require('./checkoutIdentity');
 const logger = require('../logger');
 
@@ -93,20 +94,21 @@ function identity(req, shopId, guest, statusOnly = false) {
         throw fault('PHONE_OTP_REQUIRED');
     }
     const sessionDigest = digest([String(shopId), checkoutSessionId]);
-    const secret = guest && (statusOnly ? req.cookies?.[cookieName(sessionDigest)] :
-        recoverySecret(shopId, checkoutSessionId, phoneVerificationToken));
+    const candidates = guest && !statusOnly ? secrets(shopId, checkoutSessionId, phoneVerificationToken) : [];
+    const secret = guest && (statusOnly ? req.cookies?.[cookieName(sessionDigest)] : candidates[0]);
     if (guest && !recoveryKeys.currentGrant(secret)) throw fault('CHECKOUT_AUTH_EXPIRED');
     const actor = guest ? digest(['guest', secret]) : digest(['customer', String(req.user.accountId), String(req.user._id)]);
     const _id = digest(['checkout', String(shopId), key]);
     // Include the complete accepted payload, including the signed quote, address,
     // line ordering, consent version and promotion. Never store the raw proof.
-    const fingerprint = statusOnly ? null : digest([VERSION, _id, actor, sessionDigest, digest([phoneVerificationToken]), canonical(fields)]);
-    const alternatives = guest && !statusOnly ? secrets(shopId, checkoutSessionId, phoneVerificationToken)
-        .slice(1).map(value => {
-            const historical = digest(['guest', value]);
-            return { actor: historical, fingerprint: digest([VERSION, _id, historical, sessionDigest,
-                digest([phoneVerificationToken]), canonical(fields)]) };
-        }) : [];
+    const proofDigest = statusOnly ? null : digest([phoneVerificationToken]);
+    const input = statusOnly ? null : canonical(fields);
+    const forActor = value => digest([VERSION, _id, value, sessionDigest, proofDigest, input]);
+    const fingerprint = statusOnly ? null : forActor(actor);
+    const alternatives = candidates.slice(1).map(value => {
+        const historical = digest(['guest', value]);
+        return { actor: historical, fingerprint: forActor(historical) };
+    });
     return { _id, key, shopId, actor, sessionDigest, fingerprint, guest, alternatives };
 }
 
@@ -159,7 +161,7 @@ const repository = {
     beginCommit: recovery.beginCommit,
     confirm: recovery.confirm,
     release: recovery.failKnown,
-    notify: enqueueNewOrder,
+    notify: enqueueCheckoutNotifications,
     checkBuyer: checkAuthenticatedBuyer
 };
 
@@ -198,7 +200,7 @@ function execution(store) {
 
     async function run({ req, res, guest, shopId, place }) {
         res.set?.('Cache-Control', 'no-store');
-        let id;
+        let id, release;
         try {
             if (!shopId) throw fault('INVALID_CHECKOUT');
             validateCart(req.body.items);
@@ -206,6 +208,8 @@ function execution(store) {
             id = identity(req, shopId, guest);
             if (await recover(id, req, res)) return;
             const deadline = Date.now() + 12000;
+            release = await checkoutWindow.acquire(res, Math.min(deadline, Date.now() + 4000));
+            if (res.destroyed) return;
             const checkDeadline = () => {
                 const remaining = deadline - Date.now();
                 if (remaining <= 0) throw fault('CHECKOUT_RETRYABLE');
@@ -221,7 +225,8 @@ function execution(store) {
                         writeConcern: { w: 'majority' }, maxCommitTimeMS: 4000 });
                     const result = await place(session, id.key, checkDeadline);
                     const { order, proofUntil } = result;
-                    await store.notify({ shop_id: shopId, order, session });
+                    await store.notify({ shop_id: shopId, order, session, customer: result.customer,
+                        admission: result.admission, checkDeadline });
                     if (Date.now() >= deadline) throw fault('CHECKOUT_RETRYABLE');
                     if (!(proofUntil > new Date())) throw fault('CHECKOUT_AUTH_EXPIRED');
                     result.assertCurrent?.();
@@ -276,7 +281,9 @@ function execution(store) {
                 }
             }
         } catch (err) {
-            if (!res.headersSent) return rejectCheckout(req, res, err);
+            if (!res.headersSent && !res.destroyed) return rejectCheckout(req, res, err);
+        } finally {
+            release?.();
         }
     }
 

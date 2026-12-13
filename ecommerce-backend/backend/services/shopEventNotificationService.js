@@ -97,11 +97,12 @@ const sendCustomerRegisteredNotificationNow = async ({ shop_id, customer }) => {
     });
 };
 
-const enqueueNewOrder = ({ shop_id, order, session }) => enqueueJob({
+const newOrderRequest = ({ shop_id, order, session }) => ({
     queue: 'notifications', name: 'shop.new_order', shop_id,
     payload: { orderId: order._id, customerId: order.customer },
-    idempotencyKey: 'shop.new_order:' + order._id, session
+    idempotencyKey: 'shop.new_order:' + order._id, maxAttempts: 5, session
 });
+const enqueueNewOrder = options => enqueueJob(newOrderRequest(options));
 
 const notifyNewOrder = ({ shop_id, order, customer }) => {
     runSafely('new order notification', async () => {
@@ -178,7 +179,7 @@ const processShopEventJob = async (job) => {
 };
 
 module.exports = {
-    enqueueNewOrder,
+    newOrderRequest, enqueueNewOrder,
     notifyNewOrder,
     notifyCustomerRegistered,
     processShopEventJob

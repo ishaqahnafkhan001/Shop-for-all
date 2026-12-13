@@ -13,7 +13,6 @@ const InventoryLog = require('../models/InventoryLog');
 
 const ReturnRequest = require('../models/ReturnRequest');
 const refundValue = require('../services/returns/refundValue');
-const { enqueueOrderReceipt } = require('../services/orders/orderEmailService');
 const { decrementCheckoutStock } = require('../services/inventoryStockService');
 const {
     enqueueLowStockAlertsForLogs
@@ -245,7 +244,6 @@ exports.createPublicOrder = async (req, res) => {
                 ip: req.ip, userAgent: req.headers['user-agent'], session
             });
         }
-        await enqueueOrderReceipt({ shopId: shop._id, order: newOrder, customer: orderCustomer, session });
 
         await redeemPromotion({ shopId, promotionSnapshot, session });
         const logsWithRef = logsToInsert.map((log, index) => ({
@@ -261,6 +259,7 @@ exports.createPublicOrder = async (req, res) => {
         await admission.fence();
         return {
             order: newOrder, proofUntil: proof.proofUntil, assertCurrent,
+            customer: orderCustomer, admission,
             afterCommit: [
                 () => reportingCache.delPattern('admin:dashboard-overview:' + shop._id + ':*'),
                 () => enqueueLowStockAlertsForLogs(logsWithRef, byId),

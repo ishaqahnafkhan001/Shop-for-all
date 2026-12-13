@@ -119,9 +119,9 @@ const notifyCustomerOrderStatus = async input => {
     return deliverStatus({ ...input, order });
 };
 
-const enqueueOrderReceipt = async ({ shopId, order, customer, session = null }, enqueue = enqueueJob) => {
+const orderReceiptRequest = ({ shopId, order, customer, session = null }) => {
     if (!customer?.email) return null;
-    return enqueue({
+    return {
         queue: ORDER_RECEIPT_QUEUE,
         name: ORDER_RECEIPT_JOB,
         shop_id: shopId,
@@ -129,7 +129,12 @@ const enqueueOrderReceipt = async ({ shopId, order, customer, session = null }, 
         idempotencyKey: `order.placed_receipt:${order._id}`,
         maxAttempts: 3,
         session
-    });
+    };
+};
+
+const enqueueOrderReceipt = async (options, enqueue = enqueueJob) => {
+    const request = orderReceiptRequest(options);
+    return request ? enqueue(request) : null;
 };
 
 const processOrderReceiptJob = async (job, notify = deliverStatus) => {
@@ -147,7 +152,7 @@ module.exports = {
     ORDER_RECEIPT_QUEUE,
     ORDER_RECEIPT_JOB,
     formatOrderDetails,
-    enqueueOrderReceipt,
+    orderReceiptRequest, enqueueOrderReceipt,
     processOrderReceiptJob,
     notifyOrderCreated,
     notifyCustomerOrderStatus

@@ -741,7 +741,9 @@ for (const audience of ['guest', 'customer']) for (const [override, expected] of
         module: catalog,
         require(name) {
           assert.equal(name, '../../models/Product');
-          return { find(filter, projection, options) {
+          return { base: require('mongoose'), hydrate: row => row, find(filter, projection, options) {
+            assert.equal(options.lean, true);
+            assert.match(projection, /variants/);
             queries.push(filter);
             assert.ok(options.timeoutMS > 0);
             assert.equal(filter.isDeleted, false);

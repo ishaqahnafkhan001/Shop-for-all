@@ -8,6 +8,7 @@ const { authorizeSale } = require('../billing/orderAccess');
 const { validateCart, fault, rejectCheckout, digest } = require('./checkoutExecution');
 const { getOrderShippingRate, districtKey } = require('../orders/shippingRateService');
 const { normalizeBDPhone } = require('../../utils/phoneUtils');
+const { checkoutWindow } = require('./checkoutWindow');
 const { checkoutCatalog } = require('./checkoutCatalog');
 const { sellableStock, consistentBalance } = require('../inventoryQuantity');
 const { buildOrderLineItem, applyPromotionToTotals } = require('../orders/orderPricingService');
@@ -90,13 +91,13 @@ function sign(terms, expiresAt) {
 }
 
 function verify(token, terms, replacement) {
-    const changed = () => { throw Object.assign(fault('QUOTE_CHANGED'), { quote: replacement }); };
+    const changed = () => { throw Object.assign(fault('QUOTE_CHANGED'), { quote: replacement() }); };
     if (typeof token !== 'string' || token.length > 1024) changed();
     const parts = token.split('.');
     if (parts.length !== 2 || !verifyProof(PURPOSE, parts[0], parts[1])) changed();
     const [version, bound, issued, until] = JSON.parse(Buffer.from(parts[0], 'base64url').toString());
     if (version !== VERSION || issued > Date.now() || until <= issued || until > issued + MAX_AGE) changed();
-    if (until <= Date.now()) throw Object.assign(fault('QUOTE_EXPIRED'), { quote: replacement });
+    if (until <= Date.now()) throw Object.assign(fault('QUOTE_EXPIRED'), { quote: replacement() });
     if (bound !== terms) changed();
     return { version, terms, issued, until };
 }
@@ -142,8 +143,8 @@ async function agreement({ body, shopId, session, customer, address, deliveryRat
     }
     const expiresAt = Math.min(...cutoffs);
     if (!Number.isSafeInteger(expiresAt) || expiresAt <= Date.now()) throw fault('QUOTE_EXPIRED');
-    const quote = { ...summary, expiresAt, token: sign(terms, expiresAt) };
-    if (preview) return quote;
+    const quote = () => ({ ...summary, expiresAt, token: sign(terms, expiresAt) });
+    if (preview) return quote();
     const accepted = verify(body.checkoutQuote, terms, quote);
     const assertCurrent = () => {
         admission.assertCurrent();
@@ -155,7 +156,7 @@ async function agreement({ body, shopId, session, customer, address, deliveryRat
 
 const quoteHandler = guest => async (req, res) => {
     res.set('Cache-Control', 'no-store');
-    let session;
+    let session, release;
     try {
         const shopId = req.tenantId;
         const input = (guest ? guestPaymentSchema : createOrderSchema).validate(req.body);
@@ -168,7 +169,10 @@ const quoteHandler = guest => async (req, res) => {
         const address = destination(body, phone);
         if (!phone || typeof body.phoneVerificationToken !== 'string' || body.phoneVerificationToken.length > 512 ||
             typeof body.checkoutSessionId !== 'string' || body.checkoutSessionId.length > 120) throw fault('INVALID_CHECKOUT');
-        session = await mongoose.startSession({ defaultTimeoutMS: 6000 });
+        const deadline = Date.now() + 6000;
+        release = await checkoutWindow.acquire(res, Math.min(deadline, Date.now() + 4000));
+        if (res.destroyed || deadline <= Date.now()) throw fault('CHECKOUT_RETRYABLE');
+        session = await mongoose.startSession({ defaultTimeoutMS: Math.max(1, deadline - Date.now()) });
         session.startTransaction({ readConcern: { level: 'snapshot' } });
         const customer = guest ? null : await checkAuthenticatedBuyer({ shopId, user: req.user, session });
         const proof = await consumeCheckoutPhoneProof({ shopId, phone, items: body.items, readOnly: true,
@@ -179,10 +183,11 @@ const quoteHandler = guest => async (req, res) => {
         await session.abortTransaction();
         return res.status(200).json({ success: true, quote });
     } catch (err) {
-        return rejectCheckout(req, res, err);
+        if (!res.destroyed) return rejectCheckout(req, res, err);
     } finally {
         if (session?.inTransaction()) await session.abortTransaction().catch(() => {});
-        if (session) await session.endSession();
+        try { if (session) await session.endSession(); }
+        finally { release?.(); }
     }
 };
 

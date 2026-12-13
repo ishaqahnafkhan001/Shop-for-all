@@ -266,3 +266,73 @@ test('CO-39 a concurrent reservation change during a multi-line debit preserves 
     const v = (await Product.findById(f.product._id)).variants.id(f.variant._id);
     assert.equal(v.inventory.reservedStock, f.variant.stock - 2);
 });
+
+for (const guest of [true, false]) test('CO-39 ' + (guest ? 'guest' : 'account') +
+    ' checkout commits two scoped and independently keyed jobs in one bounded insert', async t => {
+    const f = await setup(t, guest);
+    const { inputFingerprint } = require('../../services/jobQueueService');
+    const Subscription = require('../../models/Subscription');
+    const { entitlementVersion } = await Subscription.findOne({ shopId: f.shop._id }).lean();
+    const payload = await f.issue();
+    const insert = Job.insertMany;
+    let paired = 0;
+    t.mock.method(Job, 'insertMany', async function (jobs, options) {
+        assert.ok(options.session.inTransaction());
+        assert.equal(options.ordered, true);
+        assert.ok(options.timeoutMS > 0 && options.timeoutMS <= 4000);
+        assert.deepEqual(jobs.map(j => [j.name, j.maxAttempts]), [['order.placed_receipt', 3], ['shop.new_order', 5]]);
+        for (const job of jobs) {
+            assert.equal(String(job.shop_id), String(f.shop._id));
+            assert.equal(job.idempotencyKey, job.name + ':' + job.payload.orderId);
+            assert.equal(job.entitlementVersion, entitlementVersion ?? null);
+            assert.equal(job.inputFingerprint, inputFingerprint(job));
+        }
+        paired++;
+        return insert.call(this, jobs, options);
+    });
+    const placed = await f.submit(payload);
+    assert.equal(placed.status, 201, placed.text);
+    const repeated = await f.submit(payload);
+    assert.equal(repeated.status, 200);
+    assert.equal(repeated.body.orderId, placed.body.orderId);
+    assert.equal(paired, 1);
+    const order = await Order.findById(placed.body.orderId);
+    const jobs = await Job.find({ ...f.scope, 'payload.orderId': order._id })
+        .select('+payload +inputFingerprint +requestedAt').lean();
+    assert.equal(jobs.length, 2);
+    for (const job of jobs) {
+        assert.equal(String(job.payload.customerId), String(order.customer));
+        assert.equal(job.inputFingerprint, inputFingerprint(job));
+        assert.equal(job.status, 'queued');
+        assert.equal(job.attempts, 0);
+    }
+});
+
+test('CO-39 projected catalog retains historical reservation and oversell refusal on both reads', async t => {
+    const f = await setup(t);
+    const payload = await f.issue();
+    const filter = { ...f.scope, _id: f.product._id };
+    await Product.collection.updateOne(filter, { $unset: { 'variants.0.inventory.reservedStock': 1 } });
+    for (const action of [f.preview, f.submit]) {
+        assert.equal((await action(payload)).body.code, 'INVENTORY_REVIEW_REQUIRED');
+    }
+    await Product.collection.updateOne(filter, { $set: { 'variants.0.inventory.reservedStock': 0,
+        'variants.0.inventory.allowOversell': 'true' } });
+    for (const action of [f.preview, f.submit]) {
+        assert.equal((await action(payload)).body.code, 'PRODUCT_UNAVAILABLE');
+    }
+    await f.untouched(payload);
+});
+
+test('CO-39 a legacy string sibling matching a BSON variant blocks both preview and purchase', async t => {
+    const f = await setup(t);
+    const payload = await f.issue();
+    const filter = { ...f.scope, _id: f.product._id };
+    const { variants } = await Product.collection.findOne(filter);
+    const alias = { ...variants[0], _id: String(f.variant._id).toUpperCase() };
+    await Product.collection.updateOne(filter, { $push: { variants: alias } });
+    for (const action of [f.preview, f.submit]) {
+        assert.equal((await action(payload)).body.code, 'INVALID_CHECKOUT');
+    }
+    await f.untouched(payload);
+});

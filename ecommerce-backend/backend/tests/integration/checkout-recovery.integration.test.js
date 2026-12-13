@@ -365,10 +365,15 @@ test('cart bounds, pre-commit intent rollback and post-commit notification outag
         assert.equal(result.body.code, 'CHECKOUT_LIMIT');
     }
     const { processShopEventJob } = require('../../services/shopEventNotificationService');
-    const save = Job.create;
+    const save = Job.insertMany;
     let injected = false;
-    const hook = t.mock.method(Job, 'create', async function (...args) {
-        if (args[0]?.[0]?.name === 'shop.new_order') {
+    const hook = t.mock.method(Job, 'insertMany', async function (...args) {
+        if (args[0].some(row => row.name === 'shop.new_order')) {
+            assert.equal(args[1].ordered, true);
+            assert.ok(args[1].session.inTransaction());
+            assert.deepEqual(args[0].map(r => r.name), ['order.placed_receipt', 'shop.new_order']);
+            // Prove even a partially applied batch is rolled back.
+            await save.call(this, [args[0][0]], args[1]);
             injected = true;
             throw new Error(internalMarker);
         }
