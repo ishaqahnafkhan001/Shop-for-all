@@ -8,12 +8,13 @@ environment=("HOME=$HOME" "PATH=$PATH")
 case "${1:-}" in
   build-admin|build-storefront|build-deployment|backend|admin|lint-admin|lint-storefront)
     args=("$root/scripts/verification/check.cjs" "$1") ;;
-  integration|indexes|election|browser|restricted|worker-recovery|workload)
+  integration|indexes|election|browser|restricted|worker-recovery|workload|smoke)
     environment+=("SFA_TEST_MONGOD=${SFA_TEST_MONGOD:?Missing mongod}")
     args=("$runner")
     if [[ "$1" == election ]]; then args=("$root/ecommerce-backend/backend/scripts/runCheckoutElection.cjs"); fi
     if [[ "$1" == restricted ]]; then args=("$root/ecommerce-backend/backend/scripts/runRestrictedMongo.cjs"); fi
     if [[ "$1" == worker-recovery ]]; then args=("$root/ecommerce-backend/backend/scripts/runWorkerRecovery.cjs"); fi
+    if [[ "$1" == smoke ]]; then args=("$root/ecommerce-backend/backend/scripts/dev-isolated.cjs" --smoke); fi
     if [[ "$1" == workload ]]; then args+=(--workload); fi
     if [[ "$1" == indexes ]]; then args+=(--indexes); fi
     if [[ "$1" == browser ]]; then
