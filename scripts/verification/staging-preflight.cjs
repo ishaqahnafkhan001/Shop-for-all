@@ -23,25 +23,39 @@ function deployment() {
 }
 
 function serviceChecks(d) {
-    const runtime = d.dockerfile.split(/\r?\n/).map(line => line.trim()).filter(line => line && !line.startsWith('#'));
+    const instructions = d.dockerfile.split(/\r?\n/).map(line => line.trim()).filter(line => line && !line.startsWith('#'));
+    const lastStage = instructions.findLastIndex(line => /^FROM\s/i.test(line));
+    const runtime = instructions.slice(lastStage);
+    // A matching CMD alone says nothing about its working directory or the
+    // packages copied into the final image. Check this repository's layout.
     const image = !Object.hasOwn(d.root, 'deploy') && [d.root, d.api, d.worker].every(service =>
         service.build.builder === 'DOCKERFILE' &&
         service.build.dockerfilePath.replace(/^\//, '') === backend + '/Dockerfile') &&
-        !runtime.some(line => /^ENTRYPOINT\s/i.test(line)) &&
+        lastStage > 0 && !instructions.some(line => /^ENTRYPOINT\s/i.test(line)) &&
+        runtime.includes('COPY --chown=node:node packages/storefront-theme ./packages/storefront-theme') &&
+        runtime.includes('COPY --chown=node:node ' + backend + ' ./' + backend) &&
+        runtime.includes('COPY --from=dependencies --chown=node:node /app/' + backend + '/node_modules ./' + backend + '/node_modules') &&
+        runtime.findLast(line => /^WORKDIR\s/i.test(line)) === 'WORKDIR /app/' + backend &&
         runtime.findLast(line => /^USER\s/i.test(line)) === 'USER node' &&
         runtime.at(-1) === 'CMD ["npm", "start"]';
     const probe = (service, route) => service.healthcheckPath === route &&
+        !Object.hasOwn(service, 'preDeployCommand') &&
         service.restartPolicyType === 'ON_FAILURE' && service.restartPolicyMaxRetries === 5;
+    // The local verifier invokes the binaries directly. Extra npm lifecycle
+    // steps would change the hosted command without being exercised here.
+    const command = (scripts, name, value) => scripts[name] === value &&
+        !Object.hasOwn(scripts, 'pre' + name) && !Object.hasOwn(scripts, 'post' + name);
     return {
         image,
         apiService: probe(d.api.deploy, '/api/health') && !Object.hasOwn(d.api.deploy, 'startCommand') &&
-            d.serverScripts.start === 'node app.js',
+            command(d.serverScripts, 'start', 'node app.js'),
         workerService: probe(d.worker.deploy, '/ready') && d.worker.deploy.startCommand === 'node workers/index.js' &&
             d.serverScripts.worker === d.worker.deploy.startCommand,
-        adminBuild: d.adminScripts.build === 'vite build' && d.admin.buildCommand === 'npm run build' &&
+        adminBuild: command(d.adminScripts, 'build', 'vite build') && d.admin.buildCommand === 'npm run build' &&
             d.admin.outputDirectory === 'dist' &&
             isDeepStrictEqual(d.admin.rewrites, [{ source: '/(.*)', destination: '/index.html' }]),
-        storefrontBuild: d.storefrontScripts.build === 'next build' && d.storefrontScripts.start === 'next start'
+        storefrontBuild: command(d.storefrontScripts, 'build', 'next build') &&
+            command(d.storefrontScripts, 'start', 'next start')
     };
 }
 
@@ -141,6 +155,11 @@ async function main() {
             if (Buffer.byteLength(input) > 8192) throw Error();
         }
         projection = JSON.parse(input);
+        // The projection is exactly two object levels of strings. JSON.parse
+        // collapses duplicate fields, including escaped spellings. Count the
+        // structural separators outside strings before accepting the result.
+        const fields = Object.values(projection).reduce((n, section) => n + 1 + Object.keys(section).length, 0);
+        if (input.replace(/"(?:[^"\\]|\\.)*"/g, '').split(':').length - 1 !== fields) throw Error();
     } else throw Error();
     const result = inspect(projection);
     console.log(JSON.stringify({ mode, ...result }));

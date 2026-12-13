@@ -13,12 +13,21 @@ test('EA-31 staging descriptors preserve separate probes, restart, startup and f
         ['image', d => { d.root.deploy = { startCommand: 'node other.js' }; }],
         ['image', d => { d.worker.build.dockerfilePath = 'Dockerfile'; }],
         ['image', d => { d.dockerfile += '\nCMD ["node", "workers/index.js"]'; }],
+        ['image', d => { d.dockerfile = d.dockerfile.replaceAll('WORKDIR /app/ecommerce-backend/backend', 'WORKDIR /app'); }],
+        ['image', d => { d.dockerfile = d.dockerfile.replace('COPY --from=dependencies', '# image without dependency copy'); }],
+        ['image', d => { d.dockerfile = d.dockerfile.replace('COPY --chown=node:node packages/', '# theme missing '); }],
         ['apiService', d => { d.api.deploy.healthcheckPath = '/api/live'; }],
         ['apiService', d => { d.api.deploy.startCommand = 'node workers/index.js'; }],
+        ['apiService', d => { d.serverScripts.prestart = 'node other.js'; }],
+        ['apiService', d => { d.api.deploy.preDeployCommand = 'npm run other'; }],
         ['workerService', d => { d.worker.deploy.healthcheckPath = '/api/health'; }],
         ['workerService', d => { d.worker.deploy.startCommand = 'npm start'; }],
         ['workerService', d => { d.worker.deploy.restartPolicyMaxRetries = 0; }],
+        ['workerService', d => { d.worker.deploy.preDeployCommand = 'npm run other'; }],
         ['adminBuild', d => { d.admin.rewrites = []; }],
+        ['adminBuild', d => { d.adminScripts.postbuild = 'node other.js'; }],
+        ['storefrontBuild', d => { d.storefrontScripts.prebuild = 'node other.js'; }],
+        ['storefrontBuild', d => { d.storefrontScripts.poststart = 'node other.js'; }],
         ['storefrontBuild', d => { d.storefrontScripts.build = 'next build --webpack'; }]
     ]) {
         const layout = deployment();
@@ -71,11 +80,44 @@ test('EA-33 CLI rejects malformed or unexpected input without echoing content or
     assert.equal(JSON.parse(good.stdout).staging, 'BLOCKED');
     const bad = synthetic();
     bad.api.unexpected = 'private-marker';
-    for (const input of [JSON.stringify(bad), '{private-marker', 'private-marker'.repeat(800)]) {
+    const ambiguous = JSON.stringify(synthetic()).replace('"API_URL":', '"API_\\u0055RL":"private-marker","API_URL":');
+    assert.deepEqual(JSON.parse(ambiguous), synthetic());
+    for (const input of [JSON.stringify(bad), '{private-marker', 'private-marker'.repeat(800), ambiguous]) {
         const output = run(input);
         assert.equal(output.status, 1);
         assert.doesNotMatch(output.stdout + output.stderr, /private-marker|qa\.invalid|unexpected/);
     }
+});
+
+test('EA-33 synthetic staging ignores ambient configuration and rejects a missing linked admin asset', t => {
+    const { fixtureEnvironment, checkAdminEntry } = require('../../../scripts/verification/staging-qualification.cjs');
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const inherited = { NODE_ENV: 'development', API_URL: 'https://unrelated.invalid/api',
+        NEXT_PUBLIC_ADMIN_URL: 'https://unrelated.invalid', REDIS_URL: 'private-marker', NODE_OPTIONS: 'private-marker' };
+    const env = fixtureEnvironment(inherited);
+    assert.equal(env.API_URL, synthetic().nextRuntime.API_URL);
+    assert.equal(env.NEXT_PUBLIC_ADMIN_URL, synthetic().nextRuntime.NEXT_PUBLIC_ADMIN_URL);
+    assert.equal(env.NODE_ENV, 'production');
+    assert.equal(env.NODE_OPTIONS, undefined);
+    assert.equal(env.REDIS_URL, undefined);
+    const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'sfa-staging-admin-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const asset = path.join(dir, 'dist/assets');
+    fs.mkdirSync(asset, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'dist/index.html'),
+        '<script type="module" src="/assets/index.js"></script><link rel="stylesheet" href="/assets/dashboard.css">');
+    fs.writeFileSync(path.join(asset, 'index.js'), 'export {}');
+    assert.throws(() => checkAdminEntry(dir));
+    fs.writeFileSync(path.join(asset, 'dashboard.css'), '');
+    assert.throws(() => checkAdminEntry(dir));
+    fs.writeFileSync(path.join(asset, 'dashboard.css'), 'body {}');
+    assert.equal(checkAdminEntry(dir), 2);
+});
+
+test('EA-31 production worker probe follows loss and recovery on a disposable loopback port', async () => {
+    const { workerChecks } = require('../../../scripts/verification/staging-qualification.cjs');
+    assert.deepEqual(await workerChecks(deployment()), [503, 200, 503]);
 });
 
 test('EA-33 storefront signing, API proxy trust and worker links agree under the same isolated profile', async t => {
