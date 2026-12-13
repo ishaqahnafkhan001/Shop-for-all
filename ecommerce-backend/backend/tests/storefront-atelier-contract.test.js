@@ -181,6 +181,8 @@ test('actual draft, publication, tenant-scoped restore and SEO writes reject bef
     };
     const service = loadService('storeBuilderService.js', deps);
     const seoService = loadService('storeBuilderSeoService.js', { ...deps, './storeBuilderService': service });
+    await assert.rejects(seoService.saveStoreBuilderSeoDraft({ shopId, seo: { title: 'SEO' } }), { code: 'DRAFT_CONFLICT' });
+    draft.basedOnRevision = current.themeRevision;
     for (const run of [
         () => service.saveStoreBuilderDraft({ shopId, theme: candidate() }),
         () => service.publishStoreBuilder({ shopId, theme: candidate(), expectedRevision: 2 }),
