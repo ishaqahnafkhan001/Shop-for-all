@@ -6,9 +6,12 @@ const areas = [
     ['orders', 'Open orders'], ['checkout', 'Pending checkout'], ['stock', 'Stock balances'],
     ['history', 'Inventory history'], ['adjustments', 'Adjustments'], ['shipment', 'Shipments', 'platform.shipping.view'],
     ['returns', 'Return obligations', '*'], ['finance', 'Finance disputes', '*'],
+    ['proposals', 'COD proposals (finance grant required)', '*'],
+    ['payments', 'Pending billing reviews', '*'], ['campaigns', 'Campaign delivery reviews', '*'],
     ['plan', 'Failed plan changes'], ['spending', 'AI spending', '*'],
     ['evidence', 'Private evidence', 'compliance.documents.view'], ['jobs', 'Worker jobs', 'workers.jobs.view']
 ];
+const referencesOnly = new Set(['proposals', 'payments', 'campaigns']);
 const field = 'rounded-lg border border-slate-300 px-3 py-2 text-sm';
 const button = field + ' font-semibold text-indigo-700 hover:bg-indigo-50 disabled:opacity-50';
 
@@ -21,7 +24,8 @@ export default function TenantRecovery({ user }) {
     const lock = useRef(false);
     const [busy, setBusy] = useState(false);
     if (!hasPlatformPermission(user, 'platform.shops.read')) return null;
-    const mayHold = hasPlatformPermission(user, 'platform.shops.suspend') &&
+    const readOnly = referencesOnly.has(lane);
+    const mayHold = !readOnly && hasPlatformPermission(user, 'platform.shops.suspend') &&
         hasPlatformPermission(user, 'platform.shops.restore');
     const route = '/super-admin/recovery/' + shopId;
     const reset = () => {
@@ -91,8 +95,11 @@ export default function TenantRecovery({ user }) {
             <button className={button} disabled={busy}>{busy ? 'Checking…' : 'Review shop'}</button>
         </form>
         {notice && <p className="rounded bg-amber-50 p-3" role="status">{notice}</p>}
-        {page && <>
+        {page && page.lane === lane && (!readOnly || hasPlatformPermission(user, '*')) && <>
             <p className="font-bold">{page.name} · {page.held ? 'New orders paused' : 'No closure hold'} · Revision {page.revision}</p>
+            {readOnly && <p>References only. Check each outcome in its original workflow. Do not retry or settle from this list.</p>}
+            {lane === 'proposals' && <p>This list checks approval links only. Verify reviewers, amounts, reversals and evidence in the finance ledger even if the list is empty.</p>}
+            {lane === 'campaigns' && <p>All cancelled campaigns appear here because delivery counts can be out of date.</p>}
             <p>Checked {page.scanned} records on this page · {page.items.length} to review</p>
             <ul className="divide-y">{page.items.map(({ ref, reason }, index) => (
                 <li key={index} className="flex flex-wrap justify-between gap-1 py-2">
