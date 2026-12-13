@@ -202,6 +202,23 @@
       "evidence": [
         "batch-07/01-INDEPENDENT-ACCEPTANCE.md"
       ]
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Shop ownership and counters remain server controlled.",
+      "remainingGate": "Commerce QA must compare inherited ownership, old code history and counter totals. Keep retired codes reserved.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -396,6 +413,23 @@
       "evidence": [
         "batch-07/01-INDEPENDENT-ACCEPTANCE.md"
       ]
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Only verified account owners can add to their order history. A guest’s details must remain private.",
+      "remainingGate": "Identity operations must adjudicate older guest links. Never infer ownership from a matching address.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -544,6 +578,23 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Store a proven contact for tracking. Require separate verification if recipients can differ.",
+      "remainingGate": "Support must handle lost numbers and retired lookup keys without merging records.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -771,6 +822,23 @@
       "remainingGate": "Pass. Repeat key rotation and failure drills on the managed topology.",
       "evidence": [
         "batch-07/01-INDEPENDENT-ACCEPTANCE.md"
+      ]
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Authorize replay separately, match a canonical fingerprint and return minimal receipt fields.",
+      "remainingGate": "Rehearse rotation and recovery on the managed replica. Preserve unresolved historical attempts until reconciled.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
       ]
     }
   },
@@ -1020,6 +1088,26 @@
       "evidence": [
         "batch-07/01-INDEPENDENT-ACCEPTANCE.md"
       ]
+    },
+    "batch08": {
+      "previousStatus": "CONTAINED",
+      "currentStatus": "CONTAINED",
+      "sourceRevision": "247936c",
+      "engineeringReview": "HELD",
+      "scope": "Only explicitly supported methods can be submitted. Require authenticated settlement evidence or a verified COD liability before dispatch and reconcile refunds against collections.",
+      "remainingGate": "Finance and carrier operators must reconcile historical obligations, verify custody and qualify an independent verifier. Mocked approvals never qualify real funds.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": "Production finance verification, carrier and retention approval",
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md",
+        "batch-08/01-EXACT-MANDATORY-BLOCKERS.md",
+        "batch-08/02-APPLICATION-CORRECTIONS.md",
+        "batch-08/15-OWNER-DECISIONS.md"
+      ]
     }
   },
   {
@@ -1168,6 +1256,23 @@
       "residualRisk": "Old clients need to supply a supported destination and confirm current terms.",
       "independentReview": "See Batch 6 matrix and sampled engineering review. Independent release acceptance outstanding.",
       "formalAcceptance": false
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Default and custom rates derive from a validated district. Old clients cannot select a contradictory charge.",
+      "remainingGate": "Review legacy zone-only clients and district aliases with merchant operations. Coordinate client deployment.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -1302,6 +1407,23 @@
       "residualRisk": "A legacy order without a verified identity link cannot be joined by inference.",
       "independentReview": "See Batch 6 matrix and sampled engineering review. Independent release acceptance outstanding.",
       "formalAcceptance": false
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "A first-order offer applies to the first qualifying purchase under a defined cancellation policy.",
+      "remainingGate": "Check historical buyer links and phone digests. Deny unresolved identities pending review.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -1450,6 +1572,23 @@
       "residualRisk": "Legacy incomplete offers require an explicit merchant decision.",
       "independentReview": "See Batch 6 matrix and sampled engineering review. Independent release acceptance outstanding.",
       "formalAcceptance": false
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Preserve zero or reject it. Reject an unqualified basket without consuming the code.",
+      "remainingGate": "Commerce QA must review old incomplete rule records and one-paisa edge cases against the approved policy.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -1617,6 +1756,23 @@
       "residualRisk": "Later catalog changes may cause previously exact calculations to require review.",
       "independentReview": "See Batch 6 matrix and sampled engineering review. Independent release acceptance outstanding.",
       "formalAcceptance": false
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Every percentage is in range and allocated discounts never exceed the eligible amount.",
+      "remainingGate": "Reconcile old caps and percentage precision. Changes to the eligible mix can require a new calculation.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -1739,6 +1895,23 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Shipped goods cannot be restored as ordinary pending cancellations.",
+      "remainingGate": "Operations must adjudicate stale tracking or status contradictions before releasing held orders.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -1860,6 +2033,23 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "A vendor can safely cancel an eligible, unshipped failed order once.",
+      "remainingGate": "Reconcile older job and shipment links. Cancellation of an accepted purchase during expiry does not settle later fulfillment policy.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -2013,6 +2203,23 @@
       "residualRisk": "Review deleted legacy products and historical variant references.",
       "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
       "formalAcceptance": false
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "A catalog removal must preserve reversibility of already placed orders.",
+      "remainingGate": "Inventory operations must recover older deleted identities from authoritative history before releasing exceptions.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -2152,6 +2359,26 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch08": {
+      "previousStatus": "IN_PROGRESS",
+      "currentStatus": "IN_PROGRESS",
+      "sourceRevision": "247936c",
+      "engineeringReview": "HELD",
+      "scope": "Dispatch and cancellation are mutually exclusive once the courier handoff starts.",
+      "remainingGate": "A carrier operator must establish the real acceptance boundary and recovery lookup contract for both providers.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md",
+        "batch-08/01-EXACT-MANDATORY-BLOCKERS.md",
+        "batch-08/02-APPLICATION-CORRECTIONS.md",
+        "batch-08/15-OWNER-DECISIONS.md"
+      ]
     }
   },
   {
@@ -2284,6 +2511,26 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch08": {
+      "previousStatus": "IN_PROGRESS",
+      "currentStatus": "IN_PROGRESS",
+      "sourceRevision": "247936c",
+      "engineeringReview": "HELD",
+      "scope": "One active fulfillment intent per order, even across providers and lost replies.",
+      "remainingGate": "Qualify cross-provider duplicate control and lookup. Reconcile old submissions independently before attempting a replacement.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md",
+        "batch-08/01-EXACT-MANDATORY-BLOCKERS.md",
+        "batch-08/02-APPLICATION-CORRECTIONS.md",
+        "batch-08/15-OWNER-DECISIONS.md"
+      ]
     }
   },
   {
@@ -2401,6 +2648,23 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "All purchased units remain returnable within policy and caps.",
+      "remainingGate": "Reconcile split legacy claims, physical receipts and inconsistent product references with returns staff.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -2652,6 +2916,24 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Require a terminal financial disposition before closing or allow a controlled recovery.",
+      "remainingGate": "Finance must decide zero-value cases and review outstanding legacy refunds. Keep unresolved claims open.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": "Zero-value refund disposition",
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md",
+        "batch-08/15-OWNER-DECISIONS.md"
+      ]
     }
   },
   {
@@ -2819,6 +3101,23 @@
       "evidence": [
         "batch-07/01-INDEPENDENT-ACCEPTANCE.md"
       ]
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Published sales figures reconcile to delivered product net and completed refund facts. Booked value is labeled separately.",
+      "remainingGate": "Finance must reconcile incomplete historical dates, archived listings, costs and representative period volumes.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -2970,6 +3269,23 @@
       "residualRisk": "Check live plan overrides and independently approve the response matrix.",
       "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
       "formalAcceptance": false
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Plan-restricted reports require both feature availability and staff authorization on all routes.",
+      "remainingGate": "Review custom overrides and stale staff grants after migration. Verify every paid dashboard under the deployed plan catalog.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -3126,6 +3442,23 @@
       "residualRisk": "Major-unit compatibility fields and older receipts require preflight against stored facts.",
       "independentReview": "See Batch 6 matrix and sampled engineering review. Independent release acceptance outstanding.",
       "formalAcceptance": false
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Enforce one currency precision at entry and use exact minor units through reports.",
+      "remainingGate": "Reconcile old prices without rewriting accepted totals. Check decimal display across supported devices and exports.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -3288,6 +3621,23 @@
       "evidence": [
         "batch-07/01-INDEPENDENT-ACCEPTANCE.md"
       ]
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "A price increase, sale expiry or promotion change requires reconfirmation before creating the order.",
+      "remainingGate": "Check legacy clients, clock skew and key overlap. Drain incompatible plan writers before cutover.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -3425,6 +3775,23 @@
       "residualRisk": "Merchant previews cannot certify every future price or collection membership.",
       "independentReview": "See Batch 6 matrix and sampled engineering review. Independent release acceptance outstanding.",
       "formalAcceptance": false
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Each variant displays its actual winning promotion and amount.",
+      "remainingGate": "Validate competing schedules, variant changes and collection history on a trusted clock.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -3561,6 +3928,23 @@
       "residualRisk": "Unsampled catalog changes can still produce a held calculation.",
       "independentReview": "See Batch 6 matrix and sampled engineering review. Independent release acceptance outstanding.",
       "formalAcceptance": false
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Unknown scopes must be rejected before a sale is persisted.",
+      "remainingGate": "Inventory historical selections and hold missing links. Require re-selection when ownership cannot be proven.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -3717,6 +4101,23 @@
       "residualRisk": "Review prior unintentionally published records outside this batch.",
       "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
       "formalAcceptance": false
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "A stock-only operation must not change product visibility.",
+      "remainingGate": "Catalog operators must distinguish previously exposed listings from intentional visibility decisions before any repair.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -3865,6 +4266,23 @@
       "residualRisk": "Legacy explicit prices that happen to match the parent may need merchant review.",
       "independentReview": "See Batch 6 matrix and sampled engineering review. Independent release acceptance outstanding.",
       "formalAcceptance": false
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Every writer should apply the same cost policy and keep inherited legacy prices aligned.",
+      "remainingGate": "Review ambiguous explicit legacy overrides and merchant margin requirements.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -4012,6 +4430,23 @@
       "residualRisk": "Direct CDN availability and downstream redirects require independent provider validation.",
       "independentReview": "Outstanding. Local engineering evidence only.",
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Imported images satisfy the same scheme, privacy and shop asset checks as individual product edits.",
+      "remainingGate": "Check older media ownership records and verify redirect behavior and delivery access with the storage provider.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -4162,6 +4597,23 @@
       "residualRisk": "Review historical imports without movement evidence.",
       "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
       "formalAcceptance": false
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Every stock change produces a matching movement. Unsupported update columns are explicitly reported.",
+      "remainingGate": "Inventory operations must reconcile imported legacy stock without movement history before deriving opening balances.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -4460,6 +4912,23 @@
       "residualRisk": "Direct CDN availability and downstream redirects require independent provider validation.",
       "independentReview": "Outstanding. Local engineering evidence only.",
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Expose only approved media and no plan metadata on every public product surface.",
+      "remainingGate": "Sample older cards, cached responses and managed media links. Confirm invalidation after ownership or visibility changes.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -4721,6 +5190,23 @@
       "residualRisk": "Legacy account links, role conflicts and interrupted rollouts require controlled reconciliation.",
       "independentReview": "Outstanding. Local engineering evidence only.",
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "The same request repeated sets the same state. Identity records agree or the operation rolls back.",
+      "remainingGate": "Identity operations must resolve older account links and test cross-shop session recovery before rollout.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -4891,6 +5377,23 @@
       "residualRisk": "Earlier exports, external messages and retained copies require independent review.",
       "independentReview": "Outstanding. Local engineering evidence only.",
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Staff receive information allowed by their current business permissions and plan.",
+      "remainingGate": "Review stored recipient metadata and previously exported notifications. Already delivered messages cannot be recalled.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -5022,6 +5525,23 @@
       "residualRisk": "Delivery already submitted cannot be recalled. Live queue supervision and recipient audit are outstanding.",
       "independentReview": "Outstanding. Local engineering evidence only.",
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Only approved recipients for the originating shop receive inventory detail.",
+      "remainingGate": "Verify real sender and recipient custody. Reconcile queued legacy jobs and prevent disclosure through archived mail.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -5342,7 +5862,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "A · Authorization and identity",
     "rootCause": "Review eligibility and reputation calculations do not share a trust policy.",
@@ -5447,6 +5967,25 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch08": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Badge inputs reflect eligible visible reviews, with explicit separation of merchant staff and buyers.",
+      "remainingGate": "Reconcile historical badge decisions and old buyer links before commercial changes. This criterion confirms buyer identity. A purchase would need separate order evidence.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md",
+        "batch-08/01-EXACT-MANDATORY-BLOCKERS.md",
+        "batch-08/02-APPLICATION-CORRECTIONS.md"
+      ]
     }
   },
   {
@@ -5950,6 +6489,27 @@
         "batch-07/05-WORKLOAD-COMPARISON.md",
         "batch-07/06-REGRESSION-AND-OPERATIONS.md"
       ]
+    },
+    "batch08": {
+      "previousStatus": "IN_PROGRESS",
+      "currentStatus": "IN_PROGRESS",
+      "sourceRevision": "247936c",
+      "engineeringReview": "HELD",
+      "scope": "Bound line count and transaction duration, and use a consistent serialized transaction read plan.",
+      "remainingGate": "SRE must qualify heavy carts, collision skew, first use and edits with realistic replicas and approved latency and recovery budgets.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md",
+        "batch-08/01-EXACT-MANDATORY-BLOCKERS.md",
+        "batch-08/02-APPLICATION-CORRECTIONS.md",
+        "batch-08/07-CAPACITY-RESULTS.md",
+        "batch-08/15-OWNER-DECISIONS.md"
+      ]
     }
   },
   {
@@ -6262,6 +6822,23 @@
       "evidence": [
         "batch-07/01-INDEPENDENT-ACCEPTANCE.md"
       ]
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Once an order exists, there is a durable merchant notification intent with replay protection.",
+      "remainingGate": "Inspect old outbox gaps and qualify the real delivery channel. A committed intent cannot certify provider receipt.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -6415,6 +6992,26 @@
       "residualRisk": "Reload can lose the mounted action identity. Provider handoff outcomes require separate review.",
       "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
       "formalAcceptance": false
+    },
+    "batch08": {
+      "previousStatus": "IN_PROGRESS",
+      "currentStatus": "IN_PROGRESS",
+      "sourceRevision": "247936c",
+      "engineeringReview": "HELD",
+      "scope": "The same send action creates one campaign and one set of recipient submissions.",
+      "remainingGate": "Confirm provider key windows, legacy recipient consent and recovery if browser state is lost or a different device submits the same content.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md",
+        "batch-08/01-EXACT-MANDATORY-BLOCKERS.md",
+        "batch-08/02-APPLICATION-CORRECTIONS.md",
+        "batch-08/15-OWNER-DECISIONS.md"
+      ]
     }
   },
   {
@@ -6574,6 +7171,23 @@
       "residualRisk": "Earlier exports, external messages and retained copies require independent review.",
       "independentReview": "Outstanding. Local engineering evidence only.",
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Inventory-only access should show operational movement fields and the permitted actor role, with customer identity protected.",
+      "remainingGate": "Review retained export copies and old log content. Check actor role presentation under restricted staff permissions.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -6758,6 +7372,23 @@
       "evidence": [
         "batch-07/01-INDEPENDENT-ACCEPTANCE.md"
       ]
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Retry safe transient transactions or signal a retryable conflict, and only report stock loss after a fresh check.",
+      "remainingGate": "Repeat on regional replicas and under skew. Preserve status lookup and proof key overlap throughout recovery.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -6865,6 +7496,23 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Reject mismatches between line totals, subtotal, discounts, shipping, tax and the final amount.",
+      "remainingGate": "Finance must review historical mismatches and verify import controls for writers outside normal model validation.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -7016,6 +7664,23 @@
       "residualRisk": "Unsupported legacy settings require merchant review before sale.",
       "independentReview": "See Batch 6 matrix and sampled engineering review. Independent release acceptance outstanding.",
       "formalAcceptance": false
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Reject or clearly disable unsupported settings. If enabled, use them consistently during quoting and ordering.",
+      "remainingGate": "Reconcile nonzero legacy tax, untracked stock and oversell settings without inferring a new tax policy.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -7425,6 +8090,23 @@
       "evidence": [
         "batch-07/01-INDEPENDENT-ACCEPTANCE.md"
       ]
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "A mistaken fulfillment entry can be corrected while preserving the original fact and an audit trail.",
+      "remainingGate": "Finance must approve the verifier, key recovery and retained evidence. Reconcile any downstream bookings before a correction.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -7569,6 +8251,23 @@
       "residualRisk": "Earlier exports, external messages and retained copies require independent review.",
       "independentReview": "Outstanding. Local engineering evidence only.",
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Only authorized merchant roles receive business telemetry.",
+      "remainingGate": "Inspect legacy persisted sessions, browser caches and historical exports before relying on the new projection.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -7741,6 +8440,23 @@
       "evidence": [
         "batch-07/01-INDEPENDENT-ACCEPTANCE.md"
       ]
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Password recovery invalidates prior sessions across memberships and provides a clear logout policy.",
+      "remainingGate": "Identity reviewers should confirm the all-device sign-in notice on real clients and review stale legacy sessions during rollover.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -7890,6 +8606,23 @@
       "evidence": [
         "batch-07/01-INDEPENDENT-ACCEPTANCE.md"
       ]
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Exactly one completion can commit and all credential records agree.",
+      "remainingGate": "Review mail custody, older unverified identities and recovery timing on the managed topology.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -8032,6 +8765,23 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Each rejected verification persists one attempt while registration stays atomic.",
+      "remainingGate": "Check concurrent enrollment limits across nodes. Historical attempts omitted from prior counters cannot be reconstructed.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -8175,6 +8925,23 @@
       "residualRisk": "Actual transport and quota reconciliation on historical shops are unverified.",
       "independentReview": "Outstanding. Local engineering evidence only.",
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "An owner can invite a colleague without setting or knowing their personal password.",
+      "remainingGate": "Qualify real recipient delivery and retained proof keys. Resolve inherited seat overages before relying on restored grants.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -8630,6 +9397,23 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Only route templates and approved dimensions enter logs.",
+      "remainingGate": "This sample does not attest every direct console call. Security operations must verify proxy, browser, provider and retained log redaction.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -8771,6 +9555,23 @@
       "residualRisk": "Real HTTPS, forwarding, merchant DNS, custom-domain cookies and multiple browsers remain unobserved.",
       "independentReview": "Outstanding. Local engineering evidence only.",
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Production trusts only reviewed application origins and the intended storefront boundary.",
+      "remainingGate": "Verify production DNS, custom-domain reassignment, certificate routing, host-only cookies and permitted origin lists on actual clients.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -8924,6 +9725,26 @@
       "residualRisk": "Previously issued provider URLs may remain retrievable outside the application until separately revoked.",
       "independentReview": "Outstanding. Local engineering evidence only.",
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch08": {
+      "previousStatus": "IN_PROGRESS",
+      "currentStatus": "IN_PROGRESS",
+      "sourceRevision": "247936c",
+      "engineeringReview": "HELD",
+      "scope": "Identity document access ends at the promised deadline.",
+      "remainingGate": "Storage operators must prove older provider URLs and cached copies are no longer deliverable. Revoking an application token alone is insufficient.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": "Identity evidence retention",
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md",
+        "batch-08/01-EXACT-MANDATORY-BLOCKERS.md",
+        "batch-08/02-APPLICATION-CORRECTIONS.md",
+        "batch-08/15-OWNER-DECISIONS.md"
+      ]
     }
   },
   {
@@ -9092,6 +9913,26 @@
       "residualRisk": "Prior provider copies and cache invalidation remain unverified. External custody and release acceptance are blocked.",
       "independentReview": "Outstanding. Local engineering evidence only.",
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch08": {
+      "previousStatus": "BLOCKED",
+      "currentStatus": "BLOCKED",
+      "sourceRevision": "247936c",
+      "engineeringReview": "HELD",
+      "scope": "Reading evidence always requires an authorized party and limited grant.",
+      "remainingGate": "Verify retained key versions, third-party caches, content scanning and controlled evidence delivery. Keep legacy direct links held.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": "Private evidence retention",
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md",
+        "batch-08/01-EXACT-MANDATORY-BLOCKERS.md",
+        "batch-08/02-APPLICATION-CORRECTIONS.md",
+        "batch-08/15-OWNER-DECISIONS.md"
+      ]
     }
   },
   {
@@ -9240,6 +10081,24 @@
       "residualRisk": "Legacy URLs and provider caches remain outside application controls. File safety and storage retention need operational approval.",
       "independentReview": "Outstanding. Local engineering evidence only.",
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Only an eligible return retains private evidence.",
+      "remainingGate": "Validate cleanup lag and retention of eligible evidence. Review older orphaned media under the approved storage policy.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": "Return evidence retention",
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md",
+        "batch-08/15-OWNER-DECISIONS.md"
+      ]
     }
   },
   {
@@ -9386,6 +10245,23 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Unique nonempty domains and slugs are enforced by deployable indexes.",
+      "remainingGate": "Database and DNS operators must adjudicate duplicate or legacy assignments on a restored sample before applying indexes.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -9594,6 +10470,23 @@
         "batch-07/04-SHARED-PLAN-CHECKOUT.md",
         "batch-07/06-REGRESSION-AND-OPERATIONS.md"
       ]
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Ordinary startup never alters persistent schema and migration failures preserve prior protections.",
+      "remainingGate": "An operator must prove consistent managed restore, identity and role separation and drain incompatible writers. Never copy receipts.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -9756,6 +10649,23 @@
         "batch-07/03-WORKER-RECOVERY.md",
         "batch-07/06-REGRESSION-AND-OPERATIONS.md"
       ]
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Only ready instances accept traffic and probe access is stable.",
+      "remainingGate": "Require the deployed traffic controller to honor readiness. Measure stale routing, alert delay and restart under host supervision.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -9917,6 +10827,23 @@
       "residualRisk": "Deferred entitlement policy reconciliation and historical reporting comparison remain outstanding.",
       "independentReview": "Outstanding. Local engineering evidence only.",
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "A suspended subscription may use only approved recovery functions.",
+      "remainingGate": "Exercise old overlapping suspension causes and grant restoration with merchant operations.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -9927,7 +10854,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "F · Frontend and publishing synchronization",
     "rootCause": "Draft and live revision concurrency are checked independently.",
@@ -10025,6 +10952,26 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch08": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Publishing one snapshot must preserve any later edit or report a conflict.",
+      "remainingGate": "Check older editors and recoverable drafts before cutover. Require compatible clients and transactional deployment. Test stale tabs during real network delays.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md",
+        "batch-08/01-EXACT-MANDATORY-BLOCKERS.md",
+        "batch-08/02-APPLICATION-CORRECTIONS.md",
+        "batch-08/03-FRONTEND-ACCEPTANCE.md"
+      ]
     }
   },
   {
@@ -10318,6 +11265,23 @@
       "residualRisk": "Anonymous observation volume can still distort nonfinancial funnel rates.",
       "independentReview": "See Batch 6 matrix and sampled engineering review. Independent release acceptance outstanding.",
       "formalAcceptance": false
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Business events are authoritative and foreign references cannot enter tenant metrics.",
+      "remainingGate": "Review historical dashboards for previously imported claims. Qualify rollups on restored data before comparing trends.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -10460,6 +11424,23 @@
       "residualRisk": "Identity adjudication, delivery behavior, enrollment and recovery communications require operational verification.",
       "independentReview": "Outstanding. Local engineering evidence only.",
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "A verified contact is unique under the stated rule and all identity projections agree.",
+      "remainingGate": "Review historical duplicate contacts under the verified-number rule. Qualify SMS delivery independently of this fixture.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -10787,6 +11768,23 @@
       "residualRisk": "Actual transport and quota reconciliation on historical shops are unverified.",
       "independentReview": "Outstanding. Local engineering evidence only.",
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "A grant creates a complete identity once or leaves the invitation usable.",
+      "remainingGate": "Check historical partial profiles and real invitation custody. Reissue explicitly if a credential is retired.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -10939,6 +11937,26 @@
       "residualRisk": "Historical records still need separately authorized ownership review.",
       "independentReview": "Outstanding. Local engineering evidence only.",
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch08": {
+      "previousStatus": "BLOCKED",
+      "currentStatus": "BLOCKED",
+      "sourceRevision": "247936c",
+      "engineeringReview": "HELD",
+      "scope": "Reject inconsistent records before assigning authority.",
+      "remainingGate": "An authorized identity administrator must reconcile historical mismatches individually. The reviewer has no legacy-data evidence.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md",
+        "batch-08/01-EXACT-MANDATORY-BLOCKERS.md",
+        "batch-08/02-APPLICATION-CORRECTIONS.md",
+        "batch-08/15-OWNER-DECISIONS.md"
+      ]
     }
   },
   {
@@ -11092,6 +12110,23 @@
       "residualRisk": "Legacy account links, role conflicts and interrupted rollouts require controlled reconciliation.",
       "independentReview": "Outstanding. Local engineering evidence only.",
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "All accepted session formats satisfy current revocation requirements.",
+      "remainingGate": "Verify active and retained signing keys, cutover logout behavior and expiry across deployed hosts.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -11253,6 +12288,23 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Invalid JSON and oversized payloads return safe 400 and 413 envelopes with request ID.",
+      "remainingGate": "Check edge-generated errors, interrupted uploads, direct controller responses and older diagnostic logs independently.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -11263,7 +12315,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "V · Testing and production operations",
     "rootCause": "No common aggregate budget or backpressure across both layers.",
@@ -11364,6 +12416,25 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch08": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Total body, concurrency and provider time are bounded before allocation.",
+      "remainingGate": "Measure actual edge buffering, memory, provider cancellation and network timeouts. Limits are process-local. Hold production sizing until tested with realistic object sizes.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md",
+        "batch-08/01-EXACT-MANDATORY-BLOCKERS.md",
+        "batch-08/02-APPLICATION-CORRECTIONS.md"
+      ]
     }
   },
   {
@@ -11374,7 +12445,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "IN_PROGRESS",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "V · Testing and production operations",
     "rootCause": "Overlapping mounts and per-process counters model different traffic classes as one.",
@@ -11468,6 +12539,26 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch08": {
+      "previousStatus": "OPEN",
+      "currentStatus": "IN_PROGRESS",
+      "sourceRevision": "247936c",
+      "engineeringReview": "HELD",
+      "scope": "Per-class quotas count each request once across replicas.",
+      "remainingGate": "SRE must verify shared TLS storage, access separation, eviction, failover, ingress client identity and distributed request accounting on real replicas.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md",
+        "batch-08/01-EXACT-MANDATORY-BLOCKERS.md",
+        "batch-08/02-APPLICATION-CORRECTIONS.md",
+        "batch-08/15-OWNER-DECISIONS.md"
+      ]
     }
   },
   {
@@ -11745,6 +12836,26 @@
       "residualRisk": "Re-enrollment or a separately approved historical recovery is required. Provider qualification has not occurred.",
       "independentReview": "Outstanding. Local engineering evidence only.",
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch08": {
+      "previousStatus": "BLOCKED",
+      "currentStatus": "BLOCKED",
+      "sourceRevision": "247936c",
+      "engineeringReview": "HELD",
+      "scope": "Each encrypted credential carries a key version and survives planned signing-key rollover.",
+      "remainingGate": "Security operations must establish actual key custody and legacy ciphertext reconciliation before retiring a key. Keep live dispatch disabled.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md",
+        "batch-08/01-EXACT-MANDATORY-BLOCKERS.md",
+        "batch-08/02-APPLICATION-CORRECTIONS.md",
+        "batch-08/15-OWNER-DECISIONS.md"
+      ]
     }
   },
   {
@@ -11995,6 +13106,27 @@
       "evidence": [
         "batch-07/06-REGRESSION-AND-OPERATIONS.md"
       ]
+    },
+    "batch08": {
+      "previousStatus": "IN_PROGRESS",
+      "currentStatus": "IN_PROGRESS",
+      "sourceRevision": "247936c",
+      "engineeringReview": "HELD",
+      "scope": "A failing admin regression or persistence invariant blocks release.",
+      "remainingGate": "Require a private hosted run, observed duration and memory, deliberately failing required checks and actual protected-branch enforcement. No remote run observed.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md",
+        "batch-08/01-EXACT-MANDATORY-BLOCKERS.md",
+        "batch-08/02-APPLICATION-CORRECTIONS.md",
+        "batch-08/08-HOSTED-CI-READINESS.md",
+        "batch-08/15-OWNER-DECISIONS.md"
+      ]
     }
   },
   {
@@ -12126,6 +13258,23 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "In-progress state is distinct from success and failure and the suite confirms it.",
+      "remainingGate": "Browser QA must inspect retained local drafts and expired receipts on supported devices before accepting the copy and recovery workflow.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -12238,6 +13387,26 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch08": {
+      "previousStatus": "BLOCKED",
+      "currentStatus": "BLOCKED",
+      "sourceRevision": "247936c",
+      "engineeringReview": "HELD",
+      "scope": "Each environment selects one explicit backend and domain contract at startup.",
+      "remainingGate": "Verify each host, build-time variable, server-only URL, DNS and forwarding secret at the intended deployment. Current environment approval remains unavailable.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md",
+        "batch-08/01-EXACT-MANDATORY-BLOCKERS.md",
+        "batch-08/02-APPLICATION-CORRECTIONS.md",
+        "batch-08/15-OWNER-DECISIONS.md"
+      ]
     }
   },
   {
@@ -13089,6 +14258,24 @@
       "residualRisk": "Older saved carts with unresolved options require a fresh selection.",
       "independentReview": "See Batch 6 matrix and sampled engineering review. Independent release acceptance outstanding.",
       "formalAcceptance": false
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Collect a specific sellable option before adding multi-option goods. Show the selected attributes through checkout.",
+      "remainingGate": "Verify real catalogs, keyboard and mobile choice behavior with older stored cart representations.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md",
+        "batch-08/03-FRONTEND-ACCEPTANCE.md"
+      ]
     }
   },
   {
@@ -13248,6 +14435,24 @@
       "evidence": [
         "batch-07/06-REGRESSION-AND-OPERATIONS.md"
       ]
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "The amount shown and submitted promotion should match the shoppers latest valid code, basket and email.",
+      "remainingGate": "Rehearse stale cached sessions and slow devices. Merchant operations must distinguish previews from a confirmed final price.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md",
+        "batch-08/03-FRONTEND-ACCEPTANCE.md"
+      ]
     }
   },
   {
@@ -13390,6 +14595,24 @@
       "residualRisk": "Offline recovery depends on a working catalog and resumed customer session.",
       "independentReview": "See Batch 6 matrix and sampled engineering review. Independent release acceptance outstanding.",
       "formalAcceptance": false
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Mark availability and price as pending until checked. Block obsolete lines and offer retry or removal.",
+      "remainingGate": "Test resumed historical carts and offline recovery on actual devices. Never infer availability from an earlier displayed item.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md",
+        "batch-08/03-FRONTEND-ACCEPTANCE.md"
+      ]
     }
   },
   {
@@ -13813,7 +15036,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "F · Frontend and publishing synchronization",
     "rootCause": "Behavior and accessible names are coupled to a visual preset.",
@@ -13921,6 +15144,26 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch08": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Every theme should provide named controls, linked messages, managed focus and Escape handling when idle.",
+      "remainingGate": "Browser QA must qualify assistive technology, translated labels, touch and low-vision navigation on physical devices. Retain the existing renderer.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md",
+        "batch-08/01-EXACT-MANDATORY-BLOCKERS.md",
+        "batch-08/02-APPLICATION-CORRECTIONS.md",
+        "batch-08/03-FRONTEND-ACCEPTANCE.md"
+      ]
     }
   },
   {
@@ -13931,7 +15174,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "F · Frontend and publishing synchronization",
     "rootCause": "A display identifier stands in for the persistent revision identifier without a history refresh.",
@@ -14041,6 +15284,26 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch08": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Preview and restore should work immediately after publication for every displayed revision.",
+      "remainingGate": "Review older history entries, retention and partially loaded editor state across the deployed admin client versions.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md",
+        "batch-08/01-EXACT-MANDATORY-BLOCKERS.md",
+        "batch-08/02-APPLICATION-CORRECTIONS.md",
+        "batch-08/03-FRONTEND-ACCEPTANCE.md"
+      ]
     }
   },
   {
@@ -14385,6 +15648,24 @@
       "residualRisk": "A lost acknowledgement can require a fresh authorized read.",
       "independentReview": "See Batch 6 matrix and sampled engineering review. Independent release acceptance outstanding.",
       "formalAcceptance": false
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "On verified rejection, restore the original row. On uncertain outcomes, mark it unconfirmed until reconciled.",
+      "remainingGate": "Support must reconcile older uncertain actions from the authoritative order and movement history before another operator retries.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md",
+        "batch-08/03-FRONTEND-ACCEPTANCE.md"
+      ]
     }
   },
   {
@@ -14512,6 +15793,24 @@
       "residualRisk": "Receipt and finance evidence preclude removal of settled claims.",
       "independentReview": "See Batch 6 matrix and sampled engineering review. Independent release acceptance outstanding.",
       "formalAcceptance": false
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Tell staff whether the requested deletion happened or the record had already changed.",
+      "remainingGate": "Sample interrupted legacy deletions and retained receipt evidence. Browser evidence is a selected recovery journey.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md",
+        "batch-08/03-FRONTEND-ACCEPTANCE.md"
+      ]
     }
   },
   {
@@ -15430,6 +16729,24 @@
       "residualRisk": "Concurrent changes may move offsets. Refresh before acting.",
       "independentReview": "See Batch 6 matrix and sampled engineering review. Independent release acceptance outstanding.",
       "formalAcceptance": false
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Provide a path to every matching request and show total work remaining.",
+      "remainingGate": "Privacy operations must inspect backlog movement under concurrent changes. A page result does not certify completed delivery.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md",
+        "batch-08/03-FRONTEND-ACCEPTANCE.md"
+      ]
     }
   },
   {
@@ -15569,6 +16886,24 @@
       "residualRisk": "Online payments remain disabled. Historical preferences do not grant capability.",
       "independentReview": "See Batch 6 matrix and sampled engineering review. Independent release acceptance outstanding.",
       "formalAcceptance": false
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Describe available sales methods consistently and avoid implying inactive providers appear to customers.",
+      "remainingGate": "Review legacy preferences and notify merchants of disabled methods. No online customer payments are authorized.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md",
+        "batch-08/03-FRONTEND-ACCEPTANCE.md"
+      ]
     }
   },
   {
@@ -15835,6 +17170,24 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "A successful order should always clear in-memory cart state and show one confirmation even when storage is unavailable.",
+      "remainingGate": "Rehearse real browser storage policies and migration from old cart keys. A user without proof must follow approved recovery.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md",
+        "batch-08/03-FRONTEND-ACCEPTANCE.md"
+      ]
     }
   },
   {
@@ -16091,7 +17444,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "F · Frontend and publishing synchronization",
     "rootCause": "Independent settings writers do not share a publication version. Cache invalidation does not inform mounted clients.",
@@ -16216,6 +17569,26 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch08": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Every relevant public settings change should invalidate open views, and an old builder snapshot should never silently reverse a later policy edit.",
+      "remainingGate": "Verify actual cache and edge invalidation times, stale legacy editors and navigation during change propagation before rollout.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md",
+        "batch-08/01-EXACT-MANDATORY-BLOCKERS.md",
+        "batch-08/02-APPLICATION-CORRECTIONS.md",
+        "batch-08/03-FRONTEND-ACCEPTANCE.md"
+      ]
     }
   },
   {
@@ -16226,7 +17599,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "F · Frontend and publishing synchronization",
     "rootCause": "A styling command rebuilds a partial content snapshot over defaults.",
@@ -16341,6 +17714,26 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch08": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "A visual reset should preserve all nonvisual content and independent SEO settings.",
+      "remainingGate": "Review older theme records that may already have lost metadata. Never infer missing SEO from visual defaults.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md",
+        "batch-08/01-EXACT-MANDATORY-BLOCKERS.md",
+        "batch-08/02-APPLICATION-CORRECTIONS.md",
+        "batch-08/03-FRONTEND-ACCEPTANCE.md"
+      ]
     }
   },
   {
@@ -16351,7 +17744,7 @@
     "originalReleaseGate": true,
     "validationStatus": "VALIDATED",
     "classification": "VALIDATED",
-    "implementationStatus": "OPEN",
+    "implementationStatus": "FIXED_PENDING_REVIEW",
     "sourcePresentAtCheckpoint": true,
     "rootCauseGroup": "F · Frontend and publishing synchronization",
     "rootCause": "Preview and restoration have separate scope rules, and the drawer lacks scope in its data.",
@@ -16463,6 +17856,26 @@
         "batch-03/09-REGRESSION-VERIFICATION.md"
       ],
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch08": {
+      "previousStatus": "OPEN",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Both actions should label SEO entries correctly and preview exactly the changes that Restore would apply.",
+      "remainingGate": "Check old revision scope labels, draft state, plan transitions and concurrent publishing before accepting history recovery.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md",
+        "batch-08/01-EXACT-MANDATORY-BLOCKERS.md",
+        "batch-08/02-APPLICATION-CORRECTIONS.md",
+        "batch-08/03-FRONTEND-ACCEPTANCE.md"
+      ]
     }
   },
   {
@@ -17115,6 +18528,24 @@
       "evidence": [
         "batch-07/01-INDEPENDENT-ACCEPTANCE.md"
       ]
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "End new sales at the agreed cut-off and preserve access to existing orders and returns.",
+      "remainingGate": "Operators must check historic subscriptions and all guards. Owners must decide fulfillment after cancellation. Never restart an incompatible writer.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": "Post-cancellation fulfillment",
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md",
+        "batch-08/15-OWNER-DECISIONS.md"
+      ]
     }
   },
   {
@@ -17276,6 +18707,23 @@
       "residualRisk": "Adjudicate historical trials and undated terms before cutover.",
       "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
       "formalAcceptance": false
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Resume the original trial until its deadline, or require a bounded new term with authorization.",
+      "remainingGate": "Verify old suspension causes and missing trial end dates. Keep ambiguous history held.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -17432,6 +18880,23 @@
       "residualRisk": "Rehearse real scheduler timing, clock skew and operator recovery.",
       "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
       "formalAcceptance": false
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "A paid renewal supersedes expiry work for the previous term.",
+      "remainingGate": "Reconcile legacy renewal dates and worker cursors. Measure delayed execution and concurrent sweeps on the managed host.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -17585,6 +19050,23 @@
       "remainingGate": "Pass. Check older terms and actual billing queues.",
       "evidence": [
         "batch-07/01-INDEPENDENT-ACCEPTANCE.md"
+      ]
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Reject the payment without extending an existing grace deadline or undoing an independent cancellation.",
+      "remainingGate": "Inspect older rejected renewals and independent billing queue delays against original contractual deadlines.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
       ]
     }
   },
@@ -17751,6 +19233,24 @@
       "residualRisk": "Pay-ahead terms and exceptions for a changed or retired target still need a decision.",
       "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
       "formalAcceptance": false
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Respect the scheduled downgrade agreement, date and retention choices, including when paying ahead.",
+      "remainingGate": "Review scheduled legacy choices, unselected stock and effective dates. Keep unresolved staff overages on hold.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": "Downgrade staff overages",
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md",
+        "batch-08/15-OWNER-DECISIONS.md"
+      ]
     }
   },
   {
@@ -17914,6 +19414,23 @@
       "residualRisk": "No new grandfathering terms are inferred. Inventory existing retired-tier contracts.",
       "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
       "formalAcceptance": false
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Exclude retired tiers from sales, maintain a separate, explicit grandfathering policy and reject invalid new selections.",
+      "remainingGate": "Reconcile real tier aliases and plan publication with sales materials before accepting renewals.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -18080,6 +19597,23 @@
       "remainingGate": "Pass. Hold legacy terms without receipts.",
       "evidence": [
         "batch-07/01-INDEPENDENT-ACCEPTANCE.md"
+      ]
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Freeze submitted monetary fields and validate all payable amounts using one representation.",
+      "remainingGate": "Billing must recover legacy terms and independent proof. Existing quoted prices must not be silently changed.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
       ]
     }
   },
@@ -18254,6 +19788,23 @@
       "residualRisk": "A full store may need to free capacity before an ordinary multipart creation.",
       "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
       "formalAcceptance": false
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Every increase in non-archived, non-deleted products must fit the same shop limit.",
+      "remainingGate": "Count old product states and unresolved catalog work per merchant. Validate maximum imports before migration.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -18402,6 +19953,23 @@
       "residualRisk": "Drain old writers. Review historical reservations and unkeyed legacy submissions.",
       "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
       "formalAcceptance": false
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "A pending mutation holds capacity through commit or rollback, including when a client disconnects.",
+      "remainingGate": "Require operational review of old quota markers, concurrent writers and plan changes under load.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -18624,6 +20192,23 @@
       "evidence": [
         "batch-07/01-INDEPENDENT-ACCEPTANCE.md"
       ]
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Every plan change requires the same billing grant and recent authentication.",
+      "remainingGate": "Security and billing owners must sample real role assignments, legacy terms, recent-auth clocks and durable audits.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -18795,6 +20380,23 @@
       "residualRisk": "Earlier exports, external messages and retained copies require independent review.",
       "independentReview": "Outstanding. Local engineering evidence only.",
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Return field groups only under the matching permission or a documented support exception.",
+      "remainingGate": "Compare deployed support role assignments with field-level access and historical exports. Verify fresh login after grants change.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -18958,6 +20560,23 @@
       "residualRisk": "Classify historical text-only holds manually.",
       "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
       "formalAcceptance": false
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "An extension should affect the billing term only and preserve unrelated holds.",
+      "remainingGate": "Operations must classify historical suspension text and overlapping causes before releasing any hold.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -19111,6 +20730,23 @@
       "residualRisk": "External verification and old invoice review remain outstanding.",
       "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
       "formalAcceptance": false
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Create an invoice with a future payment window and a label matching the plan that will activate.",
+      "remainingGate": "Review older invoice deadlines, amount units and labels. Billing must approve treatment of inaccurate historic documents.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -19269,6 +20905,23 @@
       "residualRisk": "Historical ambiguous operations require operator adjudication.",
       "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
       "formalAcceptance": false
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Preserve scheduled changes across unrelated edits and scope cancellation to the intended operation.",
+      "remainingGate": "Compare older overlapping operations and selected listings before retrying reconciliation.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -19439,6 +21092,23 @@
         "batch-07/03-WORKER-RECOVERY.md",
         "batch-07/06-REGRESSION-AND-OPERATIONS.md"
       ]
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "A crashed worker must leave resumable work with bounded retries and consistent final ownership.",
+      "remainingGate": "SRE must verify deployed lease timing, retry exhaustion and recovery alarms. Classify historical abandoned work before takeover.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -19599,6 +21269,23 @@
       "residualRisk": "Measure shared definition contention. Exhausted plan rollout and catalogs outside the selection bound need review.",
       "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
       "formalAcceptance": false
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Make plan edits bounded, restartable and observable with accurate progress and failure counts.",
+      "remainingGate": "Observe real queue age, edit cost and restart under large subscriber counts. Inspect work outstanding when changing commercial defaults.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -19747,6 +21434,23 @@
       "residualRisk": "Review legacy scheduled archives and interrupted earlier runs.",
       "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
       "formalAcceptance": false
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "An excluded listing remains archived when its scheduled publication is paused.",
+      "remainingGate": "Review older scheduled products, retained choices and jobs that became due while processing was paused.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -19928,6 +21632,23 @@
       "residualRisk": "Live couriers and historical provider handoffs remain held.",
       "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
       "formalAcceptance": false
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Re-evaluate the actual action, run still-valid work once, and make suppression visible and recoverable.",
+      "remainingGate": "Billing and courier operators must reconcile legacy handoffs. Owners still need to decide fulfillment after effective cancellation.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -20095,6 +21816,23 @@
       "evidence": [
         "batch-07/03-WORKER-RECOVERY.md",
         "batch-07/06-REGRESSION-AND-OPERATIONS.md"
+      ]
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Critical scans should run within a bounded interval regardless of backlog and isolate independent failures.",
+      "remainingGate": "Measure backlog age and fairness with multiple actual workers and a large historic queue before signing off.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
       ]
     }
   },
@@ -20319,6 +22057,23 @@
       "evidence": [
         "batch-07/03-WORKER-RECOVERY.md",
         "batch-07/06-REGRESSION-AND-OPERATIONS.md"
+      ]
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "The same idempotent enqueue returns the original compatible job or a defined conflict.",
+      "remainingGate": "Inventory legacy platform jobs and review unsupported payload fingerprints without forcing replay.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
       ]
     }
   },
@@ -20740,6 +22495,24 @@
       "residualRisk": "Verified delivery remains an operator attestation. Deletion and legal retention require separate authority.",
       "independentReview": "See Batch 6 matrix and sampled engineering review. Independent release acceptance outstanding.",
       "formalAcceptance": false
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Every accepted request must have an accountable reviewer, a tracked fulfillment process and a completion record, regardless of plan.",
+      "remainingGate": "Privacy operations must verify historical requests, destination, recipient and private delivery separately from an operator attestation.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": "Privacy deletion and retention",
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md",
+        "batch-08/15-OWNER-DECISIONS.md"
+      ]
     }
   },
   {
@@ -20882,6 +22655,26 @@
       "residualRisk": "Owner approval for full closure, data disposition, retention and final cancellation is outstanding.",
       "independentReview": "See Batch 6 matrix and sampled engineering review. Independent release acceptance outstanding.",
       "formalAcceptance": false
+    },
+    "batch08": {
+      "previousStatus": "BLOCKED",
+      "currentStatus": "BLOCKED",
+      "sourceRevision": "247936c",
+      "engineeringReview": "HELD",
+      "scope": "Provide an accountable closure process that preserves other shops, open orders, financial retention and verified storage obligations.",
+      "remainingGate": "Owner approval is required for export, unresolved obligations, cancellation, evidence retention and disposal. Keep other shops untouched.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": "Irreversible closure and retention",
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md",
+        "batch-08/01-EXACT-MANDATORY-BLOCKERS.md",
+        "batch-08/02-APPLICATION-CORRECTIONS.md",
+        "batch-08/15-OWNER-DECISIONS.md"
+      ]
     }
   },
   {
@@ -21036,6 +22829,23 @@
       "residualRisk": "Review historical replay windows before retiring older identifiers.",
       "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
       "formalAcceptance": false
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Operation identity must include every effective image in order. A changed image must conflict with a prior operation ID.",
+      "remainingGate": "Review older request fingerprints and retention windows before retiring keys. Paid execution stays off.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -21185,6 +22995,23 @@
       "residualRisk": "Run strict preflight with separately provisioned values before enabling any provider.",
       "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
       "formalAcceptance": false
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Reject bad configuration during deployment checks and keep non-AI business work available at runtime when AI is disabled.",
+      "remainingGate": "Run preflight separately for each environment with provisioned references. Confirm the actual deployment leaves unrelated services available.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -21394,6 +23221,26 @@
       "residualRisk": "No approved cost schedule, budget, provider cap or real usage verification. Paid execution remains off.",
       "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
       "formalAcceptance": false
+    },
+    "batch08": {
+      "previousStatus": "IN_PROGRESS",
+      "currentStatus": "IN_PROGRESS",
+      "sourceRevision": "247936c",
+      "engineeringReview": "HELD",
+      "scope": "Cap variable provider exposure independently of merchant-visible success credits.",
+      "remainingGate": "AI and finance owners must reconcile legacy exposure, provider pricing and usage with approved hard ceilings. Paid calls remain disabled.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": "Provider budget approval",
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md",
+        "batch-08/01-EXACT-MANDATORY-BLOCKERS.md",
+        "batch-08/02-APPLICATION-CORRECTIONS.md",
+        "batch-08/15-OWNER-DECISIONS.md"
+      ]
     }
   },
   {
@@ -21751,6 +23598,23 @@
       "residualRisk": "Earlier exports, external messages and retained copies require independent review.",
       "independentReview": "Outstanding. Local engineering evidence only.",
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "A role permitted to read every ticket can load the dashboard and ticket detail while assigned readers remain restricted.",
+      "remainingGate": "Review historical assignments, role changes and training. Qualify real support delivery and internal-note custody.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -21912,6 +23776,23 @@
       "residualRisk": "Real provider timeout and deployed process isolation remain unobserved.",
       "independentReview": "Pending separate review against original acceptance criteria. Local results only.",
       "formalAcceptance": false
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Limit reconciliation time independently so new orders, notifications and other queues progress during a provider outage.",
+      "remainingGate": "Test true provider outages, fair queue progress and recovery alarms on the deployed host. Investigate older ambiguous handoffs before replay.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -22084,6 +23965,23 @@
       "evidence": [
         "batch-07/01-INDEPENDENT-ACCEPTANCE.md"
       ]
+    },
+    "batch08": {
+      "previousStatus": "FIXED_PENDING_REVIEW",
+      "currentStatus": "FIXED_PENDING_REVIEW",
+      "sourceRevision": "247936c",
+      "engineeringReview": "PASS",
+      "scope": "Base monthly net collections on immutable dated full and partial refunds or clearly label refunds unsupported.",
+      "remainingGate": "Finance must reconcile pre-fact periods and validate coverage at real volume. Missing historic dates and links remain unknown.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": null,
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md"
+      ]
     }
   },
   {
@@ -22243,6 +24141,26 @@
       "residualRisk": "Historical proof custody and attribution plus operator retention approval remain outstanding.",
       "independentReview": "Outstanding. Local engineering evidence only.",
       "formalAcceptance": "NOT_ACCEPTED"
+    },
+    "batch08": {
+      "previousStatus": "IN_PROGRESS",
+      "currentStatus": "IN_PROGRESS",
+      "sourceRevision": "247936c",
+      "engineeringReview": "HELD",
+      "scope": "Keep proofs private, immutable, attributable to the invoice and accessible to authorized reviewers for a bounded time.",
+      "remainingGate": "Review old public proof URLs, evidence retention, scanning and retained key versions. Real custody and financial authority remain unresolved.",
+      "operationalQualification": "OUTSTANDING",
+      "ownerDecision": "Financial proof retention",
+      "formalAcceptance": false,
+      "evidence": [
+        "batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md",
+        "batch-08/review-results.json",
+        "batch-08/16-REGRESSION-VERIFICATION.md",
+        "batch-08/17-REMAINING-RELEASE-BLOCKERS.md",
+        "batch-08/01-EXACT-MANDATORY-BLOCKERS.md",
+        "batch-08/02-APPLICATION-CORRECTIONS.md",
+        "batch-08/15-OWNER-DECISIONS.md"
+      ]
     }
   }
 ]

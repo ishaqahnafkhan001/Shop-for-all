@@ -1,5 +1,11 @@
 # Production remediation tracker · 13 December 2026
 
+## Batch 8 · Release BLOCKED
+
+[Summary](batch-08/18-BATCH-08-SUMMARY.md) · [23 intake findings](batch-08/01-EXACT-MANDATORY-BLOCKERS.md) · [Independent review](batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md) · [Remaining gates](batch-08/17-REMAINING-RELEASE-BLOCKERS.md) · [Test evidence](batch-08/verification-results.json) · [Register](10-ISSUE-STATUS.json)
+
+Started at 447ba59. Local application and qualification changes through 247936c, supplemental browser fixture at 471e353. CO-36, EA-17, EA-27, FE-08, FE-09, FE-27, FE-28 and FE-29 moved to FIXED_PENDING_REVIEW. EA-28 moved to IN_PROGRESS. All 153 IDs, severities, original estimates and 108 release flags remain. Overall 25 open, 10 in progress, 11 blocked, one contained, 106 pending review and zero verified. Mandatory totals are nine in progress, five blocked, one contained and 93 pending review. The 1,465 selected passes include all 1,443 earlier titles. Independent checks overlap. Local results confer no provider, operator, staging or production approval. The earlier checkpoints below are historical.
+
 ## Batch 7 · Release BLOCKED
 
 [Summary](batch-07/07-BATCH-07-SUMMARY.md) · [Independent checks](batch-07/01-INDEPENDENT-ACCEPTANCE.md) · [Operations](batch-07/06-REGRESSION-AND-OPERATIONS.md) · [Workload](batch-07/05-WORKLOAD-COMPARISON.md) · [Evidence](batch-07/verification-results.json) · [Register](10-ISSUE-STATUS.json)

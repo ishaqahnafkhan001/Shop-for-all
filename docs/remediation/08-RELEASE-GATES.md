@@ -1,5 +1,18 @@
 # Release gates
 
+## Batch 8 decision · 13 December 2026
+
+**Production BLOCKED. Staging deployment not cleared.** This decision supersedes the earlier checkpoints below. See [summary](batch-08/18-BATCH-08-SUMMARY.md), [remaining 15](batch-08/17-REMAINING-RELEASE-BLOCKERS.md), [verification](batch-08/16-REGRESSION-VERIFICATION.md) and [ledger](batch-08/verification-results.json).
+
+| Gate | Evidence and outstanding release condition |
+| --- | --- |
+| Independent acceptance | [108 engineering decisions](batch-08/04-INDEPENDENT-ACCEPTANCE-MATRIX.md). 93 scoped passes, 15 holds, no formal verification. Require domain and historical decisions against original criteria. CO-05 remains contained. |
+| Security and artifacts | [Local review](batch-08/05-SECURITY-QUALIFICATION.md) and [CI plan](batch-08/08-HOSTED-CI-READINESS.md). Require current advisories, security authorization, actual protected checks, signed artifact and distinct environment credentials. No cloud evidence. |
+| Operations | Validate [environment](batch-08/09-ENVIRONMENT-CONVERGENCE.md), [010 cutover](batch-08/10-MIGRATION-AND-CUTOVER-RUNBOOK.md), [managed restore](batch-08/11-BACKUP-AND-DISASTER-RECOVERY.md) and [supervision](batch-08/12-WORKER-SUPERVISION-AND-MONITORING.md). Require authenticated shared TLS Redis for quotas, real proxy and host checks and exclusively compatible plan writers. |
+| Performance | [Two bounded runs](batch-08/07-CAPACITY-RESULTS.md) stopped escalation at concurrency two. Latency regressed under host contention. Require representative histories and sustained qualification under approved service targets. |
+| Commerce | [Provider contracts](batch-08/13-PROVIDER-QUALIFICATION.md), [sale readiness](batch-08/14-COMMERCIAL-FEATURE-READINESS.md) and [owner decisions](batch-08/15-OWNER-DECISIONS.md) remain open. Preserve COD only, disabled production settlement, disabled carrier dispatch and no paid AI. |
+| Authorization | No staging or production action was authorized. Require explicit approvals for each external test, cutover and traffic decision. |
+
 ## Batch 7 decision · 13 December 2026
 
 **Production remains BLOCKED.** This is the current decision. Earlier sections are historical. [Batch 7 summary](batch-07/07-BATCH-07-SUMMARY.md) · [Engineering review](batch-07/01-INDEPENDENT-ACCEPTANCE.md) · [Verification](batch-07/06-REGRESSION-AND-OPERATIONS.md) · [Test ledger](batch-07/verification-results.json)
