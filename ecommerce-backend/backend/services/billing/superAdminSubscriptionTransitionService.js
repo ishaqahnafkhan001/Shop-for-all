@@ -160,7 +160,7 @@ const executeSubscriptionAction = async ({
                     ...(Object.keys(unset).length ? { $unset: unset } : {}),
                     $inc: { entitlementVersion: 1, __v: 1 }
                 },
-                { new: true, runValidators: true, session }
+                { returnDocument: 'after', runValidators: true, session }
             );
             if (!subscription) {
                 throw transitionError(

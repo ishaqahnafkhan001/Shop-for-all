@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Check, Eye, EyeOff, LoaderCircle, Mail, MessageSquare } from "lucide-react";
 import API from "../api/api";
+import { platformDomain } from "../lib/deployment.mjs";
 import styles from "./landing.module.css";
 
 const STEPS = ["Store", "Account", "Verify"];
@@ -19,25 +20,24 @@ const BD_PHONE_PATTERN = /^(?:\+?88)?01[3-9]\d{8}$/;
 const INITIAL_AVAILABILITY = { state: "idle", slug: "", message: "", suggestions: [] };
 
 const getBaseDomain = () => {
+    if (process.env.NODE_ENV === "production") return platformDomain();
     const configured = (process.env.NEXT_PUBLIC_BASE_DOMAIN || "").replace(/^https?:\/\//, "").replace(/\/$/, "");
-    if (process.env.NODE_ENV === "production") {
-        return configured && !configured.includes("localhost") ? configured : "scaleup.codes";
-    }
     return configured || "localhost:3000";
 };
 
-const getAdminDashboardUrl = () => {
-    const fallback = process.env.NODE_ENV === "production"
-        ? "https://admin.scaleup.codes/dashboard"
-        : "http://localhost:5173/dashboard";
-    const adminUrl = process.env.NEXT_PUBLIC_ADMIN_PANEL_URL || process.env.NEXT_PUBLIC_ADMIN_URL;
-    if (!adminUrl) return fallback;
-
+const getAdminLoginUrl = (outcome) => {
+    const local = process.env.NODE_ENV === "development";
+    const adminUrl = process.env.NEXT_PUBLIC_ADMIN_PANEL_URL || process.env.NEXT_PUBLIC_ADMIN_URL ||
+        (local ? "http://localhost:5173" : "");
     try {
-        const url = new URL("/dashboard", adminUrl);
-        return ["https:", "http:"].includes(url.protocol) ? url.href : fallback;
+        const url = new URL("/login", adminUrl);
+        if (url.username || url.password) return "";
+        const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+        if (loopback ? !local || !["http:", "https:"].includes(url.protocol) : url.protocol !== "https:") return "";
+        url.searchParams.set("signup", outcome);
+        return url.href;
     } catch {
-        return fallback;
+        return "";
     }
 };
 
@@ -101,7 +101,7 @@ function Field({ name, label, error, hint, status, trailing, onFieldChange, onFi
     );
 }
 
-export default function VendorSignup({ selectedPlanSlug }) {
+export default function VendorSignup({ selectedPlanSlug, selectedPlanId }) {
     const [fields, setFields] = useState({
         shopName: "", subdomain: "", fullName: "", email: "", phone: "", password: "", otp: ""
     });
@@ -112,6 +112,7 @@ export default function VendorSignup({ selectedPlanSlug }) {
     const [pending, setPending] = useState("");
     const [error, setError] = useState("");
     const [notice, setNotice] = useState("");
+    const [signupOutcome, setSignupOutcome] = useState("");
     const [showPassword, setShowPassword] = useState(false);
     const [sentCode, setSentCode] = useState(null);
     const [resendIn, setResendIn] = useState(0);
@@ -255,7 +256,9 @@ export default function VendorSignup({ selectedPlanSlug }) {
 
         setPending(resend ? "resend" : "send");
         try {
-            await API.post("/auth/send-otp", { purpose: "vendor_registration", channel, email, phone });
+            await API.post("/auth/send-otp", {
+                purpose: "vendor_registration", channel, email, phone, selectedPlanSlug, selectedPlanId
+            });
             setSentCode({ channel, destination, cooldownSeconds: 60 });
             setResendIn(60);
             setFields((current) => ({ ...current, otp: "" }));
@@ -291,21 +294,31 @@ export default function VendorSignup({ selectedPlanSlug }) {
                 password: fields.password,
                 otp: fields.otp,
                 otpChannel: channel,
-                selectedPlanSlug
+                selectedPlanSlug,
+                selectedPlanId
             });
         } catch (err) {
             const data = err.response?.data;
+            if (data?.code === "REGISTRATION_OUTCOME_UNKNOWN" || !err.response || [502, 504].includes(err.response.status)) {
+                setSignupOutcome("check");
+                return;
+            }
             if (data?.code === "SUBDOMAIN_TAKEN") {
                 goToStep(0);
                 setAvailability({ ...INITIAL_AVAILABILITY, slug, state: "unavailable", message: "This URL was just taken. Choose another." });
             }
-            setError(data?.error || "Couldn’t create the store. Check your code or request a new one.");
+            setError(data?.code === "PLAN_UNAVAILABLE"
+                ? "That plan is unavailable. Refresh this page to see current plans."
+                : data?.code === "REGISTRATION_UNAVAILABLE"
+                    ? "Store registration is temporarily unavailable. Please try again later."
+                    : data?.error || "Couldn’t create the store. Check your code or request a new one.");
             setPending("");
             return;
         }
 
-        setNotice("Store created. Opening your admin dashboard…");
-        window.location.replace(getAdminDashboardUrl());
+        setSignupOutcome("created");
+        const login = getAdminLoginUrl("created");
+        if (login) window.location.replace(login);
     }
 
     function handleSubmit(event) {
@@ -313,6 +326,19 @@ export default function VendorSignup({ selectedPlanSlug }) {
         if (step === 0) return handleStore();
         if (step === 1) return sendCode();
         return handleRegister();
+    }
+
+    if (signupOutcome) {
+        const login = getAdminLoginUrl(signupOutcome);
+        return (
+            <div className={styles.signupCard} role="status">
+                <h3 className={styles.signupHeading}>{signupOutcome === "created" ? "Store created" : "Check your registration"}</h3>
+                <p>{signupOutcome === "created"
+                    ? "Sign in to the admin panel with your new merchant account."
+                    : "We couldn’t confirm the result. Sign in to the admin panel before trying again. Contact support if you cannot access your shop."}</p>
+                {login && <a className={`${styles.button} ${styles.buttonPrimary}`} href={login}>Sign in to admin</a>}
+            </div>
+        );
     }
 
     const signupHeading = ["Name your store", "Add your account details", "Enter your verification code"][step];

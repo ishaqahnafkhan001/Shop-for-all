@@ -45,7 +45,7 @@ test('CO-42 lost campaign acknowledgement and reload preserve one shop, author, 
             await page.getByRole('button', { name: /Email subscribers/ }).click();
             await page.getByLabel('Subject', { exact: true }).fill('Synthetic announcement');
             await page.getByLabel('Message', { exact: true }).fill('Fixture content only');
-            await page.getByRole('button', { name: 'Queue for 1 subscribers' }).click();
+            await page.getByRole('button', { name: 'Queue for 1 subscriber', exact: true }).click();
         };
         await page.goto(fixture.origin + '/dashboard/customers');
         await compose();

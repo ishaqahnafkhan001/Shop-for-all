@@ -79,12 +79,27 @@ const getCandidateProfiles = async ({ category, priority }) => {
     });
 };
 
-const getQueueSort = () => ({
-    priority: 1,
-    createdAt: 1
-});
-
-const setPriorityRank = (ticket) => PRIORITY_WEIGHT[ticket.priority] ?? 2;
+// Rank before pagination so an urgent ticket cannot be hidden beyond the first page.
+// Aggregate does not apply Mongoose casts to e.g. the assigned-agent scope.
+const readSupportQueue = async (filter, skip, limit) => {
+    const scoped = SupportTicket.find(filter).cast(SupportTicket);
+    return SupportTicket.aggregate([
+        { $match: scoped },
+        { $addFields: {
+            urgencyRank: { $switch: {
+                branches: Object.entries(PRIORITY_WEIGHT).map(([priority, rank]) => ({
+                    case: { $eq: ['$priority', priority] }, then: rank
+                })),
+                default: PRIORITY_WEIGHT.normal
+            } },
+            serviceRank: { $eq: [{ $ifNull: ['$prioritySupport', false] }, true] }
+        } },
+        { $sort: { urgencyRank: 1, serviceRank: -1, createdAt: 1, _id: 1 } },
+        { $skip: skip },
+        { $limit: limit },
+        { $unset: ['urgencyRank', 'serviceRank'] }
+    ]);
+};
 
 const assignTicketToStaff = async ({
     ticket,
@@ -164,19 +179,10 @@ const autoAssignTicket = async (ticket, { assignedBy = null, reason = 'Automatic
 };
 
 const assignNextFromQueue = async () => {
-    const tickets = await SupportTicket.find({
-        status: 'unassigned',
-        assignedTo: null,
-        isDeleted: false
-    }).sort({ createdAt: 1 }).limit(25);
+    const rows = await readSupportQueue({ status: 'unassigned', assignedTo: null, isDeleted: false }, 0, 25);
 
-    tickets.sort((a, b) => {
-        const priorityDelta = setPriorityRank(a) - setPriorityRank(b);
-        if (priorityDelta !== 0) return priorityDelta;
-        return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
-    });
-
-    for (const ticket of tickets) {
+    for (const row of rows) {
+        const ticket = SupportTicket.hydrate(row);
         const result = await autoAssignTicket(ticket, { reason: 'Queue assignment' });
         if (result.assigned) return result;
     }
@@ -202,5 +208,6 @@ module.exports = {
     assignTicketToStaff,
     autoAssignTicket,
     assignNextFromQueue,
+    readSupportQueue,
     getStaffWorkload
 };

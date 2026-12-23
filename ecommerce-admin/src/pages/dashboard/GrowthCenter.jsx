@@ -1,7 +1,9 @@
 import { ReportHeader, ChartPanel, RankedBars, DistributionRing } from '../../components/dashboard/ReportVisuals.jsx';
 import useReportPeriod from '../../hooks/useReportPeriod.js';
+import { formatGrowthPeriod } from '../../utils/growthPeriod.js';
 import ReportPeriod from '../../components/dashboard/ReportPeriod.jsx';
 import GrowthCampaignEditor from '../../components/ai/GrowthCampaignEditor.jsx';
+import AiWritingOptions from '../../components/ai/AiWritingOptions.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'react-hot-toast';
 import {
@@ -154,10 +156,11 @@ const GrowthCenter = () => {
     const [recommendations, setRecommendations] = useState([]);
     const [selectedProduct, setSelectedProduct] = useState(null);
     const [detailLoading, setDetailLoading] = useState(false);
-    const [language, setLanguage] = useState('auto');
+    const [writing, setWriting] = useState({ language: 'auto', tone: 'auto', channel: 'general' });
     const [adCopy, setAdCopy] = useState(null);
     const operation = useAiOperation({ feature: 'growth.ad_planning', entity: selectedProduct?.product?._id,
-        input: { range, interval: selectedProduct?.interval, language } });
+        input: { range, interval: selectedProduct?.interval, ...writing } });
+    const changeWriting = options => { setWriting(options); setAdCopy(null); };
     const detailRequest = useRef(null);
     const detailEpoch = useRef(0);
     useEffect(() => { detailEpoch.current++; detailRequest.current?.abort(); const timer = setTimeout(() => { setSelectedProduct(null); setAdCopy(null); }, 0); return () => clearTimeout(timer); }, [period]);
@@ -260,7 +263,7 @@ const GrowthCenter = () => {
         if (!canUseAdGenerator) { toast.error('The ad generator is not enabled for your store.'); return; }
         const productId = selectedProduct?.product?._id;
         if (!productId) return;
-        const body = { productId, language, campaignType: 'general', range: selectedProduct.range, interval: selectedProduct.interval };
+        const body = { productId, ...writing, campaignType: 'general', range: selectedProduct.range, interval: selectedProduct.interval };
         setAdCopy(null);
         receiveAdCopy(await operation.run(options => API.post('/admin/growth/generate-ad-copy', body, options)));
     };
@@ -282,7 +285,7 @@ const GrowthCenter = () => {
             <ReportHeader eyebrow="Discover · improve · grow" title="Growth Center" description="Turn shopper activity into your next move. Discover promising products, fix friction and understand search demand." />
             <div className="report-panel"><ReportPeriod key={JSON.stringify(period)} period={period} onChange={setPeriod} /></div>
 
-            {!loading && !loadError && overview?.interval && <p className="text-sm text-slate-500">Asia/Dhaka · {new Date(overview.interval.from).toLocaleDateString('en-GB', { timeZone: 'Asia/Dhaka' })} to {new Date(overview.interval.to).toLocaleDateString('en-GB', { timeZone: 'Asia/Dhaka' })} · Current-day totals are partial.</p>}
+            {!loading && !loadError && overview?.interval && <p className="text-sm text-slate-500">{formatGrowthPeriod(overview.interval)}</p>}
             {!loading && !loadError && [...new Set(products.flatMap(product => product.dataWarnings || []))].map(warning => <p key={warning} className="text-sm text-amber-800">{warning}</p>)}
             <p className="rounded border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Engagement ratios compare recorded product events, not unique shopper sessions. Labels are preliminary signals. Review available stock, margins, returns and tracking coverage before advertising.</p>
             {loadError && <div role="alert" className="rounded border p-4"><p>{loadError}</p><Button onClick={() => setRefresh(value => value + 1)}>Retry</Button></div>}
@@ -441,23 +444,13 @@ const GrowthCenter = () => {
                         </div>
 
                         <div className="rounded-xl border border-slate-200 bg-white p-4">
-                            <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                            <div className="mb-3 flex flex-col gap-3">
                                 <div>
                                     <h3 className="font-black text-slate-950">Ad Copy Helper</h3>
                                     <p className="text-xs text-slate-500">Planning assistant for Facebook/Instagram ads. It does not publish ads or connect to your ad account.</p>
                                 </div>
-                                <div className="flex gap-2">
-                                    <select
-                                        value={language}
-                                        onChange={(event) => setLanguage(event.target.value)}
-                                        className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold"
-                                    >
-                                        <option value="auto">Store language preference</option>
-                                        <option value="mixed">Bangla and English</option>
-                                        <option value="en">English</option>
-                                        <option value="bn">Bangla</option>
-                                        <option value="banglish">Banglish</option>
-                                    </select>
+                                <div className="flex flex-wrap items-end gap-3">
+                                    <AiWritingOptions value={writing} onChange={changeWriting} disabled={operation.loading} />
                                     <Button size="sm" onClick={generateAdCopy} isLoading={operation.loading} disabled={!canUseAdGenerator || !operation.access.allowed}>
                                         Generate
                                     </Button>
@@ -470,7 +463,7 @@ const GrowthCenter = () => {
                                     The ad generator is not available on your current plan. Growth insights remain available.
                                 </div>
                             )}
-                            <GrowthCampaignEditor key={selectedProduct.product._id} productId={selectedProduct.product._id} product={selectedProduct.product} interval={selectedProduct.interval} range={selectedProduct.range} language={language} generated={adCopy} canUseGenerated={operation.canApply} />
+                            <GrowthCampaignEditor key={selectedProduct.product._id} productId={selectedProduct.product._id} product={selectedProduct.product} interval={selectedProduct.interval} range={selectedProduct.range} writing={writing} onWritingChange={changeWriting} generated={adCopy} canUseGenerated={operation.canApply} />
                             {adCopy && (
                                 <div className="space-y-4">
                                     <div className={`rounded-xl border px-4 py-3 text-sm ${adCopy.meta?.fallback

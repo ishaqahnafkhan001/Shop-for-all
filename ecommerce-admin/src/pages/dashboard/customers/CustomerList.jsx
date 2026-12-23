@@ -8,6 +8,8 @@ import PaginationBar from '../../../components/ui/PaginationBar.jsx';
 import PageRefreshButton from '../../../components/ui/PageRefreshButton.jsx';
 import { isAbortError, useAbortableRequest } from '../../../hooks/useAbortableRequest.js';
 import useDebouncedValue from '../../../hooks/useDebouncedValue.js';
+import { hasStaffPermission } from '../../../utils/staffPermissions.js';
+import CustomerRecord from './CustomerRecord.jsx';
 
 // 👇 1. Import your auth hook (adjust the path if necessary)
 import { useAuth } from '../../../context/AuthContext';
@@ -36,6 +38,8 @@ const CustomerList = () => {
     const [isMailModalOpen, setIsMailModalOpen] = useState(false);
     const [selectedCustomer, setSelectedCustomer] = useState(null);
     const [campaignMode, setCampaignMode] = useState(null);
+    const [record, setRecord] = useState(null);
+    const canSeeOrders = hasStaffPermission(user, 'orders');
 
     // --- Fetch Data ---
     const fetchCustomers = useCallback(async (page = 1) => {
@@ -130,6 +134,7 @@ const CustomerList = () => {
                         <p className={`text-sm font-medium ${row.status === 'Suspended' ? 'text-gray-400 line-through' : 'text-gray-900'}`}>
                             {row.fullName}
                         </p>
+                        {row.customerLabel && <p className="max-w-52 truncate text-xs text-indigo-700">{row.customerLabel}</p>}
                     </div>
                 </div>
             )
@@ -170,6 +175,9 @@ const CustomerList = () => {
 
     const renderActions = (row) => (
         <div className="flex justify-end space-x-2">
+            {canSeeOrders && <button type="button" onClick={() => setRecord(row)}
+                aria-label={`View customer record for ${row.fullName}`}
+                className="rounded px-2 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-50">View</button>}
             {user?.role === 'VendorAdmin' && Number.isSafeInteger(row.statusRevision) && ['Active', 'Suspended'].includes(row.status) && (
                 <button
                     type="button"
@@ -216,7 +224,7 @@ const CustomerList = () => {
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search customers by name or email..."
+                    placeholder="Search by name, shop label, phone or email…"
                     className="flex-1 px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
                 <select
@@ -289,6 +297,7 @@ const CustomerList = () => {
                                                 <p className={`text-sm font-bold ${cust.status === 'Suspended' ? 'text-gray-400 line-through' : 'text-gray-900'}`}>
                                                     {cust.fullName}
                                                 </p>
+                                                {cust.customerLabel && <p className="truncate text-xs text-indigo-700">{cust.customerLabel}</p>}
                                                 <p className="text-xs text-gray-500">{cust.email}</p>
                                                 <p className="text-xs text-slate-500">Marketing: {marketingStatus(cust)}</p>
                                             </div>
@@ -323,7 +332,9 @@ const CustomerList = () => {
                 </>
             )}
 
-            {/* Email Modal Component */}
+            {record && canSeeOrders && <CustomerRecord key={record._id} customer={record}
+                canEdit={user?.role === 'VendorAdmin'} onClose={() => setRecord(null)}
+                onSaved={() => { setRecord(null); fetchCustomers(pagination.page); }} />}
             {(isMailModalOpen || campaignMode) && (
                 <Suspense fallback={null}>
                     {isMailModalOpen && (

@@ -22,6 +22,23 @@ const newCoupon = () => ({
     buyXGetY: { buyQuantity: 1, getQuantity: 1, getDiscountPercent: 100 }
 });
 
+function couponTime(value) {
+    if (!value) return '';
+    const date = new Date(value);
+    return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}
+
+function existingCoupon(promotion) {
+    const defaults = newCoupon();
+    return {
+        ...defaults, name: promotion.name, code: promotion.code, type: promotion.type,
+        value: promotion.value ?? 0, minSubtotal: promotion.minSubtotal ?? 0,
+        startsAt: couponTime(promotion.startsAt), expiresAt: couponTime(promotion.expiresAt),
+        usageLimit: promotion.usageLimit ?? '', isActive: promotion.isActive,
+        buyXGetY: promotion.type === 'BUY_X_GET_Y' ? { ...promotion.buyXGetY } : defaults.buyXGetY
+    };
+}
+
 const newSale = () => ({
     name: '', scope: 'all_products', productIds: [], collectionIds: [],
     discountType: 'percentage', discountValue: 10, priority: 0,
@@ -196,6 +213,8 @@ const Promotions = () => {
     const [promotions, setPromotions] = useState([]);
     const [scheduledSales, setScheduledSales] = useState([]);
     const [form, setForm] = useState(newCoupon);
+    const [editing, setEditing] = useState(null);
+    const couponPanel = useRef(null);
     const [saleForm, setSaleForm] = useState(newSale);
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState('');
@@ -320,6 +339,15 @@ const Promotions = () => {
         finally { mutationLocks.current.delete(key); }
     };
 
+    const openEditor = promotion => {
+        if (!promotion.updatedAt) return toast.error('Refresh the coupon list before editing.');
+        if (editing && !window.confirm('Discard the current coupon edits?')) return;
+        setEditing(promotion);
+        setForm(existingCoupon(promotion));
+        setShowCouponForm(true);
+        couponPanel.current?.scrollIntoView({ block: 'start' });
+    };
+
     const submitCoupon = async event => {
         event.preventDefault();
         await runMutation('create-coupon', async () => {
@@ -344,8 +372,8 @@ const Promotions = () => {
             if (windowError) return toast.error(windowError);
             setCouponCreating(true);
             try {
-                await API.post('/promotions/admin', {
-                    ...form, name: form.name.trim(), code,
+                const rules = {
+                    name: form.name.trim(), type: form.type, isActive: form.isActive,
                     value: Number(form.value), minSubtotal: Number(form.minSubtotal),
                     buyXGetY: {
                         buyQuantity: Number(form.buyXGetY.buyQuantity),
@@ -355,8 +383,23 @@ const Promotions = () => {
                     usageLimit: form.usageLimit === '' ? null : Number(form.usageLimit),
                     startsAt: localDateTimeToUtcIso(form.startsAt),
                     expiresAt: localDateTimeToUtcIso(form.expiresAt)
-                });
-                toast.success('Promotion created successfully.');
+                };
+                if (editing) {
+                    // Keep the code, target selection and redemption ledger intact.
+                    // Preserve hidden seconds and DST offsets on untouched dates.
+                    const initial = existingCoupon(editing);
+                    for (const field of ['startsAt', 'expiresAt']) {
+                        if (form[field] === initial[field]) delete rules[field];
+                        else if (!form[field]) rules[field] = null;
+                    }
+                    if (form.type !== 'BUY_X_GET_Y') delete rules.buyXGetY;
+                    await API.patch(`/promotions/admin/${editing._id}`, { ...rules, expectedUpdatedAt: editing.updatedAt });
+                    toast.success('Coupon saved. Existing orders are unchanged.');
+                } else {
+                    await API.post('/promotions/admin', { ...rules, appliesTo: form.appliesTo, code });
+                    toast.success('Promotion created successfully.');
+                }
+                setEditing(null);
                 setForm(newCoupon());
                 await loadPromotions();
             } catch (err) {
@@ -370,7 +413,9 @@ const Promotions = () => {
         await runMutation(key, async () => {
             setBusyId(key);
             try {
-                await API.patch(`/promotions/admin/${promotion._id}`, { isActive: !promotion.isActive });
+                await API.patch(`/promotions/admin/${promotion._id}`, {
+                    isActive: !promotion.isActive, expectedUpdatedAt: promotion.updatedAt
+                });
                 toast.success(promotion.isActive ? 'Promotion paused.' : 'Promotion activated.');
                 await loadPromotions();
             } catch { toast.error('Could not change this promotion.'); }
@@ -509,19 +554,23 @@ const Promotions = () => {
             {activeTab === 'coupons' && (
                 <div className="grid min-w-0 items-start gap-6 xl:grid-cols-[minmax(340px,0.85fr)_minmax(0,1.55fr)]">
                     {/* Create coupon */}
-                    <section className="min-w-0 overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
+                    <section ref={couponPanel} className="min-w-0 scroll-mt-24 overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
                         <div className="border-b border-slate-100 bg-gradient-to-br from-slate-50 to-white px-5 py-5 sm:px-6">
-                            <SectionHeading icon={Plus} title="Create a coupon" description="Configure the discount and when customers can use it." accessory={
+                            <SectionHeading icon={Plus} title={editing ? `Edit ${editing.code}` : 'Create a coupon'} description={editing
+                                ? 'Changes apply to future checkouts. The code, eligible items and past orders stay unchanged.'
+                                : 'Configure the discount and when customers can use it.'} accessory={
                                 <button type="button" onClick={() => setShowCouponForm(v => !v)} aria-expanded={showCouponForm} aria-label={showCouponForm ? 'Collapse coupon form' : 'Expand coupon form'} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"><ChevronDown size={19} className={`transition-transform ${showCouponForm ? 'rotate-180' : ''}`} /></button>
                             } />
                         </div>
                         {showCouponForm && <form onSubmit={submitCoupon} className="space-y-5 p-5 sm:p-6">
+                            {editing && <button type="button" className={secondaryButton} disabled={couponCreating}
+                                onClick={() => { setEditing(null); setForm(newCoupon()); }}>Cancel editing</button>}
                             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">
                                 <Field label="Campaign name" required hint="Internal name, e.g. Weekend special">
                                     <input required maxLength={120} className={inputClass} placeholder="Weekend special" value={form.name} onChange={e => setForm(prev => ({ ...prev, name: e.target.value }))} />
                                 </Field>
                                 <Field label="Coupon code" required hint="Letters, numbers, - and _ only">
-                                    <div className="relative"><Tag size={16} className="pointer-events-none absolute left-3.5 top-3.5 text-slate-400" /><input required maxLength={40} className={`${inputClass} pl-10 font-semibold uppercase tracking-wider`} placeholder="SAVE10" value={form.code} onChange={e => setForm(prev => ({ ...prev, code: e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, '') }))} /></div>
+                                    <div className="relative"><Tag size={16} className="pointer-events-none absolute left-3.5 top-3.5 text-slate-400" /><input required maxLength={40} className={`${inputClass} pl-10 font-semibold uppercase tracking-wider`} placeholder="SAVE10" readOnly={Boolean(editing)} value={form.code} onChange={e => setForm(prev => ({ ...prev, code: e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, '') }))} /></div>
                                 </Field>
                             </div>
                             <div className="border-t border-slate-100 pt-5">
@@ -561,7 +610,7 @@ const Promotions = () => {
                                 </div>
                                 <p className="mt-3 flex items-start gap-2 text-xs leading-5 text-slate-500"><Clock3 size={14} className="mt-0.5 shrink-0" />Schedule times use {browserTimeZone}. Checkout applies an offer only during its eligible window.</p>
                                 <label className="mt-4 flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
-                                    <span><span className="block text-sm font-bold text-slate-800">Activate after creation</span><span className="block text-xs text-slate-500">Turn off to keep this coupon paused.</span></span>
+                                    <span><span className="block text-sm font-bold text-slate-800">{editing ? 'Active' : 'Activate after creation'}</span><span className="block text-xs text-slate-500">Turn off to keep this coupon paused.</span></span>
                                     <input type="checkbox" checked={form.isActive} onChange={e => setForm(prev => ({ ...prev, isActive: e.target.checked }))} className="h-5 w-5 shrink-0 accent-blue-600" />
                                 </label>
                             </div>
@@ -572,7 +621,7 @@ const Promotions = () => {
                                     <BadgePercent className="text-indigo-500" size={26} />
                                 </div>
                             </div>
-                            <button type="submit" disabled={couponCreating} className={`${primaryButton} w-full`}>{couponCreating ? <Loader2 size={17} className="animate-spin" /> : <Plus size={17} />}{couponCreating ? 'Creating coupon…' : 'Create coupon'}</button>
+                            <button type="submit" disabled={couponCreating} className={`${primaryButton} w-full`}>{couponCreating ? <Loader2 size={17} className="animate-spin" /> : <Plus size={17} />}{couponCreating ? 'Saving coupon…' : editing ? 'Save coupon' : 'Create coupon'}</button>
                         </form>}
                     </section>
 
@@ -611,6 +660,7 @@ const Promotions = () => {
                                                 <div className="mt-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
                                                     <div className="min-w-0 flex-1"><p className="mb-1.5 text-xs font-semibold text-slate-500">{limit > 0 ? `${usage.toLocaleString()} / ${limit.toLocaleString()} uses` : `${usage.toLocaleString()} uses · Unlimited`}</p>{limit > 0 && <div role="progressbar" aria-valuenow={Math.min(usage, limit)} aria-valuemin={0} aria-valuemax={limit} aria-label={`${promotion.code} usage`} className="h-1.5 max-w-xs overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-indigo-500" style={{ width: `${percent}%` }} /></div>}</div>
                                                     <div className="flex items-center gap-2 self-end">
+                                                        <button type="button" onClick={() => openEditor(promotion)} disabled={pending || couponCreating} className={secondaryButton} aria-label={`Edit coupon ${promotion.code}`}>Edit</button>
                                                         <button type="button" onClick={() => toggleCoupon(promotion)} disabled={pending} className={secondaryButton} aria-label={`${promotion.isActive ? 'Pause' : 'Activate'} ${promotion.code}`}>{pending ? <Loader2 size={15} className="animate-spin" /> : promotion.isActive ? <Pause size={15} /> : <Play size={15} />}{promotion.isActive ? 'Pause' : 'Activate'}</button>
                                                         <button type="button" onClick={() => setConfirmTarget({ kind: 'coupon', id: promotion._id, name: promotion.code })} disabled={pending} title={`Archive ${promotion.code}`} aria-label={`Archive ${promotion.code}`} className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-rose-100 text-rose-600 transition hover:bg-rose-50 focus-visible:ring-4 focus-visible:ring-rose-500/20 disabled:opacity-50"><Trash2 size={17} /></button>
                                                     </div>

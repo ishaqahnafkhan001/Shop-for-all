@@ -1,5 +1,6 @@
 const Shop = require('../models/Shop');
 const Product = require('../models/Product');
+const { getStorefrontCatalogPage, nextStorefrontSaleBoundary } = require('../services/products/storefrontCatalogService');
 const Banner = require('../models/Banner');
 const Review = require('../models/Review');
 const Collection = require('../models/Collection');
@@ -162,19 +163,11 @@ exports.getStoreInfo = async (req, res) => {
 exports.getStorefrontBootstrap = async (req, res) => {
     try {
         const shopId = req.tenantId;
-        const {
-            page = 1,
-            sort,
-            category,
-            minPrice,
-            maxPrice,
-            minRating,
-            search,
-            stock
-        } = req.query;
+        const { page, limit: pageSize, sort, category, minPrice, maxPrice, minRating, rating, search, stock, sale } = req.query;
         const currentPage = Math.max(parseInt(page, 10) || 1, 1);
-        const limit = 9;
-        const skip = (currentPage - 1) * limit;
+        const requestedLimit = parseInt(pageSize, 10);
+        const limit = requestedLimit > 0 ? Math.min(requestedLimit, 48) : 9;
+        const filters = { sort, category, minPrice, maxPrice, minRating, rating, search: normalizeSearchText(search), stock, sale };
         const shopObjectId = new mongoose.Types.ObjectId(shopId);
         const [shop, planAccess] = await Promise.all([
             Shop.findById(shopId).select(PUBLIC_SHOP_FIELDS).lean(),
@@ -183,74 +176,53 @@ exports.getStorefrontBootstrap = async (req, res) => {
         if (!shop) return res.status(404).json({ error: 'Shop details not found.' });
         const cacheKey = `storefront:bootstrap:${shopId}:${JSON.stringify({
             mediaPolicy: 2,
+            bannerSchedule: 2,
             revision: Number(shop.themeRevision || 0),
             updatedAt: shop.updatedAt,
             plan: planAccess.planKey,
             access: planAccess.storeBuilderAccess,
             features: planAccess.features,
             page: currentPage,
-            sort,
-            category,
-            minPrice,
-            maxPrice,
-            minRating,
-            search: normalizeSearchText(search),
-            stock
+            limit,
+            ...filters
         })}`;
 
         const cached = await cache.get(cacheKey);
-        if (cached) {
+        if (cached?.response && Date.now() < cached.validUntil) {
+            // Catalog freshness does not guarantee that a time-limited badge still applies.
+            // Project trust from the current shop even when the product page is cached.
             return res.status(200).json({
-                ...cached,
+                ...cached.response,
                 data: {
-                    ...(cached.data || {}),
+                    ...cached.response.data,
+                    shop: {
+                        ...cached.response.data.shop,
+                        trustedBadge: await getPublicTrustedBadge(shop),
+                        shopVerification: buildPublicShopVerification(shop, {
+                            eligible: planAccess.features.publicVerifiedBadge
+                        })
+                    },
                     serverNow: new Date().toISOString()
                 }
             });
         }
 
-        const query = {
-            shop_id: shopObjectId,
-            isDeleted: false,
-            isActive: true,
-            status: 'Published'
-        };
-
-        if (category && category !== 'All') query.category = category;
-        if (minPrice || maxPrice) {
-            query['pricing.sellingPrice'] = {};
-            if (minPrice) query['pricing.sellingPrice'].$gte = Number(minPrice);
-            if (maxPrice) query['pricing.sellingPrice'].$lte = Number(maxPrice);
-        }
-        if (minRating) query.averageRating = { $gte: Math.min(Math.max(Number(minRating) || 0, 0), 5) };
-        const normalizedSearch = normalizeSearchText(search);
-        if (normalizedSearch) query.$text = { $search: normalizedSearch };
-        if (stock === 'in') query.$expr = { $gt: [PUBLIC_PRODUCT_CARD_PROJECT.totalStock, 0] };
-        if (stock === 'out') query.$expr = { $lte: [PUBLIC_PRODUCT_CARD_PROJECT.totalStock, 0] };
-
-        let sortQuery = { createdAt: -1, _id: 1 };
-        if (sort === 'priceAsc') sortQuery = { 'pricing.sellingPrice': 1, _id: 1 };
-        else if (sort === 'priceDesc') sortQuery = { 'pricing.sellingPrice': -1, _id: 1 };
-        else if (sort === 'ratingDesc') sortQuery = { averageRating: -1, numReviews: -1, _id: 1 };
-        else if (sort === 'ratingAsc') sortQuery = { averageRating: 1, numReviews: 1, _id: 1 };
-        else if (sort === 'nameAsc') sortQuery = { title: 1, _id: 1 };
-        else if (sort === 'nameDesc') sortQuery = { title: -1, _id: 1 };
-
-        const [banners, products, totalProducts, categories, categoryMetadata, categoryCounts, collections] = await Promise.all([
+        // Time passing does not invalidate the cache like an admin edit does.
+        // Check the next start on misses only. Use the same cutoff for both queries.
+        const bannerTime = new Date();
+        const [nextBanner, banners, catalog, nextSaleAt, categories, categoryMetadata, categoryCounts, collections] = await Promise.all([
             planAccess.features.scheduledBanners
-                ? Banner.find(getActiveBannerQuery(shopId))
+                ? Banner.findOne({ shop_id: shopId, isActive: true, startsAt: { $gt: bannerTime } })
+                    .sort({ startsAt: 1 }).select('startsAt -_id').lean()
+                : null,
+            planAccess.features.scheduledBanners
+                ? Banner.find(getActiveBannerQuery(shopId, bannerTime))
                     .populate({ path: 'scheduledProduct', match: { shop_id: shopId, isDeleted: false }, select: 'title slug status publicationStatus publishAt isActive isDeleted' })
                     .sort({ createdAt: -1 })
                     .lean()
                 : Promise.resolve([]),
-            Product.aggregate([
-                { $match: query },
-                { $sort: sortQuery },
-                { $skip: skip },
-                { $limit: limit },
-                { $project: PUBLIC_PRODUCT_CARD_PROJECT }
-            ]),
-            Product.countDocuments(query),
+            getStorefrontCatalogPage({ shopId, filters, page: currentPage, limit, now: bannerTime }),
+            planAccess.features.scheduledSales ? nextStorefrontSaleBoundary(shopObjectId, bannerTime) : null,
             Product.distinct('category', {
                 shop_id: shopObjectId,
                 isDeleted: false,
@@ -296,7 +268,7 @@ exports.getStorefrontBootstrap = async (req, res) => {
         delete shop.isActive;
         delete shop.approvalStatus;
 
-        const pricedProducts = await applyScheduledSalesToProducts({ shopId, products });
+        const { products: pricedProducts, total: totalProducts } = catalog;
         const manualIdsBySection = getManualSectionProductIds(shop.theme?.homepageSections || []);
         const allManualProductIds = [...new Set(Object.values(manualIdsBySection).flat())];
         const reviewIdsBySection = getSelectedSectionReviewIds(shop.theme?.homepageSections || []);
@@ -317,7 +289,7 @@ exports.getStorefrontBootstrap = async (req, res) => {
                 },
                 { $project: PUBLIC_PRODUCT_CARD_PROJECT }
             ]);
-            const pricedManualProducts = await applyScheduledSalesToProducts({ shopId, products: manualProducts });
+            const pricedManualProducts = await applyScheduledSalesToProducts({ shopId, products: manualProducts, now: bannerTime });
             const productMap = new Map(sanitizePublicProducts(pricedManualProducts).map(product => [String(product._id), product]));
             sectionProducts = Object.entries(manualIdsBySection).reduce((acc, [sectionId, productIds]) => {
                 acc[sectionId] = productIds.map(id => productMap.get(String(id))).filter(Boolean);
@@ -355,14 +327,26 @@ exports.getStorefrontBootstrap = async (req, res) => {
         }
 
         const activeSalePopups = planAccess.features.scheduledSales
-            ? await getActiveSalePopups({ shopId })
+            ? await getActiveSalePopups({ shopId, now: bannerTime })
             : [];
 
+        // Static banners migrated before scheduling keep their editor-owned
+        // position and visibility. Never render a second copy above the grid.
+        const migratedBannerIds = new Set((shop.theme?.homepageSections || [])
+            .filter(section => section.type === 'Banner')
+            .map(section => String(section.settings?.sourceBannerId || section.source?.bannerId || '')));
+        let nextBannerAt = nextBanner?.startsAt || null;
+        for (const banner of banners) {
+            if (banner.endsAt && (!nextBannerAt || banner.endsAt < nextBannerAt)) nextBannerAt = banner.endsAt;
+        }
         const response = {
             success: true,
             data: {
                 shop,
-                banners: banners.map(banner => normalizeBannerForPublic(banner)).filter(Boolean),
+                banners: banners.filter(banner => !migratedBannerIds.has(String(banner._id)))
+                    .map(banner => normalizeBannerForPublic(banner, bannerTime)).filter(Boolean),
+                nextBannerAt,
+                nextSaleAt,
                 activeSalePopups,
                 sectionProducts,
                 sectionReviews,
@@ -382,7 +366,10 @@ exports.getStorefrontBootstrap = async (req, res) => {
             }
         };
 
-        await cache.set(cacheKey, response, BOOTSTRAP_CACHE_TTL_SECONDS);
+        let validUntil = bannerTime.getTime() + BOOTSTRAP_CACHE_TTL_SECONDS * 1000;
+        if (nextSaleAt) validUntil = Math.min(validUntil, nextSaleAt.getTime());
+        if (nextBannerAt) validUntil = Math.min(validUntil, nextBannerAt.getTime());
+        await cache.set(cacheKey, { response, validUntil }, BOOTSTRAP_CACHE_TTL_SECONDS);
         res.status(200).json({
             ...response,
             data: {

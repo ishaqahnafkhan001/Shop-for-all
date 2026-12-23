@@ -228,7 +228,8 @@ export default function AccountPage({ params }) {
 
     return (
         <CustomerDashboard
-                    presentationVariant={presentationVariant}
+            subdomain={subdomain}
+            presentationVariant={presentationVariant}
             user={user}
             orders={orders}
             handleLogout={handleUserLogout}

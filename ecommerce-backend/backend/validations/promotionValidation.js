@@ -41,6 +41,8 @@ const createPromotionSchema = z.strictObject({
     isActive: z.boolean().optional()
 });
 
-const updatePromotionSchema = createPromotionSchema.partial().refine(value => Object.keys(value).length > 0);
+const updatePromotionSchema = createPromotionSchema.partial().extend({
+    expectedUpdatedAt: z.iso.datetime().optional()
+}).refine(value => Object.keys(value).some(key => key !== 'expectedUpdatedAt'));
 
 module.exports = { createPromotionSchema, updatePromotionSchema };

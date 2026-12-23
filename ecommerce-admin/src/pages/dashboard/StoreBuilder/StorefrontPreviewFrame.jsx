@@ -33,8 +33,10 @@ export function StorefrontPreviewFrame({ width, height = 800, title, zoom = 'fit
         observer.observe(host.current.ownerDocument.head, { childList: true, subtree: true, characterData: true });
         return () => observer.disconnect();
     }, [mount]);
-    return <div ref={host} className="w-full overflow-hidden" data-preview-viewport={width}>
-        <div className="relative mx-auto" style={{ width: width * scale, height: height * scale }}>
+    const canPan = !thumbnail && zoom !== 'fit';
+    return <div ref={host} className={canPan ? 'w-full overflow-x-auto' : 'w-full overflow-hidden'} data-preview-viewport={width}
+        tabIndex={canPan ? 0 : undefined} role={canPan ? 'region' : undefined} aria-label={canPan ? 'Scrollable storefront preview' : undefined}>
+        <div className="relative mx-auto overflow-hidden" style={{ width: width * scale, height: height * scale }}>
             <iframe ref={frame} title={title} sandbox="allow-same-origin" tabIndex={thumbnail ? -1 : 0}
                 srcDoc={'<!doctype html><html lang="en"><head></head><body style="margin:0;min-width:0"><div id="storefront-preview-root"></div></body></html>'}
                 onLoad={() => setMount(frame.current?.contentDocument?.getElementById('storefront-preview-root') || null)}

@@ -11,19 +11,19 @@ Recommended minimum:
 
 Restore drill:
 
-1. Restore backup into a staging database.
-2. Point staging API to the restored database.
-3. Verify tenant login, products, orders, Store Builder theme, and checkout.
-4. Verify no production secrets are copied into staging logs.
+1. Follow the [managed recovery procedure](../remediation/batch-08/11-BACKUP-AND-DISASTER-RECOVERY.md). Restore into an authorized isolated replica with the correct database identity, stopped writers and blocked outbound effects. Never copy a receipt to a renamed database.
+2. Validate schema `010-checkout-fences`, verified receipt, indexes, all 64 slots per enrolled plan, historical keys, unresolved jobs and acknowledged obligations against the snapshot. Stop on drift. Never synthesize missing slots or receipts.
+3. Use only a rehearsed compatible API and worker. Reconcile later accepted orders, inventory, financial facts and provider actions before recovery. Test tenant login, products, orders, Store Builder and checkout on a disposable qualification target.
+4. Record actual restore timing and recovery point. Keep secrets and personal data out of staging logs. A synthetic local restore does not qualify the managed service.
 
 ## Cloudinary
 
-Cloudinary stores product media, store branding, banners, and NID documents.
+Review product media, branding, banners and historical document locations alongside private asset records.
 
 - Keep account recovery and billing contacts up to date.
 - Do not expose NID public URLs from app APIs.
-- New NID uploads use authenticated delivery.
-- Legacy NID URLs are migrated lazily on authorized document view.
+- Confirm controlled private delivery, revocation, retention and recovery of the correct asset keys.
+- Inventory legacy direct URLs and cache copies with the storage and privacy owners. Verify withdrawal explicitly before release.
 
 ## Environment Variables
 

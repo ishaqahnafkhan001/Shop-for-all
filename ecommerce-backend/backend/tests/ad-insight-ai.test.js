@@ -3,6 +3,7 @@ const test = require('node:test');
 
 const {
     detectProductCategory,
+    normalizeAdChannel,
     buildFallbackAdInsight,
     cleanAdInsightResponse,
     __test
@@ -15,6 +16,56 @@ const defaultMetrics = {
     checkouts: 0,
     orders: 0
 };
+
+test('ad age ranges use canonical values in the schema and normalize localized display forms', () => {
+    const raw = { primaryText: 'নূপুরটি দেখুন।', headline: 'রুপালি নূপুর', description: 'নকশা দেখুন।', callToAction: 'Shop Now' };
+    const schema = __test.GROWTH_AI_RESPONSE_SCHEMA.properties.targetedAgeRange;
+    for (const [value, expected] of [
+        ['১৮–৪৫ বছর', '18-45'], ['18–45', '18-45'], ['২৫ - ৩৪', '25-34'], ['৬৫+ বছর', '65+'],
+        ['18-45+', '18-45+'], ['21+', '21+']
+    ]) {
+        const copy = { ...raw, targetedAgeRange: value };
+        assert.equal(__test.acceptAdCopy(copy), true, value);
+        assert.equal(cleanAdInsightResponse(copy).targetedAgeRange, expected);
+        assert.ok(schema.enum.includes(expected));
+    }
+    assert.ok(schema.enum.every(value => /^[0-9+-]+$/.test(value)));
+    assert.ok(!schema.enum.includes('45-24'));
+});
+
+test('localization never admits unapproved ages, malformed ranges or extra instructions', () => {
+    const raw = { primaryText: 'View the details.', headline: 'Anklet', description: 'See design.', callToAction: 'Shop Now' };
+    for (const targetedAgeRange of [
+        '১৬–৪৫ বছর', '৪৫–২৪ বছর', '45-24', '19-45', '18-99', '18', '18-45 years or 65+',
+        '১৮–৪৫ বছর বেশি', '18-45\n', '18.5-45', '1৮-45', '১৮-45', '18--45', '18-45++', '18–45–65',
+        '018-045', '18-৪৫ বছর', '', null, 18, ['18-45'], { min: 18, max: 45 }
+    ]) {
+        assert.equal(__test.acceptAdCopy({ ...raw, targetedAgeRange }), false, String(targetedAgeRange));
+    }
+});
+
+test('Generated ads keep safe Bengali sentences and drop unsupported claims in either script', () => {
+    const result = __test.withoutUnsupportedCommerceClaims('ছবির নকশাটি দেখুন। Premium Gold Plated Bangle. ফ্রি ডেলিভারি। নিজের সাজ খুঁজে নিন।');
+    assert.equal(result, 'ছবির নকশাটি দেখুন। নিজের সাজ খুঁজে নিন।');
+    for (const language of ['bn', 'mixed']) {
+        const fallback = buildFallbackAdInsight({ product: { title: 'Premium Gold Plated Bangle' }, language });
+        for (const field of ['primaryText', 'headline', 'description']) {
+            assert.match(fallback[field], /[\u0980-\u09ff]/);
+            assert.doesNotMatch(fallback[field], /premium/i);
+        }
+    }
+});
+
+test('Campaign channel chooses a bounded instruction outside merchant data', () => {
+    assert.equal(normalizeAdChannel(), 'general');
+    for (const invalid of ['__proto__', 'web', null, ['instagram']]) {
+        assert.throws(() => normalizeAdChannel(invalid), { code: 'AI_INVALID_INPUT' });
+    }
+    const prompt = channel => __test.buildPrompt({ channel, productContext: {}, metrics: defaultMetrics });
+    assert.match(prompt('facebook'), /Facebook feed ad/);
+    assert.match(prompt('instagram'), /Instagram caption/);
+    assert.match(prompt('general'), /reusable promotional copy/);
+});
 
 const insightFor = (product) => buildFallbackAdInsight({
     product,

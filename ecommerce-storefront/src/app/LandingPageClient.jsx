@@ -169,7 +169,7 @@ export default function LandingPageClient({ plans = [], trialDays = DEFAULT_TRIA
                         </div>
                         <p className={styles.signupLogin}>Already have a store? <Link href="/login">Log in</Link></p>
                     </div>
-                    {canRegister ? <VendorSignup selectedPlanSlug={selectedPlanSlug} />
+                    {canRegister ? <VendorSignup selectedPlanSlug={selectedPlanSlug} selectedPlanId={selectedPlan?.id} />
                         : <p role="status">New store registration is currently unavailable. Please try again later.</p>}
                 </section>
 

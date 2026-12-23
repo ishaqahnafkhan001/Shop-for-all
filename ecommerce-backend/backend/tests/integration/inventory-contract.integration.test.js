@@ -234,6 +234,27 @@ test('manual adjustments bind actor, reason, exact inventory and one durable job
     assert.deepEqual(jobs.map(job => job.payload.referenceId).sort(), ids.sort());
 });
 
+test('overview counts a manual restock once and excludes openings and purchase receipts', async t => {
+    const f = await setup(t);
+    const { openingMovements } = require('../../services/inventoryQuantity');
+    const product = await f.read();
+    const userId = f.ctx.data.identities.vendorA.account._id;
+    const [opening] = openingMovements({ product, userId });
+    await InventoryLog.create([
+        opening,
+        { ...f.scope, type: 'RESTOCK', change: 4, referenceId: new mongo.ObjectId(), note: 'Purchase Order received' }
+    ]);
+    const request = { idempotencyKey: randomUUID() };
+    ok(await f.adjust(10, request));
+    ok(await f.adjust(10, request));
+    const overview = await f.vendor.get('/api/admin/dashboard-overview');
+    ok(overview);
+    const { adjustments, recentMovements } = overview.body.data;
+    assert.deepEqual(adjustments.map(row => [row.productId, row.totalAdjustment]), [[f.selection.productId, 10]]);
+    assert.deepEqual(recentMovements.map(row => row.title).sort(), ['Manual restock', 'Opening stock', 'Product stock added']);
+    assert.ok(recentMovements.every(row => !row.orderShortId && !row.user && !row.idempotencyKey));
+});
+
 test('lost manual commit acknowledgment replays the movement once and alert failure aborts the crossing', async t => {
     const f = await setup(t);
     const request = { idempotencyKey: randomUUID() };

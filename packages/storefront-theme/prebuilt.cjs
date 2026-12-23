@@ -605,23 +605,26 @@ const buildHomepageSections = ({ currentTheme, preset, createSectionId }) => {
     });
     const usedIds = new Set(existing.map(section => String(section.id)));
     const consumed = new Set();
+    // The theme contract caps sections at 30. Reserve space for every
+    // merchant block before adding any optional blueprint sections.
+    let freeSlots = Math.max(0, 30 - existing.length);
     const ordered = preset.homepageBlueprint.map(item => {
         const existingIndex = existing.findIndex((section, index) => !consumed.has(index) && section.type === item.type);
         if (existingIndex >= 0) {
             consumed.add(existingIndex);
             const section = existing[existingIndex];
-            const resolvedSection = {
+            // A preset can restyle a block, but visibility is an explicit
+            // merchant decision even when a hidden offer still contains copy.
+            return {
                 ...section,
                 settings: { ...(section.settings || {}), ...(item.presentationSettings || {}) },
-                desktopSettings: { ...(section.desktopSettings || {}), ...(item.desktopSettings || {}) },
-                mobileSettings: { ...(section.mobileSettings || {}), ...(item.mobileSettings || {}) }
-            };
-            return {
-                ...resolvedSection,
-                isEnabled: preset.id === 'atelier-editorial' ? section.isEnabled : shouldEnableBlueprintSection({ section: resolvedSection, blueprintItem: item })
+                desktopSettings: { ...section.desktopSettings, ...item.desktopSettings, isVisible: section.desktopSettings.isVisible },
+                mobileSettings: { ...section.mobileSettings, ...item.mobileSettings, isVisible: section.mobileSettings.isVisible }
             };
         }
 
+        if (!freeSlots) return null;
+        freeSlots -= 1;
         const generated = createDefaultSection(item.type, {
             id: createUniqueSectionId({ preset, type: item.type, usedIds, createSectionId }),
             settings: {
@@ -637,12 +640,9 @@ const buildHomepageSections = ({ currentTheme, preset, createSectionId }) => {
         };
     }).filter(Boolean);
 
-    const presetTypes = new Set(preset.homepageBlueprint.map(item => item.type));
     existing.forEach((section, index) => {
         if (consumed.has(index)) return;
-        ordered.push(presetTypes.has(section.type) && preset.id !== 'atelier-editorial'
-            ? { ...section, isEnabled: false }
-            : section);
+        ordered.push(section);
     });
 
     if (preset.id === 'atelier-editorial') {

@@ -57,7 +57,7 @@ const submitManualPayment = async ({
             if (!invoice) throw new Error('Invoice not found');
             if (paid !== amountInPaisa(invoice.amount)) throw new Error('Payment amount must match the invoice exactly.');
             // Serialize all invoice/payment changes for this subscription.
-            const subscription = await Subscription.findOneAndUpdate({ _id: invoice.subscriptionId, shopId }, { $inc: { billingRevision: 1 } }, { new: true, session });
+            const subscription = await Subscription.findOneAndUpdate({ _id: invoice.subscriptionId, shopId }, { $inc: { billingRevision: 1 } }, { returnDocument: 'after', session });
             if (!subscription) throw new Error('Subscription not found');
             const existing = await PaymentTransaction.findOne({ provider, transactionId }).select('+receiptDigest').session(session);
             if (existing) {

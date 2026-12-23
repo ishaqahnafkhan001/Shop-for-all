@@ -181,6 +181,13 @@ const getStoreBuilderBootstrap = async ({ shopId }) => {
     shop.themeRevision = Number(shop.themeRevision || 0);
 
     const draft = await StoreBuilderDraft.findOne({ shop_id: shop._id }).select('-__v').lean();
+    if (Array.isArray(draft?.theme?.homepageSections) && draft.theme.homepageSections.some(section => section?.type === 'Banner')) {
+        // A saved draft can still contain copies from the old campaign migration.
+        // Only reconcile the preview, leaving the stored draft and timestamp intact.
+        const holder = { _id: shop._id, theme: draft.theme };
+        await ensureThemeSectionArchitecture(holder, { persist: false });
+        draft.theme.homepageSections = holder.theme.homepageSections;
+    }
     const selectedProductIds = [...new Set([...getSelectedProductIds(shop.theme), ...getSelectedProductIds(draft?.theme)])];
     const selectedReviewIds = [...new Set([...getSelectedReviewIds(shop.theme), ...getSelectedReviewIds(draft?.theme)])];
     const productBaseQuery = buildPublicProductQuery(shop._id);
@@ -204,7 +211,7 @@ const getStoreBuilderBootstrap = async ({ shopId }) => {
             ? Review.find({ shop_id: shop._id, rating: 5, _id: { $in: selectedReviewIds }, ...Review.getEligibilityQuery() }).select('_id product_id name rating comment createdAt').lean()
             : [],
         getSeoStatistics(shop._id),
-        StoreBuilderRevision.find({ shop_id: shop._id }).select('revision publishedByName source changeScope restoredFromRevision changeSummary createdAt').sort({ revision: -1 }).limit(10).lean(),
+        StoreBuilderRevision.find({ shop_id: shop._id }).select('revision publishedByName source changeScope restoredFromRevision changeSummary createdAt').sort({ revision: -1 }).limit(REVISION_RETENTION).lean(),
         getShopPlanAccess(shop)
     ]);
 
@@ -258,11 +265,19 @@ const getStoreBuilderBootstrap = async ({ shopId }) => {
 
 const { draftConflict, draftWriteFilter } = require('./draftConcurrency');
 
-const saveStoreBuilderDraft = async ({ shopId, req, theme, searchAliases, customDomain, storewideDiscount, basedOnRevision, planAccess, expectedDraftUpdatedAt }) => {
+const saveStoreBuilderDraft = async ({ shopId, req, theme, searchAliases, customDomain, storewideDiscount, basedOnRevision, planAccess, expectedDraftUpdatedAt, recoverFromRevision }) => {
     const shop = await Shop.findById(shopId).select('_id shopName searchAliases theme themeRevision').lean();
     if (!shop) return null;
     if (expectedDraftUpdatedAt !== undefined && Number(basedOnRevision) !== Number(shop.themeRevision || 0)) throw draftConflict();
     const draftFilter = draftWriteFilter(shopId, expectedDraftUpdatedAt);
+    // Loading a stale draft exposes its timestamp. A normal edit must never
+    // replace it just because the new editor knows the latest live revision.
+    const liveRevision = Number(shop.themeRevision || 0);
+    if (recoverFromRevision !== undefined && (!expectedDraftUpdatedAt ||
+        !Number.isSafeInteger(recoverFromRevision) || recoverFromRevision < 0 || recoverFromRevision >= liveRevision)) {
+        throw draftConflict();
+    }
+    draftFilter.basedOnRevision = recoverFromRevision ?? liveRevision;
     const effectivePlanAccess = planAccess || await getShopPlanAccess(shopId);
     assertStoreBuilderUpdateAllowed({
         currentTheme: shop.theme || {},
@@ -273,24 +288,27 @@ const saveStoreBuilderDraft = async ({ shopId, req, theme, searchAliases, custom
     assertStoreBuilderUpdateAllowed({ currentTheme: shop.theme || {}, incomingTheme: normalizedTheme,
         planAccess: effectivePlanAccess, completeSnapshot: true });
     const aliasResult = await normalizeShopAliases({ aliases: searchAliases === undefined ? shop.searchAliases : searchAliases, shop });
-    await assertThemeAssetOwnership({ shopId, theme: normalizedTheme });
+    const temporaryAssets = await assertThemeAssetOwnership({ shopId, theme: normalizedTheme });
+    const assetIds = (temporaryAssets || []).map(asset => asset._id);
     const nextUpdatedAt = new Date(Math.max(Date.now(), new Date(expectedDraftUpdatedAt || 0).getTime() + 1));
+    const changes = {
+        theme: normalizedTheme,
+        assetIds,
+        searchAliases: aliasResult.aliases,
+        customDomain: customDomain || {},
+        storewideDiscount: Math.max(0, Math.min(100, Number(storewideDiscount) || 0)),
+        basedOnRevision: Math.max(0, Number(basedOnRevision) || 0),
+        updatedBy: getActorId(req),
+        updatedAt: nextUpdatedAt
+    };
+    // Capture the exact preimage atomically for a versioned replacement. If a
+    // policy publication races the write, the old draft must still be recoverable.
+    const replacing = expectedDraftUpdatedAt != null;
     let draft;
     try { draft = await StoreBuilderDraft.findOneAndUpdate(
         draftFilter,
-        {
-            $set: {
-                theme: normalizedTheme,
-                searchAliases: aliasResult.aliases,
-                customDomain: customDomain || {},
-                storewideDiscount: Math.max(0, Math.min(100, Number(storewideDiscount) || 0)),
-                basedOnRevision: Math.max(0, Number(basedOnRevision) || 0),
-                updatedBy: getActorId(req),
-                updatedAt: nextUpdatedAt
-            },
-            $setOnInsert: { createdAt: nextUpdatedAt }
-        },
-        { returnDocument: 'after', upsert: expectedDraftUpdatedAt == null, runValidators: true, setDefaultsOnInsert: true, timestamps: false }
+        { $set: changes, $setOnInsert: { createdAt: nextUpdatedAt } },
+        { returnDocument: replacing ? 'before' : 'after', upsert: !replacing, runValidators: true, setDefaultsOnInsert: true, timestamps: false }
     ); } catch (error) {
         if (error.code === 11000) throw draftConflict();
         throw error;
@@ -299,12 +317,20 @@ const saveStoreBuilderDraft = async ({ shopId, req, theme, searchAliases, custom
     if (expectedDraftUpdatedAt !== undefined) {
         const latest = await Shop.findById(shopId).select('themeRevision').lean();
         if (Number(latest?.themeRevision || 0) !== Number(basedOnRevision)) {
-            await StoreBuilderDraft.deleteOne({ shop_id: shopId, _id: draft._id, updatedAt: nextUpdatedAt });
+            const written = { shop_id: shopId, _id: draft._id, updatedAt: nextUpdatedAt };
+            if (replacing) {
+                // Restore the database preimage without model defaults, timestamp
+                // middleware or minimization dropping empty settings objects.
+                await StoreBuilderDraft.collection.replaceOne(written, draft.toObject({ minimize: false }));
+            } else {
+                await StoreBuilderDraft.deleteOne(written);
+            }
             throw draftConflict();
         }
     }
-    await attachAssetsToDraft({ shopId, draftId: draft._id, theme: normalizedTheme });
-    return { ...draft.toObject(), stale: Number(draft.basedOnRevision) !== Number(shop.themeRevision || 0) };
+    await attachAssetsToDraft({ shopId, draftId: draft._id, assetIds });
+    const saved = replacing ? { ...draft.toObject(), ...changes } : draft.toObject();
+    return { ...saved, stale: Number(saved.basedOnRevision) !== liveRevision };
 };
 
 const buildRevisionFilter = (shopId, expectedRevision) => expectedRevision === 0
@@ -315,7 +341,8 @@ const createRevisionRecord = async ({ shop, revision, req, source, changeScope, 
     const [record] = await StoreBuilderRevision.create([{
         shop_id: shop._id,
         revision,
-        theme: normalizeTheme(shop.theme),
+        // Convert BSON IDs to strings before the theme sanitizer walks object fields.
+        theme: normalizeTheme(toJsonSafeTheme(shop.theme)),
         searchAliases: shop.searchAliases || [],
         customDomain: shop.customDomain || {},
         storewideDiscount: Number(shop.storewideDiscount || 0),
@@ -338,7 +365,7 @@ const publishStoreBuilder = async ({
     req,
     theme,
     searchAliases,
-    customDomain,
+    domainChange = null,
     storewideDiscount,
     expectedRevision,
     expectedDraftUpdatedAt,
@@ -380,13 +407,21 @@ const publishStoreBuilder = async ({
         changeSummary.push({ area: 'SEO', message: 'Store search aliases changed.' });
     }
     const publishWarnings = [];
+    // Rechecks do not advance the theme revision. A theme, SEO or restore operation
+    // must leave the live challenge and its verification state untouched.
+    const publishFilter = buildRevisionFilter(shopId, expected);
+    if (domainChange) {
+        publishFilter['customDomain.domain'] = domainChange.previousDomain;
+        publishFilter['customDomain.verificationToken'] = domainChange.previousToken;
+    }
+    const publishedDomain = domainChange ? domainChange.assignment : current.customDomain;
     // Absent versions come from older clients. Never remove a different snapshot
     // on their behalf. A current client explicitly declares no draft or its token.
     const draftFilter = expectedDraftUpdatedAt === undefined ? {
         shop_id: shopId, basedOnRevision: expected,
         theme: normalizedTheme, searchAliases: aliasResult.aliases,
         storewideDiscount: Number(storewideDiscount ?? current.storewideDiscount ?? 0),
-        'customDomain.domain': customDomain?.domain || null
+        'customDomain.domain': publishedDomain?.domain || null
     } : { ...draftWriteFilter(shopId, expectedDraftUpdatedAt), basedOnRevision: expected };
     let revisionRecord;
     const update = {
@@ -397,7 +432,7 @@ const publishStoreBuilder = async ({
         themeRevision: revision,
         lastPublishedAt: now,
         lastPublishedBy: getActorId(req),
-        customDomain: customDomain || current.customDomain || {},
+        ...(domainChange ? { customDomain: domainChange.assignment } : {}),
         storewideDiscount: storewideDiscount === undefined
             ? Math.max(0, Math.min(100, Number(current.storewideDiscount) || 0))
             : Math.max(0, Math.min(100, Number(storewideDiscount) || 0))
@@ -405,7 +440,7 @@ const publishStoreBuilder = async ({
 
     const execute = async (session = null) => {
         let query = Shop.findOneAndUpdate(
-            buildRevisionFilter(shopId, expected),
+            publishFilter,
             { $set: update },
             { returnDocument: 'after', runValidators: true }
         ).select(BUILDER_SHOP_FIELDS).lean();
@@ -460,7 +495,7 @@ const publishStoreBuilder = async ({
                                 themeRevision: currentRevision,
                                 lastPublishedAt: current.lastPublishedAt || null,
                                 lastPublishedBy: current.lastPublishedBy || null,
-                                customDomain: current.customDomain || {},
+                                ...(domainChange ? { customDomain: current.customDomain || {} } : {}),
                                 storewideDiscount: Number(current.storewideDiscount || 0)
                             }
                         },
@@ -493,7 +528,7 @@ const publishStoreBuilder = async ({
                                 themeRevision: currentRevision,
                                 lastPublishedAt: current.lastPublishedAt || null,
                                 lastPublishedBy: current.lastPublishedBy || null,
-                                customDomain: current.customDomain || {},
+                                ...(domainChange ? { customDomain: current.customDomain || {} } : {}),
                                 storewideDiscount: Number(current.storewideDiscount || 0)
                             }
                         },
@@ -589,6 +624,20 @@ const publishStoreBuilder = async ({
     };
 };
 
+const revisionTheme = snapshot => {
+    const theme = toJsonSafeTheme(snapshot);
+    // Older revisions stored the twelve bytes of an ObjectId as a keyed object.
+    // Only decode that exact shape. Restore still checks the owner and image URL.
+    const buffer = theme.seo?.socialImageAssetId?.buffer;
+    if (buffer && typeof buffer === 'object' && Object.keys(buffer).length === 12) {
+        const bytes = Array.from({ length: 12 }, (_, index) => buffer[index]);
+        if (bytes.every(byte => Number.isInteger(byte) && byte >= 0 && byte <= 255)) {
+            theme.seo.socialImageAssetId = Buffer.from(bytes).toString('hex');
+        }
+    }
+    return theme;
+};
+
 const resolveStoreBuilderRevision = async ({ shopId, revisionId }) => {
     const revision = await StoreBuilderRevision.findOne({ _id: revisionId, shop_id: shopId }).lean();
     if (!revision) return null;
@@ -600,10 +649,11 @@ const resolveStoreBuilderRevision = async ({ shopId, revisionId }) => {
             code: 'HOMEPAGE_SEO_ACCESS_REQUIRED', statusCode: 403
         });
     }
+    const snapshot = revisionTheme(revision.theme);
     // A historical snapshot cannot re-establish domain ownership or DNS verification.
     return {
         ...revision,
-        theme: seoOnly ? normalizeTheme({ ...current.theme, seo: revision.theme?.seo || {} }) : revision.theme,
+        theme: seoOnly ? normalizeTheme({ ...toJsonSafeTheme(current.theme), seo: snapshot.seo || {} }) : snapshot,
         customDomain: current.customDomain || {},
         storewideDiscount: seoOnly ? current.storewideDiscount : revision.storewideDiscount,
         basedOnRevision: Number(current.themeRevision || 0)
@@ -618,7 +668,6 @@ const restoreStoreBuilderRevision = async ({ shopId, revisionId, expectedRevisio
         req,
         theme: revision.theme,
         searchAliases: revision.searchAliases,
-        customDomain: revision.customDomain,
         storewideDiscount: revision.storewideDiscount,
         expectedRevision: expectedRevision ?? revision.basedOnRevision,
         expectedDraftUpdatedAt,

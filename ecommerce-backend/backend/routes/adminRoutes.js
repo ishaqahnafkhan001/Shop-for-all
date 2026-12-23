@@ -104,6 +104,7 @@ const {
     createCustomerEmailCampaign,
     createProductEmailCampaign,
     listCustomerEmailCampaigns,
+    cancelCustomerEmailCampaign,
     getCustomerEmailCampaignRecipients,
     setCustomerMarketingSuppression
 } = require('../controllers/emailController');
@@ -588,6 +589,9 @@ router.post(
 
 router.get('/customers/email-campaigns', protect, authorize('VendorAdmin', 'VendorStaff'),
     requirePermission('customers'), requireShopFeature('customerSection'), listCustomerEmailCampaigns);
+router.post('/customers/email-campaigns/:id/cancel', protect, authorize('VendorAdmin', 'VendorStaff'),
+    requirePermission('customers'), requireShopFeature('customerSection'),
+    requireShopFeature('emailCampaigns'), cancelCustomerEmailCampaign);
 router.get('/customers/email-campaigns/:id/recipients', protect, authorize('VendorAdmin', 'VendorStaff'),
     requirePermission('customers'), requireShopFeature('customerSection'), getCustomerEmailCampaignRecipients);
 router.patch('/customers/:id/marketing-suppression', protect, authorize('VendorAdmin'),
@@ -1092,6 +1096,14 @@ router.get(
     requireShopFeature('customerSection'),
     getShopCustomers
 );
+
+const customerRecords = require('../controllers/customerRecordController');
+router.get('/customers/:id/purchases', protect, authorize('VendorAdmin', 'VendorStaff'),
+    requirePermission('customers'), requirePermission('orders'), requireShopFeature('customerSection'),
+    customerRecords.purchases);
+router.patch('/customers/:id/label', protect, authorize('VendorAdmin'),
+    requirePermission('customers'), requireShopFeature('customerSection'),
+    blockVerificationSuspendedShop, customerRecords.updateLabel);
 
 router.patch(
     '/customers/:id/status',

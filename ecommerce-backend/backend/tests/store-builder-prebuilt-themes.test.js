@@ -428,7 +428,7 @@ test('preset-owned presentation wins while populated merchant content and unmatc
     assert.equal(resolved.homepageSections.at(-1).isEnabled, true);
 });
 
-test('duplicate preset-controlled sections are retained but cannot alter the enabled blueprint sequence', () => {
+test('duplicate preset-controlled sections keep their content and explicit visibility', () => {
     const merchantTheme = buildRepresentativeMerchantTheme();
     merchantTheme.homepageSections.splice(1, 0, {
         ...merchantTheme.homepageSections[0],
@@ -448,9 +448,9 @@ test('duplicate preset-controlled sections are retained but cannot alter the ena
     const featuredSections = resolved.homepageSections.filter(section => section.type === 'FeaturedProducts');
 
     assert.equal(featuredSections.length, 2);
-    assert.equal(featuredSections.filter(section => section.isEnabled !== false).length, 1);
+    assert.equal(featuredSections.filter(section => section.isEnabled !== false).length, 2);
     assert.deepEqual(featuredSections.find(section => section.id === 'merchant-featured-extra').settings.productIds, ['product-3']);
-    assert.equal(featuredSections.find(section => section.id === 'merchant-featured-extra').isEnabled, false);
+    assert.equal(featuredSections.find(section => section.id === 'merchant-featured-extra').isEnabled, true);
 });
 
 test('limited plan resolution preserves restricted layout and section fields accepted by backend policy', () => {

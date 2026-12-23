@@ -4,6 +4,7 @@ const { Schema } = mongoose;
 const customerEmailCampaignSchema = new Schema({
     shopId: { type: Schema.Types.ObjectId, ref: 'Shop', required: true, index: true },
     operationId: { type: String, immutable: true, select: false },
+    scheduledFor: { type: Date, immutable: true, default: null },
     inputFingerprint: { type: String, immutable: true, select: false },
     sentBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     type: {

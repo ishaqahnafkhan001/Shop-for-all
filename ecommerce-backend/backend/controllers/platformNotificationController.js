@@ -55,7 +55,7 @@ exports.markSuperAdminNotificationRead = async (req, res) => {
                 ...getSuperAdminNotificationQuery(req)
             },
             { $set: { readAt: new Date() } },
-            { new: true }
+            { returnDocument: 'after' }
         );
 
         if (!notification) {

@@ -89,7 +89,7 @@ const processResendEvent = async ({ eventId, event }) => {
     }
     const scope = { _id: recipientId, shopId, campaignId };
     const recipient = await CustomerEmailRecipient.findOne(scope);
-    if (!recipient) return { ignored: true };
+    if (!recipient || recipient.status === 'cancelled') return { ignored: true };
     const to = Array.isArray(event.data.to) ? event.data.to : [];
     if (!to.some(address => String(address).toLowerCase() === recipient.email) ||
         (recipient.providerMessageId && recipient.providerMessageId !== emailId)) {
@@ -114,7 +114,7 @@ const processResendEvent = async ({ eventId, event }) => {
                 ? { $nin: ['delivered', 'bounced', 'complained', 'suppressed'] }
                 : { $nin: ['complained', 'suppressed'] };
     await CustomerEmailRecipient.updateOne(
-        { ...scope, status: stateFilter, $or: [{ providerMessageId: '' }, { providerMessageId: emailId }] },
+        { ...scope, status: { ...stateFilter, $ne: 'cancelled' }, $or: [{ providerMessageId: '' }, { providerMessageId: emailId }] },
         { $set: {
             status, providerMessageId: emailId,
             ...(status === 'delivered' ? { deliveredAt: new Date(event.created_at || Date.now()) } : {}),

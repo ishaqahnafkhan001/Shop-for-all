@@ -4,6 +4,8 @@ import { toast } from 'react-hot-toast';
 import { Boxes, DollarSign, FileText, ListChecks, PackagePlus, Plus, Search, Trash2, X, Image as ImageIcon, Video, Sparkles, Eye } from 'lucide-react';
 import API from '../../../api/api';
 import { useProductSubmissions } from '../../../context/ProductSubmissionContext.jsx';
+import { productSubmissionScope } from '../../../services/productSubmissionManager.js';
+import ProductQuotaNotice from '../../../components/products/ProductQuotaNotice.jsx';
 import { inspectRecovery, normalizeSubmission, validProductId } from '../../../services/productSubmissionRecovery.js';
 import { productFormDraftStore, productSubmissionStore } from '../../../services/productSubmissionStore.js';
 import { productImageLimit, mergeProductFiles, toPublishInstant, MAX_VARIANTS, productCombinationCount, productImageSources } from '../../../utils/productEditor.js';
@@ -60,8 +62,30 @@ const AddProductForm = ({ recovery, localDraft, readOnly = false }) => {
     const [storedSnapshot, setStoredSnapshot] = useState(null);
     const draftFinalized = useRef(false);
     const { user } = useAuth();
+    const [checkedAccess, setCheckedAccess] = useState(null);
+    const planAccess = checkedAccess || user?.planAccess;
+    const quotaState = !checkedAccess && recovery?.kind === 'plan' && planAccess?.productQuotaState === 'ready'
+        ? 'review' : planAccess?.productQuotaState;
+    const waitingForQuota = ['pending', 'failed', 'review'].includes(quotaState);
+    const [checkingQuota, setCheckingQuota] = useState(false);
+    const checkQuota = async () => {
+        if (checkingQuota) return;
+        setCheckingQuota(true);
+        try {
+            const { data } = await API.get('/auth/me');
+            if (!manager.active || !manager.scope || productSubmissionScope(data.user) !== manager.scope) {
+                throw new Error('Session changed');
+            }
+            setCheckedAccess(data.user.planAccess);
+            if (data.user.planAccess?.productQuotaState === 'ready') toast.success('Product limits updated. Review your draft and save.');
+        } catch {
+            toast.error('Could not check product limits. Keep the form open and try again.');
+        } finally {
+            setCheckingQuota(false);
+        }
+    };
     const [isLoading, setIsLoading] = useState(false);
-    const imageLimit = productImageLimit(user?.planAccess?.limits?.imagesPerProduct);
+    const imageLimit = productImageLimit(planAccess?.limits?.imagesPerProduct);
     const canSchedulePublishing = hasFeature(user, 'scheduledProductPublishing') && hasStaffPermission(user, 'productsSchedule');
 
     // Multi-media states
@@ -439,7 +463,7 @@ const AddProductForm = ({ recovery, localDraft, readOnly = false }) => {
 
     const handleSubmit = async (e) => {
         e.preventDefault();
-        if (submissionLock.current) return;
+        if (submissionLock.current || waitingForQuota) return;
         if (formData.title.trim().length < 3 || formData.title.trim().length > 100) { toast.error('Use a product title between 3 and 100 characters.'); return; }
         if (formData.description.trim().length < 10 || formData.description.trim().length > 3000) { toast.error('Use a description between 10 and 3000 characters.'); return; }
         if (formData.slug && !/^[a-z0-9-]{1,100}$/i.test(formData.slug)) { toast.error('Use up to 100 letters, numbers or hyphens in the product slug.'); return; }
@@ -579,6 +603,7 @@ const AddProductForm = ({ recovery, localDraft, readOnly = false }) => {
                 <h1 className="text-xl sm:text-2xl font-bold">Add Product</h1>
                 <p className="text-sm text-gray-500 mt-1">Add the product details shoppers need to compare, trust, and buy.</p>
             </div>
+            <ProductQuotaNotice state={quotaState} onRefresh={checkQuota} checking={checkingQuota} />
             {localDraft && <p className="rounded-lg bg-indigo-50 p-3 text-sm text-indigo-800">Draft restored from this browser.</p>}
             {draftError && <p role="alert" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">{draftError}</p>}
 
@@ -1231,8 +1256,8 @@ const AddProductForm = ({ recovery, localDraft, readOnly = false }) => {
                     ))}
 
                     <div className="flex flex-wrap gap-3">
-                        <Button type="submit" isLoading={isLoading} className="w-full sm:w-auto">Save Product</Button>
-                        <button type="submit" value="another" disabled={isLoading} className="min-h-11 w-full rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 focus-visible:outline-2 focus-visible:outline-indigo-500 disabled:opacity-60 sm:w-auto">Save &amp; Add Another</button>
+                        <Button type="submit" disabled={waitingForQuota} isLoading={isLoading} className="w-full sm:w-auto">Save Product</Button>
+                        <button type="submit" value="another" disabled={isLoading || waitingForQuota} className="min-h-11 w-full rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 focus-visible:outline-2 focus-visible:outline-indigo-500 disabled:opacity-60 sm:w-auto">Save &amp; Add Another</button>
                         {!recovery && <Button variant="secondary" onClick={saveLocalDraft} disabled={!dirty} className="w-full sm:w-auto">Save draft on this device</Button>}
                         {!recovery && dirty && <button type="button" onClick={discardLocalDraft} className="min-h-11 px-3 text-sm font-semibold text-rose-700">Discard draft</button>}
                         {isLoading && uploadedPhotos < imageFiles.length && <p role="status" className="text-sm text-slate-600">Finishing photo uploads…</p>}

@@ -53,7 +53,7 @@ const setShopPlan = async ({ shopId, plan, status = 'active' }) => {
                 currentPeriodEnd: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
             }
         },
-        { upsert: true, new: true }
+        { upsert: true, returnDocument: 'after' }
     );
 
     await Shop.updateOne(

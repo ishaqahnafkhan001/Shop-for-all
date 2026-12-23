@@ -77,6 +77,7 @@ const {
     createTrackedReturnRequest
 } = require('../controllers/publicController');
 const {
+    getCustomerDataRequests,
     createCustomerDataRequest
 } = require('../controllers/privacyController');
 const {
@@ -298,6 +299,14 @@ router.post(
     publicOrderActionLimiter,
     returnProofUpload,
     createTrackedReturnRequest
+);
+
+router.get(
+    '/:subdomain/privacy/data-requests',
+    resolveTenant,
+    protect,
+    require('../middlewares/role').authorize('Customer'),
+    getCustomerDataRequests
 );
 
 router.post(

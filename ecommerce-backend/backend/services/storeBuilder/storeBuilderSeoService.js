@@ -1,5 +1,6 @@
 const {
     evaluateHomepageSeo,
+    homepageEnvironmentAllowsIndexing,
     resolveHomepageSeo
 } = require('@scaleup/storefront-theme');
 
@@ -52,7 +53,7 @@ const buildSeoContext = ({ shop, seo, searchAliases, seoStats = {}, categories =
             vendorVisible: seo?.searchEngineVisibility !== false,
             shopPublished,
             platformAllowed: shopPublished,
-            environmentAllowsIndexing: process.env.NODE_ENV === 'production'
+            environmentAllowsIndexing: homepageEnvironmentAllowsIndexing(process.env.NODE_ENV, process.env.VERCEL_ENV)
         },
         socialProfiles: {
             facebook: seo?.facebookUrl || shop.theme?.footer?.facebookUrl,
@@ -83,7 +84,7 @@ const getSocialAsset = async ({ shopId, seo }) => {
     return StoreBuilderAsset.findOne({
         _id: seo.socialImageAssetId,
         shop_id: shopId,
-        status: { $in: ['temporary', 'active'] }
+        status: { $in: ['temporary', 'active', 'retired'] }
     }).select('_id url width height mimeType originalName status').lean();
 };
 
@@ -161,7 +162,8 @@ const saveStoreBuilderSeoDraft = async ({ shopId, req, seo, searchAliases, based
             : searchAliases,
         shop
     });
-    await assertThemeAssetOwnership({ shopId, theme: normalizedTheme });
+    const temporaryAssets = await assertThemeAssetOwnership({ shopId, theme: normalizedTheme });
+    const assetIds = (temporaryAssets || []).map(asset => asset._id);
     const revision = basedOnRevision === undefined
         ? Number(existingDraft?.basedOnRevision ?? shop.themeRevision ?? 0)
         : Math.max(0, Number(basedOnRevision) || 0);
@@ -173,6 +175,7 @@ const saveStoreBuilderSeoDraft = async ({ shopId, req, seo, searchAliases, based
         {
             $set: {
                 theme: normalizedTheme,
+                assetIds,
                 searchAliases: aliasResult.aliases,
                 basedOnRevision: revision,
                 updatedBy: getActorId(req),
@@ -190,7 +193,7 @@ const saveStoreBuilderSeoDraft = async ({ shopId, req, seo, searchAliases, based
         throw error;
     }
     if (!draft) throw draftConflict();
-    await attachAssetsToDraft({ shopId, draftId: draft._id, theme: normalizedTheme });
+    await attachAssetsToDraft({ shopId, draftId: draft._id, assetIds });
     return {
         seo: draft.theme?.seo || {},
         searchAliases: draft.searchAliases || [],
@@ -240,7 +243,7 @@ const deleteStoreBuilderSeoDraft = async ({ shopId, req }) => {
 
 const publishStoreBuilderSeo = async ({ shopId, req, seo, searchAliases, expectedRevision }) => {
     const shop = await Shop.findById(shopId)
-        .select('theme searchAliases customDomain storewideDiscount themeRevision')
+        .select('theme searchAliases storewideDiscount themeRevision')
         .lean();
     if (!shop) return null;
     const saved = await publishStoreBuilder({
@@ -248,7 +251,6 @@ const publishStoreBuilderSeo = async ({ shopId, req, seo, searchAliases, expecte
         req,
         theme: { ...(shop.theme || {}), seo: seo || {} },
         searchAliases,
-        customDomain: shop.customDomain,
         storewideDiscount: shop.storewideDiscount,
         expectedRevision: expectedRevision ?? Number(shop.themeRevision || 0),
         expectedDraftUpdatedAt: req?.body?.expectedDraftUpdatedAt,

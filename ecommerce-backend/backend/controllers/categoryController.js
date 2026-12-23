@@ -207,7 +207,7 @@ exports.saveCategoryCover = async (req, res) => {
                     }
                 }
             },
-            { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true }
+            { returnDocument: 'after', upsert: true, runValidators: true, setDefaultsOnInsert: true }
         ).select('+coverImage.publicId');
 
         if (previousPublicId && previousPublicId !== coverPublicId) await destroyImage(previousPublicId);
@@ -266,7 +266,7 @@ exports.saveCategorySeo = async (req, res) => {
                     }
                 }
             },
-            { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true }
+            { returnDocument: 'after', upsert: true, runValidators: true, setDefaultsOnInsert: true }
         );
         await invalidateCategoryCaches(req.tenantId);
         return res.status(200).json({ success: true, data: serializeCategoryDetail(category.toObject()) });

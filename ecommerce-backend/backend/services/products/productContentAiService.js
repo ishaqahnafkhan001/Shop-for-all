@@ -1,10 +1,11 @@
 const { withBrandVoice } = require('../ai/aiPreferencesService');
+const { matchesCopyScript, containsUnsupportedOffer } = require('../ai/aiCopyValidation');
 const { withProviderSession, classifyProviderError } = require('../ai/openaiProviderAdapter');
 const { getAiConfig } = require('../../config/ai');
 
 const { buildImagePart, isTrustedImageUrl } = require('./productAiImageService');
 const PROMPT_ID = 'product.content';
-const PROMPT_VERSION = '6.1.0';
+const PROMPT_VERSION = '6.2.0';
 const emptyProviderSuggestions = new WeakSet();
 
 const stringSchema = (description = '') => ({
@@ -438,7 +439,14 @@ const buildFallbackSuggestion = (context = {}, { usedImage = false } = {}) => {
         facts.dimensions && `Dimensions: ${facts.dimensions}.`,
         facts.packageContents && `Package contents: ${facts.packageContents}.`
     ].filter(Boolean);
-    const description = truncate([seoName + '.', ...details].join(' '), 700);
+    // Localized templates use only supplied facts and preserve names and units.
+    const lead = {
+        bn: 'পণ্যের বিবরণ দেখুন।',
+        mixed: 'Product details. পণ্যের বিবরণ দেখুন।',
+        banglish: 'Ponner biboron dekhun.',
+        en: 'Product details.'
+    }[context.languageHint];
+    const description = truncate([lead, seoName + '.', ...details].filter(Boolean).join(' '), 700);
     const seoDescription = truncate(description, 170);
     const specifications = [
         ...[
@@ -506,7 +514,7 @@ const buildPrompt = (context = {}, imageCount = 0, { strictRetry = false } = {})
     '- In imageAnalysis, separate observed image details from uncertain or unsupported details.',
     '- Do not claim uncertain materials, dimensions, brands, medical benefits, purity, waterproofing, warranty, certifications, authenticity, or guarantees.',
     '- Do not say #1, best in Bangladesh, guaranteed, or use keyword stuffing.',
-    '- Preserve Bangla, English, or mixed tone based on the product title and existing content.',
+    '- Follow the selected language and tone in voice_preferences. Only when language is auto, match the public listing language. Preserve the product name and factual units.',
     '- SEO title target: 50-70 characters.',
     '- SEO description target: 120-160 characters.',
     '- Write a concise description. When facts are sparse, one or two specific sentences are enough.',
@@ -592,6 +600,29 @@ const fillSupportedFields = (suggestion, context) => {
     };
 };
 
+function validateProviderCopy(text, context) {
+    const copy = parseAndCleanProviderText(text);
+    const prose = [];
+    const requested = new Set(context.requestedSections);
+    if (requested.has('description')) prose.push(copy.description);
+    if (requested.has('seo') || requested.has('seoDescription')) prose.push(copy.seoDescription);
+    if (requested.has('sellingPoints')) prose.push(...copy.sellingPoints.map(point => point.reason));
+    if (requested.has('extraNotes')) prose.push(...copy.extraNotes);
+    // A translated note cannot make an unrelated English description Bangla.
+    const wording = requested.has('description') && copy.description
+        ? copy.description : prose.filter(Boolean).join(' ');
+    if (wording && !matchesCopyScript(wording, context.languageHint, context.title)) {
+        throw Object.assign(new Error('Check the requested product language.'), { code: 'AI_RESPONSE_LANGUAGE' });
+    }
+    const customerFields = [copy.productTitle, copy.description, copy.seoTitle, copy.seoDescription, copy.imageAlt,
+        ...copy.extraNotes, ...copy.sellingPoints.flatMap(point => [point.point, point.reason]),
+        ...copy.specifications.flatMap(spec => [spec.label, spec.value])];
+    if (customerFields.some(containsUnsupportedOffer)) {
+        throw Object.assign(new Error('Unsupported offer in product copy.'), { code: 'AI_RESPONSE_UNSUPPORTED_OFFER' });
+    }
+    return fillSupportedFields(copy, context);
+}
+
 const getImageInputs = ({ body = {}, file = null, files = [] } = {}) => {
     const uploaded = Array.isArray(files) ? files.slice(0, 3) : [];
     const urls = parseJsonField(body.imageUrls, []);
@@ -621,6 +652,9 @@ const matchesSellerModel = (sourceModel, { model, brand }) => {
 
 const generateProductContentSuggestion = async ({ body = {}, file = null, files = [], operation, signal, providerOptions = {} } = {}) => withProviderSession({ ...providerOptions, operation, signal }, async session => {
     const context = buildContext(body);
+    if (operation?.preferences?.language) context.languageHint = operation.preferences.language;
+    const generationMeta = options => ({ ...buildGenerationMeta(options),
+        tone: operation?.preferences?.tone || 'neutral', requestedSections: context.requestedSections });
     const imageInputs = [];
     for (const input of getImageInputs({ body, file, files })) {
         imageInputs.push(await buildImagePart({ ...input, shopId: operation?.reservation?.shopId, signal: session.signal }));
@@ -676,7 +710,7 @@ const generateProductContentSuggestion = async ({ body = {}, file = null, files 
     let cleaned;
     let parseErrorCode = '';
     try {
-        cleaned = fillSupportedFields(parseAndCleanProviderText(text), context);
+        cleaned = validateProviderCopy(text, context);
     } catch (error) {
         parseErrorCode = error.code || 'AI_RESPONSE_PARSE_FAILED';
     }
@@ -688,7 +722,7 @@ const generateProductContentSuggestion = async ({ body = {}, file = null, files 
                 prompt: withBrandVoice(buildPrompt(context, imageCount, { strictRetry: true }), operation?.preferences),
                 imageParts, session, sections: context.requestedSections, repair: true
             });
-            const retryCleaned = fillSupportedFields(parseAndCleanProviderText(retryText), context);
+            const retryCleaned = validateProviderCopy(retryText, context);
             if (hasUsefulSellingPoints(retryCleaned, context)) {
                 return {
                     usedImage,
@@ -696,7 +730,7 @@ const generateProductContentSuggestion = async ({ body = {}, file = null, files 
                     imageSource,
                     imageDiagnostics,
                     fallback: false,
-                    meta: { ...buildGenerationMeta(), requestedSections: context.requestedSections },
+                    meta: generationMeta(),
                     data: { ...retryCleaned, webFacts, researchStatus }
                 };
             }
@@ -719,7 +753,7 @@ const generateProductContentSuggestion = async ({ body = {}, file = null, files 
             imageSource,
             imageDiagnostics,
             fallback: false,
-            meta: { ...buildGenerationMeta(), requestedSections: context.requestedSections },
+            meta: generationMeta(),
             data: { ...cleaned, webFacts, researchStatus }
         };
     }
@@ -734,7 +768,7 @@ const generateProductContentSuggestion = async ({ body = {}, file = null, files 
             imageDiagnostics,
             fallback: true,
             errorCode: parseErrorCode || 'AI_WEAK_OUTPUT',
-            meta: { ...buildGenerationMeta({ fallback: true, errorCode: parseErrorCode || 'AI_WEAK_OUTPUT' }), requestedSections: context.requestedSections },
+            meta: generationMeta({ fallback: true, errorCode: parseErrorCode || 'AI_WEAK_OUTPUT' }),
             data: { ...fallback, webFacts: [], researchStatus: 'listing_only' }
         };
     } catch (fallbackError) {

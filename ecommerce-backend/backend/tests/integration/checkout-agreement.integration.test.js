@@ -308,6 +308,75 @@ for (const guest of [true, false]) test('CO-39 ' + (guest ? 'guest' : 'account')
     }
 });
 
+test('CO-39 guest inserts enforce COD, consent and atomic rollback before a single valid retry', async t => {
+    const f = await setup(t);
+    const payload = await f.issue();
+    const User = require('../../models/User');
+    const ConsentLog = require('../../models/ConsentLog');
+    const guests = { ...f.scope, checkoutGuest: true };
+    const consents = { ...f.scope, type: 'checkout_policy' };
+    const originalGuests = await User.countDocuments(guests);
+    const originalConsents = await ConsentLog.countDocuments(consents);
+    const checkRollback = async () => {
+        await f.untouched(payload);
+        assert.equal(await User.countDocuments(guests), originalGuests);
+        assert.equal(await ConsentLog.countDocuments(consents), originalConsents);
+    };
+    // Inject an inconsistent liability after authoritative pricing, at the write boundary.
+    const insert = Order.insertMany;
+    t.mock.method(Order, 'insertMany', function ([row], options) {
+        return insert.call(this, [{ ...row, payment: { ...row.payment, codLiabilityPaisa: 1 } }], options);
+    }, { times: 1 });
+    assert.equal((await f.submit(payload)).body.code, 'COLLECTION_HOLD');
+    await checkRollback();
+    const invalidConsent = { ...payload, consent: { ...payload.consent, version: 'x'.repeat(81) } };
+    assert.equal((await f.submit(invalidConsent)).body.code, 'CHECKOUT_RETRYABLE');
+    await checkRollback();
+
+    const result = await f.submit(payload);
+    assert.equal(result.status, 201, result.text);
+    const order = await Order.findById(result.body.orderId).select('+acceptedAgreement +checkoutIdentity').lean();
+    const policy = await ConsentLog.findOne({ ...consents, order_id: order._id, customer_id: order.customer }).lean();
+    assert.equal(policy.version, payload.consent.version);
+    assert.equal(order.checkoutIdentity.mode, 'guest');
+    assert.ok(order.acceptedAgreement.terms);
+    assert.equal(require('../../services/finance/accepted').accepted(order).totalPaisa, order.payment.codLiabilityPaisa);
+    for (const row of [order, policy]) {
+        assert.equal(row.__v, 0);
+        assert.ok(row.createdAt instanceof Date && row.updatedAt instanceof Date);
+    }
+    assert.equal((await f.submit(payload)).body.orderId, result.body.orderId);
+    assert.equal(await User.countDocuments(guests), originalGuests + 1);
+    assert.equal(await ConsentLog.countDocuments(consents), originalConsents + 1);
+});
+
+test('CO-39 a missed sale fence rolls back both counters, the purchase, inventory and proof', async t => {
+    const f = await setup(t);
+    const payload = await f.issue();
+    const Shop = require('../../models/Shop');
+    const Subscription = require('../../models/Subscription');
+    const counters = async () => {
+        const shop = await Shop.findById(f.scope.shop_id).select('+saleFence').lean();
+        const sub = await Subscription.findOne({ shopId: shop._id }).select('+saleFence').lean();
+        return [shop.saleFence ?? 0, sub.saleFence ?? 0];
+    };
+    const before = await counters();
+    for (const Model of [Subscription, Shop]) {
+        const update = Model.collection.updateOne;
+        const mock = t.mock.method(Model.collection, 'updateOne', function (filter, write, options) {
+            if (write.$inc?.saleFence !== 1) return update.call(this, filter, write, options);
+            assert.ok(options.session.inTransaction());
+            return { acknowledged: true, matchedCount: 1, modifiedCount: 0 };
+        });
+        assert.equal((await f.submit(payload)).body.code, 'SUBSCRIPTION_INACTIVE');
+        mock.mock.restore();
+        await f.untouched(payload);
+        assert.deepEqual(await counters(), before);
+    }
+    assert.equal((await f.submit(payload)).status, 201);
+    assert.deepEqual(await counters(), before.map(n => n + 1));
+});
+
 test('CO-39 projected catalog retains historical reservation and oversell refusal on both reads', async t => {
     const f = await setup(t);
     const payload = await f.issue();
@@ -344,7 +413,13 @@ for (const guest of [true, false]) test('CO-39 ' + (guest ? 'guest' : 'account')
     const Shop = require('../../models/Shop');
     const User = require('../../models/User');
     const find = Shop.collection.findOne;
+    const aggregate = Shop.collection.aggregate;
     const sessions = new Map();
+    const joins = t.mock.method(Shop.collection, 'aggregate', function (pipeline, options) {
+        const tx = options?.session;
+        if (tx?.inTransaction()) sessions.set(tx.transaction, (sessions.get(tx.transaction) || 0) + 1);
+        return aggregate.apply(this, arguments);
+    });
     t.mock.method(Shop.collection, 'findOne', async function (query, options) {
         const tx = options?.session;
         if (tx?.inTransaction()) sessions.set(tx.transaction, (sessions.get(tx.transaction) || 0) + 1);
@@ -370,7 +445,97 @@ for (const guest of [true, false]) test('CO-39 ' + (guest ? 'guest' : 'account')
     assert.equal(changed, true);
     assert.equal(result.body.code, 'SUBSCRIPTION_INACTIVE', result.text);
     assert.deepEqual([...sessions.values()], [1, 1]);
+    assert.equal(joins.mock.callCount(), guest ? 2 : 0);
     assert.equal(create.mock.callCount(), 0);
+    await f.untouched(payload);
+});
+
+test('CO-39 a canonical guest submission obtains the subscription and plan in the same shop read', async t => {
+    const f = await setup(t);
+    const payload = await f.issue();
+    const Shop = require('../../models/Shop');
+    const Subscription = require('../../models/Subscription');
+    const shops = t.mock.method(Shop, 'aggregate');
+    const terms = t.mock.method(Subscription, 'aggregate');
+    const proofReads = t.mock.method(OTP, 'findOne');
+    const proofClaims = t.mock.method(OTP, 'updateOne');
+    const result = await f.submit(payload);
+    assert.equal(result.status, 201, result.text);
+    assert.equal(shops.mock.callCount(), 1);
+    assert.equal(terms.mock.callCount(), 0);
+    assert.equal(proofReads.mock.callCount(), 0);
+    assert.equal(proofClaims.mock.callCount(), 1);
+    const replay = await f.submit(payload);
+    assert.equal(replay.status, 200, replay.text);
+    assert.equal(replay.body.orderId, result.body.orderId);
+    assert.equal(shops.mock.callCount(), 1);
+    assert.equal(proofClaims.mock.callCount(), 1);
+    assert.equal(await Order.countDocuments({ ...f.scope, checkoutIdempotencyKey: payload.idempotencyKey }), 1);
+});
+
+test('CO-39 the joined guest proof still checks the cart, verification token, expiry and one-use claim', async t => {
+    const f = await setup(t);
+    const payload = await f.issue();
+    const selector = { 'metadata.checkoutSessionId': payload.checkoutSessionId };
+    const invalid = async body => {
+        const response = await f.submit(body);
+        assert.equal(response.body.code, 'INVALID_OTP', response.text);
+        assert.doesNotMatch(response.text, /verificationTokenHash|proofRows/);
+        await f.untouched(payload);
+    };
+    await invalid({ ...payload, items: [{ ...payload.items[0], quantity: 2 }] });
+    await invalid({ ...payload, phoneVerificationToken: 'wrong-proof' });
+    const original = await OTP.findOne(selector).lean();
+    await OTP.updateOne(selector, { $set: { verificationTokenExpiresAt: new Date(0) } });
+    await invalid(payload);
+    await OTP.updateOne(selector, { $set: { verificationTokenExpiresAt: original.verificationTokenExpiresAt } });
+    assert.equal((await f.submit(payload)).status, 201);
+    assert.equal((await f.submit({ ...payload, idempotencyKey: randomUUID() })).body.code, 'INVALID_OTP');
+    assert.equal(await Order.countDocuments({ ...f.scope, checkoutIdempotencyKey: payload.idempotencyKey }), 1);
+});
+
+test('CO-39 only a proven empty sale set skips guest submit sale reads, scoped to the current shop', async t => {
+    const f = await setup(t);
+    await ScheduledSale.create({ shop_id: f.ctx.data.shops.shopB._id, name: 'Other shop', scope: 'all_products',
+        discountType: 'percentage', discountValue: 10, startsAt: new Date(Date.now() - 30000),
+        endsAt: new Date(Date.now() + 60000), status: 'active' });
+    const active = t.mock.method(ScheduledSale, 'find');
+    const future = t.mock.method(ScheduledSale, 'findOne');
+    const payload = await f.issue();
+    assert.ok(payload.checkoutQuote);
+    // The separate quote path still runs both original reads.
+    assert.equal(active.mock.callCount(), 1);
+    assert.equal(future.mock.callCount(), 1);
+    const accepted = await f.submit(payload);
+    assert.equal(accepted.status, 201, accepted.text);
+    assert.equal(accepted.body.total, 1280);
+    assert.equal(active.mock.callCount(), 1);
+    assert.equal(future.mock.callCount(), 1);
+});
+
+test('CO-39 future sales retain both checkout reads and a newly active sale invalidates an old quote', async t => {
+    const f = await setup(t);
+    const startsAt = new Date(Date.now() + 60000);
+    const sale = await ScheduledSale.create({ ...f.scope, name: 'Upcoming sale', scope: 'all_products',
+        discountType: 'percentage', discountValue: 10, startsAt, endsAt: new Date(+startsAt + 60000), status: 'scheduled' });
+    const payload = await f.issue();
+    const preview = await f.preview(payload);
+    assert.equal(preview.body.quote.expiresAt, +startsAt);
+    const active = t.mock.method(ScheduledSale, 'find');
+    const future = t.mock.method(ScheduledSale, 'findOne');
+    const badQuote = await f.submit({ ...payload, checkoutQuote: 'invalidated' });
+    assert.equal(badQuote.body.code, 'QUOTE_CHANGED', badQuote.text);
+    assert.equal(badQuote.body.quote.expiresAt, +startsAt);
+    assert.equal(active.mock.callCount(), 1);
+    assert.equal(future.mock.callCount(), 1);
+    await ScheduledSale.updateOne({ ...f.scope, _id: sale._id }, { $set: {
+        startsAt: new Date(Date.now() - 10000), status: 'active'
+    } });
+    const changed = await f.submit(payload);
+    assert.equal(changed.body.code, 'QUOTE_CHANGED', changed.text);
+    assert.equal(changed.body.quote.lines[0].saleId, String(sale._id));
+    assert.equal(active.mock.callCount(), 2);
+    assert.equal(future.mock.callCount(), 2);
     await f.untouched(payload);
 });
 

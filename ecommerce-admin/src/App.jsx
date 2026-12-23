@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate, useSearchParams } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { useAuth } from './context/AuthContext';
 import ProtectedRoute from './components/ProtectedRoute'; // 🛡️ NEW: Import the wrapper
@@ -8,12 +8,8 @@ import RequireStaffPermission from './components/RequireStaffPermission.jsx';
 import RequirePlatformPermission from './components/RequirePlatformPermission.jsx';
 import AdminRouteFallback from './components/ui/AdminRouteFallback.jsx';
 import RouteErrorBoundary from './components/RouteErrorBoundary.jsx';
-import {
-    getPlatformHomePath,
-    isFinanceRole,
-    isPlatformRole,
-    PLATFORM_ROLES
-} from './utils/platformAccess';
+import { isFinanceRole, PLATFORM_ROLES } from './utils/platformAccess';
+import { getRedirectPath } from './config/dashboardNavigation';
 
 // Layouts
 import DashboardLayout from './layouts/DashboardLayout';
@@ -64,15 +60,14 @@ const SuperAdminRisk = lazy(() => import('./pages/superadmin/SuperAdminRisk.jsx'
 const SuperAdminOperations = lazy(() => import('./pages/superadmin/SuperAdminOperations.jsx'));
 const SuperAdminPlatform = lazy(() => import('./pages/superadmin/SuperAdminPlatform.jsx'));
 
-// Helper to determine where logged-in users should go if they hit /login or a 404
-const getRedirectPath = (user) => {
-    const role = user?.role;
-    if (role === 'Customer') return '/store';
-    if (isPlatformRole(role)) return getPlatformHomePath(user);
-    if (['SupportAgent', 'SupportLead', 'TechnicalSupport'].includes(role)) return '/support';
-    if (role === 'VendorStaff') return '/dashboard/products';
-    return '/dashboard'; // VendorAdmin default
-};
+function LoginEntry({ user }) {
+    const [query] = useSearchParams();
+    // A storefront registration has its own host-only session. An existing admin
+    // session could belong to a different shop. Always ask for fresh credentials.
+    const signup = query.get('signup');
+    if (signup === 'created' || signup === 'check') return withSuspense(<Login signup={signup} />);
+    return user ? <Navigate to={getRedirectPath(user)} replace /> : withSuspense(<Login />);
+}
 
 const PageFallback = () => (
     <AdminRouteFallback />
@@ -110,7 +105,7 @@ function App() {
                 <Route path="/super-admin/register" element={withSuspense(<SuperAdminRegister />)} />
                 <Route
                     path="/login"
-                    element={!user ? withSuspense(<Login />) : <Navigate to={getRedirectPath(user)} />}
+                    element={<LoginEntry user={user} />}
                 />
                 <Route path="/support-invite" element={withSuspense(<TeamInvite />)} />
                 <Route path="/staff-invite" element={withSuspense(<TeamInvite staff />)} />
@@ -186,7 +181,7 @@ function App() {
                         <Route path="analytics" element={withSuspense(withPermission('analytics', withFeature('analytics', <AdvancedAnalytics />)))} />
                         <Route path="store-builder" element={withSuspense(withPermission('storeBuilder', withFeature('storeBuilder', <StoreBuilder />)))} />
                         <Route path="seo" element={withSuspense(withPermission('storeBuilder', withFeature('storeBuilder', withFeature('homepageSeo', <HomepageSeo />))))} />
-                        <Route path="domain" element={withSuspense(withPermission('storeBuilder', withFeature('storeBuilder', withFeature('customDomain', <CustomDomain />))))} />
+                        <Route path="domain" element={withSuspense(withPermission('storeBuilder', withFeature('customDomain', withFeature('storeBuilder', <CustomDomain />))))} />
                         <Route path="shipping" element={withSuspense(withPermission('shipping', <ShippingSettings />))} />
                         <Route path="settings/store-branding" element={withSuspense(withPermission('settings', withFeature('basicStoreBranding', <StoreBranding />)))} />
                         <Route path="settings" element={withSuspense(withPermission('settings', <ShopSettings />))} />

@@ -1,7 +1,9 @@
 import { platformDomain } from './deployment.mjs';
 import crypto from 'node:crypto';
+import { isIP } from 'node:net';
 
 const storeReads = [
+    'privacy/data-requests',
     'shipping/quote', 'shipping/rates', 'bootstrap', 'theme-revision', 'info', 'seo/sitemap',
     'seo/redirect/:type/:slug', 'collections', 'collections/:slug', 'products', 'products/batch',
     'recommendations/cart', 'products/:id', 'products/:id/reviews', 'my-orders', 'my-orders/:id', 'track-order/:id'
@@ -43,12 +45,40 @@ export function parseStorefrontHost(raw) {
     return match[1];
 }
 
-export function signedHost(hostname, target, method, secret) {
+export function signedHost(hostname, target, method, secret, clientIp) {
     if (!secret || Buffer.byteLength(secret) < 32) throw new Error('Storefront forwarding is unavailable');
     const timestamp = String(Date.now());
+    const fields = [hostname, timestamp, method, target.pathname + target.search];
+    const payload = clientIp === undefined ? ['storefront-v2', ...fields] : ['storefront-v3', ...fields, clientIp];
     const signature = crypto.createHmac('sha256', secret)
-        .update(JSON.stringify(['storefront-v2', hostname, timestamp, method, target.pathname + target.search])).digest('hex');
-    return { 'x-storefront-timestamp': timestamp, 'x-storefront-signature': signature };
+        .update(JSON.stringify(payload)).digest('hex');
+    return { 'x-storefront-timestamp': timestamp, 'x-storefront-signature': signature,
+        ...(clientIp !== undefined && { 'x-storefront-client-ip': clientIp }) };
+}
+
+// The external ingress authenticates the original browser request. The API
+// receives a separate signature over the actual outbound path and client IP.
+// Never derive the address from a browser or platform forwarding header.
+export function proxySignature(request, { hostname, target }, env = process.env) {
+    const { headers, method } = request;
+    const secret = env.SFA_STOREFRONT_EDGE_SECRET;
+    const ip = headers.get('x-sfa-edge-ip');
+    const timestamp = headers.get('x-sfa-edge-timestamp');
+    const signature = headers.get('x-sfa-edge-signature');
+    if (headers.has('x-storefront-client-ip')) return null;
+    if (secret === undefined) {
+        if (ip !== null || timestamp !== null || signature !== null) return null;
+        return signedHost(hostname, target, method, env.STOREFRONT_PROXY_SECRET);
+    }
+    if (!/^[a-f0-9]{64}$/.test(secret) || secret === env.STOREFRONT_PROXY_SECRET ||
+        target.protocol !== 'https:') throw new Error('Invalid storefront ingress configuration');
+    if (!ip || ip.includes('%') || !isIP(ip) || !/^\d{13}$/.test(timestamp) ||
+        Math.abs(Date.now() - Number(timestamp)) > 60_000 || !/^[a-f0-9]{64}$/.test(signature)) return null;
+    const url = new URL(request.url);
+    const payload = ['sfa-edge-v1', headers.get('host').toLowerCase(), timestamp, method, url.pathname + url.search, ip];
+    const expected = crypto.createHmac('sha256', secret).update(JSON.stringify(payload)).digest();
+    if (!crypto.timingSafeEqual(expected, Buffer.from(signature, 'hex'))) return null;
+    return signedHost(hostname, target, method, env.STOREFRONT_PROXY_SECRET, ip);
 }
 
 export function proxyTarget(request, path, base) {

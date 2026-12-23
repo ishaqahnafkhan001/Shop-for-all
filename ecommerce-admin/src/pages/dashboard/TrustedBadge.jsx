@@ -133,11 +133,13 @@ const TrustedBadge = () => {
 
     const latestApplication = data?.latestApplication;
     const hasOpenRequest = openStatuses.has(latestApplication?.status);
-    const badgeActive = data?.shopBadge?.status === 'active';
+    const badgeStatus = data?.shopBadge?.status;
+    const badgeActive = badgeStatus === 'active';
+    const unavailable = ['paused', 'expired', 'revoked'].includes(badgeStatus);
     const checklist = data?.eligibility?.checklist || [];
     const completed = checklist.filter(item => item.complete).length;
     const progress = checklist.length ? Math.round((completed / checklist.length) * 100) : 0;
-    const canRequest = data?.eligibility?.eligible && !hasOpenRequest && !badgeActive;
+    const canRequest = data?.eligibility?.eligible && !hasOpenRequest && !badgeActive && badgeStatus !== 'paused';
 
     const statusCopy = useMemo(() => {
         if (badgeActive) {
@@ -158,6 +160,22 @@ const TrustedBadge = () => {
                 tone: 'amber'
             };
         }
+        if (badgeStatus === 'paused') {
+            return {
+                icon: AlertCircle,
+                title: 'Your badge is hidden',
+                description: 'Check your subscription, shop approval and identity verification before the badge can appear again.',
+                tone: 'amber'
+            };
+        }
+        if (badgeStatus === 'expired' || badgeStatus === 'revoked') {
+            return {
+                icon: AlertCircle,
+                title: badgeStatus === 'expired' ? 'Your badge expired' : 'Your badge was revoked',
+                description: data.shopBadge.revokedReason || 'The badge is no longer visible. Review the requirements before requesting a new badge.',
+                tone: 'rose'
+            };
+        }
         if (latestApplication?.status === 'rejected') {
             return {
                 icon: AlertCircle,
@@ -174,7 +192,7 @@ const TrustedBadge = () => {
                 : 'Complete the checklist below. Paid plan alone never guarantees a badge.',
             tone: data?.eligibility?.eligible ? 'indigo' : 'slate'
         };
-    }, [badgeActive, data?.eligibility?.eligible, hasOpenRequest, latestApplication]);
+    }, [badgeActive, badgeStatus, data?.shopBadge, data?.eligibility?.eligible, hasOpenRequest, latestApplication]);
 
     const requestBadge = async () => {
         setRequesting(true);
@@ -247,10 +265,10 @@ const TrustedBadge = () => {
                         <div>
                             <div className="flex flex-wrap items-center gap-2">
                                 <h2 className="text-lg font-black text-slate-950">{statusCopy.title}</h2>
-                                <StatusPill status={badgeActive ? 'active' : latestApplication?.status || data?.shopBadge?.status} />
+                                <StatusPill status={badgeActive || (unavailable && !hasOpenRequest) ? badgeStatus : latestApplication?.status || badgeStatus} />
                             </div>
                             <p className="mt-1 max-w-3xl text-sm leading-6 text-slate-600">{statusCopy.description}</p>
-                            {data?.shopBadge?.approvedAt && (
+                            {badgeActive && data?.shopBadge?.approvedAt && (
                                 <p className="mt-2 text-xs font-semibold text-emerald-700">Approved on {formatDate(data.shopBadge.approvedAt)}</p>
                             )}
                         </div>

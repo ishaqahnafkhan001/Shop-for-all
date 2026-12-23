@@ -1,4 +1,5 @@
-require('dotenv').config();
+const path = require('node:path');
+const { parsed: fileSettings } = require('dotenv').config();
 
 const connectDB = require('../config/db');
 const {
@@ -40,6 +41,7 @@ const { cleanupProductSubmissionAssets } = require('../services/products/product
 const { cleanupDraftPhotos } = require('../services/products/productDraftPhotos');
 const { createSupervisor } = require('../services/workers/supervisor');
 const { startProbe, heartbeat } = require('../services/workers/health');
+const { probeOptions, startupFailure } = require('../services/workers/startup');
 const mongoose = require('mongoose');
 const { processDueDowngrades } = require('../services/billing/subscriptionDowngradeService');
 const { runBillingLifecycleCheck } = require('../services/billing/billingLifecycleService');
@@ -178,7 +180,23 @@ const tasks = {
 };
 
 async function run() {
-    await connectDB();
+    const options = probeOptions();
+    // Only this backend's local .env can identify the development login.
+    const savedUri = path.relative(path.resolve(__dirname, '..'), process.cwd()) === ''
+        ? fileSettings?.MONGO_URI || fileSettings?.MONGODB_URI : undefined;
+    await connectDB.forWorker(options.host, savedUri);
+    if (process.argv.includes('--check')) {
+        // Exercise the real role, schema and bind checks without a heartbeat or job claims.
+        const probe = await startProbe({ ...options, ready: async () => false });
+        const healthPort = probe.address().port;
+        await new Promise(resolve => probe.close(resolve));
+        await mongoose.disconnect();
+        logger.info('worker_startup_check_passed', { healthPort });
+        // Queue imports can hold a persistent Redis connection even without a supervisor.
+        // Flush the result before closing this check-only process.
+        process.stdout.write('', () => process.exit(0));
+        return;
+    }
     const ownerId = require('node:crypto').randomUUID();
     const health = heartbeat({
         ownerId, snapshot: () => supervisor.snapshot(),
@@ -188,10 +206,7 @@ async function run() {
         tasks: { ...tasks, heartbeat: task(5000, health.pulse, 10000), metrics: task(30000, health.report) },
         warn: (name, failures) => logger.warn('worker_lane_failed', { name, failures })
     });
-    const probe = await startProbe({
-        ready: health.ready, port: Number(process.env.WORKER_HEALTH_PORT || process.env.PORT || 5001),
-        host: process.env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1'
-    });
+    const probe = await startProbe({ ...options, ready: health.ready });
     supervisor.start();
     logger.info('worker_started', { queues: Object.keys(handlers) });
     let stopping = false;
@@ -212,7 +227,7 @@ async function run() {
     process.on('SIGTERM', stop);
 }
 
-if (require.main === module) run().catch(() => {
-    logger.error('worker_fatal', { code: 'WORKER_STARTUP_FAILED' });
+if (require.main === module) run().catch(error => {
+    logger.error('worker_fatal', startupFailure(error));
     process.exit(1);
 });

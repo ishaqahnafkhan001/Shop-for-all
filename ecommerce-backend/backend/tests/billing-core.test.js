@@ -125,7 +125,7 @@ test('new vendor registration creates a trial subscription in the existing trans
     const authController = read('controllers/authController.js');
 
     assert.match(authController, /createTrialForShop/);
-    assert.match(authController, /selectedPlanSlug:\s*selectedPlanSlug \|\| 'beginner'/);
+    assert.match(authController, /createTrialForShop\(newShop, \{\s*session,\s*selectedPlanSlug,/);
     assert.match(authController, /intendedPlanId:\s*selectedPlanId \|\| null/);
     const validation = read('validations/shopValidation.js');
     assert.match(validation, /selectedPlanSlug/);
@@ -134,7 +134,7 @@ test('new vendor registration creates a trial subscription in the existing trans
     assert.match(authController, /accessible\(item\.shop_id, item\.role\)/);
     const subscriptionService = read('services/billing/subscriptionService.js');
     assert.match(subscriptionService, /DEFAULT_TRIAL_PLAN = 'beginner'/);
-    assert.match(subscriptionService, /effectiveTrialPlan = await getPlanIdentity\(DEFAULT_TRIAL_PLAN, session\)/);
+    assert.match(subscriptionService, /effectiveTrialPlan = await requirePurchasablePlan\(DEFAULT_TRIAL_PLAN, session, fence\)/);
     assert.match(subscriptionService, /activePlanName:\s*effectiveTrialPlan\.name/);
     assert.match(subscriptionService, /activePlanSlug:\s*effectiveTrialPlan\.slug/);
     assert.match(subscriptionService, /'plan\.name':\s*'Trial'/);
@@ -144,7 +144,7 @@ test('new vendor registration creates a trial subscription in the existing trans
 });
 
 test('new trials expire after 45 days, and public pricing advertises the same term', async (t) => {
-    const session = {};
+    const session = { inTransaction: () => true };
     const now = new Date(2026, 0, 1, 12);
     const newTrialEnd = new Date(2026, 1, 15, 12);
     const savedTrialEnd = new Date(2026, 0, 15, 12);
@@ -152,12 +152,18 @@ test('new trials expire after 45 days, and public pricing advertises the same te
     planQuery.session = () => planQuery;
 
     t.mock.method(VendorPlan, 'findOne', () => ({ lean: () => planQuery }));
+    t.mock.method(VendorPlan, 'findOneAndUpdate', (filter, update, options) => {
+        assert.deepEqual(filter, { slug: 'beginner', isActive: true });
+        assert.equal(options.session, session);
+        return { lean: async () => ({ ...DEFAULT_PLAN_DEFINITIONS.Beginner, _id: 'trial-plan', configRevision: 1, currency: 'BDT' }) };
+    });
     t.mock.method(Subscription, 'findOne', () => ({ sort: () => planQuery }));
     t.mock.method(Subscription, 'create', async documents => documents);
     const updateShop = t.mock.method(Shop, 'updateOne', () => ({ session: async () => ({}) }));
 
     const trial = await createTrialForShop({ _id: 'new-shop', plan: {} }, { now, session });
     assert.equal(trial.activePlanSlug, 'beginner');
+    assert.equal(trial.planId, 'trial-plan');
     assert.deepEqual(trial.trialStartedAt, now);
     assert.deepEqual(trial.trialEndsAt, newTrialEnd);
     assert.deepEqual(updateShop.mock.calls[0].arguments[1].$set['plan.trialEndsAt'], newTrialEnd);

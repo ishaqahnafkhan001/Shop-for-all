@@ -149,7 +149,7 @@ exports.retryJob = async (req, res) => {
                         },
                         $inc: { __v: 1 }
                     },
-                    { new: true, session }
+                    { returnDocument: 'after', session }
                 );
                 if (!updated) {
                     const conflict = new Error('Job changed or is not retryable. Reload and try again.');
@@ -202,7 +202,7 @@ exports.cancelJob = async (req, res) => {
                         },
                         $inc: { __v: 1 }
                     },
-                    { new: true, session }
+                    { returnDocument: 'after', session }
                 );
                 if (!updated) {
                     const conflict = new Error('Job changed or cannot be cancelled safely. Reload and try again.');
@@ -257,7 +257,7 @@ exports.releaseJobLock = async (req, res) => {
                         },
                         $inc: { __v: 1 }
                     },
-                    { new: true, session }
+                    { returnDocument: 'after', session }
                 );
                 if (!updated) {
                     const conflict = new Error('Only stale running jobs can have their lock released.');
@@ -584,7 +584,7 @@ exports.revokePlatformSessions = async (req, res) => {
                 const updated = await User.findOneAndUpdate(
                     { _id: req.params.id, role: { $in: PLATFORM_ROLES } },
                     { $inc: { sessionVersion: 1 } },
-                    { new: true, session }
+                    { returnDocument: 'after', session }
                 ).select('fullName email role status sessionVersion');
                 if (!updated) {
                     const notFound = new Error('Platform user not found.');

@@ -80,6 +80,7 @@ export function ReferenceStorefrontHome({
     };
     const renderSection = (section, index) => (
         <HomepageSection
+            catalogEnabled={allProducts.isEnabled !== false}
             key={section.id || section._id || `${section.type}-${index}`}
             section={section}
             sectionIndex={index}

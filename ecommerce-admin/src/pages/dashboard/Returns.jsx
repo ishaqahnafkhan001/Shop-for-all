@@ -195,7 +195,9 @@ const Returns = () => {
             if (data?.success !== true || data.outcome !== 'completed' || data.data?._id !== returnId ||
                 data.data.status !== nextStatus || data.data.__v !== selectedReturn.__v + 1) throw new Error('Unconfirmed');
             toast.success('Return status updated');
-            setSelectedReturn(data.data);
+            // The mutation deliberately omits proof links and populated people.
+            // Keep the current authorized view locked until the detail GET succeeds.
+            await loadDetails(data.data, data.data.__v);
             fetchReturns(pagination.page);
         } catch (err) {
             report(err);
@@ -227,20 +229,27 @@ const Returns = () => {
         }
     };
 
-    const openDetails = async item => {
-        if (lock.current || warning) return;
+    const loadDetails = async (item, minimumVersion) => {
         const id = ++detailId.current;
         try {
             const { data } = await API.get('/admin/returns/' + item._id);
             if (id !== detailId.current) return;
             if (!data?.success || data.data?._id !== item._id) throw new Error('Invalid return');
+            if (minimumVersion !== undefined && !(data.data.__v >= minimumVersion)) throw new Error('Stale return');
             setSelectedReturn(data.data);
             setReceiptDraft(Object.fromEntries((data.data.items || []).map(line => [
                 line.productId + ':' + line.variantId, { quantity: '', note: '' }
             ])));
         } catch {
-            if (id === detailId.current) toast.error('Unable to load return details.');
+            if (id !== detailId.current) return;
+            setSelectedReturn(null);
+            toast.error(minimumVersion === undefined ? 'Unable to load return details.' :
+                'Status saved. Reopen the return to refresh its details.');
         }
+    };
+
+    const openDetails = item => {
+        if (!lock.current && !warning) return loadDetails(item);
     };
 
     const handleImageChange = (event) => {

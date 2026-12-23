@@ -106,7 +106,7 @@ test('registration creates independent durable jobs before transaction commit', 
         controller.indexOf('exports.registerCustomer')
     );
     const enqueueIndex = registrationBlock.indexOf('await enqueueRegistrationNotifications');
-    const commitIndex = registrationBlock.indexOf('await session.commitTransaction');
+    const commitIndex = registrationBlock.indexOf('await commitRegistration(session)');
 
     assert.ok(enqueueIndex > -1 && enqueueIndex < commitIndex);
     assert.match(service, /registration\.vendor_welcome/);

@@ -88,4 +88,12 @@ function allowsSubscriptionAction({ subscription, shop, now, action } = {}) {
     return ['active', 'pending_approval', 'trialing', 'grace', 'past_due', 'suspended', 'cancelled'].includes(access.rawSubscriptionStatus);
 }
 
-module.exports = { getEffectivePlanRef, resolveSubscriptionAccess, allowsSubscriptionAction, termPredicate };
+// This describes the plan worker only. Capacity, shop and permission checks
+// still take place inside the transaction which admits the new listing.
+function productQuotaState(subscription) {
+    const status = subscription?.planWork?.status;
+    if (status === 'failed') return 'failed';
+    return ['pending', 'running'].includes(status) ? 'pending' : 'ready';
+}
+
+module.exports = { productQuotaState, getEffectivePlanRef, resolveSubscriptionAccess, allowsSubscriptionAction, termPredicate };

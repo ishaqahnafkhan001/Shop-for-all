@@ -69,7 +69,7 @@ async function start(adminClient, owner, database) {
         });
         await target.collection('subscriptions').insertOne({
             shopId, planId: plan._id, activePlanName: plan.name, activePlanSlug: plan.slug, status: 'trialing',
-            trialStartedAt: now, trialEndsAt: new Date(+now + TRIAL_DAYS * 861400000), entitlementVersion: 1, __v: 0,
+            trialStartedAt: now, trialEndsAt: new Date(+now + TRIAL_DAYS * 86400000), entitlementVersion: 1, __v: 0,
             createdAt: now, updatedAt: now
         });
     } finally { await fixture.close(); }
@@ -114,8 +114,8 @@ async function start(adminClient, owner, database) {
         launch(api, ['app.js'], service);
         await probe(apiUrl + '/live');
         await probe(apiUrl + '/ready');
-        const stopped = await fetch(apiUrl + '/worker-ready');
-        if (stopped.status !== 503) throw Error('Expected absent worker');
+        const beforeWorker = await fetch(apiUrl + '/worker-ready');
+        if (beforeWorker.status !== 503) throw Error('Expected absent worker');
         launch(api, ['workers/index.js'], { ...service, WORKER_HEALTH_PORT:'14001' });
         await probe(origin(14001) + '/live');
         await probe(origin(14001) + '/ready');
@@ -130,6 +130,7 @@ async function start(adminClient, owner, database) {
         });
         await probe(origin(15173), text => text.includes('id="root"'));
         await probe(origin(13000), text => /<html/i.test(text));
+        if (stopped) throw Error('Startup failed at final service check');
         console.log('Isolated development ready', latest.version, apiUrl, origin(15173), origin(13000));
         if (!smoke) while (!stopped) await delay(500);
     } finally {

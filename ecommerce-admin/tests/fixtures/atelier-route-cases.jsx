@@ -16,6 +16,11 @@ import SearchModal from '@/components/search/SearchModal';
 import { FixtureLink } from './atelier-route-runtime.jsx';
 import { fixtureProducts, fixtureReviews } from './atelier-route-data.js';
 const noop = () => {};
+async function searchFixtureProducts({ search, page, limit }) {
+  const matches = fixtureProducts.filter(product => product.title.toLowerCase().includes(search.toLowerCase()));
+  return { products: matches.slice((page - 1) * limit, page * limit), total: matches.length, pages: Math.ceil(matches.length / limit) };
+}
+
 export function FixtureChrome({
   theme,
   children
@@ -24,7 +29,7 @@ export function FixtureChrome({
     cartCount
   } = useCart();
   const [search, setSearch] = React.useState(false);
-  return <><ReferenceStorefrontHeader theme={theme} shopName="Fixture merchant" cartCount={cartCount} onSearch={() => setSearch(true)} LinkComponent={FixtureLink} />{children}<ReferenceStorefrontFooter theme={theme} shopName="Fixture merchant" cartCount={cartCount} LinkComponent={FixtureLink} /><SearchModal isOpen={search} onClose={() => setSearch(false)} products={fixtureProducts} /></>;
+  return <><ReferenceStorefrontHeader theme={theme} shopName="Fixture merchant" cartCount={cartCount} onSearch={() => setSearch(true)} LinkComponent={FixtureLink} />{children}<ReferenceStorefrontFooter theme={theme} shopName="Fixture merchant" cartCount={cartCount} LinkComponent={FixtureLink} />{search && <SearchModal onClose={() => setSearch(false)} fetchProducts={searchFixtureProducts} />}</>;
 }
 export function FixtureCartStatus() {
   const cart = useCart();

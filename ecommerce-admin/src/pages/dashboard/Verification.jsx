@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'react-hot-toast';
 import { AlertTriangle, BadgeCheck, Clock, Eye, FileImage, Phone, ShieldCheck, UploadCloud } from 'lucide-react';
 import API from '../../api/api';
+import { verificationReminder, VERIFICATION_CHANGED } from '../../utils/verificationReminder';
 
 const emptyForm = {
     nidName: '',
@@ -16,7 +17,7 @@ const stateContent = {
     approved: {
         icon: BadgeCheck,
         title: 'NID approved',
-        body: 'Your NID verification is approved. Complete phone verification too for the Verified seller badge.',
+        body: 'Your NID is approved. Verify the owner phone to complete vendor verification.',
         tone: 'bg-emerald-50 text-emerald-800 border-emerald-200'
     },
     pending: {
@@ -45,10 +46,9 @@ const stateContent = {
     }
 };
 
-const getStateContent = (status) => {
-    if (status?.isSuspended) return stateContent.suspended;
-    return stateContent[status?.status] || stateContent.default;
-};
+stateContent.nidOnly = { ...stateContent.default, body: 'Owner phone verified. Submit your NID before the deadline to keep the store active.' };
+stateContent.approvedPhoneVerified = { ...stateContent.approved, body: 'Your NID is approved and your owner phone is verified. Check the latest verification status.' };
+stateContent.verified = { ...stateContent.approved, title: 'Vendor verified', body: 'Your NID and owner phone verification are complete.' };
 
 const Field = ({ label, helper, children }) => (
     <label className="block">
@@ -120,6 +120,7 @@ const Verification = () => {
                 headers: { 'Content-Type': 'multipart/form-data' }
             });
             toast.success(data.message || 'Verification submitted');
+            window.dispatchEvent(new Event(VERIFICATION_CHANGED));
             setForm(emptyForm);
             await loadStatus();
         } catch (err) {
@@ -160,6 +161,7 @@ const Verification = () => {
                 otp: phoneForm.otp
             });
             toast.success(data.message || 'Phone verified');
+            window.dispatchEvent(new Event(VERIFICATION_CHANGED));
             setPhoneForm({ phone: '', otp: '' });
             setStatus(data.data || null);
             await loadStatus();
@@ -181,7 +183,7 @@ const Verification = () => {
     if (user?.role !== 'VendorAdmin') {
         return <p className="p-6 text-sm">Only the store owner can submit or download identity documents.</p>;
     }
-    const content = getStateContent(status);
+    const content = stateContent[verificationReminder(status)];
     const Icon = content.icon;
     const canSubmit = status?.canSubmit !== false;
     const deadline = status?.deadline ? new Date(status.deadline).toLocaleString() : 'Not set';

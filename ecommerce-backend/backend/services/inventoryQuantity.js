@@ -71,5 +71,20 @@ function openingMovements({ product, userId, importId }) {
     }));
 }
 
-module.exports = { validQuantity, reviewRequired, consistentBalance, sellableStock, stockSnapshot, stockCondition,
+// Opening stock references a product and purchase receipts reference an order.
+// The manual adjustment route records the actor and a retry key instead.
+function manualAdjustmentFilter() {
+    return { $or: [
+        { type: 'MANUAL' },
+        { type: 'RESTOCK', referenceId: null, user: { $type: 'objectId' }, idempotencyKey: { $type: 'string' } }
+    ] };
+}
+
+function restockLabel(log) {
+    if (!log.referenceId && log.user && log.idempotencyKey) return 'Manual restock';
+    if (log.referenceId && ['product_opening', 'csv_opening'].includes(log.reason)) return 'Opening stock';
+    return 'Product stock added';
+}
+
+module.exports = { manualAdjustmentFilter, restockLabel, validQuantity, reviewRequired, consistentBalance, sellableStock, stockSnapshot, stockCondition,
     assertCatalogUndoBalance, assertAggregateAfterCredit, openingMovements };

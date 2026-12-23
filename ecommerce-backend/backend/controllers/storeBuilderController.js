@@ -169,7 +169,7 @@ exports.updateStoreBuilderSettings = async (req, res) => {
             incomingTheme: theme,
             planAccess
         });
-        let nextCustomDomain = { ...(currentShopForPlan.customDomain || {}) };
+        let domainChange = null;
 
         if (customDomain !== undefined) {
             if (isPlatformDomain(normalizeCustomDomain(customDomain))) {
@@ -186,29 +186,33 @@ exports.updateStoreBuilderSettings = async (req, res) => {
             const currentDomain = normalizeCustomDomain(currentShopForPlan?.customDomain?.domain);
             domainCacheKeys = [currentDomain, normalizedDomain].filter(Boolean);
 
-            if (!normalizedDomain) {
-                nextCustomDomain = {
+            if (normalizedDomain) await assertCustomDomainAvailable(normalizedDomain, req.tenantId);
+            let assignment;
+            if (!normalizedDomain && currentDomain) {
+                assignment = {
                     domain: null, status: 'NotConfigured', verifiedAt: null, lastCheckedAt: new Date(), adminNote: '',
                     verificationToken: '', verificationMethod: 'TXT', dnsTarget: '', expectedTxtValue: '',
                     ownershipVerified: false, routingVerified: false, manuallyVerifiedRouting: false,
                     lastDnsCheckStatus: '', lastDnsCheckError: '', lastOwnershipCheckStatus: '',
                     lastRoutingCheckStatus: '', lastDnsRecords: { txt: [], cname: [], a: [] }
                 };
-            } else {
-                await assertCustomDomainAvailable(normalizedDomain, req.tenantId);
-                nextCustomDomain.domain = normalizedDomain;
-
-                if (normalizedDomain !== currentDomain) {
-                    nextCustomDomain = {
-                        ...nextCustomDomain,
-                        domain: normalizedDomain,
-                        status: 'PendingVerification',
-                        verifiedAt: null,
-                        lastCheckedAt: new Date(),
-                        adminNote: '',
-                        ...buildCustomDomainVerificationFields(req.tenantId, normalizedDomain)
-                    };
-                }
+            } else if (normalizedDomain && normalizedDomain !== currentDomain) {
+                assignment = {
+                    ...currentShopForPlan.customDomain,
+                    domain: normalizedDomain,
+                    status: 'PendingVerification',
+                    verifiedAt: null,
+                    lastCheckedAt: new Date(),
+                    adminNote: '',
+                    ...buildCustomDomainVerificationFields(req.tenantId, normalizedDomain)
+                };
+            }
+            if (assignment) {
+                domainChange = {
+                    previousDomain: currentShopForPlan.customDomain?.domain ?? null,
+                    previousToken: currentShopForPlan.customDomain?.verificationToken ?? null,
+                    assignment
+                };
             }
         }
 
@@ -217,7 +221,7 @@ exports.updateStoreBuilderSettings = async (req, res) => {
             req,
             theme,
             searchAliases,
-            customDomain: nextCustomDomain,
+            domainChange,
             storewideDiscount,
             expectedRevision: expectedRevision ?? Number(currentShopForPlan.themeRevision || 0),
             expectedDraftUpdatedAt: req.body.expectedDraftUpdatedAt,
@@ -448,7 +452,8 @@ exports.getStoreBuilderReviews = async (req, res) => {
         const shopObjectId = new mongoose.Types.ObjectId(req.tenantId);
         const match = {
             shop_id: shopObjectId,
-            rating
+            rating,
+            ...Review.getEligibilityQuery()
         };
         if (selectedIds.length > 0) {
             match._id = { $in: selectedIds.map(id => new mongoose.Types.ObjectId(id)) };
@@ -470,19 +475,11 @@ exports.getStoreBuilderReviews = async (req, res) => {
                     from: 'products',
                     localField: 'product_id',
                     foreignField: '_id',
-                    pipeline: [{ $match: { shop_id: shopObjectId } }, { $project: { title: 1 } }],
+                    pipeline: [{ $match: { shop_id: shopObjectId, isDeleted: false } }, { $project: { title: 1 } }],
                     as: 'product'
                 }
             },
             { $unwind: { path: '$product', preserveNullAndEmptyArrays: true } },
-            {
-                $match: {
-                    $or: [
-                        { product: null },
-                        { 'product.shop_id': shopObjectId }
-                    ]
-                }
-            },
             ...(searchMatch ? [{ $match: searchMatch }] : []),
             { $sort: { createdAt: -1, _id: -1 } },
             {
@@ -498,10 +495,7 @@ exports.getStoreBuilderReviews = async (req, res) => {
                                 comment: 1,
                                 createdAt: 1,
                                 product_id: '$product._id',
-                                product: {
-                                    _id: '$product._id',
-                                    title: '$product.title'
-                                }
+                                product: { $ifNull: ['$product', null] }
                             }
                         }
                     ],
@@ -618,6 +612,7 @@ exports.saveStoreBuilderDraft = async (req, res) => {
             storewideDiscount: req.body?.storewideDiscount,
             basedOnRevision: req.body?.basedOnRevision,
             expectedDraftUpdatedAt: req.body?.expectedDraftUpdatedAt ?? null,
+            recoverFromRevision: req.body?.recoverFromRevision,
             planAccess: req.planAccess
         });
         if (!draft) return res.status(404).json({ success: false, error: 'Shop not found' });
@@ -709,7 +704,7 @@ exports.restoreStoreBuilderRevision = async (req, res) => {
 exports.deleteStoreBuilderAsset = async (req, res) => {
     try {
         await deleteTemporaryAsset({ shopId: req.tenantId, assetId: req.params.id });
-        res.status(200).json({ success: true, message: 'Temporary asset deleted' });
+        res.status(200).json({ success: true, message: 'Unused temporary media will be removed after the recovery window.' });
     } catch (err) {
         const message = err.message || 'Failed to delete asset';
         res.status(err.statusCode || 400).json({ success: false, code: err.code, message, error: message });

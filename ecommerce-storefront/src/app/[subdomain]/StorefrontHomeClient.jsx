@@ -262,6 +262,8 @@ export default function StorefrontHomeClient({ subdomain, initialData = null }) 
     }, []);
 
     const handleClearFilters = useCallback(() => {
+        setCatalogSearch('');
+        setDebouncedCatalogSearch('');
         setPriceInput({ min: '', max: '' });
         setFilters({ category: 'All', minPrice: '', maxPrice: '', minRating: '', stock: '', sort: 'newest', page: 1 });
         setMobileFiltersOpen(false);
@@ -269,7 +271,12 @@ export default function StorefrontHomeClient({ subdomain, initialData = null }) 
 
     const handlePageChange = useCallback((page) => {
         setFilters(prev => ({ ...prev, page }));
-        window.scrollTo({ top: 520, behavior: 'smooth' });
+        const heading = document.querySelector('#products h2');
+        heading?.focus({ preventScroll: true });
+        heading?.scrollIntoView({
+            behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+            block: 'start',
+        });
     }, []);
 
     const handleProductAdd = useCallback((product) => {
@@ -323,28 +330,23 @@ export default function StorefrontHomeClient({ subdomain, initialData = null }) 
 
     useEffect(() => {
         const query = catalogSearch.trim();
-        if (query.length < 2) return undefined;
+        if (query.length < 2 || query !== debouncedCatalogSearch || loading || error || pagination?.totalItems == null) return undefined;
 
         const timer = setTimeout(() => {
-            const normalized = query.toLowerCase();
-            const resultCount = products.filter(product => (
-                `${product.title || ''} ${product.category || ''}`.toLowerCase().includes(normalized)
-            )).length;
-
             trackStorefrontEvent({
                 subdomain,
                 eventType: 'search',
                 customer_id: customerId,
                 metadata: {
                     query,
-                    resultCount,
+                    resultCount: pagination.totalItems,
                     location: 'catalog'
                 }
             });
         }, 700);
 
         return () => clearTimeout(timer);
-    }, [catalogSearch, customerId, products, subdomain]);
+    }, [catalogSearch, customerId, debouncedCatalogSearch, error, loading, pagination?.totalItems, subdomain]);
 
     if (error) {
         return (

@@ -124,20 +124,15 @@ const notifyNewOrder = ({ shop_id, order, customer }) => {
     });
 };
 
-const notifyCustomerRegistered = ({ shop_id, customer }) => {
-    runSafely('new customer notification', async () => {
-        try {
-            await enqueueJob({
-                queue: 'notifications',
-                name: 'shop.customer_registered',
-                shop_id,
-                payload: { customerId: customer._id },
-                idempotencyKey: `shop.customer_registered:${customer._id}`
-            });
-        } catch (error) {
-            logger.warn('notification_enqueue_failed', { shopId: shop_id, customerId: customer._id, error });
-            // Preserve the original job if the enqueue acknowledgement was lost.
-        }
+const notifyCustomerRegistered = ({ shop_id, customer, session }) => {
+    if (!session?.inTransaction()) throw new Error('Customer notification requires registration transaction.');
+    return enqueueJob({
+        queue: 'notifications',
+        name: 'shop.customer_registered',
+        shop_id,
+        payload: { customerId: customer._id },
+        idempotencyKey: `shop.customer_registered:${customer._id}`,
+        session
     });
 };
 

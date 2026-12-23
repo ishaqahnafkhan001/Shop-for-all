@@ -186,6 +186,10 @@ test('error classification distinguishes invalid media, invalid data, permission
     assert.equal(classifySubmissionError(fail(403)).transient, false);
     assert.equal(classifySubmissionError(fail(429)).transient, true);
     assert.equal(classifySubmissionError(fail(409, 'SUBMISSION_PROCESSING')).kind, 'uncertain');
+    const plan = classifySubmissionError(fail(409, 'PLAN_REVIEW_REQUIRED'));
+    assert.equal(plan.kind, 'plan');
+    assert.equal(plan.transient, false);
+    assert.match(plan.message, /Product Activity/);
 });
 
 test('corrections keep the logical identifier while updating the fingerprint only after definitive rejection', async () => {

@@ -48,7 +48,8 @@ const sourceFor = async (shopId, productId, operationId, content, previous, prod
         provenance: { source: sources.size === 1 ? [...sources][0] : 'mixed', fieldOrigins },
         evidence: row ? {
             interval: meta.evidenceWindow, product: meta.productSnapshot || snapshot(product),
-            language: meta.language || 'auto', campaignType: 'general', generatedAt: meta.generatedAt || row.createdAt,
+            language: meta.language || 'auto', channel: meta.channel || 'general', tone: meta.tone || 'auto',
+            campaignType: 'general', generatedAt: meta.generatedAt || row.createdAt,
             activitySufficiency: ['low', 'medium', 'high'].includes(result.confidence) ? result.confidence : 'limited',
             interests: list(result.suggestedInterests, 12, 100),
             locations: list(result.suggestedLocationFocus, 5, 60).filter(item => Object.values(require('./growthAiContext').REGION_ALIASES).includes(item)),

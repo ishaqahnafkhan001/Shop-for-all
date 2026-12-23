@@ -100,7 +100,7 @@ const createOtp = async ({
                 verificationTokenExpiresAt: ''
             }
         },
-        { upsert: true, new: true, session }
+        { upsert: true, returnDocument: 'after', session }
         );
     } catch (error) {
         if (!enforceCooldown || error?.code !== 11000) throw error;
@@ -223,7 +223,7 @@ const verifyOtp = async ({
             attempts: { $lt: record.maxAttempts || OTP_LIMITS.maxAttempts }
         },
         { $set: update },
-        { new: true, session }
+        { returnDocument: 'after', session }
     );
     if (!updated) return { success: false, error: INVALID_OTP_RESPONSE, code: 'INVALID_OTP' };
     return result;
@@ -235,19 +235,24 @@ const consumeVerifiedOtpProof = async ({
     purpose,
     verificationToken,
     metadata = {},
-    session, readOnly = false
+    session, route, readOnly = false
 }) => {
     const cleanIdentifier = normalizeIdentifier(identifier);
     const key = buildOtpKey({ purpose, channel, identifier: cleanIdentifier, metadata });
-    const record = await OTP.findOne({ key }).session(session || null);
+    const joined = route && !readOnly && purpose === PURPOSES.customerOrderPhone && channel === 'sms' &&
+        require('./checkout/checkoutShop').takeCheckoutProof(route, metadata.shopId, key, session);
+    const record = joined || await OTP.findOne({ key })
+        .select('key verifiedAt consumedAt usedAt verificationTokenHash verificationTokenExpiresAt metadata')
+        .session(session || null).lean();
     const now = new Date();
 
     if (
         !record ||
-        !record.verifiedAt ||
-        record.consumedAt ||
+        record.key !== key ||
+        !(record.verifiedAt instanceof Date) || !Number.isFinite(record.verifiedAt.getTime()) ||
+        record.consumedAt != null || record.usedAt != null ||
         !record.verificationTokenHash ||
-        !record.verificationTokenExpiresAt ||
+        !(record.verificationTokenExpiresAt instanceof Date) || !Number.isFinite(record.verificationTokenExpiresAt.getTime()) ||
         record.verificationTokenExpiresAt <= now ||
         !metadataMatches(record.metadata || {}, metadata)
     ) {

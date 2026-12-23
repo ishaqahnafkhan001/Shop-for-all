@@ -1539,7 +1539,7 @@ exports.updateAnnouncement = async (req, res) => {
                 const updated = await PlatformAnnouncement.findOneAndUpdate(
                     filter,
                     { $set: payload, $inc: { __v: 1 } },
-                    { new: true, runValidators: true, session }
+                    { returnDocument: 'after', runValidators: true, session }
                 );
                 if (!updated) {
                     const conflict = new Error('Announcement changed or was not found. Reload and try again.');
@@ -1576,7 +1576,7 @@ exports.publishAnnouncement = async (req, res) => {
                 const updated = await PlatformAnnouncement.findByIdAndUpdate(
                     req.params.id,
                     { isPublished: true, isActive: true, publishedAt: new Date(), archivedAt: null },
-                    { new: true, runValidators: true, session }
+                    { returnDocument: 'after', runValidators: true, session }
                 );
                 if (!updated) {
                     const notFound = new Error('Announcement not found');
@@ -1607,7 +1607,7 @@ exports.unpublishAnnouncement = async (req, res) => {
                 const updated = await PlatformAnnouncement.findByIdAndUpdate(
                     req.params.id,
                     { isPublished: false, isActive: false },
-                    { new: true, runValidators: true, session }
+                    { returnDocument: 'after', runValidators: true, session }
                 );
                 if (!updated) {
                     const notFound = new Error('Announcement not found');
@@ -1638,7 +1638,7 @@ exports.archiveAnnouncement = async (req, res) => {
                 const updated = await PlatformAnnouncement.findByIdAndUpdate(
                     req.params.id,
                     { isPublished: false, isActive: false, archivedAt: new Date() },
-                    { new: true, runValidators: true, session }
+                    { returnDocument: 'after', runValidators: true, session }
                 );
                 if (!updated) {
                     const notFound = new Error('Announcement not found');
@@ -1740,7 +1740,7 @@ exports.updateAbuseReportStatus = async (req, res) => {
                         },
                         $inc: { __v: 1 }
                     },
-                    { new: true, runValidators: true, session }
+                    { returnDocument: 'after', runValidators: true, session }
                 ).populate('shop_id', 'shopName subdomain');
                 if (!updated) {
                     const conflict = new Error('Abuse report changed or was not found. Reload and try again.');

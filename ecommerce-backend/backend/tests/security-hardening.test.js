@@ -643,7 +643,12 @@ test('privacy consent, analytics retention, and data requests are wired', () => 
     assert.match(dataRequestModel, /REQUEST_TYPES/);
     assert.match(orderController, /ConsentLog\.create/);
     assert.match(publicController, /consent\?\.checkoutPolicyAccepted !== true/);
-    assert.match(publicController, /ConsentLog\.create/);
+    const guestConsent = publicController.match(/await ConsentLog\.insertMany\(\[\{([^}]+)\}\],\s*\{ session, ordered: true \}\)/);
+    assert.ok(guestConsent, 'guest policy consent must be an ordered write in the checkout transaction');
+    assert.match(guestConsent[1], /shop_id:\s*shop\._id/);
+    assert.match(guestConsent[1], /customer_id:\s*orderCustomer\._id/);
+    assert.match(guestConsent[1], /order_id:\s*newOrder\._id/);
+    assert.match(guestConsent[1], /type:\s*'checkout_policy'/);
     assert.match(storefrontRoutes, /'\/:subdomain\/privacy\/data-requests'[\s\S]*protect[\s\S]*createCustomerDataRequest/);
     assert.match(adminRoutes, /'\/privacy\/data-requests'[\s\S]*getAdminDataRequests/);
     assert.match(checkout, /policyAccepted/);

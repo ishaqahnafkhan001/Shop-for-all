@@ -22,8 +22,10 @@ async function checkSummary(page, charge, total) {
     }
 }
 
-for (const audience of ['account', 'guest']) {
-    test('FE-02 ' + audience + ' checkout restores delivery charges when a coupon is retired after review',
+for (const audience of ['account', 'guest', 'guest-publish']) {
+    const publish = audience === 'guest-publish';
+    test(publish ? 'R13 guest checkout retains address and coupon through theme publication and confirms one order'
+        : 'FE-02 ' + audience + ' checkout restores delivery charges when a coupon is retired after review',
         { timeout: 150000 }, async t => {
             const fixture = await browserFixture(t, { admin: false, storefront: true });
             const ctx = await createLaunchSafetyContext(fixture);
@@ -92,6 +94,26 @@ for (const audience of ['account', 'guest']) {
             await feedback.filter({ hasText: 'Free delivery estimate' }).waitFor();
             await checkSummary(page, 0, 1200);
 
+            let revisionReads = 0;
+            if (publish) {
+                page.on('request', request => {
+                    if (request.url().includes('/api/storefront/launchshopa/theme-revision')) revisionReads++;
+                });
+                const published = await merchant.unsafePatch('/api/store-builder/admin', {
+                    expectedRevision: 0, theme: { hero: { title: 'New look during checkout' } }
+                });
+                assert.equal(published.status, 200);
+                assert.equal(published.body.data.themeRevision, 1);
+                await page.evaluate(() => {
+                    window.dispatchEvent(new Event('focus'));
+                    document.dispatchEvent(new Event('visibilitychange'));
+                });
+                assert.equal(await page.locator('#checkout-address').inputValue(), '12 Fixture Street');
+                assert.equal(await page.locator('#checkout-policy-consent').isChecked(), true);
+                assert.equal(await input.inputValue(), code);
+                await feedback.filter({ hasText: 'Free delivery estimate' }).waitFor();
+            }
+
             const previousCalls = sms.calls;
             await page.getByRole('button', { name: 'Place Order', exact: true }).click();
             await page.getByRole('button', { name: 'Send Code', exact: true }).click();
@@ -107,11 +129,28 @@ for (const audience of ['account', 'guest']) {
             await page.getByText('Free delivery', { exact: true }).waitFor();
             assert.equal(submits.length, 0);
 
+            const url = origin + (signedIn ? '/api/storefront/launchshopa/orders' : '/api/public/orders');
+            if (publish) {
+                assert.equal(revisionReads, 0);
+                const accepted = await clickPost(page, 'Confirm cash on delivery', url, 201);
+                const { orderId, total } = await accepted.json();
+                assert.equal(total, 1200);
+                await page.getByRole('heading', { name: 'Order Confirmed' }).waitFor();
+                assert.deepEqual(submits, [url]);
+                assert.equal(sms.calls, previousCalls + 1);
+                assert.deepEqual(await effects(), {
+                    orders: before.orders + 1, stock: before.stock - 1, debits: before.debits + 1,
+                    notifications: before.notifications + 2, redemptions: 1
+                });
+                assert.equal(await Job.countDocuments({ ...scope, idempotencyKey: 'order.placed_receipt:' + orderId }), 1);
+                assert.deepEqual(errors, []);
+                return;
+            }
+
             // Archive through the merchant API only after the signed offer is on screen.
             const retired = await merchant.unsafeDelete('/api/promotions/admin/' + couponId);
             assert.equal(retired.status, 200);
             assert.equal(retired.body.data.archived, true);
-            const url = origin + (signedIn ? '/api/storefront/launchshopa/orders' : '/api/public/orders');
             const response = await clickPost(page, 'Confirm cash on delivery', url, 400);
             assert.ok(quote.token && response.request().postDataJSON().checkoutQuote === quote.token);
             assert.equal((await response.json()).code, 'INVALID_PROMOTION');

@@ -16,6 +16,8 @@ const CustomerCampaignModal = ({
     const [productId, setProductId] = useState('');
     const [products, setProducts] = useState([]);
     const [sending, setSending] = useState(false);
+    const [schedule, setSchedule] = useState('');
+    const [cancelling, setCancelling] = useState(false);
     const [eligibleCount, setEligibleCount] = useState(null);
     const [campaigns, setCampaigns] = useState([]);
     const [historyError, setHistoryError] = useState('');
@@ -63,6 +65,7 @@ const CustomerCampaignModal = ({
             setSubject(mode === 'product' ? 'A product picked for you' : '');
             setMessage('');
             setProductId('');
+            setSchedule('');
         });
 
         if (mode === 'product') {
@@ -79,21 +82,41 @@ const CustomerCampaignModal = ({
 
     if (!isOpen) return null;
 
+    const cancel = async campaign => {
+        if (cancelling || !window.confirm('Cancel the queued campaign “' + campaign.subject + '”?')) return;
+        setCancelling(true);
+        try {
+            await API.post('/admin/customers/email-campaigns/' + campaign._id + '/cancel', {
+                expectedShopId: shopId, expectedUserId: userId
+            });
+            setCampaigns(list => list.map(item => item._id === campaign._id ? { ...item, status: 'cancelled' } : item));
+            setSelectedCampaignId('');
+            toast.success('Campaign cancelled.');
+        } catch (error) {
+            toast.error(error.response?.data?.error || 'Check campaign history before retrying.');
+        } finally {
+            setCancelling(false);
+        }
+    };
+
     const submit = async (event) => {
         event.preventDefault();
         if (!subject.trim()) return toast.error('Subject is required.');
         if (mode === 'plain' && !message.trim()) return toast.error('Message is required.');
         if (mode === 'product' && !productId) return toast.error('Select a product first.');
 
+        const when = schedule ? new Date(schedule + ':00+06:00') : null;
+        if (when && !(when.getTime() > Date.now())) return toast.error('Choose a future time in Dhaka.');
+        const scheduledFor = when?.toISOString();
         setSending(true);
         try {
             const endpoint = mode === 'product'
                 ? '/admin/customers/product-email-campaigns'
                 : '/admin/customers/email-campaigns';
             const response = await submitCampaign(
-                { shopId, userId, mode, subject, message, productId },
+                { shopId, userId, mode, subject, message, productId, scheduledFor },
                 operationId => API.post(endpoint, {
-                    operationId, expectedShopId: shopId, expectedUserId: userId, subject, message,
+                    operationId, expectedShopId: shopId, expectedUserId: userId, subject, message, scheduledFor,
                     ...(mode === 'product' ? { productId } : {})
                 })
             );
@@ -165,9 +188,16 @@ const CustomerCampaignModal = ({
                                 required={mode === 'plain'}
                             />
                         </label>
+                        <label className="block">
+                            <span className="block text-sm font-bold text-slate-700">Schedule for (Dhaka time)</span>
+                            <input type="datetime-local" value={schedule} disabled={sending}
+                                onChange={event => setSchedule(event.target.value)}
+                                className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
+                            <span className="text-xs text-slate-600">Leave blank to queue immediately. You can cancel until sending starts.</span>
+                        </label>
                     </div>
 
-                    <aside className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                    <aside className="min-w-0 rounded-2xl border border-slate-200 bg-slate-50 p-4">
                         <p className="text-xs font-black uppercase tracking-wide text-slate-500">Preview</p>
                         <div className="mt-3 rounded-xl bg-white p-4 shadow-sm ring-1 ring-slate-100">
                             <p className="text-xs font-bold uppercase tracking-wide text-indigo-600">{shopName}</p>
@@ -190,10 +220,15 @@ const CustomerCampaignModal = ({
                             {!historyError && campaigns.length === 0 && <p className="mt-2 text-xs text-slate-500">No campaigns yet.</p>}
                             <div className="mt-2 max-h-48 space-y-2 overflow-y-auto">
                                 {campaigns.map(campaign => (
-                                    <button key={campaign._id} type="button" onClick={() => { setSelectedCampaignId(campaign._id); setRecipientPage(1); }} className="w-full rounded-lg border border-slate-200 bg-white p-2 text-left text-xs hover:border-indigo-300">
+                                    <div key={campaign._id}>
+                                    <button type="button" onClick={() => { setSelectedCampaignId(campaign._id); setRecipientPage(1); }} className="w-full rounded-lg border border-slate-200 bg-white p-2 text-left text-xs hover:border-indigo-300">
                                         <span className="block truncate font-bold text-slate-800">{campaign.subject}</span>
+                                        {campaign.scheduledFor && <span className="block text-slate-700">{new Date(campaign.scheduledFor).toLocaleString('en-GB', { timeZone: 'Asia/Dhaka' })} Dhaka</span>}
                                         <span className="text-slate-500">{campaign.status} · {campaign.sentCount} accepted · {campaign.deliveredCount} delivered · {campaign.failedCount} failed · {campaign.uncertainCount} uncertain · {campaign.skippedCount} skipped / {campaign.recipientCount} total</span>
                                     </button>
+                                    {campaign.status === 'queued' && <button type="button" disabled={cancelling}
+                                        onClick={() => cancel(campaign)} className="p-1 text-xs font-semibold text-rose-700 underline">Cancel campaign</button>}
+                                    </div>
                                 ))}
                             </div>
                             {selectedCampaignId && <div className="mt-3 max-h-36 overflow-y-auto rounded-lg bg-white p-2 text-xs">
@@ -214,7 +249,7 @@ const CustomerCampaignModal = ({
                         Cancel
                     </button>
                     <button disabled={sending || eligibleCount === null || eligibleCount === 0} className="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-black text-white hover:bg-indigo-700 disabled:opacity-60">
-                        {sending ? 'Queueing...' : `Queue for ${eligibleCount ?? '…'} subscribers`}
+                        {sending ? 'Queueing...' : `${schedule ? 'Schedule' : 'Queue'} for ${eligibleCount ?? '…'} ${eligibleCount === 1 ? 'subscriber' : 'subscribers'}`}
                     </button>
                 </div>
             </form>

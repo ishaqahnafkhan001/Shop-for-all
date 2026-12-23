@@ -28,4 +28,8 @@ function currentGrant(token) {
     });
 }
 
-module.exports = { candidates, currentGrant };
+function validateConfiguration() {
+    entries('guest-recovery');
+}
+
+module.exports = { candidates, currentGrant, validateConfiguration };

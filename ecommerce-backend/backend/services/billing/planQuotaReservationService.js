@@ -5,7 +5,7 @@ const Shop = require('../../models/Shop');
 const Product = require('../../models/Product');
 const VendorPlan = require('../../models/VendorPlan');
 const { mergePlan } = require('./billingPlanService');
-const { resolveSubscriptionAccess } = require('./subscriptionAccessResolver');
+const { resolveSubscriptionAccess, productQuotaState } = require('./subscriptionAccessResolver');
 const { getUniqueProductImageSources } = require('../products/productMediaService');
 
 function limitError(resource, usage, limit) {
@@ -81,7 +81,7 @@ async function admitProducts({ shopId, session, rows, preview = false }) {
         throw limitError('images', Math.max(...media), imagesPerProduct);
     }
     // A net-zero swap can insert a new identity behind the archive cursor.
-    if (addsListing && ['pending', 'running', 'failed'].includes(subscription.planWork?.status)) throw unavailable();
+    if (addsListing && productQuotaState(subscription) !== 'ready') throw unavailable();
     if (delta <= 0 || productCount === null) return;
     const used = await Product.countDocuments(committed(shopId)).session(session);
     if (!Number.isSafeInteger(productCount) || used + delta > productCount) throw limitError('products', used, productCount);

@@ -39,6 +39,14 @@ const storeBuilderWriteLimiter = trafficLimit('storeBuilderWriteLimiter', {
     legacyHeaders: false,
     message: { success: false, code: 'RATE_LIMITED', error: 'Too many Store Builder changes. Please wait a moment.' }
 });
+// Autosave must never spend the quota for publishing, restoring or DNS checks.
+const storeBuilderDraftLimiter = trafficLimit('storeBuilderDraftLimiter', {
+    windowMs: 5 * 60 * 1000,
+    limit: 240,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { success: false, code: 'RATE_LIMITED', error: 'Draft saving is temporarily limited. Keep this tab open and retry shortly.' }
+});
 const storeBuilderUploadLimiter = trafficLimit('storeBuilderUploadLimiter', {
     windowMs: 15 * 60 * 1000,
     limit: 80,
@@ -90,7 +98,7 @@ router.put(
     requireShopFeature('storeBuilder'),
     requireShopFeature('homepageSeo'),
     blockVerificationSuspendedShop,
-    storeBuilderWriteLimiter,
+    storeBuilderDraftLimiter,
     saveStoreBuilderSeoDraft
 );
 
@@ -159,7 +167,7 @@ router.put(
     requirePermission('storeBuilder'),
     requireShopFeature('storeBuilder'),
     blockVerificationSuspendedShop,
-    storeBuilderWriteLimiter,
+    storeBuilderDraftLimiter,
     saveStoreBuilderDraft
 );
 

@@ -43,13 +43,14 @@ exports.getShopCustomers = async (req, res) => {
             const regex = new RegExp(search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
             query.$or = [
                 { fullName: regex },
+                { customerLabel: regex },
                 { email: regex },
                 { phone: regex }
             ];
         }
 
         if (!hasPaginationParams) {
-            const customers = await User.find(query)
+            const customers = await User.find(query).select('+customerLabel +customerLabelRevision')
                 .select('_id fullName email phone status statusRevision account_id membership_id createdAt emailVerified marketingEmail.consentedAt marketingEmail.pendingAt marketingEmail.unsubscribedAt marketingEmail.suppressedAt marketingEmail.suppressionReason')
                 .sort({ createdAt: -1 }).lean();
 
@@ -62,7 +63,7 @@ exports.getShopCustomers = async (req, res) => {
 
         // Find users linked to this specific shop with the 'Customer' role
         const [customers, total] = await Promise.all([
-            User.find(query)
+            User.find(query).select('+customerLabel +customerLabelRevision')
             .select('_id fullName email phone status statusRevision account_id membership_id createdAt emailVerified marketingEmail.consentedAt marketingEmail.pendingAt marketingEmail.unsubscribedAt marketingEmail.suppressedAt marketingEmail.suppressionReason')
                 .sort({ createdAt: -1 })
                 .skip(skip)

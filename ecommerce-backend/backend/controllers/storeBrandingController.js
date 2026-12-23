@@ -169,7 +169,7 @@ exports.updateStoreBranding = async (req, res) => {
                 },
                 $inc: { 'branding.version': 1, themeRevision: 1 }
             },
-            { new: true, runValidators: true }
+            { returnDocument: 'after', runValidators: true }
         ).select(BRANDING_SELECT).lean();
         if (!updated) return serializeConflict(res, shop._id);
 
@@ -262,7 +262,7 @@ exports.uploadStoreBrandingAsset = async (req, res) => {
                 },
                 $inc: { 'branding.version': 1, themeRevision: 1 }
             },
-            { new: true, runValidators: true }
+            { returnDocument: 'after', runValidators: true }
         ).select(BRANDING_SELECT).lean();
 
         if (!updated) {
@@ -343,7 +343,7 @@ exports.removeStoreBrandingAsset = async (req, res) => {
                 },
                 $inc: { 'branding.version': 1, themeRevision: 1 }
             },
-            { new: true, runValidators: true }
+            { returnDocument: 'after', runValidators: true }
         ).select(BRANDING_SELECT).lean();
         if (!updated) return serializeConflict(res, shop._id);
 
@@ -412,7 +412,7 @@ exports.resetStoreBranding = async (req, res) => {
                 },
                 $inc: { 'branding.version': 1, themeRevision: 1 }
             },
-            { new: true, runValidators: true }
+            { returnDocument: 'after', runValidators: true }
         ).select(BRANDING_SELECT).lean();
         if (!updated) return serializeConflict(res, shop._id);
 

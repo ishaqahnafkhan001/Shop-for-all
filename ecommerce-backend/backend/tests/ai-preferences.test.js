@@ -24,15 +24,34 @@ test('semantic operation identity agrees for JSON multipart fields and rejects d
     assert.notEqual(hashRequest({ body, file: { buffer: Buffer.from('a'), mimetype: 'image/png' } }, 'product.content'), hashRequest({ body, file: { buffer: Buffer.from('b'), mimetype: 'image/png' } }, 'product.content'));
 });
 
-test('all four generators use the same effective voice for English, Bangla, Banglish and mixed content', async () => {
-    for (const language of ['en', 'bn', 'banglish', 'mixed']) {
+test('per-request tone and language use bounded values and leave the saved voice intact', () => {
+    const stored = { language: 'bn', tone: 'friendly', version: 9 };
+    const selected = effectivePreferences(stored, 'en', 'professional');
+    assert.equal(selected.language, 'en');
+    assert.equal(selected.tone, 'professional');
+    assert.equal(selected.version, 9);
+    assert.equal(effectivePreferences(stored, 'auto', 'auto').tone, 'friendly');
+    assert.equal(stored.tone, 'friendly');
+    for (const value of ['urgent', '<tag>', ['friendly'], null, {}]) {
+        assert.throws(() => effectivePreferences(stored, 'en', value), { code: 'AI_INVALID_INPUT' });
+    }
+    const req = { language: 'bn', channel: 'instagram', tone: 'friendly' };
+    for (const change of [{ language: 'en' }, { channel: 'facebook' }, { tone: 'neutral' }]) {
+        assert.notEqual(hashRequest({ body: req }, 'growth.ad_planning'),
+            hashRequest({ body: { ...req, ...change } }, 'growth.ad_planning'));
+    }
+});
+
+test('all four generators use the same effective voice for automatic, English, Bangla, Banglish and mixed content', async () => {
+    for (const language of ['auto', 'en', 'bn', 'banglish', 'mixed']) {
         const preferences = effectivePreferences({ language, tone: 'friendly', terminology: ['সুতি'], version: 3 });
+        const description = { auto: 'সুতির পোশাক।', en: 'Cotton dress.', bn: 'সুতির পোশাক।', banglish: 'Sutir poshak.', mixed: 'Cotton dress. সুতির পোশাক।' }[language];
         const prompts = [];
         const providerOptions = { config: { apiKey: 'mock', model: 'gpt-test', operationTimeoutMs: 10000, attemptTimeoutMs: 10000, outputTokens: 2400 },
             clientFactory: () => ({ responses: { create: async input => {
                 prompts.push(input.input[0].content[0].text);
-                return { status: 'completed', output_text: JSON.stringify({ description: 'সুতির পোশাক।', name: 'পোশাক', seoTitle: 'পোশাক', seoDescription: 'সুতির পোশাক দেখুন।', slug: 'clothing', keywords: ['সুতি'],
-                    alternatives: [1, 2, 3].map(i => ({ title: `দোকান ${i}`, description: 'সুতির পোশাক দেখুন।' })), primaryText: 'সুতির পোশাক দেখুন।', headline: 'পোশাক', callToAction: 'Shop Now' }) };
+                return { status: 'completed', output_text: JSON.stringify({ description, name: 'পোশাক', seoTitle: 'পোশাক', seoDescription: 'সুতির পোশাক দেখুন।', slug: 'clothing', keywords: ['সুতি'],
+                    alternatives: [1, 2, 3].map(i => ({ title: `দোকান ${i}`, description: 'সুতির পোশাক দেখুন।' })), primaryText: description, headline: 'পোশাক', callToAction: 'Shop Now' }) };
             } } }) };
         const operation = { preferences };
         const outputs = [
@@ -42,8 +61,10 @@ test('all four generators use the same effective voice for English, Bangla, Bang
             await features[3].generateAdInsight({ product: { title: 'পোশাক' }, metrics: {}, operation, providerOptions })
         ];
         assert.equal(prompts.length, 4);
+        assert.equal(outputs[0].meta.source, 'provider', language);
+        assert.equal(outputs[3].meta.source, 'mixed', language);
         for (const prompt of prompts) { assert.ok(prompt.includes(`"language":"${language}"`)); assert.ok(prompt.includes('সুতি')); }
-        assert.deepEqual(outputs.map(output => output.meta.promptVersion), ['6.1.0', '4.0.0', '4.0.0', '4.0.0']);
+        assert.deepEqual(outputs.map(output => output.meta.promptVersion), ['6.2.0', '4.0.0', '4.0.0', '4.2.0']);
         for (const output of outputs) { assert.equal(output.meta.preferenceVersion, 3); assert.equal(output.meta.language, language); }
     }
 });

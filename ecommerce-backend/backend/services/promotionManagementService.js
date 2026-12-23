@@ -56,7 +56,7 @@ const savePromotion = async ({ shopId, promotionId, creating, body, bodyFieldsRe
     if (!mongoose.isObjectIdOrHexString(shopId)) throw new PromotionInputError('Shop context required.');
     const parsed = (creating ? createPromotionSchema : updatePromotionSchema).safeParse(body);
     if (bodyFieldsRemoved || !parsed.success) throw new PromotionInputError('Invalid or unsupported promotion fields.');
-    const { buyXGetY, ...fields } = parsed.data;
+    const { buyXGetY, expectedUpdatedAt, ...fields } = parsed.data;
     return mongoose.connection.transaction(async session => {
         let promotion;
         if (creating) {
@@ -65,6 +65,12 @@ const savePromotion = async ({ shopId, promotionId, creating, body, bodyFieldsRe
             if (!mongoose.isObjectIdOrHexString(promotionId)) return null;
             promotion = await Promotion.findOne({ _id: promotionId, shop_id: shopId, archivedAt: null }, null, { session });
             if (!promotion) return null;
+            if (expectedUpdatedAt && expectedUpdatedAt !== promotion.updatedAt?.toISOString()) {
+                throw Object.assign(new Error('Promotion changed'), { name: 'VersionError' });
+            }
+            if (fields.usageLimit != null && fields.usageLimit < promotion.usageCount) {
+                throw new PromotionInputError('The limit cannot be lower than the number of redemptions.');
+            }
             if (fields.code && fields.code !== promotion.code && promotion.usageCount > 0) {
                 throw new PromotionInputError('A redeemed promotion cannot be renamed.');
             }

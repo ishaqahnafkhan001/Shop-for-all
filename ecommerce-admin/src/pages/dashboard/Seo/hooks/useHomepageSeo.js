@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createDraftWriteQueue } from '../../StoreBuilder/hooks/draftWriteQueue.js';
 import toast from 'react-hot-toast';
 import {
     evaluateHomepageSeo,
@@ -87,12 +88,30 @@ export function useHomepageSeo() {
     const aiOperation = useAiOperation({ feature: 'seo.homepage', entity: 'homepage', input: operationInput });
     const aiUndo = useAiUndo('homepage', draftSeo, setDraftSeo);
     const autosaveTimer = useRef(null);
-    const saveRequest = useRef(null);
+    const queueRef = useRef(null);
+    const acceptedSnapshot = useRef('');
+    const [reviewRequired, setReviewRequired] = useState(false);
+    const [acknowledged, setAcknowledged] = useState('');
+    const currentSnapshot = useMemo(() => snapshot(draftSeo, draftAliases), [draftSeo, draftAliases]);
+    const latestSnapshot = useRef(currentSnapshot);
+    useLayoutEffect(() => { latestSnapshot.current = currentSnapshot; }, [currentSnapshot]);
 
-    const draftVersion = useRef(null);
+    const resetQueue = useCallback(data => {
+        queueRef.current?.close();
+        queueRef.current = createDraftWriteQueue({
+            initialVersion: data?.draft?.updatedAt ?? null,
+            save: async payload => (await API.put('/store-builder/admin/seo/draft', payload)).data.data,
+            remove: version => API.delete('/store-builder/admin/seo/draft', { data: {
+                expectedShopId: data?.shop?._id, expectedDraftUpdatedAt: version
+            } })
+        });
+        acceptedSnapshot.current = data?.draft ? snapshot(data.draft.seo, data.draft.searchAliases) : '';
+        setAcknowledged(acceptedSnapshot.current);
+    }, []);
     const hydrate = useCallback((payload) => {
         const data = payload?.data || payload;
-        draftVersion.current = data?.draft?.updatedAt ?? null;
+        resetQueue(data);
+        setReviewRequired(false);
         const publishedSeo = data?.published?.seo || {};
         const publishedAliases = data?.published?.searchAliases || [];
         const activeSeo = data?.draft?.seo || publishedSeo;
@@ -108,7 +127,7 @@ export function useHomepageSeo() {
             message: 'This draft was based on an older published storefront revision.'
         } : null);
         setDraftStatus(data?.draft ? 'saved' : 'idle');
-    }, []);
+    }, [resetQueue]);
 
     const load = useCallback(async ({ preserveDraft = false } = {}) => {
         setLoading(true);
@@ -124,7 +143,10 @@ export function useHomepageSeo() {
                 data = buildLegacySeoBootstrap(fallbackResponse);
             }
             if (preserveDraft) {
-                draftVersion.current = data?.draft?.updatedAt ?? null;
+                resetQueue(data);
+                setReviewRequired(true);
+                setConflict(null);
+                setDraftStatus('idle');
                 setBootstrap(data);
                 setThemeRevision(Number(data?.themeRevision || 0));
                 setSavedSeo(data?.published?.seo || {});
@@ -132,19 +154,20 @@ export function useHomepageSeo() {
             } else {
                 hydrate(data);
             }
+            return true;
         } catch (requestError) {
             setError(requestError.response?.data?.error || 'Homepage SEO could not be loaded.');
         } finally {
             setLoading(false);
         }
-    }, [hydrate]);
+    }, [hydrate, resetQueue]);
 
     useEffect(() => {
         const timer = window.setTimeout(() => load(), 0);
         return () => {
             window.clearTimeout(timer);
             window.clearTimeout(autosaveTimer.current);
-            saveRequest.current?.abort?.();
+            queueRef.current?.close();
         };
     }, [load]);
 
@@ -154,30 +177,39 @@ export function useHomepageSeo() {
     );
 
     const saveDraft = useCallback(async ({ quiet = false } = {}) => {
-        if (!isDirty) return null;
+        window.clearTimeout(autosaveTimer.current);
+        if (!isDirty || conflict || publishing) return null;
+        if (reviewRequired && (quiet || !window.confirm('Replace the latest shared SEO draft with your local edits? This will overwrite its SEO fields.'))) return null;
         if (bootstrap?.compatibilityMode) {
             setDraftStatus('local');
             if (!quiet) toast.success('SEO changes are kept locally until you publish');
             return { seo: draftSeo, searchAliases: cleanAliases(draftAliases), localOnly: true };
         }
-        saveRequest.current?.abort?.();
-        const controller = new AbortController();
-        saveRequest.current = controller;
+        const queue = queueRef.current;
+        if (!queue || currentSnapshot === acceptedSnapshot.current) return null;
         setDraftStatus('saving');
         try {
-            const response = await API.put('/store-builder/admin/seo/draft', {
+            const receipt = await queue.save({
                 seo: draftSeo,
                 searchAliases: cleanAliases(draftAliases),
                 basedOnRevision: themeRevision,
-                expectedShopId: bootstrap?.shop?._id,
-                expectedDraftUpdatedAt: draftVersion.current
-            }, { signal: controller.signal });
-            draftVersion.current = response.data.data.updatedAt;
-            setDraftStatus(response.data?.data?.stale ? 'conflict' : 'saved');
-            if (!quiet) toast.success('SEO draft saved');
-            return response.data?.data;
+                expectedShopId: bootstrap?.shop?._id
+            }, currentSnapshot);
+            if (!receipt || queue !== queueRef.current) return null;
+            acceptedSnapshot.current = currentSnapshot;
+            setAcknowledged(currentSnapshot);
+            setReviewRequired(false);
+            if (receipt.stale) {
+                setConflict({ message: 'The storefront changed. Review the latest revision before saving.' });
+                setDraftStatus('conflict');
+                return null;
+            }
+            const current = latestSnapshot.current === currentSnapshot;
+            setDraftStatus(current ? 'saved' : 'pending');
+            if (!quiet && current) toast.success('SEO draft saved');
+            return receipt;
         } catch (requestError) {
-            if (requestError.code === 'ERR_CANCELED') return null;
+            if (queue !== queueRef.current) return null;
             if (requestError.response?.status === 409) {
                 setDraftStatus('conflict');
                 setConflict(requestError.response.data);
@@ -187,14 +219,14 @@ export function useHomepageSeo() {
             if (!quiet) toast.error(requestError.response?.data?.error || 'SEO draft could not be saved.');
             return null;
         }
-    }, [bootstrap, draftAliases, draftSeo, isDirty, themeRevision]);
+    }, [bootstrap, conflict, currentSnapshot, draftAliases, draftSeo, isDirty, publishing, reviewRequired, themeRevision]);
 
     useEffect(() => {
         window.clearTimeout(autosaveTimer.current);
-        if (!isDirty || publishing || conflict) return undefined;
+        if (!isDirty || publishing || conflict || reviewRequired || acceptedSnapshot.current === currentSnapshot) return undefined;
         autosaveTimer.current = window.setTimeout(() => saveDraft({ quiet: true }), 1200);
         return () => window.clearTimeout(autosaveTimer.current);
-    }, [conflict, draftAliases, draftSeo, isDirty, publishing, saveDraft]);
+    }, [conflict, currentSnapshot, isDirty, publishing, reviewRequired, saveDraft]);
 
     useEffect(() => {
         const warn = (event) => {
@@ -211,6 +243,9 @@ export function useHomepageSeo() {
     }, []);
 
     const publish = useCallback(async () => {
+        if (publishing || conflict || reviewRequired) return false;
+        window.clearTimeout(autosaveTimer.current);
+        const queue = queueRef.current;
         setPublishing(true);
         setConflict(null);
         try {
@@ -232,9 +267,11 @@ export function useHomepageSeo() {
                     lastPublishedAt: savedShop.lastPublishedAt || new Date().toISOString()
                 };
             } else {
+                const expectedDraftUpdatedAt = await queue.pause();
+                if (queue !== queueRef.current) return false;
                 const response = await API.post('/store-builder/admin/seo/publish', {
                     expectedShopId: bootstrap?.shop?._id,
-                    expectedDraftUpdatedAt: draftVersion.current,
+                    expectedDraftUpdatedAt,
                     seo: draftSeo,
                     searchAliases: cleanAliases(draftAliases),
                     expectedRevision: themeRevision
@@ -271,15 +308,23 @@ export function useHomepageSeo() {
             }
             return false;
         } finally {
+            queue?.resume();
             setPublishing(false);
         }
-    }, [bootstrap?.compatibilityMode, bootstrap?.legacyTheme, bootstrap?.shop?._id, draftAliases, draftSeo, load, themeRevision]);
+    }, [bootstrap?.compatibilityMode, bootstrap?.legacyTheme, bootstrap?.shop?._id, conflict, draftAliases, draftSeo, load, publishing, reviewRequired, themeRevision]);
 
     const discardDraft = useCallback(async () => {
         if (!bootstrap?.compatibilityMode) {
-            await API.delete('/store-builder/admin/seo/draft', { data: {
-                expectedShopId: bootstrap?.shop?._id, expectedDraftUpdatedAt: draftVersion.current
-            } });
+            window.clearTimeout(autosaveTimer.current);
+            try {
+                await queueRef.current.clear();
+            } catch (requestError) {
+                if (requestError.response?.status === 409) {
+                    setConflict(requestError.response.data);
+                    setDraftStatus('conflict');
+                } else toast.error('Could not discard the shared draft.');
+                return;
+            }
             await load();
             toast.success('SEO draft discarded');
             return;
@@ -289,13 +334,12 @@ export function useHomepageSeo() {
         setConflict(null);
         setDraftStatus('idle');
         toast.success('SEO draft discarded');
-    }, [bootstrap?.compatibilityMode, bootstrap?.shop?._id, load, savedAliases, savedSeo]);
+    }, [bootstrap?.compatibilityMode, load, savedAliases, savedSeo]);
 
     const rebaseDraftOnLatest = useCallback(async () => {
-        await load({ preserveDraft: true });
-        setConflict(null);
-        setDraftStatus('idle');
-        toast.success('Latest revision loaded. Your local SEO draft is still here for review.');
+        if (await load({ preserveDraft: true })) {
+            toast.success('Latest revision loaded. Your local SEO draft is still here for review.');
+        }
     }, [load]);
 
     const receiveAi = response => {
@@ -405,7 +449,8 @@ export function useHomepageSeo() {
         loading,
         error,
         isDirty,
-        draftStatus,
+        draftStatus: draftStatus === 'saved' && currentSnapshot !== acknowledged ? 'pending' : draftStatus,
+        reviewRequired,
         publishing,
         conflict,
         aiState, aiOperation, retryAiSuggestions, undoAi: aiUndo.undo,

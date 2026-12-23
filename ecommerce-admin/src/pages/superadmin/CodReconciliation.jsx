@@ -21,6 +21,7 @@ const failureMessage = error => {
         case 'FINANCE_ORDER_MISSING': return 'This order was not found.';
         case 'FINANCE_FORBIDDEN': return 'Finance access denied. Approval requires a different authorized reviewer.';
         case 'FINANCE_REVIEW_REQUIRED': return 'On hold for review. Do not resubmit the evidence.';
+        case 'FINANCE_UNAVAILABLE': return 'Finance verification is unavailable. Keep the transaction on hold. Check the latest records before any retry.';
         case 'FINANCE_CONFLICT': return 'The order changed or the reference was already used. Check the latest record.';
         default: return 'Could not confirm the result. Look up the order and check its records before trying again.';
     }
@@ -193,7 +194,8 @@ export default function CodReconciliation() {
             <header>
                 <h1 className="text-2xl font-black text-slate-950">COD reconciliation</h1>
                 <p className="mt-1 text-sm text-slate-600">
-                    Record verified transactions with two authorized finance reviewers. No money moves here.
+                    Records require two authorized reviewers and independent evidence verification.
+                    Keep entries pending when verification is unavailable. No money moves here.
                 </p>
             </header>
             <form className="flex flex-wrap items-end gap-3" onSubmit={event => {

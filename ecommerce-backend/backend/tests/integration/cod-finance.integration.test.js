@@ -52,14 +52,22 @@ test('only distinct granted linked current verified finance actors can create an
 });
 
 test('cash and remittance require separate evidence, reverse in dependency order and never alter legacy payment status', async t => {
-    const { actors, order, amountPaisa, input, start, finish, get } = await setup(t);
+    const { actors, order, amountPaisa, input, start, finish, get, ctx } = await setup(t);
+    const spend = async () => {
+        const result = await ctx.vendorAClient().get('/api/admin/customers/' + order.customer + '/purchases');
+        assert.equal(result.status, 200);
+        assert.doesNotMatch(result.text, /sealed|reference|evidence|actorId|userId|operationId/i);
+        return result.body.data.paidPaisa;
+    };
     const responses = await Promise.all([start(), start()]);
     assert.deepEqual(responses.map(r => r.status).sort(), [201, 409]);
     assert.equal((await get()).body.data.collectedPaisa, 0);
+    assert.equal(await spend(), 0);
     const approvals = await Promise.all([finish(), finish()]);
     assert.deepEqual(approvals.map(r => r.status).sort(), [200, 409]);
     const result = await get();
     assert.equal(result.body.data.collectedPaisa, amountPaisa);
+    assert.equal(await spend(), amountPaisa);
     assert.equal(result.body.data.outstandingRemittancePaisa, amountPaisa);
     const stored = await Entry.find().select('+sealed').lean();
     for (const value of [input.externalReference, input.evidence, input.reason]) {
@@ -77,6 +85,7 @@ test('cash and remittance require separate evidence, reverse in dependency order
     }
     assert.equal((await get()).body.data.collectedPaisa, 0);
     assert.equal(await Entry.countDocuments(), 8);
+    assert.equal(await spend(), 0);
     const updated = await Order.findById(order._id).select('+payment.verifiedCollection');
     assert.equal(updated.payment.status, 'Pending');
     assert.equal(updated.payment.verifiedCollection, undefined);

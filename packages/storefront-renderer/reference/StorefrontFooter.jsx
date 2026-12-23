@@ -12,14 +12,15 @@ import {
     headingStyle,
     isPreviewNarrow,
     LinkSlot,
+    resolveCatalogLink,
 } from "./referenceCore";
 
 const FooterColumn = ({ title, links, LinkComponent }) => (
     <div>
         <h3 className="text-sm font-black" style={{ ...headingStyle, color: "var(--sf-footer-heading)" }}>{title}</h3>
         <div className="mt-4 grid gap-3 text-sm font-semibold text-[var(--sf-footer-link)]">
-            {links.map((link) => (
-                <LinkSlot key={link.label} LinkComponent={LinkComponent} href={link.href} prefetch={false} className="transition hover:text-[var(--sf-footer-link-hover)]">
+            {links.map((link, index) => (
+                <LinkSlot key={index} LinkComponent={LinkComponent} href={link.href} prefetch={false} className="transition hover:text-[var(--sf-footer-link-hover)]">
                     {link.label}
                 </LinkSlot>
             ))}
@@ -31,8 +32,8 @@ const FooterSupportColumn = ({ links, contactHref, contactLabel, socialLinks, Li
     <div>
         <h3 className="text-sm font-black" style={{ ...headingStyle, color: "var(--sf-footer-heading)" }}>Support</h3>
         <div className="mt-4 grid gap-3 text-sm font-semibold text-[var(--sf-footer-link)]">
-            {links.map((link) => (
-                <LinkSlot key={link.label} LinkComponent={LinkComponent} href={link.href} prefetch={false} className="transition hover:text-[var(--sf-footer-link-hover)]">
+            {links.map((link, index) => (
+                <LinkSlot key={index} LinkComponent={LinkComponent} href={link.href} prefetch={false} className="transition hover:text-[var(--sf-footer-link-hover)]">
                     {link.label}
                 </LinkSlot>
             ))}
@@ -62,8 +63,8 @@ const FooterAccordion = ({ title, links, LinkComponent }) => (
             <ChevronDown size={17} className="transition group-open:rotate-180" />
         </summary>
         <div className="mt-3 grid gap-2.5 pb-1 text-sm font-semibold text-[var(--sf-footer-link)]">
-            {links.map((link) => (
-                <LinkSlot key={link.label} LinkComponent={LinkComponent} href={link.href} prefetch={false} className="transition hover:text-[var(--sf-footer-link-hover)]">
+            {links.map((link, index) => (
+                <LinkSlot key={index} LinkComponent={LinkComponent} href={link.href} prefetch={false} className="transition hover:text-[var(--sf-footer-link-hover)]">
                     {link.label}
                 </LinkSlot>
             ))}
@@ -97,21 +98,23 @@ const buildMailto = (email = "") => {
     return cleanEmail ? `mailto:${cleanEmail}` : "";
 };
 
-export function ReferenceStorefrontFooter({ theme: themeCandidate, shopName, subdomain, cartCount = 0, LinkComponent = DefaultLink, preview = false, previewDevice, editor, shopVerification }) {
+export function ReferenceStorefrontFooter({ theme: themeCandidate, shopName, subdomain, cartCount = 0, LinkComponent = DefaultLink, preview = false, previewDevice, editor, shopVerification, showPlatformBranding }) {
     const theme = normalizeTheme(themeCandidate);
     const storefrontContainerClass = getContainerClass(theme.layout);
     const brandName = shopName || subdomain || "Storefront";
+    const catalogEnabled = theme.allProducts?.isEnabled !== false;
+    const resolveLink = (item) => ({ label: item.label, href: resolveCatalogLink(item.url, catalogEnabled) });
     const footerLinks = (theme.footer?.links || []).filter((item) => item?.label && item?.url);
-    const navigationLinks = getSortedNavigation(theme).map((item) => ({ label: item.label, href: item.url }));
+    const navigationLinks = getSortedNavigation(theme).map(resolveLink).filter((item) => item.href);
     const storeLinks = [
         ...(navigationLinks.length ? navigationLinks : [{ label: "Shop", href: "/" }, { label: "Policies", href: "/policies" }, { label: "Track Order", href: "/track" }]),
         { label: "Account", href: "/account" },
         { label: "Cart", href: "/cart" },
-    ].slice(0, 8);
+    ];
     const supportLinks = [
         ...policyLinks,
-        ...footerLinks.map((item) => ({ label: item.label, href: item.url })),
-    ].slice(0, 10);
+        ...footerLinks.map(resolveLink).filter((item) => item.href),
+    ];
     const contactHref = buildMailto(theme.footer?.contactEmail);
     const socialLinks = socialPlatforms
         .map((item) => ({ ...item, href: theme.footer?.[item.key] || "" }))
@@ -120,7 +123,7 @@ export function ReferenceStorefrontFooter({ theme: themeCandidate, shopName, sub
     const footerGridClass = `grid min-w-0 gap-6 sm:gap-9 ${forceNarrowFooter ? "" : "lg:grid-cols-[1.25fr_0.7fr_1fr] xl:gap-20"}`;
     const desktopColumnsClass = forceNarrowFooter ? "hidden" : "hidden lg:contents";
     const mobileColumnsClass = forceNarrowFooter ? "block" : "lg:hidden";
-    const bottomNavClass = `${preview ? "sticky bottom-0" : "fixed inset-x-0 bottom-0"} z-50 ${previewDevice ? (previewDevice === "desktop" ? "hidden" : "grid") : "grid md:hidden"} grid-cols-5 border-t border-slate-200 bg-white/95 px-1 py-2 shadow-[0_-8px_24px_rgba(15,23,42,0.08)] backdrop-blur`;
+    const bottomNavClass = `${preview ? "sticky bottom-0" : "fixed inset-x-0 bottom-0"} z-50 ${previewDevice ? (previewDevice === "desktop" ? "hidden" : "grid") : "grid md:hidden"} ${catalogEnabled ? "grid-cols-5" : "grid-cols-4"} border-t border-slate-200 bg-white/95 px-1 py-2 shadow-[0_-8px_24px_rgba(15,23,42,0.08)] backdrop-blur`;
     const bottomNavStyle = preview
         ? { minHeight: "4rem" }
         : {
@@ -129,7 +132,7 @@ export function ReferenceStorefrontFooter({ theme: themeCandidate, shopName, sub
         };
     const mobileLinks = [
         { label: "Home", href: "/", icon: Home },
-        { label: "Search", href: "/#products", icon: Search },
+        ...(catalogEnabled ? [{ label: "Search", href: "/#products", icon: Search }] : []),
         { label: "Track", href: "/track", icon: Truck },
         { label: "Account", href: "/account", icon: User },
         { label: "Cart", href: "/cart", icon: ShoppingBag, badge: cartCount },
@@ -139,7 +142,7 @@ export function ReferenceStorefrontFooter({ theme: themeCandidate, shopName, sub
     return (
         <>
             <EditorSelectionFrame editor={editor} id="footer" label="Footer" locked>
-                {getStorefrontPresentationVariant(theme) === 'atelier-editorial' ? <AtelierFooter theme={theme} brandName={brandName} storeLinks={storeLinks} supportLinks={supportLinks} contactHref={contactHref} socialLinks={socialLinks} shopVerification={shopVerification} LinkComponent={LinkComponent} /> : <footer className="min-w-0 overflow-x-hidden border-t pb-20 pt-7 text-[var(--sf-footer-text)] sm:pt-10 md:pb-8 md:pt-12 lg:pt-14" style={{ ...getReferenceThemeStyle(theme), borderColor: "var(--sf-footer-border)", backgroundColor: "var(--sf-footer-background)" }}>
+                {getStorefrontPresentationVariant(theme) === 'atelier-editorial' ? <AtelierFooter showPlatformBranding={showPlatformBranding} theme={theme} brandName={brandName} storeLinks={storeLinks} supportLinks={supportLinks} contactHref={contactHref} socialLinks={socialLinks} shopVerification={shopVerification} LinkComponent={LinkComponent} /> : <footer className="min-w-0 overflow-x-hidden border-t pb-20 pt-7 text-[var(--sf-footer-text)] sm:pt-10 md:pb-8 md:pt-12 lg:pt-14" style={{ ...getReferenceThemeStyle(theme), borderColor: "var(--sf-footer-border)", backgroundColor: "var(--sf-footer-background)" }}>
                     <div className={storefrontContainerClass}>
                         <div className={footerGridClass}>
                             <div className="min-w-0">
@@ -196,7 +199,7 @@ export function ReferenceStorefrontFooter({ theme: themeCandidate, shopName, sub
                             </div>
                         </div>
                         <div className="mt-7 flex min-w-0 flex-col gap-3 border-t pt-4 text-xs font-semibold text-[var(--sf-footer-text)] sm:mt-10 sm:flex-row sm:items-center sm:justify-between sm:gap-5 sm:text-sm" style={{ borderColor: "var(--sf-footer-border)" }}>
-                            <p className="min-w-0 break-words" style={{ color: "var(--sf-footer-powered-by)" }}>© {new Date().getFullYear()} {brandName}. Powered by Scaleup.</p>
+                            <p className="min-w-0 break-words" style={{ color: "var(--sf-footer-powered-by)" }}>© {new Date().getFullYear()} {brandName}.{showPlatformBranding !== false && ' Powered by Scaleup.'}</p>
                             <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                                 <span className="inline-flex items-center gap-2">
                                     <Lock size={16} className="text-[var(--sf-footer-link)]" />

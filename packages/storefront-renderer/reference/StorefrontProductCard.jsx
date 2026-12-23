@@ -96,7 +96,9 @@ export const ProductCard = memo(function ProductCard({
     const buttonStyle = productCard?.buttonStyle || "Solid";
     const buttonInlineStyle = buttonStyle === "Solid"
         ? { backgroundColor: cardColors.addToCartBackground, color: cardColors.addToCartText, borderColor: cardColors.addToCartBackground }
-        : { color: cardColors.addToCartBackground, borderColor: buttonStyle === "Ghost" ? "transparent" : cardColors.addToCartBackground, backgroundColor: buttonStyle === "Ghost" ? "transparent" : "#ffffff" };
+        : buttonStyle === "Ghost"
+            ? { color: "var(--sf-add-ghost)", borderColor: "transparent", backgroundColor: "transparent" }
+            : { color: "var(--sf-add-outline)", borderColor: "var(--sf-add-outline)", backgroundColor: "#ffffff" };
     const sku = product.sku || product.variants?.[0]?.sku || (product._id ? `ID ${String(product._id).slice(-6)}` : "");
     const isOutOfStock = stock <= 0 || price == null;
     const imageFrameSpacing = imageRadiusClass === "rounded-none"

@@ -3,7 +3,7 @@
 const { Types } = require('mongoose');
 const { PLAN_ORDER } = require('../../config/subscriptionPlans');
 const Shop = require('../../models/Shop');
-const { shopForSale } = require('../checkout/checkoutShop');
+const { shopForSale, saleTermRows } = require('../checkout/checkoutShop');
 const Subscription = require('../../models/Subscription');
 const VendorPlan = require('../../models/VendorPlan');
 const { allowsSubscriptionAction } = require('./subscriptionAccessResolver');
@@ -15,29 +15,19 @@ const { computeEffectiveFeatures } = require('../shops/featureAccessService');
 // indexed (one subscription per shop, one plan per ID). Legacy identifiers
 // still take the validated model lookup below when the join is inconclusive.
 const saleFeatures = ['scheduledSales', 'coupons'];
-async function saleTerms(shopId, session) {
-    const id = Subscription.schema.path('shopId').cast(shopId);
-    const rows = await Subscription.aggregate([
-        { $match: { shopId: id } },
-        { $limit: 2 },
-        { $lookup: { from: VendorPlan.collection.name, localField: 'planId', foreignField: '_id', as: 'definition' } },
-        { $project: {
-            _id: 1, shopId: 1, status: 1, restrictions: 1, activePlanSlug: 1, activePlanName: 1, planId: 1,
-            entitlementVersion: 1, paymentReviewStatus: 1, activatedAt: 1, trialStartedAt: 1, trialEndsAt: 1,
-            currentPeriodStart: 1, currentPeriodEnd: 1, graceEndsAt: 1, cancelEffectiveAt: 1,
-            'definition._id': 1, 'definition.slug': 1, 'definition.name': 1, 'definition.features': 1,
-            'definition.configRevision': 1, 'definition.checkoutFenceVersion': 1
-        } }
-    ]).session(session);
+async function saleTerms(shopId, session, shop) {
+    const rows = await saleTermRows(shopId, session, shop);
     if (rows.length !== 1) return null;
-    const { definition, ...subscription } = rows[0];
+    const { definition, saleCandidates, ...subscription } = rows[0];
     // Aggregation skips schema setters. Only reuse canonical values for
     // which the model's ObjectId cast and slug normalization are no-ops.
     const stored = definition.length === 1 && PLAN_ORDER.includes(subscription.activePlanSlug) &&
         definition[0].slug === subscription.activePlanSlug &&
         subscription.planId instanceof Types.ObjectId && definition[0]._id instanceof Types.ObjectId &&
         definition[0]._id.equals(subscription.planId) ? definition[0] : null;
-    return { subscription, stored };
+    const emptySales = !!stored && subscription.shopId instanceof Types.ObjectId &&
+        subscription.shopId.equals(shop._id) && Array.isArray(saleCandidates) && saleCandidates.length === 0;
+    return { subscription, stored, emptySales };
 }
 
 async function decision(shopId, action, session = null, rate) {
@@ -47,7 +37,7 @@ async function decision(shopId, action, session = null, rate) {
     if (!shop?.isActive || shop.approvalStatus !== 'Approved') return null;
     if (action === 'sale' && shop.closureReview?.held) return null;
     const terms = action === 'sale' && session?.inTransaction()
-        ? await saleTerms(shopId, session)
+        ? await saleTerms(shopId, session, shop)
         : { subscription: await Subscription.findOne({ shopId }).session(session).lean() };
     return terms && allowsSubscriptionAction({ shop, subscription: terms.subscription, action })
         ? { shop, ...terms } : null;
@@ -60,6 +50,7 @@ const existingOrder = action => async (req, res, next) => {
 
 async function authorizeSale(shopId, session, promotionCode, rate) {
     const reject = () => { throw Object.assign(new Error('New orders unavailable.'), { code: 'SUBSCRIPTION_INACTIVE' }); };
+    const transaction = session?.transaction;
     const context = await decision(shopId, 'sale', session, rate);
     if (!context || !session?.inTransaction()) reject();
     const { shop, subscription } = context;
@@ -76,6 +67,9 @@ async function authorizeSale(shopId, session, promotionCode, rate) {
             session.inTransaction() && String(tenant) === String(shopId),
         permitsScheduledSales: (tenant, tx) => features.scheduledSales && tx === session &&
             session.inTransaction() && String(tenant) === String(shopId),
+        noScheduledSales: (tenant, tx) => features.scheduledSales && context.emptySales &&
+            tx === session && transaction && tx.transaction === transaction && tx.inTransaction() &&
+            String(tenant) === String(shopId),
         notificationVersion(tenant, tx) {
             if (tx !== session || !session.inTransaction() || String(tenant) !== String(shopId)) reject();
             return subscription.entitlementVersion ?? null;
@@ -86,10 +80,14 @@ async function authorizeSale(shopId, session, promotionCode, rate) {
         async fence() {
             // Touch the term only after the conditional inventory writes. A concurrent
             // cancellation or restriction must abort the snapshot before a receipt.
-            const options = { session, timestamps: false };
             for (const [Model, id] of [[Subscription, subscription._id], [Shop, shopId]]) {
-                const changed = await Model.updateOne({ _id: id }, { $inc: { saleFence: 1 } }, options);
-                if (!changed.matchedCount) reject();
+                // These two counters have no update middleware or timestamp
+                // side effects. The filter and increment are internal constants.
+                // Keep model casting for legacy IDs and reject a missing write.
+                const changed = id instanceof Types.ObjectId
+                    ? await Model.collection.updateOne({ _id: id }, { $inc: { saleFence: 1 } }, { session })
+                    : await Model.updateOne({ _id: id }, { $inc: { saleFence: 1 } }, { session, timestamps: false });
+                if (changed.matchedCount !== 1 || changed.modifiedCount !== 1) reject();
             }
             await VendorPlan.fenceCheckout(stored, shopId, session);
             if (!allowsSubscriptionAction({ shop, subscription, action: 'sale' })) reject();

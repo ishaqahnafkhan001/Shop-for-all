@@ -316,6 +316,7 @@ const ProductList = () => {
     const { user } = useAuth();
     const { records: productActivity, openActivity } = useProductSubmissions();
     const activityCounts = getProductActivityCounts(productActivity);
+    const planConflict = productActivity.some(record => record.kind === 'plan' && record.state !== 'saved');
     const canDeleteProducts = user?.role === 'VendorAdmin';
     const [searchParams, setSearchParams] = useSearchParams();
     const {
@@ -485,6 +486,7 @@ const ProductList = () => {
 
     const columns = [
         {
+            key: 'product',
             label: 'PRODUCT',
             render: (product) => (
                 <div className="flex min-w-0 items-center gap-3.5 py-1">
@@ -509,14 +511,17 @@ const ProductList = () => {
             )
         },
         {
+            key: 'inventory',
             label: 'INVENTORY',
             render: (product) => <StockPill product={product} showLowStock={!isBeginner} />
         },
         {
+            key: 'price',
             label: 'PRICE',
             render: (product) => <ProductPrice product={product} />
         },
         {
+            key: 'status',
             label: 'STATUS',
             render: (product) => <StatusPill product={product} />
         }
@@ -573,6 +578,14 @@ const ProductList = () => {
                 </div>
             </header>
 
+            {planConflict && (
+                <p role="status" className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-950">
+                    A product needs a plan check. Your form is saved in this browser.{' '}
+                    <button type="button" className="font-semibold underline" onClick={() => openActivity('unfinished')}>
+                        Review saved product
+                    </button>
+                </p>
+            )}
             <button
                 type="button"
                 aria-label={`Unfinished products: ${activityCounts.unfinished}`}

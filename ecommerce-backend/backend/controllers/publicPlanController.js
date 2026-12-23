@@ -14,11 +14,11 @@ const buildPlanFeatures = (plan) => {
     const features = plan.features || {};
     const items = [
         limits.productCount == null ? 'Unlimited products' : `Up to ${Number(limits.productCount).toLocaleString('en-BD')} products`,
-        limits.aiProductCreationsPerWeek === 0
+        !features.aiProductCreation || limits.aiProductCreationsPerWeek === 0
             ? 'No AI product creation'
             : limits.aiProductCreationsPerWeek == null
-            ? 'Unlimited AI product creation'
-            : `${Number(limits.aiProductCreationsPerWeek).toLocaleString('en-BD')} AI products per week`,
+            ? 'AI product creation without a weekly quota, subject to spending limits and availability'
+            : `Up to ${Number(limits.aiProductCreationsPerWeek).toLocaleString('en-BD')} AI products per week, subject to spending limits and availability`,
         `Up to ${Number(limits.imagesPerProduct || 0).toLocaleString('en-BD')} images per product`,
         limits.staffAccounts === 0 ? 'No staff accounts' : formatLimit(limits.staffAccounts, 'staff account'),
         plan.storeBuilderAccess === 'none'
@@ -29,7 +29,6 @@ const buildPlanFeatures = (plan) => {
     ];
 
     const featureLabels = [
-        ['aiProductCreation', 'AI product creation'],
         ['storeBuilder', 'Store Builder'],
         ['homepageSeo', 'Homepage SEO'],
         ['growthCenter', 'Growth Center'],
@@ -43,7 +42,8 @@ const buildPlanFeatures = (plan) => {
     ];
 
     featureLabels.forEach(([key, label]) => {
-        items.push(features[key] ? label : `No ${label.toLowerCase()}`);
+        if (key === 'customDomain' && features[key]) items.push('Custom domain after activation and DNS verification');
+        else items.push(features[key] ? label : `No ${label.toLowerCase()}`);
     });
 
     if (!features.customDomain) items.splice(6, 0, 'Scaleup subdomain');

@@ -399,7 +399,7 @@ const PathaoSyncModal = ({
                                     <div>
                                         <p className={labelClass}>Cash on delivery</p>
                                         <p className="text-sm text-slate-700">Order total {order.pricing?.total != null ? `৳${order.pricing.total}` : 'unavailable'}</p>
-                                        <p className="mt-1.5 text-xs text-slate-500">The server checks the outstanding balance before dispatch and sends it to Pathao.</p>
+                                        <p className="mt-1.5 text-xs text-slate-500">Dispatch requires an available courier and a verified outstanding balance. A queued request does not confirm pickup.</p>
                                     </div>
                                     <div>
                                         <label htmlFor="special_instruction" className={labelClass}>Special instruction</label>

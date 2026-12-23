@@ -1,11 +1,11 @@
 const { ipKeyGenerator } = require('express-rate-limit');
-const { trafficLimit } = require('./trafficLimit');
+const { trafficLimit, quotaIp } = require('./trafficLimit');
 
 const getIdentifier = (req) => (
     req.body?.phone ||
     req.body?.email ||
     req.body?.identifier ||
-    req.ip ||
+    quotaIp(req) ||
     ''
 );
 
@@ -14,7 +14,7 @@ const otpRateLimiter = trafficLimit('otpRateLimiter', {
     max: process.env.NODE_ENV === 'production' ? 12 : 120,
     standardHeaders: true,
     legacyHeaders: false,
-    keyGenerator: (req) => `${ipKeyGenerator(req.ip)}:${String(getIdentifier(req)).trim().toLowerCase()}`,
+    keyGenerator: (req) => `${ipKeyGenerator(quotaIp(req))}:${String(getIdentifier(req)).trim().toLowerCase()}`,
     message: req => ({
         success: false,
         requestId: req.id,

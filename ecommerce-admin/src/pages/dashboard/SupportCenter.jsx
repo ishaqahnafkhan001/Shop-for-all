@@ -67,6 +67,12 @@ const PriorityBadge = ({ value }) => {
     return <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-bold capitalize ${colors[value] || colors.normal}`}>{value || 'normal'}</span>;
 };
 
+const ServiceBadge = ({ priority }) => (
+    <span className="inline-flex whitespace-nowrap rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-800">
+        {priority ? 'Priority support' : 'Standard support'}
+    </span>
+);
+
 const SupportCenter = () => {
     const { user } = useAuth();
     const isPlatform = platformRoles.has(user?.role);
@@ -383,6 +389,7 @@ const SupportCenter = () => {
                                     </div>
                                     <div className="flex flex-col items-end gap-2">
                                         <PriorityBadge value={ticket.priority} />
+                                        <ServiceBadge priority={ticket.prioritySupport} />
                                         <StatusBadge value={ticket.status} />
                                     </div>
                                 </div>
@@ -415,6 +422,7 @@ const SupportCenter = () => {
                                     </div>
                                     <div className="flex flex-wrap gap-2">
                                         <PriorityBadge value={selectedTicket.priority} />
+                                        <ServiceBadge priority={selectedTicket.prioritySupport} />
                                         <StatusBadge value={selectedTicket.status} />
                                     </div>
                                 </div>

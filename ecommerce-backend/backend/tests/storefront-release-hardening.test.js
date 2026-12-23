@@ -708,6 +708,16 @@ for (const audience of ['guest', 'customer']) for (const [override, expected] of
     inTransaction: () => !committed,
     async endSession() {}
   };
+  const writeMethod = audience === 'guest' ? 'insertMany' : 'create';
+  const assertWrite = (records, options) => {
+    assert.equal(records.length, 1);
+    assert.equal(options.session, session);
+    assert.ok(session.inTransaction());
+    if (audience === 'guest') {
+      assert.equal(options.ordered, true);
+      assert.ok(!options.lean);
+    }
+  };
   const query = value => ({
     session: async () => value,
     select() {
@@ -759,7 +769,8 @@ for (const audience of ['guest', 'customer']) for (const [override, expected] of
     },
     Order: {
       findOne: () => query(null),
-      create: async records => {
+      [writeMethod]: async (records, options) => {
+        assertWrite(records, options);
         writes.push(...records);
         return records.map(r => ({
           ...r,
@@ -771,7 +782,10 @@ for (const audience of ['guest', 'customer']) for (const [override, expected] of
       insertMany: async () => {}
     },
     ConsentLog: {
-      create: async () => {}
+      [writeMethod]: async (records, options) => {
+        assertWrite(records, options);
+        assert.equal(records[0].order_id, 'eeeeeeeeeeeeeeeeeeeeeee1');
+      }
     },
     consumeCheckoutPhoneProof: async () => {
       proofConsumed = true;
@@ -981,6 +995,7 @@ test('checkout cooldown metadata is forwarded without changing provider or OTP l
       if (id === '../services/auditLogService') return {
         logAudit: async () => {}
       };
+      if (id === '../services/identity/apiConfiguration') return { validateCheckoutConfiguration() {} };
       if (id === '../services/checkout/checkoutOtpService') return {
         ...otpModule.exports,
         sendCheckoutPhoneOtp: async () => {

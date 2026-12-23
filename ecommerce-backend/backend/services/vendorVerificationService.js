@@ -328,6 +328,8 @@ const rejectVerification = async ({
         status: 'rejected',
         deadline,
         approvedAt: null,
+        isVendorVerified: false,
+        verifiedAt: null,
         suspendedAt: expired ? (shop.verification?.suspendedAt || new Date()) : shop.verification?.suspendedAt || null
     };
 

@@ -203,6 +203,7 @@ test('actual public settings, shop-info and bootstrap handlers return identical 
         '../services/sales/scheduledSaleService': { applyScheduledSalesToProducts: async ({ products }) => products },
         '../services/publicProductSerializer': { sanitizePublicProducts: data => data },
         '../services/categories/categoryService': require('../services/categories/categoryService'),
+        '../services/products/storefrontCatalogService': { getStorefrontCatalogPage: async () => ({ products: [], total: 0 }) },
         '../services/products/productQueryService': { normalizeSearchText: value => value || '' },
         '../utils/pagination': { buildPagination: () => ({}) },
     };

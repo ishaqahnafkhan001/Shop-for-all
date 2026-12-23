@@ -6,7 +6,7 @@ import SafeProductImage from './SafeProductImage.jsx';
 import { ProductCard } from '../reference/StorefrontProductCard.jsx';
 export function CartView({ cartItems, removeFromCart, updateQuantity, subtotal, shipping, totalSavings,
     total, getCartImageUrl, promoCode, setPromoCode, promoFeedback, handleApplyPromo,
-    recommendationsLoading, recommendations, themedProductCard, productActions, presentationVariant }) {
+    recommendationsLoading, recommendations, themedProductCard, productActions, presentationVariant, catalogEnabled = true }) {
     const atelier = presentationVariant === 'atelier-editorial';
     // EMPTY STATE
     if (cartItems.length === 0) {
@@ -271,9 +271,9 @@ export function CartView({ cartItems, removeFromCart, updateQuantity, subtotal, 
                                 Similar products from this store, excluding what is already in your cart.
                             </p>
                         </div>
-                        <Link href="/#products" className="text-sm font-black text-[var(--sf-accent)]">
+                        {catalogEnabled && <Link href="/#products" className="text-sm font-black text-[var(--sf-accent)]">
                             Browse all
-                        </Link>
+                        </Link>}
                     </div>
 
                     {recommendationsLoading ? (

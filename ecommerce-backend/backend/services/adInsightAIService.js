@@ -1,10 +1,29 @@
 const { withBrandVoice } = require('./ai/aiPreferencesService');
+const { matchesCopyScript, containsUnsupportedOffer } = require('./ai/aiCopyValidation');
 const { withProviderSession } = require('./ai/openaiProviderAdapter');
 const { getAiConfig } = require('../config/ai');
 
 const PRACTICAL_CTAS = new Set(['Shop Now', 'Order Now', 'Learn More', 'Send Message']);
 const PROMPT_ID = 'growth.ad_planning';
-const PROMPT_VERSION = '4.0.0';
+const PROMPT_VERSION = '4.2.0';
+
+// Keep the provider schema and the final check on the same approved endpoints.
+const AGE_STARTS = [18, 21, 25, 30, 35, 40, 45, 50, 55, 60, 65];
+const AGE_ENDS = [24, 25, 30, 34, 35, 40, 44, 45, 50, 54, 55, 60, 64, 65];
+const AGE_RANGES = Object.freeze(AGE_STARTS.flatMap(start => [
+    start + '+',
+    ...AGE_ENDS.filter(end => end >= start).flatMap(end => [start + '-' + end, start + '-' + end + '+'])
+]));
+
+const canonicalAgeRange = value => {
+    if (typeof value !== 'string' || value.length > 20) return null;
+    // Handle Bengali numerals and typographic ranges without extracting arbitrary
+    // numbers from prose, mixing scripts or guessing a missing bound.
+    if (/[০-৯]/u.test(value) && /[0-9]/.test(value)) return null;
+    const normalized = value.replace(/[০-৯]/gu, digit => String(digit.charCodeAt(0) - 0x09E6))
+        .replace(/ বছর$/u, '').replace(/ ?[-–] ?/u, '-');
+    return AGE_RANGES.includes(normalized) ? normalized : null;
+};
 const UNSUPPORTED_COMMERCE_CLAIM = /\b(?:cash\s*on\s*delivery|cod|free\s*shipping|fast\s*delivery|easy\s*delivery|nationwide\s*delivery|delivery\s*(?:estimate|time|charge|fee|option|support|area)|limited\s*stock|stock\s*(?:limited|ready)|selling\s*out|warrant(?:y|ies)|returns?|authentic(?:ity)?|guaranteed|discount(?:ed|s)?|best[-\s]?seller|popular\s+product|premium(?:\s+quality|\s+feel)?|product\s+quality|durab(?:le|ility)|performance\s+trend|trusted|reliable|freshness)\b/i;
 
 const stringSchema = (description = '') => ({
@@ -39,7 +58,10 @@ const GROWTH_AI_RESPONSE_SCHEMA = {
         description: stringSchema('Short planning description.'),
         callToAction: stringSchema('One supported call to action.'),
         targetedCustomer: stringSchema('Suggested audience based only on product context.'),
-        targetedAgeRange: stringSchema('Conservative suggested age range.'),
+        targetedAgeRange: {
+            ...stringSchema('Use a listed ASCII age range such as 18-45 or 25+ in every language.'),
+            enum: AGE_RANGES
+        },
         suggestedInterests: stringListSchema(12, 'Product-relevant interest.'),
         suggestedLocationFocus: stringListSchema(5, 'Only an aggregate location supplied in merchant data.'),
         adAngle: stringSchema('Grounded creative angle.'),
@@ -305,9 +327,11 @@ const normalizeWord = (value) => String(value || '')
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim();
 
+const UNSUPPORTED_BANGLA_CLAIM = /(?:ক্যাশ\s*অন\s*ডেলিভারি|সিওডি|(?:ফ্রি|দ্রুত|বিনামূল্যে|সারাদেশে)\s*(?:ডেলিভারি|শিপিং)|ডেলিভারি\s*(?:চার্জ|ফ্রি|সময়|ফি)|সীমিত\s*স্টক|ওয়ারেন্টি|গ্যারান্টি|রিটার্ন|খাঁটি|প্রিমিয়াম|ডিসকাউন্ট|ছাড়|সেরা\s*মান)/u;
 const withoutUnsupportedCommerceClaims = (value = '') => safeString(value, 700)
-    .split(/(?<=[.!?])\s+/)
-    .filter(sentence => sentence && !UNSUPPORTED_COMMERCE_CLAIM.test(sentence))
+    .split(/(?<=[.!?।])\s+/)
+    .filter(sentence => sentence && !containsUnsupportedOffer(sentence) && !UNSUPPORTED_COMMERCE_CLAIM.test(sentence)
+        && !UNSUPPORTED_BANGLA_CLAIM.test(sentence.normalize('NFC')))
     .join(' ')
     .trim();
 
@@ -536,16 +560,24 @@ const buildFallbackAdInsight = ({ product = {}, shop = {}, metrics = {}, cityHis
         callToAction: 'Shop Now'
     };
 
+    // A title containing blocked marketing language must not erase the localized fallback.
+    const cleanTitle = withoutUnsupportedCommerceClaims(productContext.title);
     const localizedCopy = {
         bn: {
-            primaryText: `${productContext.title || 'এই পণ্যটি'} দেখুন${priceText ? `, মূল্য ${shopContext.currency} ${productContext.price}` : ''}। অর্ডারের আগে প্রকাশিত তথ্য ও অপশন যাচাই করুন।`,
-            headline: productContext.title || 'Order Now',
+            primaryText: `${cleanTitle || 'এই পণ্যটি'} দেখুন${priceText ? `, মূল্য ${shopContext.currency} ${productContext.price}` : ''}। অর্ডারের আগে প্রকাশিত তথ্য ও অপশন যাচাই করুন।`,
+            headline: cleanTitle || 'পণ্যের বিস্তারিত দেখুন',
             description: 'প্রকাশিত পণ্যের তথ্যের ভিত্তিতে তৈরি পরিকল্পনার খসড়া।',
             callToAction: 'Order Now'
         },
+        mixed: {
+            primaryText: `Explore ${cleanTitle || 'this product'}. অর্ডারের আগে পণ্যের বিস্তারিত দেখে নিন।`,
+            headline: 'পণ্যের বিস্তারিত দেখুন',
+            description: 'Review product details and options. পছন্দের অপশনটি বেছে নিন।',
+            callToAction: 'Shop Now'
+        },
         banglish: {
-            primaryText: `${productContext.title || 'Ei product'} dekhun. Order korar age published details ebong available options review korun.`,
-            headline: `${productContext.title || 'Product'} - Order Now`,
+            primaryText: `${cleanTitle || 'Ei product'} dekhun. Order korar age published details ebong available options review korun.`,
+            headline: `${cleanTitle || 'Product'} - Order Now`,
             description: 'Published product data diye toiri planning draft.',
             callToAction: 'Shop Now'
         }
@@ -619,11 +651,11 @@ function cleanAdInsightResponse(raw = {}, { product = {}, metrics = {}, cityHist
 
     return {
         primaryText: safeGroundedText(raw.primaryText, buildFallbackAdInsightWithoutClean({ product }).primaryText, 260),
-        headline: safeGroundedText(raw.headline, safeString(product.title, 70) || 'Shop Now', 70),
+        headline: safeGroundedText(raw.headline, safeString(product.title, 70), 70) || 'Shop Now',
         description: safeGroundedText(raw.description, 'Planning copy based on published product information.', 110),
         callToAction: allowedCta(raw.callToAction),
         targetedCustomer: safeGroundedText(raw.targetedCustomer, neutralAudience, 260),
-        targetedAgeRange: truncate(raw.targetedAgeRange, 20, fallback.targetedAgeRange),
+        targetedAgeRange: canonicalAgeRange(raw.targetedAgeRange) ?? fallback.targetedAgeRange,
         suggestedInterests: cleanedInterests.length ? cleanedInterests : fallback.interests.slice(0, 10),
         suggestedLocationFocus: locations,
         adAngle: safeGroundedText(raw.adAngle, neutralAngle, 120),
@@ -662,7 +694,19 @@ const parseProviderJson = (text) => {
     }
 };
 
-const buildPrompt = ({ productContext, shopContext, detectedCategory, metrics, cityHistory, searchTerms, language, campaignType, evidenceWindow }) => {
+const CHANNEL_GUIDANCE = Object.freeze({
+    general: 'Write reusable promotional copy with a concise opening, a headline and a supporting description.',
+    facebook: 'Write a Facebook feed ad. Start primaryText with a concrete buyer benefit supported by the product facts. Use headline for the product and description for one complementary detail.',
+    instagram: 'Write an Instagram caption in primaryText. Lead with a visual detail supported by the listing, then add a short invitation. Avoid invented hashtags, handles or links. Use headline and description as optional creative notes.'
+});
+const normalizeAdChannel = (value = 'general') => {
+    if (typeof value !== 'string' || !Object.hasOwn(CHANNEL_GUIDANCE, value)) {
+        throw Object.assign(new Error('Choose a supported advertising channel.'), { code: 'AI_INVALID_INPUT', statusCode: 400 });
+    }
+    return value;
+};
+
+const buildPrompt = ({ productContext, shopContext, detectedCategory, metrics, cityHistory, searchTerms, language, campaignType, channel, evidenceWindow }) => {
     const safePayload = {
         shop: shopContext,
         product: {
@@ -688,6 +732,8 @@ const buildPrompt = ({ productContext, shopContext, detectedCategory, metrics, c
 
     return [
         'You are generating Facebook/Instagram-style ad planning suggestions for a Bangladeshi e-commerce vendor. You are not publishing ads. You are not using private social media data. Use only the application evidence provided. Return only valid JSON. Do not include markdown.',
+        CHANNEL_GUIDANCE[normalizeAdChannel(channel)],
+        'Write the copy in the selected language and tone. The callToAction field must remain Shop Now, Order Now, Learn More or Send Message.',
         '',
         'Privacy rules: do not infer or request customer names, phone numbers, emails, addresses, order IDs, NID/private documents, or private social media data. Use aggregate city names and aggregate search terms only.',
         '',
@@ -716,7 +762,7 @@ const acceptAdCopy = (raw) => raw && typeof raw === 'object' && !Array.isArray(r
     && ['primaryText', 'headline', 'description'].every(key => typeof raw[key] === 'string'
         && /[\p{L}\p{N}]/u.test(withoutUnsupportedCommerceClaims(raw[key])))
     && ['Shop Now', 'Learn More', 'Send Message', 'Order Now'].includes(raw.callToAction)
-    && (raw.targetedAgeRange === undefined || /^(?:18|21|25|30|35|40|45|50|55|60|65)(?:\+|-(?:24|25|30|34|35|40|44|45|50|54|55|60|64|65)\+?)$/.test(raw.targetedAgeRange) && (() => { const [start, end] = raw.targetedAgeRange.replace(/\+/g, '').split('-').map(Number); return end === undefined || end >= start; })());
+    && (raw.targetedAgeRange === undefined || canonicalAgeRange(raw.targetedAgeRange) !== null);
 
 const generateAdInsight = async ({
     product,
@@ -725,9 +771,11 @@ const generateAdInsight = async ({
     cityHistory = [],
     searchTerms = [],
     language = 'en',
+    channel = 'general',
     campaignType = 'general', evidenceWindow, requestedFields, operation, signal, providerOptions = {}
 }) => withProviderSession({ ...providerOptions, operation, signal }, async session => {
     const fields = normalizeRequestedFields(requestedFields);
+    const writingOptions = { channel: normalizeAdChannel(channel), tone: operation?.preferences?.tone || 'neutral' };
     language = operation?.preferences?.language || language;
     const startedAt = Date.now();
     const productContext = sanitizeProductContext(product);
@@ -744,15 +792,23 @@ const generateAdInsight = async ({
             cityHistory,
             searchTerms,
             language,
-            campaignType, evidenceWindow
+            campaignType, channel, evidenceWindow
         });
         const text = await callProvider(withBrandVoice(prompt, operation?.preferences) + (fields ? '\nReturn ONLY these requested text fields: ' + fields.join(', ') : ''), session, fields);
         const parsed = parseProviderJson(text);
         if (!(fields ? fields.every(key => typeof parsed?.[key] === 'string' && (key === 'callToAction' ? PRACTICAL_CTAS.has(parsed[key]) : /[\p{L}\p{N}]/u.test(withoutUnsupportedCommerceClaims(parsed[key])))) : acceptAdCopy(parsed))) throw Object.assign(new Error('Incomplete campaign copy.'), { code: 'AI_RESPONSE_INCOMPLETE' });
-        const normalized = fields ? Object.fromEntries(fields.map(key => [key, key === 'callToAction' ? parsed[key] : withoutUnsupportedCommerceClaims(parsed[key], key === 'primaryText' ? 2500 : 500)])) : cleanAdInsightResponse(parsed, { product, metrics: metricsContext, cityHistory });
+        const limits = { primaryText: 2500, headline: 160, description: 500 };
+        const normalized = fields ? Object.fromEntries(fields.map(key => [key, key === 'callToAction'
+            ? parsed[key] : truncate(withoutUnsupportedCommerceClaims(parsed[key]), limits[key])]))
+            : cleanAdInsightResponse(parsed, { product, metrics: metricsContext, cityHistory });
+        const prose = normalized.primaryText || normalized.description;
+        if (prose && !matchesCopyScript(prose, language, productContext.title)) {
+            throw Object.assign(new Error('Check the requested campaign language.'), { code: 'AI_RESPONSE_LANGUAGE' });
+        }
         return {
             ...normalized,
             meta: {
+                ...writingOptions,
                 source: fields ? 'provider' : 'mixed',
                 requestedFields: fields || COPY_FIELDS,
                 fieldOrigins: { primaryText: 'provider', headline: 'provider', description: 'provider', callToAction: 'provider',
@@ -778,6 +834,7 @@ const generateAdInsight = async ({
         return {
             ...(fields ? Object.fromEntries(fields.map(key => [key, fallback[key]])) : fallback),
             meta: {
+                ...writingOptions,
                 source: 'deterministic_fallback',
                 requestedFields: fields || COPY_FIELDS,
                 fallback: true,
@@ -834,6 +891,7 @@ function buildLimitations(metrics = {}, cityHistory = []) {
 }
 
 module.exports = {
+    normalizeAdChannel,
     normalizeRequestedFields,
     generateAdInsight,
     detectProductCategory,

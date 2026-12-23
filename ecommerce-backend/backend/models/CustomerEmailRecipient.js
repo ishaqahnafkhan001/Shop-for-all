@@ -9,7 +9,7 @@ const schema = new Schema({
     customerName: { type: String, trim: true, maxlength: 80, default: '' },
     status: {
         type: String,
-        enum: ['queued', 'submitting', 'retryable', 'accepted', 'delivered', 'failed', 'bounced', 'complained', 'suppressed', 'uncertain'],
+        enum: ['queued', 'submitting', 'retryable', 'accepted', 'delivered', 'failed', 'bounced', 'complained', 'suppressed', 'uncertain', 'cancelled'],
         default: 'queued',
         index: true
     },

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import API from '../api/api';
 import { useAuth } from '../context/AuthContext';
-import { getPlatformHomePath, isPlatformRole } from '../utils/platformAccess';
+import { getRedirectPath } from '../config/dashboardNavigation';
 import Input from '../components/ui/Input.jsx';
 import Button from '../components/ui/Button.jsx';
 import PasswordResetForm from './PasswordResetForm.jsx';
@@ -39,7 +39,7 @@ const LoginForm = () => {
                 return;
             }
             setUser(res.data.user);
-            navigate(isPlatformRole(res.data.user.role) ? getPlatformHomePath(res.data.user) : '/dashboard', { replace: true });
+            navigate(getRedirectPath(res.data.user), { replace: true });
         } catch (err) {
             clearSelection();
             if (!err.response) {

@@ -2,8 +2,8 @@
 
 const { createHmac, timingSafeEqual } = require('node:crypto');
 const { isIP } = require('node:net');
+const { setStorefrontClient } = require('./trafficLimit');
 const { PLATFORM_ROOT_DOMAIN, isPlatformRootHost, getPlatformSubdomainFromHostname } = require('../utils/domainUtils');
-const { resolveTenant } = require('./tenant');
 
 const list = text => String(text || '').split(',').map(value => value.trim()).filter(Boolean);
 const fqdn = host => host.length <= 253 && /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]*$/.test(host)
@@ -21,6 +21,14 @@ function httpPolicy(env = process.env) {
     const hosts = new Set(list(env.API_HOSTS || 'api.' + PLATFORM_ROOT_DOMAIN));
     const origins = new Set([...list(env.CORS_ORIGINS), ...list(env.ADMIN_APP_URL)]);
     const trusted = list(env.TRUSTED_PROXY_IPS);
+    // The two signed email forms are served by the API itself. Their own
+    // origin is not a credentialed cross-origin client.
+    const publicApi = env.PUBLIC_API_URL || (!production && 'http://localhost:5000');
+    let formOrigin;
+    if (publicApi && URL.canParse(publicApi)) {
+        const url = new URL(publicApi);
+        if (!url.username && !url.password && validOrigin(url.origin, production)) formOrigin = url.origin;
+    }
     if (trusted.some(ip => !isIP(ip) || ip === '0.0.0.0' || ip === '::')) throw Error('Invalid TRUSTED_PROXY_IPS');
     if (production && (!hosts.size || [...hosts].some(host => !fqdn(host)))) throw Error('Invalid API_HOSTS');
     if ([...origins].some(value => !validOrigin(value, production))) throw Error('Invalid browser origin configuration');
@@ -48,17 +56,27 @@ function httpPolicy(env = process.env) {
             if (key === 'x-forwarded-proto' && value !== (req.secure ? 'https' : 'http')) return false;
             if (key === 'x-forwarded-for' && !isIP(value)) return false;
         }
-        return allowOrigin(req.get('origin'));
+        const origin = req.get('origin');
+        if (allowOrigin(origin)) return true;
+        if (!formOrigin || origin !== formOrigin || req.method !== 'POST' ||
+            (req.path !== '/api/public/marketing/confirm' && req.path !== '/api/public/marketing/unsubscribe')) return false;
+        const defaultPort = req.secure ? '443' : '80';
+        const sameHost = port === defaultPort ? host : raw;
+        return formOrigin === (req.secure ? 'https://' : 'http://') + sameHost;
     }
 
     return {
         trusted: trusted.length ? trusted : false,
         headers(req, res, next) {
             if (!allowRequest(req)) return deny(req, res);
-            if (req.get('x-shop-subdomain') !== undefined || req.get('x-storefront-host') !== undefined ||
+            if (req.get('x-sfa-edge-ip') !== undefined || req.get('x-sfa-edge-timestamp') !== undefined ||
+                req.get('x-sfa-edge-signature') !== undefined) return deny(req, res);
+            const clientIp = req.get('x-storefront-client-ip');
+            if (clientIp !== undefined || req.get('x-shop-subdomain') !== undefined || req.get('x-storefront-host') !== undefined ||
                 req.get('x-storefront-signature') !== undefined || req.get('x-storefront-timestamp') !== undefined) {
-                const host = verifyForwarding(req, env.STOREFRONT_PROXY_SECRET, production);
+                const host = verifyForwarding(req, env.STOREFRONT_PROXY_SECRET, production, clientIp);
                 if (!host) return deny(req, res);
+                if (clientIp !== undefined) setStorefrontClient(req, clientIp);
                 req.storefrontHost = host;
             }
             next();
@@ -75,16 +93,18 @@ function deny(req, res) {
     return res.status(403).json({ success: false, code: 'HTTP_BOUNDARY_DENIED', requestId: req.id, error: 'Request denied.' });
 }
 
-function verifyForwarding(req, secret, production) {
+function verifyForwarding(req, secret, production, clientIp) {
     const host = req.get('x-storefront-host') || '';
+    if (clientIp !== undefined && (!isIP(clientIp) || clientIp.includes('%'))) return '';
     if (req.get('x-shop-subdomain') !== undefined || (!fqdn(host) &&
         (production || !/^(?:[a-z0-9-]+\.)?localhost$/.test(host)))) return '';
     const timestamp = req.get('x-storefront-timestamp');
     const signature = req.get('x-storefront-signature') || '';
     if (!secret || Buffer.byteLength(secret) < 32 || !/^\d{13}$/.test(timestamp) ||
         Math.abs(Date.now() - Number(timestamp)) > 60_000 || !/^[a-f0-9]{64}$/.test(signature)) return '';
-    const expected = createHmac('sha256', secret)
-        .update(JSON.stringify(['storefront-v2', host, timestamp, req.method, req.originalUrl])).digest();
+    const fields = [host, timestamp, req.method, req.originalUrl];
+    const payload = clientIp === undefined ? ['storefront-v2', ...fields] : ['storefront-v3', ...fields, clientIp];
+    const expected = createHmac('sha256', secret).update(JSON.stringify(payload)).digest();
     return timingSafeEqual(expected, Buffer.from(signature, 'hex')) ? host : '';
 }
 
@@ -115,7 +135,8 @@ function bindStorefront(req, res, next) {
         req.body.audience = 'customer';
     }
     req.params.subdomain = tenant;
-    return resolveTenant(req, res, next);
+    // The tenant resolver initializes the cache. Keep policy inspection offline.
+    return require('./tenant').resolveTenant(req, res, next);
 }
 
 module.exports = { httpPolicy, bindStorefront };

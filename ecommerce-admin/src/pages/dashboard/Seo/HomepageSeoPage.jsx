@@ -175,15 +175,15 @@ export default function HomepageSeoPage() {
                         <p className="mt-1 text-xs font-semibold text-slate-400">Published storefront revision {seo.themeRevision}</p>
                     </div>
                     <div className="flex flex-wrap gap-2">
-                        <BuilderButton variant="secondary" onClick={() => seo.saveDraft()} disabled={!seo.isDirty || seo.publishing || seo.draftStatus === 'saving'}>
+                        <BuilderButton variant="secondary" onClick={() => seo.saveDraft()} disabled={!seo.isDirty || seo.publishing || seo.draftStatus === 'saving' || Boolean(seo.conflict)}>
                             <Save size={16} /> Save draft now
                         </BuilderButton>
                         <BuilderButton variant="danger" onClick={() => {
                             if (window.confirm('Discard only the Homepage SEO draft? Other Store Builder draft changes will be kept.')) seo.discardDraft();
-                        }} disabled={!seo.isDirty || seo.publishing}>
+                        }} disabled={!seo.isDirty || seo.publishing || seo.reviewRequired || Boolean(seo.conflict)}>
                             <Trash2 size={16} /> Discard SEO draft
                         </BuilderButton>
-                        <BuilderButton onClick={seo.publish} disabled={!seo.isDirty || seo.publishing || Boolean(seo.conflict)}>
+                        <BuilderButton onClick={seo.publish} disabled={!seo.isDirty || seo.publishing || seo.reviewRequired || Boolean(seo.conflict)}>
                             {seo.publishing ? <RefreshCw size={16} className="animate-spin" /> : <Upload size={16} />}
                             {seo.publishing ? 'Publishing…' : 'Publish SEO'}
                         </BuilderButton>
@@ -200,14 +200,20 @@ export default function HomepageSeoPage() {
                         </p>
                     </div>
                 )}
+                {seo.reviewRequired && !seo.conflict && (
+                    <div role="status" className="mb-5 rounded-lg border border-amber-200 bg-amber-50 p-4">
+                        <p>Your local changes are here for review. Autosave is paused. Choose Save draft now to confirm replacing the latest SEO fields.</p>
+                        <BuilderButton variant="secondary" onClick={() => seo.load()}>Load shared draft instead</BuilderButton>
+                    </div>
+                )}
                 {seo.conflict && (
                     <div role="alert" className="mb-5 rounded-lg border border-red-200 bg-red-50 p-4">
-                        <h2 className="font-black text-red-900">Another session published storefront changes</h2>
+                        <h2 className="font-black text-red-900">The shared draft or storefront changed</h2>
                         <p className="mt-1 text-sm leading-6 text-red-700">{seo.conflict.message} Your local SEO draft has been preserved and was not published.</p>
                         <div className="mt-3 flex flex-wrap gap-2">
                             <BuilderButton variant="secondary" onClick={seo.rebaseDraftOnLatest}>Load latest revision, keep my draft</BuilderButton>
                             <BuilderButton variant="danger" onClick={() => {
-                                if (window.confirm('Discard your local SEO draft and load the latest published values?')) seo.discardDraft().then(() => seo.load());
+                                if (window.confirm('Discard only your local SEO changes and load the latest shared values?')) seo.load();
                             }}>Discard local draft</BuilderButton>
                         </div>
                     </div>

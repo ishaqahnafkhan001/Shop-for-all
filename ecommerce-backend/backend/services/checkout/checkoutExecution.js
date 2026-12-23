@@ -7,6 +7,7 @@ const { setTimeout: delay } = require('node:timers/promises');
 const mongoose = require('mongoose');
 const CheckoutAttempt = require('../../models/CheckoutAttempt');
 const recovery = require('./checkoutReconciliation');
+const { initialGuestAttempt } = require('./initialGuestReads');
 const { transactionDeadline, acquireTransaction, withCheckoutRead } = require('./checkoutWindow');
 const { sanitizeOrderForCustomer } = require('../orderPrivacyService');
 const { enqueueCheckoutNotifications } = require('./checkoutNotifications');
@@ -137,6 +138,7 @@ const unknown = err => err.hasErrorLabel?.('UnknownTransactionCommitResult') ||
 const repository = {
     start: remaining => mongoose.startSession({ defaultTimeoutMS: remaining }),
     find: id => recovery.latest(CheckoutAttempt.findOne({ _id: id._id, shop_id: id.shopId })),
+    initialGuest: id => initialGuestAttempt(id, repository.find),
     fetch: recovery.findOrder,
     reserve: async (id, order, proofUntil, acceptedReceipt) => {
         const record = {
@@ -160,6 +162,7 @@ const repository = {
     },
     beginCommit: recovery.beginCommit,
     confirm: recovery.confirm,
+    confirmCommitted: recovery.confirmCommitted,
     release: recovery.failKnown,
     notify: enqueueCheckoutNotifications,
     checkBuyer: checkAuthenticatedBuyer
@@ -167,7 +170,8 @@ const repository = {
 
 function execution(store) {
     async function recover(id, req, res, phase = 'read') {
-        const attempt = await store.find(id);
+        const attempt = phase === 'initial' && id.guest && id.fingerprint && store.initialGuest
+            ? await store.initialGuest(id) : await store.find(id);
         if (!attempt) return false;
         if (attempt.actor !== id.actor) {
             const prior = id.alternatives?.find(entry => entry.actor === attempt.actor);
@@ -186,7 +190,7 @@ function execution(store) {
         const order = await store.fetch(attempt);
         if (!order) {
             if (phase === 'commit') return false;
-            if (phase === 'racing' || (phase === 'read' && id.fingerprint)) throw fault('CHECKOUT_IN_PROGRESS');
+            if (phase === 'racing' || ((phase === 'initial' || phase === 'read') && id.fingerprint)) throw fault('CHECKOUT_IN_PROGRESS');
             if (attempt.state === 'confirmed') throw fault('CHECKOUT_AUTH_EXPIRED');
             pending(req, res);
             return true;
@@ -210,7 +214,7 @@ function execution(store) {
                 if (!shopId) throw fault('INVALID_CHECKOUT');
                 if (!guest) await store.checkBuyer({ shopId, user: req.user, session: null });
                 id = identity(req, shopId, guest);
-                return recover(id, req, res);
+                return recover(id, req, res, 'initial');
             });
             if (replay) return;
             const deadline = transactionDeadline(res, 12000);
@@ -264,7 +268,7 @@ function execution(store) {
                             if (!unknown(err) || commit >= 2 || Date.now() >= deadline) return pending(req, res);
                         }
                     }
-                    await store.confirm(id, order).catch(() => {});
+                    await (store.confirmCommitted || store.confirm)(id, order).catch(() => {});
                     for (const effect of result.afterCommit || []) {
                         Promise.resolve().then(effect).catch(() => logger.warn('checkout_followup_failed', { requestId: req.id }));
                     }

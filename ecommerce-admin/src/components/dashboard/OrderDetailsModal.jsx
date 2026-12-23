@@ -380,7 +380,11 @@ const OrderDetailsModal = ({ order, onClose, onCancelOrder, cancelling }) => {
                         </SectionCard>
                     )}
 
-                    {timeline.length > 0 && (
+                    {timeline.length === 0 ? (
+                        <SectionCard icon={ClipboardList} title="Order Timeline">
+                            <p className="text-sm text-gray-600">No recorded events are available for this order.</p>
+                        </SectionCard>
+                    ) : (
                         <SectionCard icon={ClipboardList} title="Order Timeline">
                             <div className="space-y-3">
                                 {timeline.map((event, index) => (

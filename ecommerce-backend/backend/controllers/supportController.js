@@ -35,6 +35,7 @@ const {
     normalizeCategory,
     normalizePriority,
     derivePriority,
+    prioritySupportFor,
     buildDiagnostics,
     createOpaqueToken,
     generateTicketNumber,
@@ -45,6 +46,7 @@ const {
     autoAssignTicket,
     assignTicketToStaff,
     assignNextFromQueue,
+    readSupportQueue,
     getStaffWorkload,
     countActiveTicketsForStaff
 } = require('../services/support/supportAssignmentService');
@@ -53,6 +55,7 @@ const {
     notifyStaffAssigned
 } = require('../services/support/supportNotificationService');
 const { createPlatformNotification } = require('../services/platformNotificationService');
+const { getShopPlanAccess } = require('../services/billing/planAccessService');
 
 const SORT_MAP = Object.freeze({
     newest: { updatedAt: -1 },
@@ -230,6 +233,7 @@ exports.createVendorTicket = async (req, res) => {
         category,
         impact
     });
+    const prioritySupport = prioritySupportFor(await getShopPlanAccess(shopId));
     const ticketNumber = await generateTicketNumber();
 
     const ticket = new SupportTicket({
@@ -241,6 +245,7 @@ exports.createVendorTicket = async (req, res) => {
         subject,
         description,
         priority,
+        prioritySupport,
         prioritySource: priority === normalizePriority(req.body.priority) ? 'vendor_impact' : 'system',
         impactLevel: cleanText(req.body.impactLevel, 80),
         status: 'open',
@@ -486,16 +491,17 @@ exports.getPlatformTickets = async (req, res) => {
     const limit = normalizeLimit(req.query.limit, 25);
     const query = getTicketQueryFromFilters({ req, shopScoped: false });
     Object.assign(query, ticketScope(req));
-
+    const skip = (page - 1) * limit;
+    const explicit = ['oldest', 'newest', 'status'].includes(req.query.sort);
     const [total, rows] = await Promise.all([
         SupportTicket.countDocuments(query),
-        SupportTicket.find(query)
-            .populate('shop_id', 'shopName subdomain')
-            .populate('assignedTo', 'fullName role')
-            .sort(SORT_MAP[req.query.sort] || SORT_MAP.newest)
-            .skip((page - 1) * limit)
-            .limit(limit)
-            .lean()
+        explicit
+            ? SupportTicket.find(query).sort(SORT_MAP[req.query.sort]).skip(skip).limit(limit).lean()
+            : readSupportQueue(query, skip, limit)
+    ]);
+    await SupportTicket.populate(rows, [
+        { path: 'shop_id', select: 'shopName subdomain' },
+        { path: 'assignedTo', select: 'fullName role' }
     ]);
 
     res.json({

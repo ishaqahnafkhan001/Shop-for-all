@@ -55,7 +55,7 @@ const {
 const {
     enqueueLowStockAlertsForLogs
 } = require('../services/inventoryLowStockAlertService');
-const { applyScheduledSalesToProducts } = require('../services/sales/scheduledSaleService');
+const { getStorefrontCatalogPage } = require('../services/products/storefrontCatalogService');
 const { getStorefrontPreviewCards } = require('../services/products/storefrontPreviewDataService');
 const {
     getShopPlanAccess,
@@ -412,68 +412,40 @@ exports.getCatalogProducts = async (req, res) => {
     } catch (error) { res.status(500).json({ success: false, error: 'Could not load catalog products' }); }
 };
 
+async function getAdminProductPage({ shopId, filters, page, limit }) {
+    const query = buildProductListQuery({ shopId, filters, isStorefrontRequest: false });
+    const [products, total] = await Promise.all([
+        Product.aggregate([
+            { $match: query },
+            { $sort: getProductSort(filters.sort) },
+            { $skip: (page - 1) * limit },
+            { $limit: limit },
+            { $project: getSummaryProjection(false) }
+        ]),
+        Product.countDocuments(query)
+    ]);
+    return { products: products.map(addComputedProductFields), total };
+}
+
 exports.getShopProducts = async (req, res) => {
     try {
         const shopId = req.tenantId;
         const shopObjectId = new mongoose.Types.ObjectId(shopId);
-        const { sort } = req.query;
-
         const isStorefrontRequest = !req.user || req.user.role === 'Customer';
         const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
         const limit = isStorefrontRequest
             ? normalizeStorefrontPageLimit(req.query.limit, 9)
             : normalizePageLimit(req.query.limit, 25);
-        const query = buildProductListQuery({
-            shopId,
-            filters: req.query,
-            isStorefrontRequest
-        });
-        const sortQuery = getProductSort(sort);
-
-        const skip = (page - 1) * limit;
         const categoryQuery = {
             shop_id: shopObjectId,
             isDeleted: false,
             ...(isStorefrontRequest ? { isActive: true, status: 'Published' } : {})
         };
 
-        const summaryProjection = getSummaryProjection(isStorefrontRequest);
-        const normalizeSort = (value = '') => {
-            if (value === 'price_asc') return 'priceAsc';
-            if (value === 'price_desc') return 'priceDesc';
-            if (value === 'rating_desc') return 'ratingDesc';
-            if (value === 'rating_asc') return 'ratingAsc';
-            return value;
-        };
-        const normalizedSort = normalizeSort(sort);
-        const isTruthyFilter = (value) => value === true || String(value || '').toLowerCase() === 'true';
-        const normalizedStockFilter = ['in', 'out'].includes(String(req.query.stock || ''))
-            ? String(req.query.stock)
-            : '';
-        const wantsSaleFilter = isTruthyFilter(req.query.sale);
-        const needsEffectivePostFilter = isStorefrontRequest && (
-            wantsSaleFilter ||
-            Boolean(normalizedStockFilter) ||
-            Boolean(req.query.minPrice || req.query.maxPrice) ||
-            normalizedSort === 'priceAsc' ||
-            normalizedSort === 'priceDesc'
-        );
-
-        const [rawProducts, total, uniqueCategories, categoryMetadata, categoryCounts] = await Promise.all([
-            Product.aggregate(needsEffectivePostFilter
-                ? [
-                    { $match: query },
-                    { $sort: sortQuery },
-                    { $project: summaryProjection }
-                ]
-                : [
-                    { $match: query },
-                    { $sort: sortQuery },
-                    { $skip: skip },
-                    { $limit: limit },
-                    { $project: summaryProjection }
-                ]),
-            needsEffectivePostFilter ? Promise.resolve(0) : Product.countDocuments(query),
+        const [catalog, uniqueCategories, categoryMetadata, categoryCounts] = await Promise.all([
+            isStorefrontRequest
+                ? getStorefrontCatalogPage({ shopId, filters: req.query, page, limit })
+                : getAdminProductPage({ shopId, filters: req.query, page, limit }),
             getCachedCategories(shopId, categoryQuery),
             Category.find({ shop_id: shopObjectId }).select('name coverImage.url coverImage.altText +coverImage.publicId updatedAt').lean(),
             Product.aggregate([
@@ -482,40 +454,7 @@ exports.getShopProducts = async (req, res) => {
             ])
         ]);
 
-        let pricedProducts = isStorefrontRequest
-            ? await applyScheduledSalesToProducts({ shopId, products: rawProducts })
-            : rawProducts;
-
-        pricedProducts = pricedProducts.map(addComputedProductFields);
-        let filteredProducts = pricedProducts;
-        if (needsEffectivePostFilter) {
-            const minPrice = Number(req.query.minPrice);
-            const maxPrice = Number(req.query.maxPrice);
-            filteredProducts = pricedProducts.filter(product => {
-                const effectivePrice = Number(product.finalPrice ?? product.salePrice ?? product.pricing?.salePrice ?? product.pricing?.sellingPrice ?? 0);
-                const compareAtPrice = Number(product.compareAtPrice ?? product.pricing?.compareAtPrice ?? 0);
-                const stock = Number(product.totalStock ?? product.stock ?? 0);
-                if (wantsSaleFilter && !product.scheduledSale && !(compareAtPrice > effectivePrice)) return false;
-                if (normalizedStockFilter === 'in' && stock <= 0) return false;
-                if (normalizedStockFilter === 'out' && stock > 0) return false;
-                if (Number.isFinite(minPrice) && minPrice > 0 && effectivePrice < minPrice) return false;
-                if (Number.isFinite(maxPrice) && maxPrice > 0 && effectivePrice > maxPrice) return false;
-                return true;
-            });
-            if (normalizedSort === 'priceAsc' || normalizedSort === 'priceDesc') {
-                filteredProducts.sort((a, b) => {
-                    const priceA = Number(a.finalPrice ?? a.salePrice ?? a.pricing?.salePrice ?? a.pricing?.sellingPrice ?? 0);
-                    const priceB = Number(b.finalPrice ?? b.salePrice ?? b.pricing?.salePrice ?? b.pricing?.sellingPrice ?? 0);
-                    return normalizedSort === 'priceAsc'
-                        ? priceA - priceB || String(a._id).localeCompare(String(b._id))
-                        : priceB - priceA || String(a._id).localeCompare(String(b._id));
-                });
-            }
-        }
-        const effectiveTotal = needsEffectivePostFilter ? filteredProducts.length : total;
-        const pagedProducts = needsEffectivePostFilter
-            ? filteredProducts.slice(skip, skip + limit)
-            : filteredProducts;
+        const { products: pagedProducts, total: effectiveTotal } = catalog;
         const previewProducts = !isStorefrontRequest && req.query.storefrontPreview === 'true'
             ? await getStorefrontPreviewCards({ shopId, productIds: pagedProducts.map(product => product._id) })
             : undefined;
@@ -1042,7 +981,7 @@ exports.deleteProduct = async (req, res) => {
                 isDeleted: false      // ✅ Prevents double-delete returning false success
             },
             { isDeleted: true },
-            { new: true }
+            { returnDocument: 'after' }
         );
 
         if (!product) {

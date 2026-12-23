@@ -1,5 +1,6 @@
 const Shop = require('../models/Shop');
 const { logAudit } = require('../services/auditLogService');
+const { validateCheckoutConfiguration } = require('../services/identity/apiConfiguration');
 const {
     CheckoutOtpError,
     sendCheckoutPhoneOtp,
@@ -23,8 +24,19 @@ const handleCheckoutOtpError = (req, res, err) => {
     });
 };
 
+// Check before spending an SMS or consuming the customer's code. A temporary
+// outage must leave the original challenge usable after configuration recovery.
+function requireCheckoutConfiguration() {
+    try {
+        validateCheckoutConfiguration();
+    } catch {
+        throw new CheckoutOtpError('Phone verification is temporarily unavailable.', 'CHECKOUT_OTP_UNAVAILABLE', 503);
+    }
+}
+
 exports.sendCheckoutOtp = async (req, res) => {
     try {
+        requireCheckoutConfiguration();
         const shop = await Shop.findById(req.tenantId).select('_id shopName').lean();
         if (!shop) {
             return res.status(404).json({ success: false, code: 'STORE_NOT_FOUND', error: 'Shop not found', requestId: req.id });
@@ -61,6 +73,7 @@ exports.sendCheckoutOtp = async (req, res) => {
 
 exports.verifyCheckoutOtp = async (req, res) => {
     try {
+        requireCheckoutConfiguration();
         const result = await verifyCheckoutPhoneOtp({
             shopId: req.tenantId,
             phone: req.body.phone,

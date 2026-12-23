@@ -2,7 +2,14 @@
 
 const { isIP } = require('node:net');
 const { createHash } = require('node:crypto');
-const { rateLimit } = require('express-rate-limit');
+const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
+
+// Only the HTTP boundary can supply a verified storefront address. Leave
+// Express's transport identity and the tenant/session context untouched.
+const storefrontClients = new WeakMap();
+const setStorefrontClient = (req, address) => storefrontClients.set(req, address);
+const quotaIp = req => storefrontClients.get(req) || req.ip;
+const quotaKey = req => ipKeyGenerator(quotaIp(req));
 
 // One Redis command establishes the anchored window and increments its count.
 // Never retry a command with an unknown outcome or fall back to local counters.
@@ -26,22 +33,27 @@ function checkSeparation(quota, password) {
         (cache.password && decodeURIComponent(cache.password) === password)) throw unavailable();
 }
 
+function quotaSettings() {
+    const parsed = new URL(process.env.SFA_RATE_LIMIT_REDIS_URL);
+    if (parsed.protocol !== 'rediss:' || !parsed.hostname || !parsed.password ||
+        parsed.search || parsed.hash || !/^\/(?:\d+)?$|^$/.test(parsed.pathname)) throw unavailable();
+    const host = parsed.hostname.replace(/^\[|\]$/g, '');
+    const port = parsed.port ? Number(parsed.port) : 6379;
+    const db = Number(parsed.pathname.slice(1));
+    if (!Number.isSafeInteger(db) || port < 1) throw unavailable();
+    const credentials = [decodeURIComponent(parsed.password)];
+    checkSeparation(parsed, credentials[0]);
+    if (parsed.username) credentials.unshift(decodeURIComponent(parsed.username));
+    return { host, port, db, credentials };
+}
+
 let connection;
 let retryAt = 0;
 function client() {
     if (connection) return connection;
     if (Date.now() < retryAt) throw unavailable();
     try {
-        const parsed = new URL(process.env.SFA_RATE_LIMIT_REDIS_URL);
-        if (parsed.protocol !== 'rediss:' || !parsed.hostname || !parsed.password ||
-            parsed.search || parsed.hash || !/^\/(?:\d+)?$|^$/.test(parsed.pathname)) throw unavailable();
-        const host = parsed.hostname.replace(/^\[|\]$/g, '');
-        const port = parsed.port ? Number(parsed.port) : 6379;
-        const db = Number(parsed.pathname.slice(1));
-        if (!Number.isSafeInteger(db) || port < 1) throw unavailable();
-        const credentials = [decodeURIComponent(parsed.password)];
-        checkSeparation(parsed, credentials[0]);
-        if (parsed.username) credentials.unshift(decodeURIComponent(parsed.username));
+        const { host, port, db, credentials } = quotaSettings();
 
         // The driver infers TLS from a case-sensitive URL prefix. Set TLS
         // explicitly and do not accept a best-effort AUTH or SELECT handshake.
@@ -107,7 +119,7 @@ function trafficLimit(scope, options) {
         throw Error('Invalid request quota policy');
     }
     const shared = process.env.NODE_ENV === 'production';
-    return rateLimit({ ...options, ...(shared && { store: new SharedWindow(scope) }) });
+    return rateLimit({ keyGenerator: quotaKey, ...options, ...(shared && { store: new SharedWindow(scope) }) });
 }
 
 // PING alone also succeeds for a read-only or script-denied principal.
@@ -125,4 +137,5 @@ async function quotaReady() {
         return false;
     }
 }
-module.exports = { trafficLimit, SharedWindow, quotaReady };
+module.exports = { trafficLimit, SharedWindow, quotaReady, quotaIp, setStorefrontClient,
+    validateQuotaConfiguration() { quotaSettings(); } };

@@ -18,6 +18,45 @@ const importStorefrontTheme = () => {
     return import(pathToFileURL(path.join(repoRoot, 'ecommerce-storefront/src/lib/theme.js')).href);
 };
 
+function productionRuntime(t) {
+    const saved = { NODE_ENV: process.env.NODE_ENV, VERCEL_ENV: process.env.VERCEL_ENV };
+    t.after(() => {
+        for (const [key, value] of Object.entries(saved)) {
+            if (value === undefined) delete process.env[key];
+            else process.env[key] = value;
+        }
+    });
+    process.env.NODE_ENV = 'production';
+    process.env.VERCEL_ENV = 'production';
+}
+
+test('homepage robots respect runtime restrictions in development, preview and production', async t => {
+    productionRuntime(t);
+    const { resolveStorefrontHomepageSeo, buildNextHomepageMetadata } = await importStorefrontSeo();
+    for (const [runtime, deployment, visible] of [
+        ['development', '', false], ['production', 'preview', false],
+        ['production', 'production', true], ['production', '', true]
+    ]) {
+        process.env.NODE_ENV = runtime;
+        process.env.VERCEL_ENV = deployment;
+        const shop = { shopName: 'Sample', approvalStatus: 'Approved', isActive: true, theme: { seo: {} } };
+        const resolve = (indexing = {}) => resolveStorefrontHomepageSeo({ shop, subdomain: 'sample', host: 'sample.scaleup.codes', indexing });
+        const { robots } = buildNextHomepageMetadata(resolve(), shop);
+        assert.equal(robots.index, visible, runtime + '/' + deployment);
+        assert.equal(robots.follow, visible);
+        assert.equal(robots.googleBot.index, visible);
+        for (const host of ['localhost:3000', 'sample.localhost:13101', '127.0.0.1:13101', '[::1]:13101']) {
+            const local = resolveStorefrontHomepageSeo({ shop, subdomain: 'sample', host });
+            assert.equal(local.robots.index, false, host);
+            assert.equal(local.robots.follow, false, host);
+        }
+        assert.equal(resolve({ platformAllowed: false }).robots.index, false);
+        assert.equal(resolve({ environmentAllowsIndexing: false }).robots.index, false);
+        shop.theme.seo.searchEngineVisibility = false;
+        assert.equal(resolve().robots.index, false);
+    }
+});
+
 test('public product detail lookup supports tenant-safe slug and ObjectId fallback', () => {
     const storeController = read('controllers/storeController.js');
     const getSingleProductBlock = storeController.match(/exports\.getSingleProduct[\s\S]*?exports\.getBatchProducts/)?.[0] || '';
@@ -275,7 +314,8 @@ test('storefront canonical helpers preserve verified custom-domain host exactly'
     assert.equal(tenantMetadata.icons.icon[0].type, 'image/webp');
 });
 
-test('homepage SEO resolver preserves the exact saved title across live metadata and preview', async () => {
+test('homepage SEO resolver preserves the exact saved title across live metadata and preview', async t => {
+    productionRuntime(t);
     const {
         buildHomepageSeoPreview,
         buildNextHomepageMetadata,
@@ -326,7 +366,8 @@ test('homepage SEO resolver preserves the exact saved title across live metadata
     assert.doesNotMatch(metadata.title.absolute, /\| Scaleup$/);
 });
 
-test('homepage SEO fallback, canonical, and preview indexability remain tenant-safe', async () => {
+test('homepage SEO fallback, canonical, and preview indexability remain tenant-safe', async t => {
+    productionRuntime(t);
     const {
         buildHomepageSeoPreview,
         buildNextHomepageMetadata,

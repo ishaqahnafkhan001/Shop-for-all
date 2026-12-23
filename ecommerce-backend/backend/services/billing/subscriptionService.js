@@ -1,12 +1,11 @@
 const Shop = require('../../models/Shop');
 const Subscription = require('../../models/Subscription');
-const VendorPlan = require('../../models/VendorPlan');
 const { randomUUID } = require('node:crypto');
 const { runCriticalGovernanceAction } = require('../platformAuditOutboxService');
 const { PLAN_ORDER, TRIAL_DAYS } = require('../../config/subscriptionPlans');
 const { SUBSCRIPTION_EVENTS, emitSubscriptionEvent } = require('./subscriptionEvents');
 const { termPredicate } = require('./subscriptionAccessResolver');
-const { getPlanSlug, mergePlan } = require('./billingPlanService');
+const { getPlanSlug, requirePurchasablePlan } = require('./billingPlanService');
 
 const GRACE_DAYS = 3;
 const BILLING_SUSPENSION_REASON = 'Billing trial or subscription expired. Payment verification is required.';
@@ -45,17 +44,24 @@ const getCurrentSubscriptionForShop = async (shopId, options = {}) => {
 };
 
 const DEFAULT_TRIAL_PLAN = 'beginner';
-const getPlanIdentity = async (ref, session) => {
-    const key = String(ref || '').trim().toLowerCase();
-    const byId = /^[a-f0-9]{24}$/.test(key);
-    if (!byId && !PLAN_ORDER.includes(key)) throw new Error('Unsupported plan.');
-    const stored = await queryWithSession(VendorPlan.findOne(byId ? { _id: ref } : { slug: key }).lean(), session);
-    if ((byId && !stored) || (stored && (!stored.isActive || !PLAN_ORDER.includes(stored.slug)))) {
-        throw new Error('Plan is unavailable.');
-    }
-    const plan = mergePlan(stored, key);
-    return { ...plan, id: stored?._id || null };
-};
+
+// OTP delivery checks availability without touching sales counters. At
+// enrollment the same checks hold both definitions against edits or retirement.
+async function selectTrialPlans({ selectedPlanSlug = '', selectedPlanId = '' }, session = null) {
+    const invalid = () => Object.assign(new Error('Plan is unavailable.'), { code: 'PLAN_UNAVAILABLE', statusCode: 409 });
+    if (typeof selectedPlanSlug !== 'string' || typeof selectedPlanId !== 'string') throw invalid();
+    const slug = selectedPlanSlug.trim().toLowerCase();
+    const id = selectedPlanId.trim().toLowerCase();
+    if ((slug && !PLAN_ORDER.includes(slug)) || (id && !/^[a-f0-9]{24}$/.test(id))) throw invalid();
+    const fence = session !== null;
+    const effectiveTrialPlan = await requirePurchasablePlan(DEFAULT_TRIAL_PLAN, session, fence);
+    const intendedPlanRef = id || slug || DEFAULT_TRIAL_PLAN;
+    const intendedPlan = intendedPlanRef === DEFAULT_TRIAL_PLAN || intendedPlanRef === String(effectiveTrialPlan._id)
+        ? effectiveTrialPlan
+        : await requirePurchasablePlan(intendedPlanRef, session, fence);
+    if (slug && intendedPlan.slug !== slug) throw invalid();
+    return { effectiveTrialPlan, intendedPlan };
+}
 
 const createTrialForShop = async (shopOrId, options = {}) => {
     const { session, now = new Date() } = options;
@@ -65,25 +71,22 @@ const createTrialForShop = async (shopOrId, options = {}) => {
     const existing = await getCurrentSubscriptionForShop(shop._id, { session });
     if (existing) return existing;
 
-    const intendedPlanRef = options.intendedPlanId ||
-        options.intendedPlanSlug ||
-        options.selectedPlanSlug ||
-        options.intendedPlanName ||
-        shop.plan?.intendedPlanSlug ||
-        shop.plan?.intendedPlanName ||
-        DEFAULT_TRIAL_PLAN;
-    const intendedPlan = await getPlanIdentity(intendedPlanRef, session);
-    const effectiveTrialPlan = await getPlanIdentity(DEFAULT_TRIAL_PLAN, session);
+    if (!session?.inTransaction()) throw new Error('Trial creation requires a transaction.');
+    const { effectiveTrialPlan, intendedPlan } = await selectTrialPlans({
+        selectedPlanSlug: options.selectedPlanSlug || options.intendedPlanSlug ||
+            (options.intendedPlanId ? '' : options.intendedPlanName || shop.plan?.intendedPlanSlug || shop.plan?.intendedPlanName),
+        selectedPlanId: options.intendedPlanId ? String(options.intendedPlanId) : ''
+    }, session);
     const trialPlanDetails = effectiveTrialPlan;
     const savedTrialEnd = shop.plan?.trialEndsAt;
     const trialEndsAt = savedTrialEnd || addDays(now, TRIAL_DAYS);
 
     const [subscription] = await Subscription.create([{
         shopId: shop._id,
-        planId: effectiveTrialPlan.id,
+        planId: effectiveTrialPlan._id,
         activePlanName: effectiveTrialPlan.name,
         activePlanSlug: effectiveTrialPlan.slug,
-        intendedPlanId: intendedPlan.id,
+        intendedPlanId: intendedPlan._id,
         intendedPlanName: intendedPlan.name,
         intendedPlanSlug: intendedPlan.slug,
         status: 'trialing',
@@ -113,24 +116,6 @@ const createTrialForShop = async (shopOrId, options = {}) => {
         ),
         session
     );
-
-    if (!session) {
-        await emitSubscriptionEvent(SUBSCRIPTION_EVENTS.TRIAL_STARTED, {
-            req: options.req || null,
-            shopId: shop._id,
-            subscriptionId: subscription._id,
-            planKey: effectiveTrialPlan.slug,
-            newValue: {
-                status: subscription.status,
-                planKey: effectiveTrialPlan.slug,
-                planName: effectiveTrialPlan.name,
-                trialStartedAt: now,
-                trialEndsAt
-            },
-            affectedResources: ['subscription', 'trial'],
-            metadata: { trialDays: savedTrialEnd ? null : TRIAL_DAYS }
-        });
-    }
 
     return subscription;
 };
@@ -407,7 +392,7 @@ async function applyDeadline(sub, next, { now = new Date(), req = null } = {}) {
             mutate: async session => {
                 const updated = await Subscription.findOneAndUpdate(termPredicate(sub), {
                     $set: changes, $inc: { entitlementVersion: 1, __v: 1 }
-                }, { new: true, session, runValidators: true });
+                }, { returnDocument: 'after', session, runValidators: true });
                 if (!updated) throw Object.assign(new Error('Term changed.'), { code: 'STALE_TERM' });
                 const projected = await Shop.updateOne({ _id: updated.shopId }, {
                     $set: { 'plan.status': next === 'cancelled' ? 'Cancelled' : 'PastDue' }
@@ -447,6 +432,7 @@ module.exports = {
     addDays,
     isBillingSuspension,
     getCurrentSubscriptionForShop,
+    selectTrialPlans,
     createTrialForShop,
     ensureSubscriptionExists,
     activateSubscription,

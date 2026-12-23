@@ -71,12 +71,15 @@ const generateTicketNumber = async () => {
     const counter = await SupportSequence.findOneAndUpdate(
         { key: `support-ticket:${year}` },
         { $inc: { seq: 1 } },
-        { upsert: true, new: true, setDefaultsOnInsert: true }
+        { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
     ).lean();
 
     return `SUP-${year}-${String(counter.seq).padStart(6, '0')}`;
 };
 
+
+const prioritySupportFor = access => access?.isOperational === true &&
+    access.shopOperational === true && access.plan?.prioritySupport === true;
 
 const getPublicTicketFields = (ticket = {}) => ({
     _id: ticket._id,
@@ -86,6 +89,7 @@ const getPublicTicketFields = (ticket = {}) => ({
     subject: ticket.subject,
     description: ticket.description,
     priority: ticket.priority,
+    prioritySupport: ticket.prioritySupport === true,
     status: ticket.status,
     assignedTo: ticket.assignedTo ? {
         name: ticket.assignedTo.fullName || 'Support staff'
@@ -109,6 +113,7 @@ module.exports = {
     normalizeCategory,
     normalizePriority,
     derivePriority,
+    prioritySupportFor,
     buildDiagnostics,
     hashOpaqueToken,
     createOpaqueToken,

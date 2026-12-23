@@ -16,6 +16,7 @@ export default function StorefrontFooter({ subdomain }) {
             subdomain={subdomain}
             cartCount={cartCount}
             shopVerification={settings?.shopVerification}
+            showPlatformBranding={settings?.showPlatformBranding}
             LinkComponent={Link}
         />
     );

@@ -74,7 +74,7 @@ export default function CustomDomainPage() {
         setError('');
         try {
             const response = await API.patch('/store-builder/admin', {
-                customDomain,
+                customDomain: { domain: customDomain.domain },
                 expectedRevision: themeRevision
             });
             const savedShop = response.data?.data || {};
@@ -174,6 +174,7 @@ export default function CustomDomainPage() {
                     setCustomDomain={setCustomDomain}
                     hasUnsavedChanges={hasUnsavedChanges}
                     checkingDomain={checking}
+                    busy={loading || checking || saving}
                     onCheckDomain={checkDomain}
                 />
 

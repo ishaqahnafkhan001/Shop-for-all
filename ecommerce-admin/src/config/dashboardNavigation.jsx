@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { hasStaffPermission } from '../utils/staffPermissions';
 import { hasFeature } from '../utils/featureAccess';
+import { getPlatformHomePath, isPlatformRole } from '../utils/platformAccess';
 
 export const VENDOR_NAVIGATION_VERSION = 'v2';
 
@@ -101,13 +102,30 @@ export const getVendorNavigationStorageKey = (user = {}) => {
 export const filterVendorNavigation = (user = {}) => vendorNavigationGroups
     .map(group => ({
         ...group,
-        items: group.items.filter(item => (
-            (!item.ownerOnly || user?.role === 'VendorAdmin') &&
-            hasStaffPermission(user, item.permission) &&
-            (!item.feature || hasFeature(user, item.feature))
-        ))
+        items: group.items.flatMap(item => {
+            if (item.ownerOnly && user?.role !== 'VendorAdmin') return [];
+            if (!hasStaffPermission(user, item.permission)) return [];
+            // Show an informational link, never the setup controls, when access is restricted.
+            const statuses = user?.planAccess?.featureStatuses;
+            if (item.id === 'custom-domain' && (statuses?.customDomain?.enabled !== true || statuses?.storeBuilder?.enabled !== true)) {
+                return [{ id: 'domain-access', label: 'Custom Domain access', icon: Globe, path: item.path, permission: item.permission }];
+            }
+            if (item.id === 'seo' && !hasFeature(user, 'storeBuilder')) return [];
+            return !item.feature || hasFeature(user, item.feature) ? [item] : [];
+        })
     }))
     .filter(group => group.items.length > 0);
+
+export const getRedirectPath = (user) => {
+    const role = user?.role;
+    if (isPlatformRole(role)) return getPlatformHomePath(user);
+    if (['SupportAgent', 'SupportLead', 'TechnicalSupport'].includes(role)) return '/support';
+    if (role === 'VendorStaff') {
+        // Help & Support is available even when the owner grants no operational pages.
+        return filterVendorNavigation(user)[0]?.items[0]?.path || '/dashboard/support';
+    }
+    return '/dashboard';
+};
 
 export const isNavigationItemActive = (item, pathname) => item.path === '/dashboard'
     ? pathname === item.path

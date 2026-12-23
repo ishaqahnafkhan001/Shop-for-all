@@ -61,18 +61,24 @@ async function verifyRuntime(db) {
     return report;
 }
 
-async function acquire(db, records, release) {
+async function acquire(db, records, release, emptyOnly) {
     const owner = randomUUID();
     const expires = { $add: ['$$NOW', leaseMs] };
     const now = await databaseTime(db);
     try {
         // Upsert races serialize on MongoDB's unique _id. A crashed process
         // may have verified an earlier receipt before releasing its lease.
-        const eligible = chain.filter(stage => stage.version <= release.version).map(stage => stage.checksum);
-        await records.updateOne({
-            _id: lockName, expires: { $type: 'date', $lte: now },
-            $or: [{ checksum: { $in: eligible } }, { checksum: { $exists: false } }]
-        }, [{ $set: { owner, expires, checksum: release.checksum, version: release.version } }], { upsert: true });
+        const claim = { owner, checksum: release.checksum, version: release.version };
+        if (emptyOnly) {
+            // A first start must never take over a previous writer, even an expired one.
+            await records.insertOne({ _id: lockName, ...claim, expires: new Date(now.getTime() + leaseMs) });
+        } else {
+            const eligible = chain.filter(stage => stage.version <= release.version).map(stage => stage.checksum);
+            await records.updateOne({
+                _id: lockName, expires: { $type: 'date', $lte: now },
+                $or: [{ checksum: { $in: eligible } }, { checksum: { $exists: false } }]
+            }, [{ $set: { ...claim, expires } }], { upsert: true });
+        }
     } catch (error) {
         if (error.code === 11000) throw fail('MIGRATION_LOCKED');
         throw error;
@@ -113,18 +119,37 @@ async function acquire(db, records, release) {
     return { renew, checkpoint, releaseLease };
 }
 
-async function migrate(db, { apply = false, resume, afterCreate } = {}) {
+async function requireEmpty(db, lockedRecords) {
+    // An empty collection, a view, or even an incomplete install counts as existing.
+    // Never accept a catalog filtered down to the caller's visible collections.
+    const names = await db.listCollections({}, { nameOnly: true, authorizedCollections: false }).toArray();
+    if (!lockedRecords) {
+        if (names.length !== 0) throw review();
+    } else if (names.length !== 1 || names[0].name !== metadata ||
+        await lockedRecords.findOne({ _id: { $ne: lockName } })) {
+        throw review();
+    }
+}
+
+async function migrate(db, { apply = false, resume, afterCreate, emptyOnly = false } = {}) {
+    if (emptyOnly && resume !== undefined) throw review();
     const release = resume === undefined ? latest : chain.find(r => r.version === resume);
     if (!release) throw fail('INVALID_MIGRATION_TARGET');
     await databaseTime(db);
     const records = metadataCollection(db);
     await checkLedger(records, db.databaseName, release, resume !== undefined);
+    if (emptyOnly) await requireEmpty(db);
     if (!apply) return inspect(db, { preflight: true, release });
-    const lease = await acquire(db, records, release);
+    const lease = await acquire(db, records, release, emptyOnly);
     try {
         // Recheck the complete history after acquiring the exclusive lease.
         await checkLedger(records, db.databaseName, release, resume !== undefined);
         const audit = await inspect(db, { preflight: true, release });
+        if (emptyOnly) {
+            // A second process might have populated the database since the preview.
+            await requireEmpty(db, records);
+            if (audit.blocked.length || audit.retained.length || audit.missing.length !== release.indexCount) throw review();
+        }
         if (audit.blocked.length) {
             // Re-attestation must invalidate an old success if current data
             // violates a precondition, even when every index already exists.

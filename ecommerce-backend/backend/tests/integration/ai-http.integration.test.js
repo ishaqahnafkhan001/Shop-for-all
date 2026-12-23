@@ -24,11 +24,13 @@ test('saved Product history and campaign drafts isolate tenants, compare version
     let calls = 0, requestedSchema, raw = { description: '<script>bad()</script>নীল সুতির পোশাক।', seoTitle: 'পোশাক', seoDescription: 'সুতির পোশাক দেখুন।', imageAlt: 'নীল পোশাক', buyingPrice: 1, stock: 900 };
     t.mock.method(Responses.prototype, 'create', async input => { requestedSchema = input.text.format.schema; calls++; return { status: 'completed', output_text: JSON.stringify(raw) }; });
     const requestId = crypto.randomUUID();
-    const result = await vendor.unsafePost('/api/admin/products/ai/content-suggest', { entityId: productId, title: 'নীল পোশাক', requestedSections: ['description', 'seo', 'imageAlt'], requestId });
+    const result = await vendor.unsafePost('/api/admin/products/ai/content-suggest', { entityId: productId, title: 'নীল পোশাক', requestedSections: ['description', 'seo', 'imageAlt'], requestId, languageHint: 'bn', tone: 'professional' });
     assert.equal(result.status, 200, JSON.stringify(result.body));
     const saved = await vendor.unsafePost('/api/admin/ai/history', { entityId: productId, operationId: requestId });
     assert.equal(saved.status, 200, JSON.stringify(saved.body));
     const historyId = saved.body.data._id;
+    assert.equal(saved.body.data.provenance.language, 'bn');
+    assert.equal(saved.body.data.provenance.tone, 'professional');
     assert.equal(saved.body.data.content.stock, undefined); assert.doesNotMatch(JSON.stringify(saved.body.data), /<script|bad\(\)|buyingPrice/);
     assert.equal((await vendor.unsafePost('/api/admin/ai/history', { entityId: productId, operationId: requestId })).body.data._id, historyId);
     assert.equal((await foreign.get(`/api/admin/ai/history?entityId=${productId}`)).status, 404);
@@ -68,8 +70,15 @@ test('saved Product history and campaign drafts isolate tenants, compare version
     const detail = (await vendor.get(`/api/admin/growth/products/${productId}?range=7`)).body.data;
     raw = { primaryText: 'Review this cotton garment.', headline: 'Cotton garment', description: 'View the details.', callToAction: 'Shop Now' };
     const growthId = crypto.randomUUID();
-    const generated = await vendor.unsafePost('/api/admin/growth/generate-ad-copy', { productId, range: 7, interval: detail.interval, requestId: growthId });
+    const adRequest = { productId, range: 7, interval: detail.interval, requestId: growthId,
+        channel: 'instagram', language: 'en', tone: 'friendly' };
+    const generated = await vendor.unsafePost('/api/admin/growth/generate-ad-copy', adRequest);
     assert.equal(generated.status, 200, JSON.stringify(generated.body));
+    assert.equal(generated.body.data.meta.channel, 'instagram');
+    assert.equal(generated.body.data.meta.tone, 'friendly');
+    const conflict = await vendor.unsafePost('/api/admin/growth/generate-ad-copy', { ...adRequest, channel: 'facebook' });
+    assert.equal(conflict.status, 409);
+    assert.equal(conflict.body.code, 'AI_REQUEST_INPUT_CONFLICT');
     const input = { productId, name: 'Launch draft', operationId: growthId, appliedFields: ['primaryText', 'headline', 'description', 'callToAction'], content: Object.fromEntries(['primaryText', 'headline', 'description', 'callToAction'].map(key => [key, generated.body.data[key]])) };
     const campaign = await vendor.unsafePost('/api/admin/growth/campaign-drafts', input);
     assert.equal(campaign.status, 200, JSON.stringify(campaign.body));
@@ -77,10 +86,13 @@ test('saved Product history and campaign drafts isolate tenants, compare version
     assert.equal((await staff.get(`/api/admin/growth/campaign-drafts?productId=${productId}`)).status, 403);
     assert.equal((await staff.unsafePut(`/api/admin/growth/campaign-drafts/${id}`, { ...input, version: 1 })).status, 403);
     assert.equal(campaign.body.data.evidence.interval.from, detail.interval.from);
+    assert.equal(campaign.body.data.evidence.channel, 'instagram');
+    assert.equal(campaign.body.data.evidence.tone, 'friendly');
     assert.equal(campaign.body.data.provenance.fieldOrigins.headline.source, 'provider');
     const changed = await vendor.unsafePut(`/api/admin/growth/campaign-drafts/${id}`, { ...input, operationId: undefined, version: 1, content: { ...input.content, headline: 'Merchant edited headline' } });
     assert.equal(changed.status, 200, JSON.stringify(changed.body));
     assert.equal(changed.body.data.provenance.fieldOrigins.headline.source, 'manual');
+    assert.equal(changed.body.data.evidence.channel, 'instagram');
     assert.equal((await vendor.unsafePut(`/api/admin/growth/campaign-drafts/${id}`, { ...input, version: 1 })).status, 409);
     assert.equal((await foreign.get(`/api/admin/growth/campaign-drafts?productId=${productId}`)).status, 404);
     assert.equal((await foreign.unsafePut(`/api/admin/growth/campaign-drafts/${id}`, { ...input, version: 2 })).status, 404);

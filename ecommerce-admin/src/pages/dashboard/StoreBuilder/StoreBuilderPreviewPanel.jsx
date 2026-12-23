@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { STOREFRONT_VIEWPORTS } from '@scaleup/storefront-renderer/viewports';
 import { StorefrontPreview } from './StorefrontPreview.jsx';
 import { DeviceSwitcher } from './builderUi.jsx';
 
@@ -27,12 +28,13 @@ export function StoreBuilderPreviewPanel({
     toggleHomepageSectionVisibility
 }) {
     const [previewZoom, setPreviewZoom] = useState('fit');
+    const viewport = STOREFRONT_VIEWPORTS[device] || STOREFRONT_VIEWPORTS.desktop;
 
     return (
         <section id="builder-workspace-preview" tabIndex={-1} aria-label="Storefront preview workspace" className={`${mobileWorkspace === 'preview' ? 'block' : 'hidden'} min-w-0 rounded-lg border border-slate-200 bg-white p-2 shadow-sm sm:p-4 xl:block`}>
             <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                    <h2 className="text-base font-bold text-slate-950">Live preview</h2>
+                    <h2 className="text-base font-bold text-slate-950">Live preview <span className="whitespace-nowrap text-xs font-medium text-slate-500">{viewport.width} × {viewport.height} px</span></h2>
                     <p className="mt-1 text-sm text-slate-500">Select an element in the preview to edit it.</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">

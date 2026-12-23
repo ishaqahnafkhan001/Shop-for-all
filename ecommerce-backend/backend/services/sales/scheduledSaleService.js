@@ -600,7 +600,7 @@ const processScheduledSaleStates = async ({ limit = 50 } = {}) => {
                 $inc: { retryCount: 1 }
             },
             {
-                new: true,
+                returnDocument: 'after',
                 sort: { endsAt: 1, startsAt: 1, createdAt: 1 }
             }
         );

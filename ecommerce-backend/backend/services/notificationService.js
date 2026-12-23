@@ -1,4 +1,5 @@
 'use strict';
+const { createHash } = require('node:crypto');
 const Notification = require('../models/Notification');
 const User = require('../models/User');
 const Account = require('../models/Account');
@@ -59,7 +60,8 @@ const getShopNotificationRecipients = async (shopId, type = 'system') => {
 };
 
 const createNotification = async ({
-    shop_id, recipientUserIds = null, type, title, message, entityType = '', entityId = null, severity = 'info'
+    shop_id, recipientUserIds = null, type, title, message, entityType = '', entityId = null, severity = 'info',
+    sourceJobId = null
 }) => {
     try {
         if (!shop_id || !type || !title || !message) return [];
@@ -72,7 +74,24 @@ const createNotification = async ({
             ...projectNotification({ title, message, type, severity }, user.role)
         }));
         // Zero eligible recipients must never become a broadcast notification.
-        return docs.length ? await Notification.insertMany(docs, { ordered: false }) : [];
+        if (!docs.length) return [];
+        if (!sourceJobId) return await Notification.insertMany(docs, { ordered: false });
+
+        // Retrying the same delivery must not create another inbox row or reset a
+        // recipient's read/deleted state. Separate stock crossings have distinct jobs.
+        const rows = docs.map(doc => new Notification({
+            ...doc,
+            _id: createHash('sha256').update([shop_id, type, sourceJobId, doc.recipient_user_id].join(':'))
+                .digest('hex').slice(0, 24)
+        }));
+        await Notification.bulkWrite(rows.map(row => ({
+            updateOne: {
+                filter: { _id: row._id, shop_id, recipient_user_id: row.recipient_user_id },
+                update: { $setOnInsert: row.toObject() },
+                upsert: true
+            }
+        })));
+        return rows;
     } catch {
         console.error('[Notification] Failed to create notification');
         return [];

@@ -330,7 +330,7 @@ exports.updateReturn = async (req, res) => {
         const request = await ReturnRequest.findOneAndUpdate(
             { _id: req.params.id, shop_id: req.tenantId, isDeleted: false },
             { $set: updates, $inc: { __v: 1 } },
-            { new: true }
+            { returnDocument: 'after' }
         );
 
         if (!request) {

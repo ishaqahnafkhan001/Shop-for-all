@@ -11,8 +11,46 @@ const { createLaunchSafetyContext, createClient, makeCheckoutPayload, addCheckou
 const { verifyActiveFixture, safeEnvironment } = require('../helpers/ownedMongo.cjs');
 const { sms } = require('../helpers/isolatedAcceptance.cjs');
 const Attempt = require('../../models/CheckoutAttempt');
-const { claim, sweep, reconcileClaim, beginCommit } = require('../../services/checkout/checkoutReconciliation');
+const { claim, sweep, reconcileClaim, beginCommit, confirmCommitted } = require('../../services/checkout/checkoutReconciliation');
 const Job = require('../../models/Job');
+
+test('CO-39 concurrent commit markers retain exact tenant, operation, phase, majority and recovery boundaries', async t => {
+    const { data } = await createLaunchSafetyContext(t);
+    const shops = [data.shops.shopA._id, data.shops.shopB._id];
+    const records = Array.from({ length: 7 }, (_, i) => ({
+        _id: randomBytes(32).toString('hex'), shop_id: shops[i % 2],
+        orderId: new Attempt.base.Types.ObjectId(), operationId: randomUUID(), actor: randomUUID(),
+        sessionDigest: randomUUID(), activeSession: randomUUID(), proofUntil: new Date(Date.now() + 60000),
+        version: 1, receipt: { fixture: true }, fingerprint: randomUUID(),
+        state: 'pending', phase: i === 4 ? 'prepared' : 'committing'
+    }));
+    await Attempt.insertMany(records);
+    const mark = (row, changes = {}, order = row.orderId) => confirmCommitted({
+        _id: row._id, shopId: row.shop_id, operationId: row.operationId, ...changes
+    }, { _id: order });
+    const bulk = t.mock.method(Attempt, 'bulkWrite');
+    await Promise.all([mark(records[0]), mark(records[1]), mark(records[2], { shopId: shops[1] }),
+        mark(records[3], { operationId: records[1].operationId }), mark(records[4]),
+        mark(records[5], {}, records[1].orderId)]);
+    assert.equal(bulk.mock.callCount(), 1);
+    const [operations, options] = bulk.mock.calls[0].arguments;
+    assert.equal(operations.length, 6);
+    assert.ok(operations.every(op => op.updateOne && !op.updateOne.upsert));
+    assert.equal(options.writeConcern.w, 'majority');
+    assert.equal(options.timeoutMS, 3500);
+    await mark(records[4]);
+    await mark(records[3], { operationId: records[1].operationId });
+    await assert.rejects(mark(records[2], { operationId: undefined }), /Missing checkout owner/);
+    bulk.mock.mockImplementationOnce(async () => { throw Error('ambiguous response'); });
+    const lost = await Promise.allSettled([mark(records[2]), mark(records[6])]);
+    assert.ok(lost.every(result => result.status === 'rejected'));
+    for (const [i, record] of records.entries()) {
+        const current = await Attempt.findById(record._id).lean();
+        assert.equal(current.state, i < 2 ? 'confirmed' : 'pending');
+        assert.equal(current.phase, i < 2 ? 'committed' : record.phase);
+        assert.equal(current.activeSession, i < 2 ? undefined : record.activeSession);
+    }
+});
 
 async function setup(t) {
     const ctx = await createLaunchSafetyContext(t);

@@ -81,7 +81,7 @@ exports.claimProductSubmission = async (req, res, next) => {
             return res.status(200).json({ success: true, replayed: true, data: product || { _id: receipt.productId, deleted: true } });
         }
         if (receipt.owner !== owner) {
-            receipt = await ProductSubmission.findOneAndUpdate({ ...query, $or: [{ state: 'failed' }, { state: 'processing', fingerprint, leaseUntil: { $lte: new Date() } }] }, { $set: { owner, leaseUntil, fingerprint, state: 'processing' }, $unset: { error: 1, httpStatus: 1 } }, { new: true });
+            receipt = await ProductSubmission.findOneAndUpdate({ ...query, $or: [{ state: 'failed' }, { state: 'processing', fingerprint, leaseUntil: { $lte: new Date() } }] }, { $set: { owner, leaseUntil, fingerprint, state: 'processing' }, $unset: { error: 1, httpStatus: 1 } }, { returnDocument: 'after' });
             if (!receipt) return res.status(409).json({ code: 'SUBMISSION_PROCESSING', error: 'Product is still being saved. Check its status shortly.' });
         }
         req.productSubmission = { _id: receipt._id, shop_id: req.tenantId, actor: req.user._id, owner };

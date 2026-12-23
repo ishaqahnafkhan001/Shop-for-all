@@ -54,7 +54,11 @@ async function destination(shop) {
     return buildStoreBaseUrl(shop, customAllowed);
 }
 
-const createCampaignJob = async ({ shopId, sentBy, type, subject, operationId, message = '', productId = null }) => {
+const createCampaignJob = async ({ shopId, sentBy, type, subject, operationId, message = '', productId = null, scheduledFor = null }) => {
+    if (scheduledFor !== null && (typeof scheduledFor !== 'string' ||
+        !Number.isFinite(Date.parse(scheduledFor)) || new Date(scheduledFor).toISOString() !== scheduledFor)) {
+        throw Object.assign(new Error('Invalid campaign schedule.'), { statusCode: 400 });
+    }
     if (typeof operationId !== 'string' || !/^[a-f0-9-]{36}$/.test(operationId)) {
         throw Object.assign(new Error('A campaign operation ID is required.'), { statusCode: 400 });
     }
@@ -66,7 +70,8 @@ const createCampaignJob = async ({ shopId, sentBy, type, subject, operationId, m
         throw error;
     }
     const inputFingerprint = crypto.createHash('sha256').update(JSON.stringify([
-        String(sentBy), type, cleanSubject, cleanMessage, productId ? String(productId) : null
+        String(sentBy), type, cleanSubject, cleanMessage, productId ? String(productId) : null,
+        ...(scheduledFor ? [scheduledFor] : [])
     ])).digest('hex');
     const replay = async () => {
         const campaign = await CustomerEmailCampaign.findOne({ shopId, operationId }).select('+inputFingerprint');
@@ -83,6 +88,9 @@ const createCampaignJob = async ({ shopId, sentBy, type, subject, operationId, m
     };
     const previous = await replay();
     if (previous) return previous;
+    if (scheduledFor && Date.parse(scheduledFor) <= Date.now()) {
+        throw Object.assign(new Error('Choose a future time for the campaign.'), { statusCode: 400 });
+    }
     const shop = await Shop.findById(shopId).select('shopName subdomain customDomain').lean();
     if (!shop) {
         const error = new Error('Shop not found.');
@@ -130,7 +138,7 @@ const createCampaignJob = async ({ shopId, sentBy, type, subject, operationId, m
     let campaign;
     try {
         campaign = await CustomerEmailCampaign.create({
-            shopId, sentBy, operationId, inputFingerprint, type, subject: cleanSubject, message: cleanMessage,
+            shopId, sentBy, operationId, inputFingerprint, type, scheduledFor, subject: cleanSubject, message: cleanMessage,
             storeName: shop.shopName || 'Store', senderEmail: getFromEmail('admin'), storeBaseUrl,
             productId: product?._id || null, productSnapshot: product,
             recipientCount: customers.length, recipientSnapshotReady: false, status: 'preparing'
@@ -157,7 +165,7 @@ const createCampaignJob = async ({ shopId, sentBy, type, subject, operationId, m
             }, { $set: { recipientSnapshotReady: true, status: 'queued' } }, { session, returnDocument: 'after' });
             if (!ready) throw new Error('Campaign preparation ownership changed.');
             const job = await enqueueJob({
-                queue: 'customer-email', session,
+                queue: 'customer-email', session, runAt: scheduledFor,
                 name: type === 'product' ? 'customers.product_campaign' : 'customers.bulk_email',
                 shop_id: shopId, payload: { campaignId: campaign._id },
                 idempotencyKey: 'customer_email:' + campaign._id, maxAttempts: 10
@@ -170,6 +178,31 @@ const createCampaignJob = async ({ shopId, sentBy, type, subject, operationId, m
         throw error;
     }
 };
+
+// The worker claims the same Job document. A claim and a cancellation cannot
+// both commit. Never describe a handoff to a provider as reversible.
+async function cancelCampaign({ shopId, campaignId, actor }) {
+    const unavailable = () => Object.assign(new Error('The campaign is no longer waiting to send.'), { statusCode: 409 });
+    return CustomerEmailCampaign.db.transaction(async session => {
+        const filter = { _id: campaignId, shopId, ...(actor.role === 'VendorAdmin' ? {} : { sentBy: actor._id }) };
+        const campaign = await CustomerEmailCampaign.findOne(filter).session(session);
+        if (!campaign) throw Object.assign(new Error('Campaign not found.'), { statusCode: 404 });
+        if (campaign.status === 'cancelled') return false;
+        if (campaign.status !== 'queued' || !campaign.recipientSnapshotReady) throw unavailable();
+        const job = await Job.updateOne({
+            shop_id: shopId, queue: 'customer-email', idempotencyKey: 'customer_email:' + campaignId,
+            status: 'queued', attempts: 0
+        }, { $set: { status: 'cancelled', cancelledAt: new Date(), cancellationReason: 'Cancelled by merchant' } }, { session });
+        if (!job.modifiedCount) throw unavailable();
+        const recipients = await CustomerEmailRecipient.updateMany({
+            campaignId, shopId, status: 'queued', attempts: 0
+        }, { $set: { status: 'cancelled' } }, { session });
+        if (recipients.modifiedCount !== campaign.recipientCount) throw unavailable();
+        campaign.status = 'cancelled';
+        await campaign.save({ session });
+        return true;
+    }, { writeConcern: { w: 'majority' } });
+}
 
 const buildRecipientHtml = (campaign, recipient) => {
     const html = campaign.type === 'product'
@@ -309,10 +342,11 @@ const processCustomerEmailCampaignJob = async (job) => {
         return { cancelled: true, reason: 'Customer email campaigns are not included in the current plan.' };
     }
     if (!['queued', 'sending'].includes(campaign.status)) return { cancelled: true, reason: 'Campaign no longer active.' };
-    await CustomerEmailCampaign.updateOne(
+    const started = await CustomerEmailCampaign.updateOne(
         { _id: campaign._id, shopId: job.shop_id, status: 'queued' },
         { $set: { status: 'sending', lastError: '' } }
     );
+    if (campaign.status === 'queued' && !started.modifiedCount) return { cancelled: true, reason: 'Campaign state changed.' };
 
     const now = new Date();
     const rows = await CustomerEmailRecipient.find({
@@ -443,7 +477,7 @@ const recoverStaleCampaignQueueing = async ({ limit = 20 } = {}) => {
 };
 
 module.exports = {
-    buildStoreBaseUrl, createCampaignJob, processCustomerEmailCampaignJob,
+    buildStoreBaseUrl, createCampaignJob, cancelCampaign, processCustomerEmailCampaignJob,
     refreshCampaignCounts, customerQuery, claimRecipient, classifySendError,
     recoverStaleCampaignQueueing
 };

@@ -15,6 +15,7 @@ const { createOrderSchema, updateOrderStatusSchema } = require('../validations/o
 const InventoryLog = require('../models/InventoryLog');
 const Shop = require('../models/Shop'); // Make sure to import your Shop model
 const { logAudit } = require('../services/auditLogService');
+const { attachHistoricalStatus } = require('../services/orders/orderHistoryService');
 const { decrementCheckoutStock } = require('../services/inventoryStockService');
 const ConsentLog = require('../models/ConsentLog');
 const { recordCheckoutMarketingConsent } = require('../services/marketing/marketingPreferenceService');
@@ -29,6 +30,7 @@ const {
     getShopOrdersPage
 } = require('../services/orders/orderQueryService');
 const {
+    appendStatus,
     buildStatusUpdate,
     shouldBlockStatusUpdateForStockRestoration
 } = require('../services/orders/orderStatusService');
@@ -294,11 +296,8 @@ exports.getShopOrders = async (req, res) => {
             }
         });
 
-        res.status(200).json({
-            success: true,
-            data: orders,
-            pagination
-        });
+        await attachHistoricalStatus(req, orders);
+        res.status(200).json({ success: true, data: orders, pagination });
 
     } catch (err) {
         logger.error('order_list_failed', { requestId: req.id, error: err });
@@ -347,9 +346,10 @@ exports.updateOrderStatus = async (req, res) => {
             }
             assertFulfillment(previousOrder, status);
             const update = { ...buildStatusUpdate(status), ...await shippingTransition(previousOrder, status, session) };
+            if (status !== previousOrder.status) update.timeline = appendStatus(previousOrder.status, status);
             if (update['shipping.deliveredAt']) update['shipping.deliveredAt'] = { $ifNull: ['$shipping.deliveredAt', update['shipping.deliveredAt']] };
             order = await Order.findOneAndUpdate({ _id: req.params.id, shop_id: shopId, isDeleted: false },
-                [{ $set: update }], { new: true, updatePipeline: true, session });
+                [{ $set: update }], { returnDocument: 'after', updatePipeline: true, session });
             if (status === 'Delivered') {
                 await ensureDeliveryFact(order, session, previousOrder.shipping?.deliveredAt ? 'existing_delivery_record' : 'delivery_transition');
                 await order.save({ session });

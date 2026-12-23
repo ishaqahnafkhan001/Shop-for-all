@@ -6,7 +6,7 @@ const cache = require('../services/cacheService');
 const { businessPeriod, topProductsFor, getLowStockRows, getRevenueAnalyticsData } = require('../services/orders/orderAnalyticsService');
 const { getSalesReport } = require('../services/orders/salesReportService');
 const { enqueueLowStockAlertFromStockChange } = require('../services/inventoryLowStockAlertService');
-const { stockSnapshot, stockCondition, reviewRequired, assertAggregateAfterCredit } = require('../services/inventoryQuantity');
+const { stockSnapshot, stockCondition, reviewRequired, assertAggregateAfterCredit, manualAdjustmentFilter } = require('../services/inventoryQuantity');
 
 
 /**
@@ -189,7 +189,7 @@ exports.getStockAdjustments = async (req, res) => {
 
         const { from, to } = businessPeriod(req.query);
         const data = await InventoryLog.aggregate([
-            { $match: { shop_id: shopId, type: 'MANUAL', createdAt: { $gte: from, $lt: to } } },
+            { $match: { shop_id: shopId, ...manualAdjustmentFilter(), createdAt: { $gte: from, $lt: to } } },
             {
                 $group: {
                     _id: '$productId',

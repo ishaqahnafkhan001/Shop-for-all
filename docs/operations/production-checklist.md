@@ -1,17 +1,29 @@
 # Production Checklist
 
-## Before Deploy
+**Production BLOCKED.** A local build, a synthetic rehearsal or a green health probe cannot authorize release. Obtain independent acceptance on the exact candidate and close the [mandatory holds](../remediation/batch-11/01-HOLD-REVIEW.md). Keep the existing deployment isolated from these checks.
 
-- Confirm all production environment variables are present.
-- Confirm `JWT_SECRET`, `CSRF_SECRET`, `REGISTRATION_OTP_SECRET`, `SMS_OTP_SECRET`, `PASSWORD_RESET_SECRET`, `ORDER_ACCESS_TOKEN_SECRET`, `STOREFRONT_PROXY_SECRET`, Cloudinary secrets, mail provider keys, and courier credentials are present and not committed.
-- Configure `EMAIL_USER=confirmation@scaleup.codes` with `EMAIL_PASS` (or a verified Resend sender) for registration confirmations.
-- Configure `SUPER_ADMIN_EMAIL` so new-shop registrations and subscription payment submissions notify the platform owner.
-- Confirm `ADMIN_APP_URL` and `PLATFORM_ROOT_DOMAIN` generate the correct links in vendor welcome email/SMS messages.
-- Run backend tests.
-- Run admin lint/build.
-- Run storefront lint/build.
-- Confirm MongoDB backups are enabled.
-- Confirm Cloudinary account access and billing are healthy.
+## Prepare a candidate
+
+Run `npm run check:release` from the backend in a private environment with the proposed production configuration. It checks configuration locally without connecting to any service. Fix each error and keep optional features closed until their warnings and independent checks are resolved. The API health endpoints check database and quota availability. They do not test provider delivery, the worker, tenant data, or checkout. Production startup separately validates signing and guest recovery keys.
+
+1. Freeze the proposed source, lockfiles, runtime versions and service descriptors. Confirm every imported file is included. Require a protected CI run with backend unit, disposable MongoDB, index, browser and recovery suites, both frontend builds and lint, and the operator evidence in the [staging checklist](../remediation/batch-11/05-OPERATOR-EVIDENCE.md).
+2. Compare deployed settings privately against the [API and worker](../../ecommerce-backend/backend/.env.example), [admin](../../ecommerce-admin/.env.example) and [Next](../../ecommerce-storefront/.env.example) examples. These are development placeholders. Never copy development logins, keys, loopback addresses, mock flags or local startup exceptions into production.
+3. Set `NODE_ENV=production` for both backend services. Check actual HTTPS host forwarding, shared quota capacity and the separate service probes in the [Railway runbook](railway-backend-deployment.md). Match public URLs across builds and runtime. Rebuild both frontends after public settings change. Keep private settings outside all browser bundles.
+
+## Check credentials and feature dependencies
+
+- Keep independent JSON key rings for sessions (`SFA_SESSION_KEYS`), proofs (`SFA_PROOF_KEYS`), guest recovery (`SFA_CHECKOUT_KEYS`), private files (`SFA_ASSET_KEYS`) and merchant integrations (`SFA_COURIER_KEYS`). Each ring identifies an active key and retains up to three prior keys. Each value is 64 lowercase hexadecimal characters. Preserve historical key IDs and material. Prove old records remain readable on an authorized restore before retiring any key.
+- Set independent `CSRF_SECRET` and `STOREFRONT_PROXY_SECRET` values of at least 32 bytes. Match the proxy key between API and Next server. Use the [edge attribution procedure](storefront-quota-attribution.md) before opting into a separate ingress signature.
+- Confirm registration, reset, order and welcome senders, `SUPER_ADMIN_EMAIL` or `PLATFORM_OWNER_EMAIL`, `SUPPORT_EMAIL`, working SMS credentials, `SMS_MOCK_MODE=false`, signed Resend webhook delivery where enabled, and retained marketing unsubscribe keys. Run `npm run check:notifications` with production-mode settings. Follow the [delivery procedure](../../ecommerce-backend/backend/docs/operations/notification-delivery-cutover.md). Test approved destinations only.
+- Keep new customer orders COD-only. Delivery is independent of collection. Use separate `COD_EVIDENCE_KEYS` and a stable `COD_EVIDENCE_DEDUP_KEY`. Preserve any required historical key. Only the authorized issuer may provision `COD_FINANCE_GRANTS` for two distinct verified platform actors with recent authentication and private evidence. Require independent review of mismatches. The production evidence verifier is disabled. No grant or configuration permits bypassing it.
+- Confirm media storage, privacy, scanning, retention and revocation. Keep live carriers, outbound campaigns, paid AI and historical processing closed until individually qualified. Paid AI requires the [accounting cutover](ai-accounting-cutover.md) and an independently approved cumulative spending policy.
+
+## Rehearse the data upgrade
+
+1. Follow the [cutover runbook](../remediation/batch-08/10-MIGRATION-AND-CUTOVER-RUNBOOK.md) and [restore procedure](backup-restore.md). Verify an isolated restore, a writable replica-set primary with snapshot transactions, matching database identity and a complete inventory of writers. Stop competing writers before an approved change. Production startup never initializes an empty database.
+2. From the backend package, use dedicated inspection credentials and explicit `SFA_MIGRATION_URI` and `SFA_MIGRATION_DATABASE` for `npm run migrate:schema -- --dry-run`. Read every missing, blocked, retained and expiry finding even on exit zero. Escalate unresolved identities for individual review. Only a separately authorized migration principal may apply the reviewed version.
+3. Verify `010-checkout-fences`, the database-bound verified receipt, all 448 secondary indexes across 80 collections, no writer lease and all 64 slots per enrolled plan at the proper revision. Check API and worker logins separately with runtime-only privileges. Keep inspection, migration and runtime grants separate.
+4. Inspect `npm run sync:plans -- --dry-run` on the approved replica. Check stored prices, entitlements, positive integer revisions, active BDT Beginner and every intended offering through `/api/public/plans`. Inspect subscription IDs and slugs together. Plan synchronization can change existing terms and leaves missing legacy revisions or links unresolved. Require a reviewed repair before enabling signup or sales.
 
 ## First Super Admin on a fresh database
 
@@ -19,25 +31,12 @@ Open an interactive terminal in the deployed backend service and run `npm run bo
 
 Sign in on the production admin site's `/login` page. To add another administrator, use **Roles & Permissions → Invite a Super Admin**. The bootstrap command stops if a Super Admin already exists, including a suspended or legacy Super Admin.
 
-## Health Checks
+## Qualify on authorized staging
 
-- API: `GET /api/health`
-- Admin app loads and can log in.
-- Storefront loads for an active tenant.
-- Store Builder saves and storefront reflects changes.
-- Checkout creates an order.
-- Mail provider can send OTP and order emails.
-- Pathao sync worker is running if courier sync is enabled.
-
-## Runtime Processes
-
-- Web API: `npm start`
-- Worker: `npm run worker`
-- Analytics rollup: `npm run rollup:analytics`
+- Check API `/api/health` and `/api/ready`, worker `/ready`, and API `/api/worker-ready`. Observe real queue completion, age, held jobs, service loss and recovery. Prevent unreviewed jobs from being claimed.
+- Verify signup, CSRF, OTP, login and session recovery across tenant and admin domains. Confirm one trial, one membership, working first listing, publication, checkout, order status and cancellation. Reconcile receipts, stock, discounts and totals in paisa. Verify replay after an interrupted reply creates no duplicate order. Repeat the concurrent checkout qualification at 100 submissions with all existing stop conditions.
+- Record independent witnesses, revision, protected artifact references, results and rollback timing. Production checks stay non-mutating. Never use live accounts, customer data or provider spending for a synthetic test.
 
 ## Rollback
 
-- Keep the last known good deployment available.
-- Roll back app code first.
-- Roll back database migrations only with a tested restore plan.
-- Do not delete legacy NID URLs automatically; private NID migration is lazy and reversible.
+Close ingress, drain writers and preserve accepted orders, unresolved provider actions, queue history and keys. Retain schema 010 and complete plan guards. Only switch to a rehearsed compatible build that observes these same guards, receipts and key versions. If none exists, keep maintenance mode and qualify a forward fix. Never restart a pre-010 writer, downgrade the schema, fabricate a migration receipt or retry an unknown payment or delivery.

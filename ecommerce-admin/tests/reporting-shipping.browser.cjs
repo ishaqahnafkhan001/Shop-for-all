@@ -95,7 +95,19 @@ test('report pages reconcile, handle failed requests, save merchant rates and qu
     assert.equal((await Product.findById(ctx.data.products.productA.product._id)).variants[0].stock, initialStock);
     assert.equal((await ReturnRequest.findById(request._id)).refund.shippingAmount, 80);
     assert.equal(await FinancialFact.countDocuments({ order_id: orderA._id }), 3);
+    let cityRequests = 0;
+    await page.route('**/admin/pathao/cities', async route => {
+        cityRequests++;
+        await route.fulfill({ status: 503, json: { error: 'Offline fixture' } });
+    });
     await page.goto(`${adminOrigin}/dashboard/shipping`);
+    const createPickup = page.getByRole('button', { name: 'Create Pathao Shop', exact: true });
+    await createPickup.first().waitFor();
+    assert.equal(cityRequests, 0);
+    await createPickup.first().click();
+    await page.getByRole('button', { name: 'Retry locations' }).waitFor();
+    assert.ok(cityRequests > 0);
+    assert.equal(await createPickup.last().isDisabled(), true);
     await page.getByLabel('Base district').selectOption('Chattogram');
     await page.getByLabel('Inside Chattogram (৳)').fill('60');
     await page.getByLabel('Outside Chattogram (৳)').fill('150');

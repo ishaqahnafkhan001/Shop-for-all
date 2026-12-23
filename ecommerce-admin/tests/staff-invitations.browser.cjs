@@ -59,4 +59,29 @@ test('merchant invites, recipient enrolls on mobile and a grant edit invalidates
     await card.getByRole('checkbox', { name:'Products', exact:true, checked:false }).waitFor();
     assert.equal(await box.isChecked(), false);
     assert.equal(await access(), 401);
+
+    // The restricted account can use Overview. Neither login nor the denial
+    // recovery link should route it straight back into Products.
+    const limited = await (await browser.newContext()).newPage();
+    const countReads = [];
+    limited.on('request', request => {
+        if (request.url().endsWith('/admin/notifications/unread-count')) countReads.push(request.method());
+    });
+    await limited.goto(origin + '/login');
+    await limited.getByLabel('Email Address').fill(email);
+    await limited.locator('input[type=password]').first().fill(password);
+    await limited.getByRole('button', { name: 'Sign In', exact: true }).click();
+    await limited.waitForURL(origin + '/dashboard');
+    await limited.goto(origin + '/dashboard/products');
+    await limited.getByRole('heading', { name: 'Access not available' }).waitFor();
+    assert.equal(await limited.getByRole('button', { name: /^Notifications/ }).count(), 0);
+    await limited.getByRole('link', { name: 'Back to dashboard' }).click();
+    await limited.waitForURL(origin + '/dashboard');
+    assert.deepEqual(countReads, []);
+
+    // A previous merchant's valid API cookie cannot silently choose the workspace
+    // when returning from the separate registration origin.
+    await page.goto(origin + '/login?signup=created');
+    await page.getByLabel('Email Address').waitFor();
+    await page.getByText(/Sign in with your new merchant account/).waitFor();
 });

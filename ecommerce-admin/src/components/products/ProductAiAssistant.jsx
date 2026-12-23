@@ -10,6 +10,7 @@ import { normalizeSellingPointRows } from '../../utils/productContentRows.js';
 import { useAiOperation } from '../../hooks/useAiOperation.js';
 import { useAiUndo } from '../../hooks/useAiUndo.js';
 import AiOperationStatus, { AiFieldComparison } from '../ai/AiOperationStatus.jsx';
+import AiWritingOptions from '../ai/AiWritingOptions.jsx';
 import { aiSourceLabel } from '../../utils/aiSourceLabel.js';
 import { optimizeProductImages } from '../../utils/optimizeProductImages.js';
 
@@ -319,7 +320,8 @@ const ProductAiAssistant = ({
 
     const imagesForStatus = [...new Set((getImages?.() || [getFirstImage?.()]).filter(Boolean))].slice(0, 3);
     const firstImageForStatus = imagesForStatus[0];
-    const operationInput = { formData, webSearchEnabled, variants: getVariants?.() || [], images: imagesForStatus };
+    const [writing, setWriting] = useState({ language: 'auto', tone: 'auto' });
+    const operationInput = { formData, webSearchEnabled, writing, variants: getVariants?.() || [], images: imagesForStatus };
     const operation = useAiOperation({ feature: 'product.content', entity: entityId, input: operationInput });
     const undo = useAiUndo(entityId, formData, setFormData);
     const hasImage = Boolean(firstImageForStatus);
@@ -350,7 +352,8 @@ const ProductAiAssistant = ({
         data.append('notesVisibility', 'public');
         data.append('entityId', entityId);
         data.append('entityRevision', formData.updatedAt || '');
-        data.append('languageHint', 'auto');
+        data.append('languageHint', writing.language);
+        data.append('tone', writing.tone);
         data.append('requestedSections', JSON.stringify(sections));
 
         const imageOrder = [];
@@ -429,6 +432,7 @@ const ProductAiAssistant = ({
             }} />
             {historyReview && <p className="text-xs text-amber-800">{historyReview.stale ? 'The saved product changed since generation. Compare every field before Apply.' : 'Comparing against the current saved product.'} Current saved version: {historyReview.currentVersion}</p>}
             <AiOperationStatus operation={operation} onRetry={async () => receiveSuggestion(await operation.retry())} onUndo={undo.undo} />
+            <AiWritingOptions value={writing} onChange={setWriting} disabled={operation.loading} />
             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0">
                     <p className="text-sm font-black text-slate-950">AI content helper</p>

@@ -124,6 +124,7 @@ test('live bootstrap fetches Collection and CollectionShowcase selections outsid
         '../services/sales/scheduledSaleService': { applyScheduledSalesToProducts: async ({ products }) => products },
         '../services/publicProductSerializer': serializer,
         '../services/categories/categoryService': require('../services/categories/categoryService'),
+        '../services/products/storefrontCatalogService': { getStorefrontCatalogPage: async () => ({ products: [], total: 0 }) },
         '../services/products/productQueryService': { normalizeSearchText: value => value || '' },
         '../utils/pagination': { buildPagination },
     });

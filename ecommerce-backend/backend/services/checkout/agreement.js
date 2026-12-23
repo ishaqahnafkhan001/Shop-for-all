@@ -50,6 +50,7 @@ async function priceLines({ items, shopId, session, admission, checkDeadline = (
     validateCart(items);
     const catalog = await checkoutCatalog({ items, shopId, session, checkDeadline });
     const { byId, lines, saleContext } = catalog;
+    const checkSales = admission.scheduledSales && !admission.noScheduledSales?.(shopId, session);
     const promotionItems = [], orderItems = [], revisions = [];
     const demand = new Map();
     let subtotalPaisa = 0;
@@ -69,7 +70,7 @@ async function priceLines({ items, shopId, session, admission, checkDeadline = (
         const required = (demand.get(key) || 0) + item.quantity;
         if (required > sellableStock(variant)) throw fault('OUT_OF_STOCK');
         demand.set(key, required);
-        const winner = admission.scheduledSales && await getScheduledSaleLinePrice({
+        const winner = checkSales && await getScheduledSaleLinePrice({
             admission, saleContext, shopId, product, variant, session
         });
         const line = buildOrderLineItem({ product, variant, item, unitPriceOverride: winner?.unitPrice,

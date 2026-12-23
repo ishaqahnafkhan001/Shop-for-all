@@ -92,6 +92,7 @@ export default function CartPage() {
 
     return <StorefrontPresentationRuntime><CartView {...{
         presentationVariant: getStorefrontPresentationVariant(theme),
+        catalogEnabled: theme?.allProducts?.isEnabled !== false,
         cartItems, removeFromCart, updateQuantity, subtotal, shipping, totalSavings, total, getCartImageUrl,
         promoCode, setPromoCode, promoFeedback, handleApplyPromo, recommendationsLoading, recommendations,
         themedProductCard, productActions,

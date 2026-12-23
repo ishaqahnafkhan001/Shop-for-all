@@ -122,10 +122,15 @@ const OrderList = () => {
     }, []);
 
     const onShipmentConflict = (orderId, code) => {
-        setShipmentNotice(code === 'SHIPMENT_CONFLICT'
-            ? 'Another courier request already exists for this order. Check the recorded shipment before taking further action.'
-            : code === 'ORDER_CANCEL_NOT_ALLOWED' ? 'The order cannot be cancelled. Review its current status and inventory.'
-                : shipmentReviewNotice);
+        let notice = shipmentReviewNotice;
+        if (code === 'SHIPMENT_UNAVAILABLE') {
+            notice = 'Courier dispatch is unavailable. No new shipment was queued. Check the current order status before arranging delivery.';
+        } else if (code === 'SHIPMENT_CONFLICT') {
+            notice = 'Another courier request already exists for this order. Check the recorded shipment before taking further action.';
+        } else if (code === 'ORDER_CANCEL_NOT_ALLOWED') {
+            notice = 'The order cannot be cancelled. Review its current status and inventory.';
+        }
+        setShipmentNotice(notice);
         // Disable actions on stale rows even if the authoritative refresh fails.
         setOrders(previous => previous.map(row => row._id === orderId
             ? { ...row, shipmentState: 'reconciliation_required' } : row));
@@ -166,6 +171,9 @@ const OrderList = () => {
                 setOrders((previous) => previous.map((order) => (
                     order._id === orderId ? data.data : order
                 )));
+                // Only the scoped list includes eligible historical activity.
+                // Refresh it before unlocking details for this order.
+                await fetchOrders(pagination.page);
             }
 
             if (data.outcome === 'already_completed') toast('Order already ' + newStatus);

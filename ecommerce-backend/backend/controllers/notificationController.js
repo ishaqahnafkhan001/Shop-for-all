@@ -65,7 +65,7 @@ exports.markNotificationRead = async (req, res) => {
                 ...getRecipientQuery(req)
             },
             { $set: { readAt: new Date() } },
-            { new: true }
+            { returnDocument: 'after' }
         );
 
         if (!notification) {
@@ -107,7 +107,7 @@ exports.deleteNotification = async (req, res) => {
                 ...getRecipientQuery(req)
             },
             { $set: { isDeleted: true } },
-            { new: true }
+            { returnDocument: 'after' }
         );
 
         if (!notification) {

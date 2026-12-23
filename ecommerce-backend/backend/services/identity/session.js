@@ -103,4 +103,7 @@ async function resolve(token, tenant) {
         shop_id: user.shop_id, permissions: grant?.permissions || {} };
 }
 
-module.exports = { linked, accessible, platformIdentity, staffGrant, sign, verify, resolve, claims };
+const staffPermissionsFor = (role, permissions) =>
+    role === 'VendorStaff' ? { permissions: permissions || {} } : {};
+
+module.exports = { linked, accessible, platformIdentity, staffGrant, staffPermissionsFor, sign, verify, resolve, claims };

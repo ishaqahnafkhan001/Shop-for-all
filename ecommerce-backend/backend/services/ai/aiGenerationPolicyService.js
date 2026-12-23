@@ -46,7 +46,8 @@ const beginAiGeneration = async ({ req, feature }) => {
     const entityId = feature === 'growth.ad_planning' ? req.body?.productId : feature === 'product.content' && req.body?.entityId !== 'new-product' ? req.body?.entityId : null;
     const entity = entityId ? await require('./aiEntityService').ownedProduct(req.tenantId, entityId) : null;
     const entityVersion = entity?.updatedAt ? new Date(entity.updatedAt).toISOString() : '';
-    const preferences = effectivePreferences(await getPreferences(req.tenantId), req.body?.language || req.body?.languageHint);
+    const tone = ['product.content', 'growth.ad_planning'].includes(feature) ? req.body?.tone : undefined;
+    const preferences = effectivePreferences(await getPreferences(req.tenantId), req.body?.language || req.body?.languageHint, tone);
     const { start, end } = getUtcWeekWindow();
     let record;
     try {

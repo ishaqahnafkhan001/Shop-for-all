@@ -16,7 +16,10 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import API from '../../api/api';
+import { notificationsChanged, watchNotificationChanges } from '../../utils/notificationUpdates';
 import { hasFeature } from '../../utils/featureAccess';
+import { hasStaffPermission } from '../../utils/staffPermissions';
+import { liveStoreUrl as buildLiveStoreUrl } from '../../utils/liveStoreUrl';
 
 const NOTIFICATION_REFRESH_MS = 60_000;
 const RECENT_NOTIFICATION_LIMIT = 5;
@@ -55,20 +58,6 @@ const formatNotificationDate = (value) => {
         hour: 'numeric',
         minute: '2-digit'
     });
-};
-
-const buildLiveStoreUrl = (user) => {
-    const subdomain = user?.shop?.subdomain || user?.subdomain || 'demo';
-
-    let baseDomain = import.meta.env.VITE_API_DOMAIN || 'localhost:3000';
-    baseDomain = String(baseDomain)
-        .trim()
-        .replace(/^https?:\/\//, '')
-        .replace(/\/+$/, '');
-
-    const protocol = baseDomain.includes('localhost') ? 'http://' : 'https://';
-
-    return `${protocol}${subdomain}.${baseDomain}`;
 };
 
 const IconButton = ({
@@ -354,14 +343,17 @@ const TopbarNotifications = () => {
 
     useEffect(() => {
         let active = true;
+        let sequence = 0;
         const loadUnreadCount = async () => {
+            const request = ++sequence;
             try {
                 const { data } = await API.get('/admin/notifications/unread-count');
-                if (active) setUnreadCount(Number(data.data?.count || 0));
+                if (active && request === sequence) setUnreadCount(Number(data.data?.count || 0));
             } catch {
-                if (active) setUnreadCount(0);
+                // Keep the last verified value until the next refresh.
             }
         };
+        const stopWatching = watchNotificationChanges(loadUnreadCount);
 
         const scheduleAfterPaint = window.requestIdleCallback
             ? (callback) => window.requestIdleCallback(callback)
@@ -372,13 +364,13 @@ const TopbarNotifications = () => {
             : (handle) => window.clearTimeout(handle);
 
         const initialHandle = scheduleAfterPaint(loadUnreadCount);
-        const intervalHandle = window.setInterval(
-            loadUnreadCount,
-            NOTIFICATION_REFRESH_MS
-        );
+        const intervalHandle = window.setInterval(notificationsChanged, NOTIFICATION_REFRESH_MS);
+        window.addEventListener('focus', notificationsChanged);
 
         return () => {
             active = false;
+            stopWatching();
+            window.removeEventListener('focus', notificationsChanged);
             cancelAfterPaint(initialHandle);
             window.clearInterval(intervalHandle);
         };
@@ -444,7 +436,7 @@ const TopbarNotifications = () => {
                 )
             );
 
-            setUnreadCount((current) => Math.max(0, current - 1));
+            notificationsChanged();
         } catch {
             // The full notifications page can recover if this quick action fails.
         }
@@ -505,10 +497,10 @@ const Topbar = ({ onOpenMenu, menuButton, menuOpen }) => {
 
     const isVendorUser = ['VendorAdmin', 'VendorStaff'].includes(user?.role);
     const notificationsAvailable =
-        isVendorUser && hasFeature(user, 'notifications');
+        isVendorUser && hasStaffPermission(user, 'notifications') && hasFeature(user, 'notifications');
 
     const liveStoreUrl = useMemo(
-        () => buildLiveStoreUrl(user),
+        () => buildLiveStoreUrl(user?.shop?.subdomain || user?.subdomain),
         [user]
     );
 
@@ -548,7 +540,7 @@ const Topbar = ({ onOpenMenu, menuButton, menuOpen }) => {
                 </div>
 
                 <div className="flex shrink-0 items-center gap-1 sm:gap-2">
-                    {isVendorUser && (
+                    {isVendorUser && liveStoreUrl && (
                         <LiveStoreButton href={liveStoreUrl} />
                     )}
 

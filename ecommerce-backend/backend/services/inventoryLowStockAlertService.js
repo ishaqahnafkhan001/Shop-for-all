@@ -327,6 +327,7 @@ const processLowStockAlertJob = async (job) => {
     await createNotification({
         shop_id: job.shop_id,
         type: 'inventory',
+        sourceJobId: job._id,
         title,
         message,
         entityType: 'Product',

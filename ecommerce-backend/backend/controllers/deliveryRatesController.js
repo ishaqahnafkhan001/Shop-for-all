@@ -12,7 +12,7 @@ exports.saveRates = async (req, res) => {
     try {
         const next = normalizeSettings(req.body);
         const versionMatch = req.body.version === 0 ? { $or: [{ 'deliveryRates.version': 0 }, { 'deliveryRates.version': { $exists: false } }] } : { 'deliveryRates.version': req.body.version };
-        const shop = await Shop.findOneAndUpdate({ _id: req.tenantId, ...versionMatch }, { $set: { deliveryRates: next } }, { new: true, runValidators: true }).select('deliveryRates').lean();
+        const shop = await Shop.findOneAndUpdate({ _id: req.tenantId, ...versionMatch }, { $set: { deliveryRates: next } }, { returnDocument: 'after', runValidators: true }).select('deliveryRates').lean();
         if (!shop) return res.status(409).json({ success: false, error: 'Delivery settings changed. Reload before saving.' });
         await logAudit({ req, shop_id: req.tenantId, action: 'shipping.delivery_rates.updated', entityType: 'Shop', entityId: req.tenantId, after: next });
         res.json({ success: true, data: { ...settingsFor(shop), districts } });

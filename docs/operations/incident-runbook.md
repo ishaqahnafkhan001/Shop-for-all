@@ -13,20 +13,20 @@
 1. Confirm provider status.
 2. Stop non-essential workers if they add load.
 3. Preserve logs and request IDs.
-4. Restore from latest verified backup only after confirming data loss.
+4. Use the [isolated recovery procedure](backup-restore.md). Preserve the failed target and reconcile all commitments before any switch.
 
 ## Email Failure
 
 1. Check provider status and env variables.
 2. Verify OTP/password-reset direct mail first.
 3. Check queued vendor notification jobs.
-4. Re-run failed jobs after provider recovery.
+4. Reconcile the provider handoff, consent and duplicate window. Hold ambiguous outcomes. Retry only a confirmed eligible failure through the guarded workflow.
 
 ## Courier Failure
 
 1. Check Pathao credentials and provider status.
-2. Confirm `pathaoSyncStatus` on affected orders.
-3. Retry failed courier jobs from the worker once the provider is healthy.
+2. Check the shipment record, custody, acceptance cutoff and independently verified provider history.
+3. Keep live dispatch closed pending qualification. Reconcile uncertain submissions before any replacement or stock credit. Never blindly retry a handoff.
 
 ## Data Leak Suspicion
 

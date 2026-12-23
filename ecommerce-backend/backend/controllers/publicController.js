@@ -1,4 +1,5 @@
 const { executeCheckout, rejectCheckout, fault } = require('../services/checkout/checkoutExecution');
+const { initialGuestShop } = require('../services/checkout/initialGuestReads');
 const { normalizeGuestContact, createGuestCustomer, buildCheckoutIdentity } = require('../services/checkout/checkoutIdentity');
 const reportingCache = require('../services/cacheService');
 const { guestPaymentSchema } = require('../validations/orderValidation');
@@ -20,7 +21,7 @@ const {
 const {
     applyScheduledSalesToProducts
 } = require('../services/sales/scheduledSaleService');
-const { consumeCheckoutPhoneProof } = require('../services/checkout/checkoutOtpService');
+const { checkoutPhoneProofKey, consumeCheckoutPhoneProof } = require('../services/checkout/checkoutOtpService');
 const ConsentLog = require('../models/ConsentLog');
 const { recordCheckoutMarketingConsent } = require('../services/marketing/marketingPreferenceService');
 const { createNotification } = require('../services/notificationService');
@@ -64,7 +65,8 @@ const isObjectId = (value) => /^[0-9a-fA-F]{24}$/.test(String(value || ''));
 const escapeRegex = (value) => String(value || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const cleanText = (value, max = 500) => String(value || '').replace(/<[^>]*>/g, '').trim().slice(0, max);
 
-const getPublicShopBySubdomain = async (subdomain, session = null) => {
+const getPublicShopBySubdomain = async (subdomain, session = null, proof) => {
+    if (!session && proof?.initialCheckout) return initialGuestShop(subdomain, getPublicShopBySubdomain);
     const identifier = normalizeCustomDomain(subdomain);
     if (!identifier) return null;
 
@@ -78,7 +80,9 @@ const getPublicShopBySubdomain = async (subdomain, session = null) => {
             isActive: true
         };
 
-    const shop = session ? await checkoutRoute(shopQuery, session)
+    const lookup = session && proof && !identifier.includes('.')
+        ? { shopId: proof.shopId, key: checkoutPhoneProofKey(proof) } : undefined;
+    const shop = session ? await checkoutRoute(shopQuery, session, lookup)
         : await Shop.findOne(shopQuery).select('_id subdomain').lean();
     if (shop && identifier.includes('.') && !(await hasFeature(shop._id, 'customDomain'))) {
         return null;
@@ -168,11 +172,13 @@ exports.createPublicOrder = async (req, res) => {
         normalizedCustomerPhone = normalizeGuestContact({ customer, shipping, shippingAddress });
     } catch (err) { return rejectCheckout(req, res, err); }
     const resolveShopId = async () => {
-        resolvedShop = await getPublicShopBySubdomain(subdomain);
+        resolvedShop = await getPublicShopBySubdomain(subdomain, null, { initialCheckout: true });
         return resolvedShop?._id;
     };
     return executeCheckout({ req, res, guest: true, resolveShopId, place: async (session, checkoutIdempotencyKey, checkDeadline) => {
-        const shop = await getPublicShopBySubdomain(subdomain, session);
+        const shop = await getPublicShopBySubdomain(subdomain, session, {
+            shopId: resolvedShop._id, phone: normalizedCustomerPhone, checkoutSessionId
+        });
         if (!shop || String(resolvedShop._id) !== String(shop._id)) throw fault('INVALID_CHECKOUT');
         const shopId = shop._id;
         const normalizedAddress = destination(req.body, normalizedCustomerPhone);
@@ -184,6 +190,7 @@ exports.createPublicOrder = async (req, res) => {
             checkoutSessionId,
             items,
             verificationToken: phoneVerificationToken,
+            route: shop,
             session
         });
 
@@ -207,7 +214,9 @@ exports.createPublicOrder = async (req, res) => {
                 note: 'Order placed'
             };
         }
-        const [newOrder] = await Order.create([{
+        // Both schemas use document validation and timestamps, with no save
+        // hooks. Keep hydrated inserts so COD and accepted pricing run first.
+        const [newOrder] = await Order.insertMany([{
             shop_id: shopId,
             customer: orderCustomer._id,
             checkoutIdentity: buildCheckoutIdentity(orderCustomer),
@@ -227,9 +236,9 @@ exports.createPublicOrder = async (req, res) => {
             status: 'Pending',
             source: source || 'storefront',
             checkoutIdempotencyKey
-        }], { session });
+        }], { session, ordered: true });
 
-        await ConsentLog.create([{
+        await ConsentLog.insertMany([{
             shop_id: shop._id,
             customer_id: orderCustomer._id,
             order_id: newOrder._id,
@@ -238,7 +247,7 @@ exports.createPublicOrder = async (req, res) => {
             acceptedAt: new Date(),
             ip: req.ip || req.headers['x-forwarded-for'] || '',
             userAgent: req.headers['user-agent'] || ''
-        }], { session });
+        }], { session, ordered: true });
         if (consent.marketingEmailOptIn === true) {
             await recordCheckoutMarketingConsent({
                 shopId: shop._id, customerId: orderCustomer._id, orderId: newOrder._id,
@@ -659,7 +668,7 @@ exports.cancelTrackedOrder = async (req, res) => {
                     }
                 }
             },
-            { new: true, session }
+            { returnDocument: 'after', session }
         );
 
         if (!updatedOrder) {

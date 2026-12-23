@@ -1,5 +1,6 @@
 import PaginationBar from '../../components/ui/PaginationBar.jsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import ProductQuotaNotice from '../../components/products/ProductQuotaNotice.jsx';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
 import {
@@ -267,7 +268,7 @@ const purchasesPaused = subscription => Boolean(
     subscription?.status === 'cancelled' || subscription?.paymentReviewStatus === 'pending_approval'
 );
 
-const BillingBanner = ({ subscription, latestInvoice }) => {
+const BillingBanner = ({ subscription, latestInvoice, effectivePlanName }) => {
     if (!subscription) return null;
 
     const pendingApproval =
@@ -320,7 +321,7 @@ const BillingBanner = ({ subscription, latestInvoice }) => {
                                 {Math.max(subscription.trialDaysLeft || 0, 0)} days left in your free trial
                             </p>
                             <p className="mt-1 text-sm leading-6 text-sky-800/80">
-                                Beginner features remain available until the trial ends. Choose a plan when you are ready.
+                                {effectivePlanName ? `Your trial includes ${effectivePlanName} features.` : 'Your trial is active.'} A paid subscription has not started.
                             </p>
                         </div>
                     </div>
@@ -1052,7 +1053,9 @@ const Billing = () => {
                 <BillingBanner
                     subscription={subscription}
                     latestInvoice={latestInvoice}
+                    effectivePlanName={planAccess.planName || billingDisplay.effectivePlanName}
                 />
+                <ProductQuotaNotice state={planAccess.productQuotaState} onRefresh={load} />
 
                 {subscription?.pendingPlanEffectiveAt &&
                     subscription?.reconciliation?.status !== 'cancelled' && (

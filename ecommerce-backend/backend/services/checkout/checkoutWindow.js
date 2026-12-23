@@ -49,7 +49,8 @@ const checkoutWindow = createWindow(24, 96);
 // Route verification and initial buyer/receipt reads precede a transaction.
 // Bound their pressure independently. Never hold a read slot while waiting
 // for a transaction slot, or queue status and independent recovery here.
-const reads = createWindow(24, 96);
+const READ_LIMIT = 24;
+const reads = createWindow(READ_LIMIT, 96);
 const spent = new WeakMap();
 const waitUsed = res => spent.get(res) || 0;
 const transactionDeadline = (res, budget) => Date.now() + budget - waitUsed(res);
@@ -72,4 +73,4 @@ async function withCheckoutRead(res, work) {
     }
 }
 
-module.exports = { createWindow, checkoutWindow, withCheckoutRead, transactionDeadline, acquireTransaction };
+module.exports = { READ_LIMIT, createWindow, checkoutWindow, withCheckoutRead, transactionDeadline, acquireTransaction };

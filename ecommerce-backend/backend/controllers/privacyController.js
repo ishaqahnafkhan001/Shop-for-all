@@ -34,6 +34,22 @@ async function owner(shop, customer, account, session) {
     return user;
 }
 
+exports.getCustomerDataRequests = async (req, res) => {
+    try {
+        const data = await mongoose.connection.transaction(async session => {
+            const user = await owner(req.tenantId, req.user._id, req.user.accountId, session);
+            return DataRequest.find({
+                shop_id: req.tenantId, customer_id: user._id, requesterAccount: req.user.accountId
+            }).select('_id type status requestedAt').sort({ requestedAt: -1, _id: -1 })
+                .limit(20).session(session).lean();
+        }, tx);
+        res.set('Cache-Control', 'private, no-store').json({ success: true, data });
+    } catch (err) {
+        res.status(err.privacyStatus || 503).json({ success: false,
+            error: err.privacyStatus ? err.message : 'Unable to load your privacy requests.' });
+    }
+};
+
 exports.createCustomerDataRequest = async (req, res) => {
     try {
         const type = req.body?.type;

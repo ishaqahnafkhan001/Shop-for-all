@@ -99,7 +99,7 @@ const materializeAuditIntent = async (outbox) => {
                 }
             }
         },
-        { new: true, upsert: true, runValidators: true }
+        { returnDocument: 'after', upsert: true, runValidators: true }
     );
 
     await PlatformAuditOutbox.updateOne(

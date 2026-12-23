@@ -26,11 +26,13 @@ test('selecting one SEO improvement preserves the other field and commerce data'
 test('campaign partial Apply enforces fields, tracks sources and keeps later edits on Undo', () => {
     const before = { content: { primaryText: 'Merchant caption', headline: 'Old', description: 'Keep', callToAction: 'Shop Now' } };
     const suggestion = { headline: 'New', primaryText: 'Unrequested', stock: 55,
-        meta: { source: 'provider', requestedFields: ['headline'], operationId: 'test-operation', evidenceWindow: { to: '2026-10-10T00:00:00Z' } } };
+        meta: { source: 'provider', requestedFields: ['headline'], operationId: 'test-operation',
+            language: 'bn', tone: 'friendly', channel: 'instagram', evidenceWindow: { to: '2026-10-10T00:00:00Z' } } };
     const { draft: after, fields } = applyCampaignSuggestion(before, suggestion, ['headline', 'primaryText', 'stock'], Date.parse('2026-10-12T00:00:00Z'));
     assert.deepEqual(fields, ['headline']);
     assert.deepEqual(after.content, { ...before.content, headline: 'New' });
     assert.equal(after.provenance.fieldOrigins.headline.source, 'provider');
+    assert.deepEqual([after.evidence.language, after.evidence.tone, after.evidence.channel], ['bn', 'friendly', 'instagram']);
     assert.equal(after.evidenceStale, true);
     const result = undoAiPatch({ ...after, content: { ...after.content, headline: 'Later edit' } }, createAiPatch(before, after));
     assert.equal(result.value.content.headline, 'Later edit');

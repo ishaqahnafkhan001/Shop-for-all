@@ -38,19 +38,23 @@ async function setup(t, withCollection = true) {
 }
 
 test('approved partial COD refunds preserve exact one-paisa remainder, simultaneous attempts and replay', async t => {
-    const { actors, receive, orderId, state } = await setup(t);
+    const { actors, receive, orderId, state, vendor } = await setup(t);
+    const customerId = (await Order.findById(orderId)).customer;
+    const spend = async () => (await vendor.get('/api/admin/customers/' + customerId + '/purchases')).body.data.paidPaisa;
     const first = await receive(), second = await receive();
     assert.equal(first.refund.amount, 10.49);
     assert.equal(second.refund.amount, 10.48);
     const results = await Promise.all([refund(actors, second), refund(actors, second)]);
     assert.deepEqual(results.map(row => row.status).sort(), [200, 409]);
     assert.equal((await state()).refundedPaisa, 1048);
+    assert.equal(await spend(), 9149);
     const operationId = results.find(row => row.status === 200).body.data.operationId;
     const replay = await actors.checker.unsafePost(base + '/proposals/' + operationId + '/approve',
         { version: 4, evidence: 'Private duplicate ' + randomUUID(), reason: 'Duplicate evidence replay' });
     assert.equal(replay.status, 409);
     assert.equal((await refund(actors, first, 91.49, 80, 1)).status, 200);
     await assertFullyRefunded(orderId);
+    assert.equal(await spend(), 0);
     assert.equal(await FinancialFact.countDocuments({ kind: 'refund' }), 2);
     assert.equal(await Entry.countDocuments({ kind: 'refund', event: 'approval' }), 2);
 });

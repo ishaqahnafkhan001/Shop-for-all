@@ -16,6 +16,9 @@ const storefrontThemeEntry = './node_modules/@scaleup/storefront-theme/index.mjs
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   poweredByHeader: false,
+  // Preserve the listener's exact origin for internal rewrites. Normalizing
+  // 127.0.0.1 to localhost makes Next proxy to itself and replace Host.
+  skipProxyUrlNormalize: true,
   async headers() {
     return [{
       source: '/:path*',

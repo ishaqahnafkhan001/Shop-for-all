@@ -10,7 +10,7 @@ const {
 } = require('../shops/featureAccessService');
 const { getSubscriptionUsage, toLegacyUsageShape } = require('./subscriptionUsageService');
 const { buildRichQuotaError } = require('./quotaResponseService');
-const { resolveSubscriptionAccess } = require('./subscriptionAccessResolver');
+const { resolveSubscriptionAccess, productQuotaState } = require('./subscriptionAccessResolver');
 
 const getShopId = (shopOrId) => shopOrId?._id || shopOrId;
 const isShopRecord = (value) => Boolean(
@@ -101,6 +101,7 @@ const getShopPlanAccess = async (shopOrId, { includeUsage = false } = {}) => {
         plan,
         planKey: getPlanSlug(plan),
         planName: plan.name,
+        productQuotaState: productQuotaState(subscription),
         limits,
         features: effectiveFeatures,
         featureStatuses,

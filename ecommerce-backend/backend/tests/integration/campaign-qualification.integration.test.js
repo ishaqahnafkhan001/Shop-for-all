@@ -155,3 +155,80 @@ test('product routing cannot overtake a marketing withdrawal before the last con
     assert.equal(row.status, 'suppressed');
     assert.equal(row.providerMessageId, '');
 });
+
+test('scheduled campaign binds time to replay and permits cancellation only before a worker claim', async t => {
+    const { ctx, client, input } = await setup(t);
+    const path = '/api/admin/customers/email-campaigns';
+    const base = { ...input, operationId: randomUUID() };
+    const scheduledFor = new Date(Date.now() + 3600000).toISOString();
+    for (const invalid of ['soon', '', 0, '2000-01-01T00:00:00.000Z']) {
+        assert.equal((await client.unsafePost(path, { ...base, scheduledFor: invalid })).status, 400);
+    }
+    const plan = { ...base, scheduledFor };
+    const accepted = await client.unsafePost(path, plan);
+    assert.equal(accepted.status, 202);
+    const { campaignId, jobId } = accepted.body.data;
+    assert.equal((await Job.findById(jobId)).runAt.toISOString(), scheduledFor);
+    assert.equal((await client.unsafePost(path, plan)).body.data.campaignId, campaignId);
+    assert.equal((await client.unsafePost(path, base)).status, 409);
+    const cancel = path + '/' + campaignId + '/cancel';
+    const { shopB } = ctx.data.shops;
+    const { vendorB } = ctx.data.identities;
+    const context = { expectedShopId: input.expectedShopId, expectedUserId: input.expectedUserId };
+    assert.equal((await client.unsafePost(cancel, {})).status, 409);
+    const other = await ctx.vendorBClient().unsafePost(cancel, {
+        expectedShopId: String(shopB._id), expectedUserId: String(vendorB.user._id)
+    });
+    assert.ok([403,404].includes(other.status));
+    assert.equal((await client.unsafePost(cancel, context)).status, 200);
+    assert.equal((await client.unsafePost(cancel, context)).status, 200);
+    assert.equal((await Campaign.findById(campaignId)).status, 'cancelled');
+    assert.equal((await Job.findById(jobId)).status, 'cancelled');
+    assert.equal((await Recipient.findOne({ campaignId })).status, 'cancelled');
+    const next = await client.unsafePost(path, { ...plan, operationId: randomUUID() });
+    const running = next.body.data;
+    await Job.updateOne({ _id: running.jobId }, { $set: { status: 'running' } });
+    assert.equal((await client.unsafePost(path + '/' + running.campaignId + '/cancel', context)).status, 409);
+    assert.equal((await Campaign.findById(running.campaignId)).status, 'queued');
+});
+
+test('opted-in delivery report verifies the provider event and ignores a replay without a network send', async t => {
+    const { client, input, ctx } = await setup(t);
+    const key = randomBytes(32);
+    const before = { ...process.env };
+    t.after(() => {
+        for (const k of ['RESEND_WEBHOOK_SECRET','EMAIL_PROVIDER','RESEND_API_KEY']) {
+            if (before[k] === undefined) delete process.env[k];
+            else process.env[k] = before[k];
+        }
+    });
+    process.env.RESEND_WEBHOOK_SECRET = 'whsec_' + key.toString('base64');
+    process.env.EMAIL_PROVIDER = 'resend';
+    process.env.RESEND_API_KEY = randomUUID();
+    const path = '/api/admin/customers/email-campaigns';
+    const queued = await client.unsafePost(path, { ...input, operationId: randomUUID() });
+    assert.equal(queued.status, 202);
+    const job = await require('../../services/jobQueueService').claimNextJob({ queues: ['customer-email'] });
+    await require('../../services/customerEmailCampaignService').processCustomerEmailCampaignJob(job);
+    // The isolated runner captures mail at sendMail, before any HTTP client.
+    const delivery = await Recipient.findOne({ campaignId: queued.body.data.campaignId }).lean();
+    assert.equal(delivery.status, 'accepted');
+    assert.equal(delivery.attempts, 1);
+    assert.ok(delivery.providerMessageId);
+    const event = { type: 'email.delivered', data: { email_id: delivery.providerMessageId, to: [delivery.email],
+        tags: { shop_id: String(delivery.shopId), campaign_id: String(delivery.campaignId), recipient_id: String(delivery._id) } } };
+    const msg = randomUUID(), timestamp = String(Math.floor(Date.now()/1000));
+    const signed = require('crypto').createHmac('sha256', key).update([msg,timestamp,JSON.stringify(event)].join('.')).digest('base64');
+    const post = signature => ctx.client().post('/api/webhooks/resend', event, { headers: {
+        'svix-id': msg, 'svix-timestamp': timestamp, 'svix-signature': signature
+    } });
+    assert.equal((await post('invalid')).status, 401);
+    assert.equal((await post('v1,' + signed)).body.processed, true);
+    assert.equal((await post('v1,' + signed)).body.duplicate, true);
+    const report = (await client.get(path)).body.data.find(row => row._id === queued.body.data.campaignId);
+    assert.equal(report.sentCount, 1);
+    assert.equal(report.deliveredCount, 1);
+    const recipient = (await client.get(path + '/' + report._id + '/recipients')).body.data[0];
+    assert.equal(recipient.status, 'delivered');
+    assert.notEqual(recipient.email, delivery.email);
+});

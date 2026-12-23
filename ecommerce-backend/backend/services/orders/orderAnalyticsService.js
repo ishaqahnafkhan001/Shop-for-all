@@ -3,6 +3,7 @@ const Order = require('../../models/Order');
 const Product = require('../../models/Product');
 const User = require('../../models/User');
 const InventoryLog = require('../../models/InventoryLog');
+const { manualAdjustmentFilter, restockLabel } = require('../inventoryQuantity');
 const cache = require('../cacheService');
 const { getSalesReport, getComparedSalesReport } = require('./salesReportService');
 const { ACTIVE_ORDER_STATUSES, reportInterval } = require('./reportingMetrics');
@@ -60,7 +61,7 @@ const buildRecentMovementRows = (logs = []) => logs.map((log) => {
     const variant = (product.variants || []).find(item => String(item._id) === String(log.variantId)) || {};
     const productTitle = product.title || 'Unknown product';
     const variantLabel = formatVariantLabel(variant);
-    const orderShortId = log.referenceId ? `#${String(log.referenceId).slice(-6).toUpperCase()}` : '';
+    const orderShortId = log.referenceId && log.type !== 'RESTOCK' ? `#${String(log.referenceId).slice(-6).toUpperCase()}` : '';
     const stockDirection = Number(log.change || 0) > 0 ? 'increased' : 'decreased';
     const absChange = Math.abs(Number(log.change || 0));
 
@@ -68,7 +69,7 @@ const buildRecentMovementRows = (logs = []) => logs.map((log) => {
         ORDER: 'Order stock movement',
         CANCEL: 'Order cancellation stock restore',
         RETURN: 'Return stock restore',
-        RESTOCK: 'Product stock added',
+        RESTOCK: restockLabel(log),
         MANUAL: 'Product stock updated'
     };
 
@@ -195,13 +196,13 @@ const getDashboardOverviewResponse = async (
             { $sort: { date: 1 } }
         ]),
         InventoryLog.find({ shop_id: shopId, createdAt: movementPeriod })
-            .select('productId variantId referenceId change type beforeStock afterStock createdAt')
+            .select('productId variantId referenceId change type beforeStock afterStock createdAt user reason idempotencyKey')
             .populate({ path: 'productId', match: { shop_id: shopId }, select: 'title variants lowStockThreshold' })
             .sort({ createdAt: -1 })
             .limit(12)
             .lean(),
         InventoryLog.aggregate([
-            { $match: { shop_id: shopId, type: 'MANUAL', createdAt: movementPeriod } },
+            { $match: { shop_id: shopId, ...manualAdjustmentFilter(), createdAt: movementPeriod } },
             { $group: { _id: '$productId', totalAdjustment: { $sum: '$change' } } },
             { $sort: { totalAdjustment: -1 } },
             { $limit: 10 },

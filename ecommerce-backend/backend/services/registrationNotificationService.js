@@ -315,7 +315,7 @@ const processVendorWelcomeDelivery = async (job, { sendEmail = sendMail, sendTex
         ...scope, status: delivery.status,
         ...(delivery.status === 'submitting' ? { claimedAt: { $lte: staleAt } } : {})
     }, { $set: { status: 'submitting', claimId, claimedAt: now, firstSubmissionAt: delivery.firstSubmissionAt || now },
-        $inc: { attempts: 1 } }, { new: true }).select('+recipient');
+        $inc: { attempts: 1 } }, { returnDocument: 'after' }).select('+recipient');
     if (!claimed) return;
     const updateScope = { ...scope, claimId, status: 'submitting' };
     const context = {

@@ -3,7 +3,7 @@ const User = require('../models/User');
 const Shop = require('../models/Shop');
 const CustomerEmailCampaign = require('../models/CustomerEmailCampaign');
 const CustomerEmailRecipient = require('../models/CustomerEmailRecipient');
-const { createCampaignJob, customerQuery: marketingCustomerQuery } = require('../services/customerEmailCampaignService');
+const { createCampaignJob, cancelCampaign, customerQuery: marketingCustomerQuery } = require('../services/customerEmailCampaignService');
 const { createUnsubscribeUrl } = require('../services/marketing/marketingPreferenceService');
 const { escapeHtml } = require('../services/mail/templates/escapeHtml');
 const mongoose = require('mongoose');
@@ -93,7 +93,7 @@ exports.listCustomerEmailCampaigns = async (req, res) => {
         const [campaigns, eligibleRecipientCount] = await Promise.all([
             CustomerEmailCampaign.find({ shopId: req.tenantId })
                 .sort({ createdAt: -1 }).limit(30)
-                .select('type subject recipientCount sentCount deliveredCount failedCount skippedCount uncertainCount status lastError createdAt updatedAt')
+                .select('type subject recipientCount sentCount deliveredCount failedCount skippedCount uncertainCount status scheduledFor lastError createdAt updatedAt')
                 .lean(),
             User.countDocuments(marketingCustomerQuery(req.tenantId))
         ]);
@@ -178,12 +178,29 @@ function campaignContextMatches(req, res) {
     return false;
 }
 
+exports.cancelCustomerEmailCampaign = async (req, res) => {
+    if (!campaignContextMatches(req, res)) return;
+    const campaignId = req.params.id;
+    if (!/^[a-f0-9]{24}$/.test(campaignId)) return res.status(400).json({ error: 'Invalid campaign ID.' });
+    try {
+        if (await cancelCampaign({ shopId: req.tenantId, campaignId, actor: req.user })) {
+            await logAudit({ req, shop_id: req.tenantId, action: 'customer.email_campaign_cancelled',
+                entityType: 'CustomerEmailCampaign', entityId: campaignId }).catch(() => {});
+        }
+        return res.json({ success: true, status: 'cancelled' });
+    } catch (error) {
+        return res.status(error.statusCode || 500).json({ success: false,
+            error: error.statusCode ? error.message : 'Could not confirm cancellation. Check campaign history.' });
+    }
+};
+
 exports.createCustomerEmailCampaign = async (req, res) => {
     if (!campaignContextMatches(req, res)) return;
     try {
         const { subject, message } = req.body;
         const { campaign, job, replayed } = await createCampaignJob({
             operationId: req.body.operationId,
+            scheduledFor: req.body.scheduledFor,
             shopId: req.tenantId,
             sentBy: req.user._id,
             type: 'plain',
@@ -229,6 +246,7 @@ exports.createProductEmailCampaign = async (req, res) => {
         const { subject, message, productId } = req.body;
         const { campaign, job, replayed } = await createCampaignJob({
             operationId: req.body.operationId,
+            scheduledFor: req.body.scheduledFor,
             shopId: req.tenantId,
             sentBy: req.user._id,
             type: 'product',

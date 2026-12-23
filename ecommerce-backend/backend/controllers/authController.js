@@ -6,7 +6,7 @@ const VendorVerification = require('../models/VendorVerification');
 
 const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
-const { sign: signSessionToken, linked, accessible, platformIdentity, staffGrant } = require('../services/identity/session');
+const { sign: signSessionToken, linked, accessible, platformIdentity, staffGrant, staffPermissionsFor } = require('../services/identity/session');
 const { sendMail } = require('../services/mail/mailService');
 
 const { shopRegistrationSchema } = require('../validations/shopValidation');
@@ -45,7 +45,8 @@ const { notifyCustomerRegistered } = require('../services/shopEventNotificationS
 const { getDefaultDeadline } = require('../services/vendorVerificationService');
 const { getShopPlanAccess } = require('../services/billing/planAccessService');
 const { getSubscriptionUsage, toLegacyUsageShape } = require('../services/billing/subscriptionUsageService');
-const { createTrialForShop, TRIAL_DAYS } = require('../services/billing/subscriptionService');
+const { createTrialForShop, selectTrialPlans, TRIAL_DAYS } = require('../services/billing/subscriptionService');
+const { ring } = require('../services/identity/keys');
 const { SUBSCRIPTION_EVENTS, emitSubscriptionEvent } = require('../services/billing/subscriptionEvents');
 const { buildDefaultPolicies } = require('../services/policies/defaultPolicyTemplates');
 const { enqueueRegistrationNotifications } = require('../services/registrationNotificationService');
@@ -128,6 +129,7 @@ const getSessionShopPayload = async (shopOrId, role) => {
         planAccess: {
             planKey: access.planKey,
             planName: access.planName,
+            productQuotaState: access.productQuotaState,
             monthlyPrice: access.plan.monthlyPrice,
             currency: access.plan.currency || 'BDT',
             subscriptionStatus: access.subscriptionStatus,
@@ -222,6 +224,18 @@ exports.sendOTP = async (req, res) => {
         if (!['email', 'sms'].includes(channel)) {
             return res.status(400).json({ success: false, message: 'OTP channel must be email or sms.' });
         }
+
+        // A vendor still registers an email address when verifying a phone.
+        // Reject unusable addresses before consuming an OTP or delivery quota.
+        const registration = isVendorRegistration ? shopRegistrationSchema : registerCustomerSchema;
+        if (registration.extract('email').validate(req.body.email).error) {
+            return res.status(400).json({ success: false, message: 'Enter a valid email address.' });
+        }
+
+        // Do not ask a user to verify an enrollment we cannot complete.
+        ring('SFA_SESSION_KEYS');
+        ring('SFA_PROOF_KEYS');
+        if (isVendorRegistration) await selectTrialPlans(req.body);
 
         if (channel === 'sms') {
             if (!isVendorRegistration) {
@@ -332,6 +346,7 @@ exports.sendOTP = async (req, res) => {
         });
 
     } catch (error) {
+        if (['KEYS_UNAVAILABLE', 'PLAN_UNAVAILABLE'].includes(error.code)) return registrationFailure(res, error);
         console.error('Backend OTP Error:', { code: error?.code || error?.name || 'OTP_ERROR' });
         res.status(error instanceof SmsProviderError ? 502 : 500).json({
             success: false,
@@ -342,9 +357,59 @@ exports.sendOTP = async (req, res) => {
     }
 };
 
+const registrationOptions = {
+    readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' }, readPreference: 'primary'
+};
+
+// Retry only the same commit, never the enrollment or its OTP consumption.
+// A lost reply cannot authorize a session or prove that registration failed.
+async function commitRegistration(session) {
+    for (let attempt = 0; ; attempt++) {
+        try {
+            await session.commitTransaction({ timeoutMS: 4000 });
+            return;
+        } catch (error) {
+            const unknown = error.hasErrorLabel?.('UnknownTransactionCommitResult');
+            if (unknown && attempt < 2) continue;
+            if (!unknown && !attempt && (error.code === 11000 || error.hasErrorLabel?.('TransientTransactionError'))) {
+                throw error;
+            }
+            throw Object.assign(new Error('Registration outcome unknown'), { code: 'REGISTRATION_OUTCOME_UNKNOWN' });
+        }
+    }
+}
+
+function registrationFailure(res, error) {
+    if (error.code === 'REGISTRATION_OUTCOME_UNKNOWN') {
+        return res.status(503).json({
+            success: false, code: error.code, outcome: 'uncertain',
+            error: 'Registration may have completed. Try signing in before registering again.'
+        });
+    }
+    if (error.code === 'KEYS_UNAVAILABLE') {
+        return res.status(503).json({
+            success: false, code: 'REGISTRATION_UNAVAILABLE',
+            error: 'Registration is temporarily unavailable. Please try again later.'
+        });
+    }
+    if (error.code === 'PLAN_UNAVAILABLE') {
+        return res.status(409).json({
+            success: false, code: error.code,
+            error: 'This plan is unavailable. Refresh the plans before registering.'
+        });
+    }
+    if (error.code === 11000 || error.hasErrorLabel?.('TransientTransactionError')) {
+        return res.status(409).json({
+            success: false, code: 'REGISTRATION_CONFLICT',
+            error: 'Registration could not be completed. Please check your registration status.'
+        });
+    }
+    return res.status(500).json({ error: 'Registration failed.' });
+}
+
 exports.registerVendor = async (req, res) => {
     const session = await mongoose.startSession();
-    session.startTransaction();
+    session.startTransaction(registrationOptions);
 
     try {
         const { error, value } = shopRegistrationSchema.validate(req.body);
@@ -502,7 +567,7 @@ exports.registerVendor = async (req, res) => {
 
         const trial = await createTrialForShop(newShop, {
             session,
-            selectedPlanSlug: selectedPlanSlug || 'beginner',
+            selectedPlanSlug,
             intendedPlanId: selectedPlanId || null
         });
 
@@ -515,7 +580,8 @@ exports.registerVendor = async (req, res) => {
             session
         });
 
-        await session.commitTransaction();
+        const token = signSessionToken({ account, membership, user: newAdmin });
+        await commitRegistration(session);
 
         await emitSubscriptionEvent(SUBSCRIPTION_EVENTS.TRIAL_STARTED, {
             req,
@@ -526,15 +592,13 @@ exports.registerVendor = async (req, res) => {
                 status: 'trialing',
                 planKey: 'beginner',
                 planName: 'Beginner',
-                intendedPlanSlug: selectedPlanSlug || 'beginner',
+                intendedPlanSlug: trial.intendedPlanSlug,
                 trialStartedAt: trial.trialStartedAt,
                 trialEndsAt: trial.trialEndsAt
             },
             affectedResources: ['subscription', 'trial'],
             metadata: { trialDays: TRIAL_DAYS }
         }).catch(error => console.warn('Registration billing event failed after commit:', { code: error?.code || error?.name || 'EVENT_ERROR' }));
-
-        const token = signSessionToken({ account, membership, user: newAdmin });
 
         res.cookie('token', token, getCookieOptions());
 
@@ -559,21 +623,15 @@ exports.registerVendor = async (req, res) => {
             });
         }
 
-        if (err.code === 11000 || err.hasErrorLabel?.('TransientTransactionError')) {
-            return res.status(409).json({
-                success: false, code: 'REGISTRATION_CONFLICT',
-                error: 'Registration could not be completed. Please check your registration status.'
-            });
-        }
-        res.status(500).json({ error: 'Registration failed' });
+        return registrationFailure(res, err);
     } finally {
-        session.endSession();
+        await session.endSession();
     }
 };
 
 exports.registerCustomer = async (req, res) => {
     const session = await mongoose.startSession();
-    session.startTransaction();
+    session.startTransaction(registrationOptions);
 
     try {
         const { error, value } = registerCustomerSchema.validate(req.body);
@@ -688,14 +746,14 @@ exports.registerCustomer = async (req, res) => {
             session
         });
 
-        await session.commitTransaction();
-
-        notifyCustomerRegistered({
+        await notifyCustomerRegistered({
             shop_id: targetShop._id,
-            customer: newCustomer
+            customer: newCustomer,
+            session
         });
 
         const token = signSessionToken({ account, membership, user: newCustomer });
+        await commitRegistration(session);
 
         res.cookie('token', token, getCookieOptions());
 
@@ -718,11 +776,9 @@ exports.registerCustomer = async (req, res) => {
             });
         }
 
-        res.status(500).json({
-            error: 'Registration failed.'
-        });
+        return registrationFailure(res, err);
     } finally {
-        session.endSession();
+        await session.endSession();
     }
 };
 
@@ -829,6 +885,7 @@ exports.login = async (req, res) => {
                 role: user.role,
                 shopId: user.shop_id,
                 email: user.email,
+                ...staffPermissionsFor(user.role, grant?.permissions),
                 subdomain: userShop?.subdomain,
                 shopName: userShop?.shopName,
                 shop: sessionShop,
@@ -984,7 +1041,7 @@ exports.getMe = async (req, res) => {
         if (user.role !== 'Customer') {
             user.accountId = req.user.accountId;
             user.membershipId = req.user.membershipId;
-            if (user.role === 'VendorStaff') user.permissions = req.user.permissions;
+            Object.assign(user, staffPermissionsFor(user.role, req.user.permissions));
         }
         if (PLATFORM_ROLES.includes(user.role)) {
             user.platformPermissions = [...(PLATFORM_ROLE_PERMISSIONS[user.role] || [])];

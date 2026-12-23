@@ -263,6 +263,7 @@ exports.getVendorBillingCurrent = async (req, res) => {
                 planAccess: {
                     planKey: access.planKey,
                     planName: access.planName,
+                    productQuotaState: access.productQuotaState,
                     monthlyPrice: access.plan.monthlyPrice,
                     currency: access.plan.currency || 'BDT',
                     subscriptionStatus: access.subscriptionStatus,
@@ -1188,7 +1189,7 @@ exports.updateSuperAdminInvoice = async (req, res) => {
                         $set: updates,
                         $inc: { __v: 1 }
                     },
-                    { new: true, runValidators: true, session }
+                    { returnDocument: 'after', runValidators: true, session }
                 );
                 if (!updated) {
                     const conflict = new Error('Invoice changed while you were editing it. Refresh and try again.');

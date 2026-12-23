@@ -6,7 +6,7 @@ const AnalyticsEvent = require('../models/AnalyticsEvent');
 const Product = require('../models/Product');
 const Order = require('../models/Order');
 const Shop = require('../models/Shop');
-const { generateAdInsight, normalizeRequestedFields } = require('../services/adInsightAIService');
+const { generateAdInsight, normalizeRequestedFields, normalizeAdChannel } = require('../services/adInsightAIService');
 const { buildLimitError, getShopPlanAccess } = require('../services/billing/planAccessService');
 const { getWeeklyAiUsage } = require('../services/billing/planUsageService');
 const {
@@ -453,6 +453,7 @@ exports.generateAdCopy = async (req, res) => {
     let generationState = null;
     try {
         const { productId, language = 'auto', campaignType = 'general' } = req.body;
+        const channel = normalizeAdChannel(req.body.channel);
         const requestedFields = normalizeRequestedFields(req.body.requestedFields);
         const { range, from, to } = getGrowthInterval(req.body.range, req.body.interval);
 
@@ -487,6 +488,7 @@ exports.generateAdCopy = async (req, res) => {
                 recommendation: classifyProduct({ views: 0, addToCarts: 0, orders: 0 })
             },
             campaignType,
+            channel,
             language,
             cityHistory: locations,
             searchTerms,

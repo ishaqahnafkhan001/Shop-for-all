@@ -4,6 +4,7 @@ import { AlertTriangle, BadgeCheck, Clock, ShieldCheck } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import API from '../../api/api';
 import { useAuth } from '../../context/AuthContext';
+import { verificationReminder, VERIFICATION_CHANGED } from '../../utils/verificationReminder';
 
 const statusCopy = {
     approved: {
@@ -44,30 +45,35 @@ const statusCopy = {
     }
 };
 
-const getStatusConfig = (status) => {
-    if (status?.isSuspended) return statusCopy.suspended;
-    if (status?.isVendorVerified) return statusCopy.verified;
-    return statusCopy[status?.status] || statusCopy.default;
-};
+statusCopy.nidOnly = { ...statusCopy.default, body: 'Owner phone verified. Submit your NID before the deadline to keep the store active.' };
+statusCopy.approvedPhoneVerified = { ...statusCopy.approved, body: 'Your NID is approved and your owner phone is verified. Check the latest verification status.' };
 
 const VerificationBanner = () => {
     const { user } = useAuth();
     const [status, setStatus] = useState(null);
     const verifiedToastShownRef = useRef(false);
+    const requestId = useRef(null);
 
     const loadStatus = useCallback(async () => {
         if (!['VendorAdmin', 'VendorStaff'].includes(user?.role)) return;
+        const id = Symbol();
+        requestId.current = id;
         try {
             const { data } = await API.get('/admin/vendor-verification/status');
-            setStatus(data.data || null);
+            if (requestId.current === id) setStatus(data.data || null);
         } catch {
-            setStatus(null);
+            if (requestId.current === id) setStatus(null);
         }
     }, [user?.role]);
 
     useEffect(() => {
         const timer = window.setTimeout(loadStatus, 0);
-        return () => window.clearTimeout(timer);
+        window.addEventListener(VERIFICATION_CHANGED, loadStatus);
+        return () => {
+            requestId.current = null;
+            window.clearTimeout(timer);
+            window.removeEventListener(VERIFICATION_CHANGED, loadStatus);
+        };
     }, [loadStatus]);
 
     useEffect(() => {
@@ -81,13 +87,13 @@ const VerificationBanner = () => {
         toast.success('Vendor verification is complete.');
     }, [status?.isVendorVerified, user?._id, user?.id]);
 
-    if (!status || user?.role === 'SuperAdmin') return null;
+    if (!status || !['VendorAdmin', 'VendorStaff'].includes(user?.role)) return null;
 
     if (status.isVendorVerified) {
         return null;
     }
 
-    const config = getStatusConfig(status);
+    const config = statusCopy[verificationReminder(status)];
     const Icon = config.icon;
     const deadline = status.deadline ? new Date(status.deadline).toLocaleDateString() : 'not set';
 
@@ -98,7 +104,7 @@ const VerificationBanner = () => {
                 <div>
                     <p className="font-bold">{config.title}</p>
                     <p className="mt-0.5 leading-5">
-                        {config.body}
+                        {user.role === 'VendorAdmin' ? config.body : 'Ask the store owner to review the verification status.'}
                         {!status.isVendorVerified && (
                             <span className="ml-1 font-semibold">
                                 {status.daysLeft > 0 ? `${status.daysLeft} days left.` : `Deadline: ${deadline}.`}
@@ -107,12 +113,12 @@ const VerificationBanner = () => {
                     </p>
                 </div>
             </div>
-            <Link
+            {user.role === 'VendorAdmin' && <Link
                 to="/dashboard/verification"
                 className="inline-flex shrink-0 items-center justify-center rounded-lg bg-white px-3 py-2 text-sm font-bold text-slate-900 shadow-sm ring-1 ring-black/5 transition hover:bg-slate-50"
             >
                 Open verification
-            </Link>
+            </Link>}
         </div>
     );
 };

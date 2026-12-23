@@ -14,6 +14,7 @@ import {
     normalizeCategoryIdentity,
     normalizeImageList,
     optimizeCloudinaryImage,
+    resolveCatalogLink,
 } from "./referenceCore";
 import { ProductCard } from "./StorefrontProductCard";
 import { AtelierCategories, AtelierStory } from '../atelier/AtelierSections';
@@ -322,7 +323,11 @@ export function TextualVariantSection({ section, responsiveClass, sectionLayout,
         return <section data-section-variant={variant} className={`${responsiveClass} ${sectionLayout.className} border-y border-slate-200 py-6 text-center`} style={sectionLayout.style}><SectionHeading title={title} subtitle={text} colors={colors} centered /></section>;
     }
     if (variant === "fullWidth" || variant === "strip") {
-        return <section data-section-variant={variant} className={`${responsiveClass} ${sectionLayout.className} flex flex-col items-center justify-between gap-4 rounded-xl bg-[var(--sf-accent-bg)] px-5 py-6 text-center sm:flex-row sm:text-left`} style={sectionLayout.style}><div className="min-w-0"><SectionHeading title={title} subtitle={text} colors={colors} /></div>{isNewsletter && <Mail className="shrink-0 text-[var(--sf-accent)]" size={28} aria-hidden="true" />}</section>;
+        const ink = { title: "var(--sf-accent-title)", subtitle: "var(--sf-accent-subtitle)" };
+        return <section data-section-variant={variant} className={`${responsiveClass} ${sectionLayout.className} flex flex-col items-center justify-between gap-4 rounded-xl bg-[var(--sf-accent-bg)] px-5 py-6 text-center sm:flex-row sm:text-left`} style={sectionLayout.style}>
+            <div className="min-w-0"><SectionHeading title={title} subtitle={text} colors={ink} /></div>
+            {isNewsletter && <Mail className="shrink-0 text-[var(--sf-accent-title)]" size={28} aria-hidden="true" />}
+        </section>;
     }
     if (variant === "split") {
         return <section data-section-variant={variant} className={`${responsiveClass} ${sectionLayout.className} grid gap-5 rounded-[1.5rem] border border-slate-200 p-6 shadow-sm sm:grid-cols-[auto_minmax(0,1fr)] sm:items-center`} style={{ ...sectionLayout.style, backgroundColor: colors.background || "var(--sf-section-background)" }}><span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--sf-accent-bg)] text-[var(--sf-accent)]"><Sparkles size={24} /></span><SectionHeading title={title} subtitle={text} colors={colors} /></section>;
@@ -330,7 +335,7 @@ export function TextualVariantSection({ section, responsiveClass, sectionLayout,
     return <section data-section-variant="boxed" className={`${responsiveClass} ${sectionLayout.className} rounded-[1.5rem] border border-slate-200 p-5 text-center shadow-sm sm:p-10 md:rounded-[1.75rem]`} style={{ ...sectionLayout.style, backgroundColor: colors.background || "var(--sf-section-background)" }}><SectionHeading title={title} subtitle={text} colors={colors} centered /></section>;
 }
 
-export function BannerVariantSection({ section, activeImage, setActiveImage, responsiveClass, sectionLayout, colors, LinkComponent }) {
+export function BannerVariantSection({ section, activeImage = 0, setActiveImage, responsiveClass, sectionLayout, colors, LinkComponent, previewDevice, catalogEnabled = true }) {
     const settings = section.settings || {};
     const mobileSettings = section.mobileSettings || {};
     const variant = settings.variant || "overlay";
@@ -338,22 +343,60 @@ export function BannerVariantSection({ section, activeImage, setActiveImage, res
     const mobileImages = normalizeImageList(settings.mobileImages || [], settings.mobileImage, mobileSettings.image);
     const images = desktopImages.length ? desktopImages : mobileImages;
     const mobileDisplayImages = mobileImages.length ? mobileImages : images;
-    const imageIndex = images.length ? activeImage % images.length : 0;
-    const imageUrl = images[imageIndex] || "";
-    const mobileImageUrl = mobileDisplayImages.length ? mobileDisplayImages[activeImage % mobileDisplayImages.length] : imageUrl;
+    const mobilePreview = isPreviewMobile(previewDevice);
+    const desktopSrc = images.length ? optimizeCloudinaryImage(images[activeImage % images.length], { width: 1600, crop: "fill" }) : "";
+    const mobileSrc = mobileDisplayImages.length ? optimizeCloudinaryImage(mobileDisplayImages[activeImage % mobileDisplayImages.length], { width: 760, crop: "fill" }) : "";
+    const desktopPosition = `${settings.focalPoint?.x ?? 50}% ${settings.focalPoint?.y ?? 50}%`;
+    const mobilePosition = `${mobileSettings.focalPoint?.x ?? settings.focalPoint?.x ?? 50}% ${mobileSettings.focalPoint?.y ?? settings.focalPoint?.y ?? 50}%`;
     const media = (
         <div className="relative min-h-[220px] overflow-hidden bg-slate-100 sm:min-h-[280px] lg:min-h-[320px]">
-            {mobileImageUrl && mobileImageUrl !== imageUrl && <img src={optimizeCloudinaryImage(mobileImageUrl, { width: 760, crop: "fill" })} alt="" width="760" height="520" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover md:hidden" style={{ objectPosition: `${mobileSettings.focalPoint?.x ?? settings.focalPoint?.x ?? 50}% ${mobileSettings.focalPoint?.y ?? settings.focalPoint?.y ?? 50}%` }} />}
-            {imageUrl && <img src={optimizeCloudinaryImage(imageUrl, { width: 1600, crop: "fill" })} alt="" width="1600" height="700" loading="lazy" decoding="async" className={`${mobileImageUrl && mobileImageUrl !== imageUrl ? "hidden md:block" : ""} absolute inset-0 h-full w-full object-cover`} style={{ objectPosition: `${settings.focalPoint?.x ?? 50}% ${settings.focalPoint?.y ?? 50}%` }} />}
-            {images.length > 1 && <div className="absolute bottom-4 right-4 z-20 flex items-center gap-2" onClick={event => event.preventDefault()}><button type="button" onClick={() => setActiveImage(previous => (previous - 1 + images.length) % images.length)} className="flex h-9 w-9 items-center justify-center rounded-full bg-white/95 text-slate-950 shadow-sm" aria-label="Previous banner image"><ChevronLeft size={16} /></button><button type="button" onClick={() => setActiveImage(previous => (previous + 1) % images.length)} className="flex h-9 w-9 items-center justify-center rounded-full bg-white/95 text-slate-950 shadow-sm" aria-label="Next banner image"><ChevronRight size={16} /></button></div>}
+            {desktopSrc && <picture>
+                {!previewDevice && <source media="(max-width: 767px)" srcSet={mobileSrc} />}
+                <img src={mobilePreview ? mobileSrc : desktopSrc} alt="" width="1600" height="700" loading="lazy" decoding="async"
+                    className="absolute inset-0 h-full w-full object-cover [object-position:var(--banner-mobile-position)] md:[object-position:var(--banner-desktop-position)]"
+                    style={previewDevice
+                        ? { objectPosition: mobilePreview ? mobilePosition : desktopPosition }
+                        : { "--banner-mobile-position": mobilePosition, "--banner-desktop-position": desktopPosition }}
+                />
+            </picture>}
         </div>
     );
-    const buttonClass = variant === "minimal"
-        ? "bg-slate-950 text-white"
-        : "bg-white text-slate-950";
-    const copy = <div><h2 className="text-2xl font-black leading-tight sm:text-4xl" style={headingStyle}>{settings.title || section.title || "Promotional banner"}</h2>{settings.subtitle && <p className="mt-3 max-w-xl text-sm leading-6 opacity-80 sm:text-base">{settings.subtitle}</p>}{settings.buttonText && <span className={`mt-5 inline-flex w-fit rounded-full px-5 py-3 text-sm font-black ${buttonClass}`}>{settings.buttonText}</span>}</div>;
+    const controls = (count, display) => count > 1 && (
+        <div className={`absolute bottom-4 right-4 z-20 items-center gap-2 ${display}`}>
+            <button type="button" onClick={() => setActiveImage(previous => (previous + count - 1) % count)} className="flex h-9 w-9 items-center justify-center rounded-full bg-white/95 text-slate-950 shadow-sm" aria-label="Previous banner image"><ChevronLeft size={16} /></button>
+            <button type="button" onClick={() => setActiveImage(previous => (previous + 1) % count)} className="flex h-9 w-9 items-center justify-center rounded-full bg-white/95 text-slate-950 shadow-sm" aria-label="Next banner image"><ChevronRight size={16} /></button>
+        </div>
+    );
+    const href = resolveCatalogLink(settings.buttonLink || "#products", catalogEnabled);
+    const BannerBody = href ? LinkSlot : "div";
+    const linkProps = href ? { href, LinkComponent } : {};
+    const buttonClass = variant === "minimal" ? "bg-slate-950 text-white" : "bg-white text-slate-950";
+    const copy = <div>
+        <h2 className="text-2xl font-black leading-tight sm:text-4xl" style={headingStyle}>{settings.title || section.title || "Promotional banner"}</h2>
+        {settings.subtitle && <p className="mt-3 max-w-xl text-sm leading-6 opacity-80 sm:text-base">{settings.subtitle}</p>}
+        {href && settings.buttonText && <span className={`mt-5 inline-flex w-fit rounded-full px-5 py-3 text-sm font-black ${buttonClass}`}>{settings.buttonText}</span>}
+    </div>;
 
-    if (variant === "split") return <section data-section-variant={variant} className={`${responsiveClass} ${sectionLayout.className}`} style={sectionLayout.style}><LinkSlot LinkComponent={LinkComponent} href={settings.buttonLink || "#products"} className="grid overflow-hidden rounded-[1.5rem] border border-slate-200 bg-slate-950 text-white shadow-sm lg:grid-cols-2"><div className="flex items-center p-6 sm:p-8 lg:p-10">{copy}</div>{media}</LinkSlot></section>;
-    if (variant === "minimal") return <section data-section-variant={variant} className={`${responsiveClass} ${sectionLayout.className}`} style={sectionLayout.style}><LinkSlot LinkComponent={LinkComponent} href={settings.buttonLink || "#products"} className="grid items-center gap-5 rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:grid-cols-[minmax(0,1fr)_220px]"><div className="text-slate-950">{copy}</div><div className="overflow-hidden rounded-xl [&>div]:!min-h-32">{media}</div></LinkSlot></section>;
-    return <section data-section-variant="overlay" className={`${responsiveClass} ${sectionLayout.className}`} style={sectionLayout.style}><LinkSlot LinkComponent={LinkComponent} href={settings.buttonLink || "#products"} className="group relative block min-h-[220px] overflow-hidden rounded-[1.5rem] shadow-sm sm:min-h-[280px] sm:rounded-[1.75rem] lg:min-h-[320px]" style={{ backgroundColor: colors.bannerOverlay || "var(--sf-section-banner-overlay)" }}><div className="absolute inset-0">{media}</div><div className="absolute inset-0 bg-gradient-to-r from-slate-950/78 via-slate-950/36 to-transparent" /><div className="relative z-10 flex min-h-[220px] max-w-2xl flex-col justify-end p-5 text-white sm:min-h-[280px] sm:p-8 lg:min-h-[320px] lg:p-10" style={{ color: colors.bannerText || "var(--sf-section-banner-text)" }}>{copy}</div></LinkSlot></section>;
+    return <section data-section-variant={variant} className={`${responsiveClass} ${sectionLayout.className}`} style={sectionLayout.style}>
+        <div className="relative">
+            {variant === "split" ? (
+                <BannerBody {...linkProps} className="grid overflow-hidden rounded-[1.5rem] border border-slate-200 bg-slate-950 text-white shadow-sm lg:grid-cols-2">
+                    <div className="flex items-center p-6 sm:p-8 lg:p-10">{copy}</div>{media}
+                </BannerBody>
+            ) : variant === "minimal" ? (
+                <BannerBody {...linkProps} className="grid items-center gap-5 rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:grid-cols-[minmax(0,1fr)_220px]">
+                    <div className="text-slate-950">{copy}</div><div className="overflow-hidden rounded-xl [&>div]:!min-h-32">{media}</div>
+                </BannerBody>
+            ) : (
+                <BannerBody {...linkProps} className="group relative block min-h-[220px] overflow-hidden rounded-[1.5rem] shadow-sm sm:min-h-[280px] sm:rounded-[1.75rem] lg:min-h-[320px]" style={{ backgroundColor: colors.bannerOverlay || "var(--sf-section-banner-overlay)" }}>
+                    <div className="absolute inset-0">{media}</div>
+                    <div className="absolute inset-0 bg-gradient-to-r from-slate-950/78 via-slate-950/36 to-transparent" />
+                    <div className="relative z-10 flex min-h-[220px] max-w-2xl flex-col justify-end p-5 text-white sm:min-h-[280px] sm:p-8 lg:min-h-[320px] lg:p-10" style={{ color: colors.bannerText || "var(--sf-section-banner-text)" }}>{copy}</div>
+                </BannerBody>
+            )}
+            {previewDevice || images.length === mobileDisplayImages.length
+                ? controls(mobilePreview ? mobileDisplayImages.length : images.length, "flex")
+                : <>{controls(mobileDisplayImages.length, "flex md:hidden")}{controls(images.length, "hidden md:flex")}</>}
+        </div>
+    </section>;
 }

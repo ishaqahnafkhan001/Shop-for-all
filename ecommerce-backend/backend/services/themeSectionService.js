@@ -84,6 +84,44 @@ const createBannerSection = (banner, sortOrder) => ({
     }
 });
 
+const bannerSourceId = section => section.type === 'Banner'
+    ? String(section.settings?.sourceBannerId || section.source?.bannerId || '')
+    : '';
+
+// Only pre-scheduling static banners belong in the theme. Earlier migrations
+// also copied campaigns, permanently losing their timing and product rules.
+// Reconcile those references on reads, saves and restores, including V1 shops.
+const reconcileBannerSections = async (shopId, sections, hasMigrated) => {
+    const sourceIds = sections.map(bannerSourceId).filter(Boolean);
+    if (!shopId || (hasMigrated && !sourceIds.length)) return sections;
+    const linked = { _id: { $in: sourceIds.filter(id => mongoose.isObjectIdOrHexString(id)) } };
+    const banners = await Banner.find({
+        shop_id: shopId,
+        startsAt: null,
+        endsAt: null,
+        scheduledProduct: null,
+        type: { $ne: 'scheduled_product' },
+        ...(hasMigrated ? linked : { $or: [{ type: null }, linked] })
+    }).sort({ createdAt: -1 }).lean();
+    const byId = new Map(banners.map(banner => [String(banner._id), banner]));
+    const result = [];
+    for (const section of sections) {
+        const id = bannerSourceId(section);
+        if (!id) {
+            result.push(section);
+            continue;
+        }
+        const source = byId.get(id);
+        if (!source) continue;
+        byId.delete(id);
+        result.push(source.isActive === false ? { ...section, isEnabled: false } : section);
+    }
+    if (!hasMigrated) {
+        for (const banner of byId.values()) result.push(createBannerSection(banner, result.length));
+    }
+    return normalizeDynamicSections(result.map((section, sortOrder) => ({ ...section, sortOrder })));
+};
+
 const ensureThemeSectionArchitecture = async (shopDocOrLean, { persist = false } = {}) => {
     if (!shopDocOrLean) return shopDocOrLean;
 
@@ -93,39 +131,7 @@ const ensureThemeSectionArchitecture = async (shopDocOrLean, { persist = false }
     const sections = normalizeDynamicSections(theme.homepageSections || []);
     const hasMigrated = theme.migrations?.bannerSectionsV1 === true;
 
-    if (!shopId || hasMigrated) {
-        shopDocOrLean.theme = {
-            ...theme,
-            homepageSections: sections,
-            allProducts: {
-                title: 'Shop products',
-                isEnabled: true,
-                desktopColumns: 3,
-                tabletColumns: 2,
-                mobileColumns: 2,
-                spacing: 'Comfortable',
-                ...(legacyAllProductsSection?.title ? { title: legacyAllProductsSection.title } : {}),
-                ...(theme.allProducts || {})
-            },
-            migrations: {
-                ...(theme.migrations || {}),
-                bannerSectionsV1: hasMigrated
-            }
-        };
-        return shopDocOrLean;
-    }
-
-    const legacyBanners = await Banner.find({ shop_id: shopId }).sort({ createdAt: -1 }).lean();
-    const existingLegacyIds = new Set(
-        sections
-            .map(section => section.settings?.sourceBannerId || section.source?.bannerId)
-            .filter(Boolean)
-            .map(String)
-    );
-    const migratedSections = legacyBanners
-        .filter(banner => !existingLegacyIds.has(String(banner._id)))
-        .map((banner, offset) => createBannerSection(banner, sections.length + offset));
-    const nextSections = normalizeDynamicSections([...sections, ...migratedSections]);
+    const nextSections = await reconcileBannerSections(shopId, sections, hasMigrated);
     const nextTheme = {
         ...theme,
         homepageSections: nextSections,
@@ -141,11 +147,11 @@ const ensureThemeSectionArchitecture = async (shopDocOrLean, { persist = false }
         },
         migrations: {
             ...(theme.migrations || {}),
-            bannerSectionsV1: true
+            bannerSectionsV1: hasMigrated || Boolean(shopId)
         }
     };
 
-    if (persist) {
+    if (persist && shopId && !hasMigrated) {
         await mongoose.model('Shop').updateOne(
             { _id: shopId, 'theme.migrations.bannerSectionsV1': { $ne: true } },
             {

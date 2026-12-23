@@ -7,6 +7,48 @@ const { createLaunchSafetyContext, Order, makeCheckoutPayload } = require('../he
 const { sms } = require('../helpers/isolatedAcceptance.cjs');
 const Attempt = require('../../models/CheckoutAttempt');
 
+test('an unavailable checkout ring prevents SMS dispatch and preserves a previously issued OTP until recovery', async t => {
+    const ctx = await createLaunchSafetyContext(t);
+    const client = ctx.client();
+    const root = '/api/storefront/launchshopa/checkout';
+    const payload = makeCheckoutPayload(ctx.data.products.productA);
+    const challenge = { phone: payload.customer.phone, items: payload.items, checkoutSessionId: randomUUID() };
+    const original = process.env.SFA_CHECKOUT_KEYS;
+    t.after(() => { process.env.SFA_CHECKOUT_KEYS = original; });
+    const before = sms.calls;
+    delete process.env.SFA_CHECKOUT_KEYS;
+    const failed = await client.unsafePost(root + '/send-otp', challenge);
+    assert.equal(failed.status, 503);
+    assert.equal(failed.body.code, 'CHECKOUT_OTP_UNAVAILABLE');
+    assert.equal(sms.calls, before);
+    process.env.SFA_CHECKOUT_KEYS = original;
+    const malformed = ['SFA_PROOF_KEYS', 'SFA_CHECKOUT_LEGACY_READ_KEY'];
+    const unavailable = async (key, post) => {
+        const saved = process.env[key];
+        try {
+            process.env[key] = 'invalid';
+            const blocked = await post();
+            assert.equal(blocked.status, 503);
+            assert.equal(blocked.body.code, 'CHECKOUT_OTP_UNAVAILABLE');
+        } finally {
+            if (saved === undefined) delete process.env[key];
+            else process.env[key] = saved;
+        }
+    };
+    for (const key of malformed) await unavailable(key, () => client.unsafePost(root + '/send-otp', challenge));
+    assert.equal(sms.calls, before);
+    assert.equal((await client.unsafePost(root + '/send-otp', challenge)).status, 200);
+    const verify = () => client.unsafePost(root + '/verify-otp', { ...challenge, otp: sms.lastCode });
+    for (const key of malformed) await unavailable(key, verify);
+    process.env.SFA_CHECKOUT_KEYS = 'invalid';
+    assert.equal((await verify()).status, 503);
+    process.env.SFA_CHECKOUT_KEYS = original;
+    const result = await verify();
+    assert.equal(result.status, 200);
+    assert.ok(result.body.phoneVerificationToken && result.body.idempotencyKey);
+    assert.equal(sms.calls, before + 1);
+});
+
 async function setup(t) {
     const ctx = await createLaunchSafetyContext(t);
     const client = ctx.client();

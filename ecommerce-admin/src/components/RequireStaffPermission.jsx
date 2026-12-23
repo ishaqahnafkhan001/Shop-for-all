@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { ShieldAlert } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { getRedirectPath } from '../config/dashboardNavigation';
 import { hasStaffPermission, STAFF_PERMISSION_LABELS } from '../utils/staffPermissions';
 
 const RequireStaffPermission = ({ permission, children }) => {
@@ -22,7 +23,7 @@ const RequireStaffPermission = ({ permission, children }) => {
                 Your staff account does not have permission to open {label}. Ask the store owner to update your staff access if you need this section.
             </p>
             <Link
-                to="/dashboard/products"
+                to={getRedirectPath(user)}
                 className="mt-6 rounded-xl bg-slate-950 px-4 py-2.5 text-sm font-bold text-white hover:bg-slate-800"
             >
                 Back to dashboard

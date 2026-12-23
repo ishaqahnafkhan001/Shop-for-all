@@ -5,7 +5,7 @@ const {
     scheduleSubscriptionReconciliation
 } = require('./subscriptionReconciliationService');
 const { getSubscriptionUsage } = require('./subscriptionUsageService');
-const { evaluateUsageWarnings } = require('./subscriptionWarningService');
+const { evaluateUsageWarnings, RESOURCE_LABELS } = require('./subscriptionWarningService');
 const { recordSubscriptionAnalyticsEvent } = require('./subscriptionAnalyticsService');
 const { recordSubscriptionAuditEvent } = require('./subscriptionAuditService');
 const { SUBSCRIPTION_EVENTS } = require('./subscriptionEvents');
@@ -44,10 +44,12 @@ const notificationContent = (event) => {
     }
     if ([SUBSCRIPTION_EVENTS.QUOTA_WARNING, SUBSCRIPTION_EVENTS.QUOTA_REACHED].includes(event.type)) {
         const usage = event.metadata?.usage || {};
-        const resource = event.metadata?.resource || 'plan capacity';
+        const resource = RESOURCE_LABELS[event.metadata?.resource] || 'plan capacity';
+        const threshold = event.metadata?.threshold;
+        const milestone = Number.isFinite(threshold) ? ` Reached the ${threshold}% threshold.` : '';
         return {
             title: event.type === SUBSCRIPTION_EVENTS.QUOTA_REACHED ? 'Plan limit reached' : 'Plan usage warning',
-            message: `${usage.used || 0}/${usage.limit || 0} ${resource} used.`,
+            message: `${usage.used || 0}/${usage.limit || 0} ${resource} used.${milestone}`,
             severity: event.type === SUBSCRIPTION_EVENTS.QUOTA_REACHED ? 'critical' : 'warning'
         };
     }
@@ -203,6 +205,7 @@ const initializeSubscriptionEventHandlers = () => {
 };
 
 module.exports = {
+    notificationContent,
     lifecycleEvents,
     reconciliationEvents,
     initializeSubscriptionEventHandlers

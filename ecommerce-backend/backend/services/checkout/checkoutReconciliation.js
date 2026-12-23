@@ -54,6 +54,46 @@ const terminal = (state, phase) => ({
 const confirm = (id, order) => Attempt.updateOne({ _id: id._id, shop_id: id.shopId, orderId: order._id,
     state: 'pending' }, terminal('confirmed', 'committed'), WRITE);
 
+// Group only known successful commits finishing in this turn. Every branch
+// identifies one pending attempt, including its owner. The actual commit,
+// preparation, CAS and all replay/reconciliation reads stay independent.
+// Missing acknowledgements keep the existing durable recovery path.
+const committedOwner = (id, order) => ({
+    _id: id._id, shop_id: id.shopId, orderId: order._id, operationId: id.operationId,
+    state: 'pending', phase: 'committing'
+});
+const confirmOwner = filter => Attempt.updateOne(filter, terminal('confirmed', 'committed'), WRITE);
+let finished = [];
+async function markFinished() {
+    const batch = finished;
+    finished = [];
+    try {
+        if (batch.length === 1) {
+            await confirmOwner(batch[0].filter);
+        } else {
+            // Keep retryable one-document writes. Never combine tenant IDs
+            // and order IDs into independent lists or modify a newer owner.
+            await Attempt.bulkWrite(batch.map(({ filter }) => ({ updateOne: {
+                filter, update: terminal('confirmed', 'committed')
+            } })), { ...WRITE, ordered: false });
+        }
+        for (const entry of batch) entry.resolve();
+    } catch (error) {
+        for (const entry of batch) entry.reject(error);
+    }
+}
+function confirmCommitted(id, order) {
+    if (!id.operationId || !id._id || !id.shopId || !order?._id) {
+        return Promise.reject(new Error('Missing checkout owner'));
+    }
+    const filter = committedOwner(id, order);
+    if (finished.length >= 24) return confirmOwner(filter);
+    return new Promise((resolve, reject) => {
+        finished.push({ filter, resolve, reject });
+        if (finished.length === 1) setImmediate(markFinished);
+    });
+}
+
 const failKnown = (id, order) => Attempt.updateOne({ _id: id._id, shop_id: id.shopId, orderId: order._id,
     actor: id.actor, operationId: id.operationId, state: 'pending', reconcileOwner: null },
 terminal('failed', 'aborted'), WRITE);
@@ -125,5 +165,5 @@ async function reviewQueue(req, res) {
     return res.json({ success: true, data: rows, next: rows.length === 50 ? rows.at(-1)._id : null });
 }
 
-module.exports = { WRITE, latest, contactHash, contactHashes, receiptDigest, findOrder, matchesOrder, beginCommit,
+module.exports = { WRITE, latest, contactHash, contactHashes, receiptDigest, findOrder, matchesOrder, beginCommit, confirmCommitted,
     confirm, failKnown, claim, reconcileClaim, sweep, reviewQueue };

@@ -107,6 +107,8 @@ const sanitizeRequest = (req, res, next) => {
 app.use(requestContext);
 app.use(helmet());
 app.use(boundary.headers);
+const { productCors, paths: productCorsPaths } = require('./middlewares/productCors');
+app.options(productCorsPaths, productCors(boundary.cors));
 app.use(cors(boundary.cors));
 app.use(require('./middlewares/uploadAdmission').uploadAdmission());
 app.use(express.json({
@@ -186,6 +188,7 @@ const PORT = process.env.PORT || 5000;
 
 const startServer = async () => {
     if (isProduction) {
+        require('./services/identity/apiConfiguration').validateApiConfiguration();
         const domain = process.env.PLATFORM_ROOT_DOMAIN;
         if (!domain || !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(domain) ||
             !process.env.API_HOSTS || !process.env.ADMIN_APP_URL || !process.env.PUBLIC_API_URL) {
@@ -199,8 +202,8 @@ const startServer = async () => {
         }
     }
     if (!await require('./middlewares/trafficLimit').quotaReady()) throw Error('Shared traffic quotas unavailable');
-    await connectDB();
     const host = process.env.NODE_ENV === 'development' && process.env.SFA_ISOLATED_DEV === '1' ? '127.0.0.1' : '0.0.0.0';
+    await connectDB.forApi(host);
     app.listen(PORT, host, () => {
         console.log(
             `🚀 Server running in ${

@@ -153,7 +153,7 @@ async function requirePurchasablePlan(ref, session = null, fence = false) {
     if (fence && !session?.inTransaction()) throw new Error('Plan selection requires a transaction.');
     const plan = fence
         ? await VendorPlan.findOneAndUpdate(filter, { $inc: { salesRevision: 1 } },
-            { timestamps: false, new: true, session }).lean()
+            { timestamps: false, returnDocument: 'after', session }).lean()
         : await VendorPlan.findOne(filter).lean().session(session);
     if (!plan || !Object.hasOwn(PLAN_DEFINITIONS, plan.slug) || plan.currency !== 'BDT' ||
         !plan.name || !Number.isSafeInteger(plan.configRevision) || plan.configRevision < 1) throw invalid();
