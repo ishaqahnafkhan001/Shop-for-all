@@ -2,6 +2,18 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { publicationChanges, publicationWarnings } from '../src/pages/dashboard/StoreBuilder/publicationReview.js';
 
+test('a browser icon alone is visible when added, replaced or removed', () => {
+    const icon = faviconUrl => ({ theme: { faviconUrl } });
+    const empty = icon('');
+    const old = icon('https://cdn.example.com/old.png');
+    const next = icon('https://cdn.example.com/new.png');
+    for (const [before, after] of [[empty, old], [old, next], [next, empty]]) {
+        const changes = publicationChanges(before, after);
+        assert.deepEqual(changes.map(row => row.area), ['Browser icon']);
+    }
+    assert.deepEqual(publicationChanges(next, next), []);
+});
+
 test('publish review shows changed commercial terms and section visibility by ID even when reordered', () => {
     const hidden = { id: 'a', title: 'Older sale', isEnabled: false, type: 'PromoBlock' };
     const both = { id: 'b', title: 'Current sale', type: 'PromoBlock' };

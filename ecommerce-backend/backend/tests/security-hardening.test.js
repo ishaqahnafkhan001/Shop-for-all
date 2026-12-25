@@ -505,9 +505,9 @@ test('super admin frontend routes and navigation honor scoped platform permissio
     assert.match(sidebar, /hasPlatformPermission\(user,\s*item\.permission\)/);
     assert.match(sidebar, /\/super-admin\/vendor-verifications/);
     assert.match(sidebar, /\/super-admin\/audit-logs/);
-    assert.match(panel, /API\.get\('\/super-admin\/overview'/);
+    assert.match(panel, /usePlatformQuery\('\/super-admin\/overview'\)/);
     assert.match(detail, /API\.get\(`\/super-admin\/shops\/\$\{shopId\}`\)/);
-    assert.match(verification, /API\.get\('\/super-admin\/vendor-verifications'/);
+    assert.match(verification, /usePlatformQuery\('\/super-admin\/vendor-verifications', filters\)/);
     assert.match(verification, /\/super-admin\/vendor-verifications\/\$\{item\._id\}\/document\/\$\{type\}/);
     assert.match(auditLogs, /API\.get\('\/super-admin\/audit-logs'/);
 });

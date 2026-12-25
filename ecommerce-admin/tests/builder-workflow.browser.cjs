@@ -26,7 +26,7 @@ test('F07 F08 F09 F10 F19 editor typing, close control, zoom, offline copy, retr
         assert.ok(reachable);
     }
     await zoom.selectOption('fit');
-    await page.getByRole('button', { name: /^Navbar/ }).click();
+    await page.getByRole('button', { name: /^Header & menu/ }).click();
     const type = async (placeholder, text) => {
         const input = page.getByPlaceholder(placeholder, { exact: true }).first();
         await input.click();
@@ -61,7 +61,7 @@ test('F07 F08 F09 F10 F19 editor typing, close control, zoom, offline copy, retr
     await button(page, 'Add link').click();
     await type('Refund policy', 'Contact');
     await button(page, 'Close settings panel').click();
-    await page.getByRole('button', { name: /^Typography/ }).click();
+    await page.getByRole('button', { name: /^Fonts & text/ }).click();
     let deny = true;
     await page.route(api + '/draft', route => {
         if (!deny || route.request().method() !== 'PUT') return route.fallback();

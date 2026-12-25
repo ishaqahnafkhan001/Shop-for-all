@@ -6,6 +6,8 @@ const ANALYTICS_EVENT_TYPES = [
     'add_to_cart',
     'begin_checkout',
     'order_placed',
+    'section_activity',
+    'section_order',
     'search'
 ];
 
@@ -19,7 +21,7 @@ const getDefaultExpiry = () => {
 
 const analyticsEventSchema = new Schema({
     // Pre-policy observations have no origin and are excluded from trusted reports.
-    origin: { type: String, enum: ['storefront-v1'], immutable: true },
+    origin: { type: String, enum: ['storefront-v1', 'sections-v1'], immutable: true },
     shop_id: {
         immutable: true,
         type: Schema.Types.ObjectId,

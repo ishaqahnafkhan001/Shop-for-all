@@ -84,7 +84,7 @@ function httpPolicy(env = process.env) {
         cors: {
             origin: (origin, callback) => callback(null, allowOrigin(origin)),
             credentials: true,
-            allowedHeaders: ['Content-Type', 'X-CSRF-Token', 'Idempotency-Key', 'X-AI-Request-ID', 'X-Request-ID', 'X-Order-Access-Token']
+            allowedHeaders: ['Content-Type', 'X-CSRF-Token', 'Idempotency-Key', 'X-AI-Request-ID', 'X-Request-ID', 'X-Order-Access-Token', 'X-Section-Click']
         }
     };
 }

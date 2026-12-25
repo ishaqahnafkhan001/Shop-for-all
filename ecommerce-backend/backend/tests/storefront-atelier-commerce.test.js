@@ -44,6 +44,35 @@ for (const preset of getPrebuiltThemes()) for (const page of ['cart', 'checkout'
     theme: candidate
   });
   let html = h.render(view);
+  // Keep the original preset fixtures frozen. Check the phone layout explicitly,
+  // then compare all remaining content, form structure and theme styles byte for byte.
+  if (page === 'cart') {
+    const touchTarget = 'grid min-h-11 min-w-11 place-items-center text-slate-500 transition-colors';
+    assert.equal(html.split(touchTarget).length - 1, 4); // Increase and decrease for both fixture items.
+    html = html.replaceAll(touchTarget, 'p-2.5 text-slate-500 transition-colors');
+  }
+  if (page === 'checkout') {
+    const badges = html.match(/<div class="hidden sm:contents">(<div class="grid gap-2 text-xs font-bold text-slate-600 sm:grid-cols-3">.*?<\/div>)<\/div>/);
+    assert.ok(badges);
+    const mobileBadges = '<div class="mt-4 sm:hidden">' + badges[1] + '</div>';
+    assert.ok(html.includes('</form>' + mobileBadges));
+    html = html.replace(badges[0], badges[1]).replace(mobileBadges, '');
+    const responsiveClasses = [
+      ['mb-3 flex flex-col gap-5 sm:mb-7 sm:flex-row', 'mb-7 flex flex-col gap-5 sm:flex-row'],
+      ['inline-flex min-h-11 items-center text-sm font-bold text-slate-500 transition hover:text-[var(--sf-checkout-accent)] sm:mb-4 sm:min-h-0', 'mb-4 inline-flex items-center text-sm font-bold text-slate-500 transition hover:text-[var(--sf-checkout-accent)]'],
+      ['sf-kicker hidden sm:block', 'sf-kicker'],
+      ['sf-heading mt-1 text-2xl sm:text-4xl', 'sf-heading mt-1 text-3xl sm:text-4xl'],
+      ['mt-2 hidden max-w-2xl text-sm font-semibold leading-6 text-slate-500 sm:block', 'mt-2 max-w-2xl text-sm font-semibold leading-6 text-slate-500'],
+      ['sf-shell-wide pb-8 pt-1 sm:py-10', 'sf-shell-wide py-8 sm:py-10'],
+      ['rounded-2xl border border-slate-200 bg-[var(--sf-checkout-card-background)] p-4 shadow-sm sm:rounded-[2rem] sm:p-8', 'rounded-[2rem] border border-slate-200 bg-[var(--sf-checkout-card-background)] p-6 shadow-sm sm:p-8'],
+      ['mb-3 text-xl font-black text-[var(--sf-checkout-text)] sm:mb-6 sm:text-2xl', 'mb-6 text-2xl font-black text-[var(--sf-checkout-text)]'],
+      ['sf-btn min-h-11 px-5 py-3 text-sm disabled:opacity-50', 'sf-btn min-h-0 px-5 py-3 text-sm disabled:opacity-50']
+    ];
+    for (const [current, previous] of responsiveClasses) {
+      assert.ok(html.includes(current), current);
+      html = html.replace(current, previous);
+    }
+  }
   if (page === 'dashboard') {
     // The authenticated navigation gains exactly one privacy button. Check it
     // independently and compare all pre-existing markup to the frozen snapshot.

@@ -14,6 +14,15 @@ const { enqueueCheckoutNotifications } = require('./checkoutNotifications');
 const { checkAuthenticatedBuyer } = require('./checkoutIdentity');
 const logger = require('../logger');
 
+// Telemetry is outside the purchase transaction and cannot change the order,
+// its receipt, replay identity, recovery or the response returned to the buyer.
+function attributePlacement(req, shopId, order) {
+    const token = req.headers?.['x-section-click'];
+    if (typeof token !== 'string' || !/^[a-f0-9]{32}$/.test(token)) return;
+    Promise.resolve().then(() => require('../storeBuilder/sectionAnalyticsService')
+        .recordSectionOrder(shopId, order._id, token)).catch(() => {});
+}
+
 const VERSION = 1;
 const MAX_LINES = 50;
 const MAX_UNITS = 500;
@@ -198,6 +207,7 @@ function execution(store) {
         if (!recovery.matchesOrder(attempt, order)) throw fault('CHECKOUT_AUTH_EXPIRED');
         if (!id.guest && String(order.customer) !== String(req.user._id)) throw fault('CHECKOUT_AUTH_EXPIRED');
         if (attempt.state !== 'confirmed') await store.confirm(id, order).catch(() => {});
+        if (phase === 'commit') attributePlacement(req, id.shopId, order);
         receipt(res, attempt.receipt, true);
         return true;
     }
@@ -269,6 +279,7 @@ function execution(store) {
                         }
                     }
                     await (store.confirmCommitted || store.confirm)(id, order).catch(() => {});
+                    attributePlacement(req, shopId, order);
                     for (const effect of result.afterCommit || []) {
                         Promise.resolve().then(effect).catch(() => logger.warn('checkout_followup_failed', { requestId: req.id }));
                     }

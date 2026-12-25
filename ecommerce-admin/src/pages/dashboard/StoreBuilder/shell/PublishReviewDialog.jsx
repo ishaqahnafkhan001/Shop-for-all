@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef } from 'react';
 import { X } from 'lucide-react';
 import { BuilderButton } from '../builderUi.jsx';
 
-export function PublishReviewDialog({ revision, changes, saving, onClose, onPublish }) {
+export function PublishReviewDialog({ readiness, onReview, revision, changes, saving, onClose, onPublish, onSchedule, scheduled }) {
     const dialog = useRef(null);
     const cancel = useRef(null);
     useLayoutEffect(() => {
@@ -48,8 +48,15 @@ export function PublishReviewDialog({ revision, changes, saving, onClose, onPubl
                         </ul>
                     ) : <p className="mt-2 text-sm text-slate-500">The draft differs from the published snapshot.</p>}
                 </div>
-                <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                {readiness && <button type="button" disabled={saving} onClick={onReview}
+                    className="mt-4 min-h-11 w-full rounded-lg bg-indigo-50 px-3 py-2 text-left text-sm font-semibold text-indigo-900 hover:bg-indigo-100">
+                    Store readiness · {readiness.passed}/{readiness.checks.length} checks passed
+                    <span className="block text-xs font-normal">{readiness.suggestions.length ? 'Review optional suggestions before publishing' : 'View checklist'}</span>
+                </button>}
+                {scheduled && <p className="mt-3 text-sm text-amber-800">Publishing now will supersede the existing schedule.</p>}
+                <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:flex-wrap sm:justify-end">
                     <BuilderButton ref={cancel} variant="secondary" onClick={onClose} disabled={saving}>Continue editing</BuilderButton>
+                    {onSchedule && <BuilderButton variant="secondary" onClick={onSchedule} disabled={saving}>{scheduled ? 'Manage schedule' : 'Schedule'}</BuilderButton>}
                     <BuilderButton onClick={onPublish} disabled={saving}>{saving ? 'Publishing…' : 'Publish to live store'}</BuilderButton>
                 </div>
             </section>

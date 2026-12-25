@@ -1,11 +1,13 @@
 import {
     FALLBACK_THEME,
+    applyBrandingToPublicTheme,
     normalizeTheme,
     mergeThemePatch,
     updateProductCardSetting,
     resolveHeroSlideFields
 } from '@scaleup/storefront-theme';
-import { HERO_SLIDE_LIMIT } from './storeBuilderConstants.jsx';
+
+export const HERO_SLIDE_LIMIT = 5;
 
 export const normalizeBuilderNavigation = (navigation = []) => navigation.map((item, index) => ({
     isExternal: false,
@@ -74,12 +76,12 @@ export const normalizeHomepageSections = (sections = []) => sections
                 ? {
                     ...settings,
                     productIds,
-                    source: { type: source.type || 'manual', productIds }
+                    source: { ...source, type: source.type || 'manual', productIds }
                 }
                 : settings,
             mobileSettings: section.mobileSettings || {},
             source: type === 'FeaturedProducts'
-                ? { type: source.type || 'manual', productIds }
+                ? { ...source, type: source.type || 'manual', productIds }
                 : (section.source || {})
         };
     })
@@ -103,6 +105,11 @@ export const createHeroSlide = (overrides = {}) => ({
 });
 
 export const normalizeHeroSlideForBuilder = resolveHeroSlideFields;
+
+// Resolve only the banner. The full public theme would strip private sections
+// and plan-specific fields that must survive unrelated editor changes.
+export const resolveBuilderHero = (hero = {}, branding) =>
+    applyBrandingToPublicTheme({ theme: { hero }, branding, storeBuilderEnabled: true }).hero;
 
 export const getBuilderHeroSlides = (hero = {}) => {
     const slides = Array.isArray(hero.bannerSlides) ? hero.bannerSlides : [];

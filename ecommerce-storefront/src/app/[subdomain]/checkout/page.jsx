@@ -11,6 +11,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
 import { useStorefrontTheme } from "@/components/storefront/StorefrontThemeProvider";
 import { trackStorefrontEvent } from "@/utils/analyticsTracker";
+import { recentSectionClick } from "@/utils/sectionAttribution";
 
 import {
     CheckoutDetailsColumn,
@@ -278,7 +279,7 @@ export default function CheckoutPage({ params }) {
         if (otpModalOpen) setOtpModalState("placing_order");
 
         try {
-            const result = await requestCheckout(API, subdomain, attempt, checkingStatus);
+            const result = await requestCheckout(API, subdomain, attempt, checkingStatus, recentSectionClick(subdomain));
             const latest = latestCheckout.current;
             if (latest?.subdomain !== subdomain) return;
             setOtpModalOpen(false);
@@ -497,9 +498,9 @@ export default function CheckoutPage({ params }) {
     }
 
     const recoveryLink = (
-        <div className="px-4 py-3 text-center text-sm text-slate-700">
-            Waiting for an order confirmation?{" "}
-            <button type="button" className="font-semibold underline" disabled={loading || authLoading} onClick={findOrder}>
+        <div className="px-4 text-center text-sm text-slate-700 sm:py-3">
+            <span className="hidden sm:inline">Waiting for an order confirmation? </span>
+            <button type="button" className="min-h-11 font-semibold underline sm:min-h-0" disabled={loading || authLoading} onClick={findOrder}>
                 Find a recent order
             </button>
         </div>

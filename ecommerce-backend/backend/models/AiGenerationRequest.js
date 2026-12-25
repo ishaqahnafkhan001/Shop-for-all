@@ -14,7 +14,7 @@ const aiGenerationRequestSchema = new mongoose.Schema({
     },
     feature: {
         type: String,
-        enum: ['product.content', 'catalog.collection', 'growth.ad_planning', 'seo.homepage', 'legacy.product_description'],
+        enum: ['product.content', 'catalog.collection', 'growth.ad_planning', 'seo.homepage', 'store.design', 'legacy.product_description'],
         required: true
     },
     requestId: { type: String, required: true, trim: true, maxlength: 120 },

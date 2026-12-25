@@ -53,7 +53,7 @@ const listSubscriptionAuditTimeline = async ({ query = {}, shopId = null, vendor
     }
 
     const [data, total] = await Promise.all([
-        SubscriptionAuditLog.find(filter).sort({ occurredAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
+        SubscriptionAuditLog.find(filter).sort({ occurredAt: -1, _id: -1 }).skip((page - 1) * limit).limit(limit).lean(),
         SubscriptionAuditLog.countDocuments(filter)
     ]);
     const safeData = vendorSafe ? data.map(item => ({

@@ -1,14 +1,16 @@
 import { createElement } from 'react';
 import { PreviewSectionToolbar } from './PreviewSectionToolbar.jsx';
+import { inlinePreviewFields } from './inlinePreviewFields.js';
 
 const getSectionLabel = (section = {}) => section.settings?.visualLabel || section.title || section.type || 'Section';
 
-export const createPreviewEditor = ({ theme, activeElement, onSelectElement, onToggleSectionVisibility }) => {
+export const createPreviewEditor = ({ theme, activeElement, onSelectElement, onToggleSectionVisibility, planAccess, setTheme, branding }) => {
     if (!onSelectElement) return null;
     // Resolve commands against the draft, before plan filtering and sorting.
     const sections = theme?.homepageSections || [];
 
     return {
+        ...inlinePreviewFields(theme, planAccess, setTheme, branding),
         selectedId: activeElement,
         onSelect: onSelectElement,
         renderToolbar: (id, meta = {}) => {

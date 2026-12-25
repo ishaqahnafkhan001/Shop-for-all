@@ -1,5 +1,5 @@
 import { downloadPrivateEvidence } from '../../api/privateEvidence';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'react-hot-toast';
 import {
     AlertTriangle,
@@ -77,6 +77,7 @@ const SupportCenter = () => {
     const { user } = useAuth();
     const isPlatform = platformRoles.has(user?.role);
     const canManageSupport = supportManagementRoles.has(user?.role);
+    const canAddNotes = isPlatform && user.role !== 'SupportAgent';
     const basePath = isPlatform ? '/support' : '/admin/support';
     const [tickets, setTickets] = useState([]);
     const [pagination, setPagination] = useState({ page: 1, limit: 25, totalItems: 0, totalPages: 1 });
@@ -88,9 +89,15 @@ const SupportCenter = () => {
     const [staff, setStaff] = useState([]);
     const [ticketForm, setTicketForm] = useState(defaultTicketForm);
     const [ticketFiles, setTicketFiles] = useState([]);
-    const [reply, setReply] = useState('');
-    const [internalNote, setInternalNote] = useState('');
-    const [resolutionSummary, setResolutionSummary] = useState('');
+    const [drafts, setDrafts] = useState({});
+    const { reply = '', internalNote = '', resolutionSummary = '' } = drafts[selectedTicketNumber] || {};
+    const setDraft = (field, value) => setDrafts(previous => ({
+        ...previous,
+        [selectedTicketNumber]: { ...previous[selectedTicketNumber], [field]: value }
+    }));
+    const detailRequest = useRef(null);
+    const listRequest = useRef(null);
+    const [listError, setListError] = useState(false);
     const [inviteForm, setInviteForm] = useState({
         fullName: '',
         email: '',
@@ -102,7 +109,7 @@ const SupportCenter = () => {
     const [saving, setSaving] = useState(false);
 
     const pageDescription = isPlatform
-        ? 'Manage platform support tickets, assignments, capacity, and known issues.'
+        ? 'Review support requests, reply to vendors and track resolutions.'
         : 'Report problems, follow replies, and confirm resolutions for your store.';
 
     const loadOverview = useCallback(async () => {
@@ -113,18 +120,30 @@ const SupportCenter = () => {
     }, [isPlatform]);
 
     const loadTickets = useCallback(async () => {
-        const { data } = await API.get(`${basePath}/tickets`, {
-            params: { ...filters, limit: 25 }
-        });
-        setTickets(data.data || []);
-        setPagination(data.pagination || { page: filters.page, limit: 25, totalPages: 1 });
+        listRequest.current?.abort();
+        const controller = new AbortController();
+        listRequest.current = controller;
+        setLoading(true);
+        setListError(false);
+        try {
+            const { data } = await API.get(`${basePath}/tickets`, {
+                params: { ...filters, limit: 25 }, signal: controller.signal
+            });
+            if (controller.signal.aborted) return;
+            setTickets(data.data || []);
+            setPagination(data.pagination || { page: filters.page, limit: 25, totalPages: 1 });
+        } catch {
+            if (!controller.signal.aborted) setListError(true);
+        } finally {
+            if (!controller.signal.aborted) setLoading(false);
+        }
     }, [basePath, filters]);
 
     const loadStaff = useCallback(async () => {
-        if (!isPlatform || user?.role === 'SupportAgent') return;
+        if (!canManageSupport) return;
         const { data } = await API.get('/support/staff');
         setStaff(data.data || []);
-    }, [isPlatform, user?.role]);
+    }, [canManageSupport]);
 
     const loadKnownIssues = useCallback(async () => {
         const endpoint = isPlatform ? '/support/known-issues' : '/admin/support/known-issues';
@@ -132,32 +151,47 @@ const SupportCenter = () => {
         setKnownIssues(data.data || []);
     }, [isPlatform]);
 
-    const load = useCallback(async () => {
-        setLoading(true);
+    const loadSummary = useCallback(async () => {
         try {
-            await Promise.all([loadOverview(), loadTickets(), loadStaff(), loadKnownIssues()]);
+            await Promise.all([loadOverview(), loadStaff(), loadKnownIssues()]);
         } catch {
-            toast.error('Failed to load support center');
-        } finally {
-            setLoading(false);
+            toast.error('Failed to load support details');
         }
-    }, [loadOverview, loadTickets, loadStaff, loadKnownIssues]);
+    }, [loadOverview, loadStaff, loadKnownIssues]);
 
     useEffect(() => {
-        const timer = window.setTimeout(load, 0);
-        return () => window.clearTimeout(timer);
-    }, [load]);
+        const timer = window.setTimeout(loadSummary, 0);
+        return () => {
+            window.clearTimeout(timer);
+            detailRequest.current?.abort();
+        };
+    }, [loadSummary]);
 
-    const selectedTicket = useMemo(() => (
-        ticketDetail?.ticket || tickets.find(ticket => ticket.ticketNumber === selectedTicketNumber)
-    ), [ticketDetail, tickets, selectedTicketNumber]);
+    useEffect(() => {
+        const timer = window.setTimeout(loadTickets, 0);
+        return () => {
+            window.clearTimeout(timer);
+            listRequest.current?.abort();
+        };
+    }, [loadTickets]);
+
+    const load = () => Promise.all([loadSummary(), loadTickets()]);
+    const selectedTicket = ticketDetail?.ticket;
+    const closed = ['closed', 'cancelled'].includes(selectedTicket?.status);
 
     const openTicket = async (ticketNumber) => {
+        detailRequest.current?.abort();
+        const controller = new AbortController();
+        detailRequest.current = controller;
         setSelectedTicketNumber(ticketNumber);
+        setTicketDetail(null);
         try {
-            const { data } = await API.get(`${basePath}/tickets/${ticketNumber}`);
-            setTicketDetail(data.data || null);
+            const { data } = await API.get(`${basePath}/tickets/${ticketNumber}`, { signal: controller.signal });
+            if (data.data?.ticket?.ticketNumber !== ticketNumber) throw new Error('Unexpected ticket');
+            if (!controller.signal.aborted) setTicketDetail(data.data);
         } catch {
+            if (controller.signal.aborted) return;
+            setSelectedTicketNumber('');
             toast.error('Failed to load ticket');
         }
     };
@@ -179,7 +213,7 @@ const SupportCenter = () => {
             toast.success('Support ticket created');
             setTicketForm(defaultTicketForm);
             setTicketFiles([]);
-            await loadTickets();
+            await load();
             await openTicket(data.data.ticketNumber);
         } catch (err) {
             toast.error(err.response?.data?.error || 'Failed to create ticket');
@@ -199,10 +233,9 @@ const SupportCenter = () => {
                 : `/admin/support/tickets/${selectedTicket.ticketNumber}/messages`;
             await API.post(endpoint, internal ? { body, internal: true } : { body });
             toast.success(internal ? 'Internal note added' : 'Reply sent');
-            setReply('');
-            setInternalNote('');
+            setDraft(internal ? 'internalNote' : 'reply', '');
             await openTicket(selectedTicket.ticketNumber);
-            await loadTickets();
+            await load();
         } catch (err) {
             toast.error(err.response?.data?.error || 'Failed to send message');
         } finally {
@@ -214,12 +247,11 @@ const SupportCenter = () => {
         if (!selectedTicket) return;
         setSaving(true);
         try {
-            await API.patch(`/support/tickets/${selectedTicket.ticketNumber}/status`, {
-                status,
-                resolutionSummary
-            });
+            const resolving = status === 'resolved_pending_confirmation';
+            await API.patch(`/support/tickets/${selectedTicket.ticketNumber}/status`,
+                resolving ? { status, resolutionSummary } : { status });
             toast.success('Ticket updated');
-            setResolutionSummary('');
+            if (resolving) setDraft('resolutionSummary', '');
             await openTicket(selectedTicket.ticketNumber);
             await load();
         } catch (err) {
@@ -257,7 +289,7 @@ const SupportCenter = () => {
             await API.post(endpoint, resolved ? {} : { reason: 'Issue is not resolved yet.' });
             toast.success(resolved ? 'Ticket closed' : 'Ticket reopened');
             await openTicket(selectedTicket.ticketNumber);
-            await loadTickets();
+            await load();
         } catch (err) {
             toast.error(err.response?.data?.error || 'Ticket action failed');
         } finally {
@@ -305,9 +337,9 @@ const SupportCenter = () => {
                 ))}
             </div>
 
-            {!isPlatform && (
-                <div className="grid gap-6 xl:grid-cols-[1fr_1.4fr]">
-                    <form onSubmit={createTicket} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            {(!isPlatform || knownIssues.length > 0) && (
+                <div className={isPlatform ? '' : 'grid gap-6 xl:grid-cols-[1fr_1.4fr]'}>
+                    {!isPlatform && <form onSubmit={createTicket} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                         <div className="flex items-center gap-2">
                             <Plus className="h-5 w-5 text-indigo-600" />
                             <h2 className="text-lg font-black text-slate-950">Report an issue</h2>
@@ -335,18 +367,21 @@ const SupportCenter = () => {
                                 {saving ? 'Creating...' : 'Create ticket'}
                             </button>
                         </div>
-                    </form>
+                    </form>}
 
                     <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                         <h2 className="text-lg font-black text-slate-950">Known issues</h2>
-                        <div className="mt-4 space-y-3">
+                        <div className="mt-4 max-h-64 space-y-3 overflow-y-auto">
                             {knownIssues.length === 0 ? (
                                 <p className="text-sm text-slate-500">No active platform issues right now.</p>
                             ) : knownIssues.map(issue => (
                                 <div key={issue._id} className="rounded-xl bg-slate-50 p-4">
                                     <div className="flex items-start justify-between gap-3">
                                         <p className="font-bold text-slate-900">{issue.title}</p>
-                                        <PriorityBadge value={issue.severity} />
+                                        <div className="flex gap-2">
+                                            {isPlatform && <StatusBadge value={issue.status} />}
+                                            <PriorityBadge value={issue.severity} />
+                                        </div>
                                     </div>
                                     <p className="mt-2 text-sm leading-6 text-slate-500">{issue.summary}</p>
                                 </div>
@@ -362,10 +397,10 @@ const SupportCenter = () => {
                         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                             <h2 className="text-lg font-black text-slate-950">Tickets</h2>
                             <div className="flex flex-wrap gap-2">
-                                <input className="rounded-xl border border-slate-200 px-3 py-2 text-sm" placeholder="Search" value={filters.search} onChange={(e) => setFilters(prev => ({ ...prev, search: e.target.value, page: 1 }))} />
-                                <select className="rounded-xl border border-slate-200 px-3 py-2 text-sm" value={filters.status} onChange={(e) => setFilters(prev => ({ ...prev, status: e.target.value, page: 1 }))}>
+                                <input disabled={saving} className="rounded-xl border border-slate-200 px-3 py-2 text-sm" placeholder="Search" value={filters.search} onChange={(e) => setFilters(prev => ({ ...prev, search: e.target.value, page: 1 }))} />
+                                <select disabled={saving} className="rounded-xl border border-slate-200 px-3 py-2 text-sm" value={filters.status} onChange={(e) => setFilters(prev => ({ ...prev, status: e.target.value, page: 1 }))}>
                                     <option value="all">All statuses</option>
-                                    {['open', 'unassigned', 'assigned', 'in_progress', 'waiting_for_vendor', 'waiting_for_engineering', 'resolved_pending_confirmation', 'closed', 'reopened'].map(status => <option key={status} value={status}>{status.replaceAll('_', ' ')}</option>)}
+                                    {['open', 'unassigned', 'assigned', 'in_progress', 'waiting_for_vendor', 'waiting_for_engineering', 'resolved_pending_confirmation', 'closed', 'reopened', 'cancelled'].map(status => <option key={status} value={status}>{status.replaceAll('_', ' ')}</option>)}
                                 </select>
                             </div>
                         </div>
@@ -373,11 +408,14 @@ const SupportCenter = () => {
                     <div className="divide-y divide-slate-100">
                         {loading ? (
                             <p className="p-5 text-sm text-slate-500">Loading tickets...</p>
+                        ) : listError ? (
+                            <p role="alert" className="p-5 text-sm text-rose-700">Could not load tickets. Use Refresh to retry.</p>
                         ) : tickets.length === 0 ? (
                             <p className="p-5 text-sm text-slate-500">No tickets found.</p>
                         ) : tickets.map(ticket => (
                             <button
                                 key={ticket.ticketNumber}
+                                disabled={saving}
                                 onClick={() => openTicket(ticket.ticketNumber)}
                                 className={`block w-full p-4 text-left transition hover:bg-slate-50 ${selectedTicketNumber === ticket.ticketNumber ? 'bg-indigo-50/60' : ''}`}
                             >
@@ -396,19 +434,19 @@ const SupportCenter = () => {
                             </button>
                         ))}
                     </div>
-                    <PaginationBar
+                    {!listError && !loading && !saving && <PaginationBar
                         pagination={pagination}
                         label="tickets"
                         onPrevious={() => setFilters(prev => ({ ...prev, page: Math.max(1, Number(prev.page || 1) - 1) }))}
                         onNext={() => setFilters(prev => ({ ...prev, page: Number(prev.page || 1) + 1 }))}
-                    />
+                    />}
                 </section>
 
                 <section className="rounded-2xl border border-slate-200 bg-white shadow-sm">
                     {!selectedTicket ? (
                         <div className="flex min-h-80 flex-col items-center justify-center p-8 text-center">
                             <LifeBuoy className="h-10 w-10 text-slate-300" />
-                            <p className="mt-3 font-bold text-slate-800">Select a ticket</p>
+                            <p className="mt-3 font-bold text-slate-800">{selectedTicketNumber ? 'Loading ticket…' : 'Select a ticket'}</p>
                             <p className="mt-1 text-sm text-slate-500">Conversation, status, assignment, and resolution details appear here.</p>
                         </div>
                     ) : (
@@ -418,6 +456,7 @@ const SupportCenter = () => {
                                     <div>
                                         <p className="text-xs font-black uppercase tracking-wide text-indigo-600">{selectedTicket.ticketNumber}</p>
                                         <h2 className="mt-1 text-xl font-black text-slate-950">{selectedTicket.subject}</h2>
+                                        {isPlatform && <p className="mt-1 text-sm text-slate-600">{selectedTicket.shop?.shopName} · {selectedTicket.assignedTo?.name || 'Unassigned'}</p>}
                                         <p className="mt-2 text-sm text-slate-500">{selectedTicket.description}</p>
                                     </div>
                                     <div className="flex flex-wrap gap-2">
@@ -427,10 +466,10 @@ const SupportCenter = () => {
                                     </div>
                                 </div>
 
-                                {isPlatform && (
+                                {isPlatform && !closed && (
                                     <div className="mt-4 flex flex-wrap gap-2">
                                         {canManageSupport && (
-                                            <select onChange={(e) => assignTicket(e.target.value)} defaultValue="" className="rounded-xl border border-slate-200 px-3 py-2 text-sm">
+                                            <select disabled={saving} onChange={(e) => assignTicket(e.target.value)} value="" className="rounded-xl border border-slate-200 px-3 py-2 text-sm">
                                                 <option value="">Assign staff</option>
                                                 {staff.map(item => (
                                                     <option key={item.userId} value={item.userId}>{item.fullName} - {item.activeTicketCount}/{item.maximumActiveTickets}</option>
@@ -466,7 +505,7 @@ const SupportCenter = () => {
                                 ))}
                             </div>
 
-                            <div className="space-y-3 border-t border-slate-100 p-5">
+                            {!closed && <fieldset disabled={saving} className="space-y-3 border-t border-slate-100 p-5">
                                 {!isPlatform && selectedTicket.status === 'resolved_pending_confirmation' && (
                                     <div className="flex flex-wrap gap-2 rounded-xl bg-emerald-50 p-3">
                                         <button onClick={() => confirmResolution(true)} className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-3 py-2 text-sm font-bold text-white"><CheckCircle2 size={16} /> Issue resolved</button>
@@ -476,29 +515,29 @@ const SupportCenter = () => {
 
                                 {isPlatform && (
                                     <div className="rounded-xl bg-slate-50 p-3">
-                                        <textarea className="min-h-20 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" placeholder="Resolution summary" value={resolutionSummary} onChange={(e) => setResolutionSummary(e.target.value)} />
+                                        <textarea className="min-h-20 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" placeholder="Resolution summary" value={resolutionSummary} onChange={(e) => setDraft('resolutionSummary', e.target.value)} />
                                         <button onClick={() => updateTicketStatus('resolved_pending_confirmation')} disabled={saving || !resolutionSummary.trim()} className="mt-2 rounded-xl bg-emerald-600 px-3 py-2 text-sm font-bold text-white disabled:opacity-50">Mark resolved</button>
                                     </div>
                                 )}
 
-                                <textarea className="min-h-24 w-full rounded-xl border border-slate-200 px-3 py-3 text-sm" placeholder="Write a reply" value={reply} onChange={(e) => setReply(e.target.value)} />
+                                <textarea className="min-h-24 w-full rounded-xl border border-slate-200 px-3 py-3 text-sm" placeholder="Write a reply" value={reply} onChange={(e) => setDraft('reply', e.target.value)} />
                                 <button onClick={() => sendReply()} disabled={saving || !reply.trim()} className="inline-flex items-center gap-2 rounded-xl bg-slate-950 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">
                                     <Send size={16} /> Send reply
                                 </button>
 
-                                {isPlatform && (
+                                {canAddNotes && (
                                     <div className="rounded-xl bg-amber-50 p-3">
-                                        <textarea className="min-h-20 w-full rounded-xl border border-amber-200 px-3 py-2 text-sm" placeholder="Internal note, hidden from vendor" value={internalNote} onChange={(e) => setInternalNote(e.target.value)} />
+                                        <textarea className="min-h-20 w-full rounded-xl border border-amber-200 px-3 py-2 text-sm" placeholder="Internal note, hidden from vendor" value={internalNote} onChange={(e) => setDraft('internalNote', e.target.value)} />
                                         <button onClick={() => sendReply({ internal: true })} disabled={saving || !internalNote.trim()} className="mt-2 rounded-xl bg-amber-600 px-3 py-2 text-sm font-bold text-white disabled:opacity-50">Add internal note</button>
                                     </div>
                                 )}
-                            </div>
+                            </fieldset>}
                         </div>
                     )}
                 </section>
             </div>
 
-            {isPlatform && user?.role !== 'SupportAgent' && (
+            {canManageSupport && (
                 <div className="grid gap-6 xl:grid-cols-[1.2fr_1fr]">
                     <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                         <h2 className="text-lg font-black text-slate-950">Support staff</h2>
@@ -522,7 +561,7 @@ const SupportCenter = () => {
                         </div>
                     </section>
 
-                    {canManageSupport && (
+                    {user.role === 'SuperAdmin' && (
                         <form onSubmit={inviteStaff} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                             <div className="flex items-center gap-2">
                                 <UserPlus className="h-5 w-5 text-indigo-600" />

@@ -3,6 +3,7 @@ const FEATURES = {
     'product.content': ['products', 'aiProductCreation'],
     'catalog.collection': [['catalogTools', 'collectionsAi'], ['bulkProductTools', 'aiProductCreation']],
     'seo.homepage': ['storeBuilder', ['storeBuilder', 'homepageSeo']],
+    'store.design': ['storeBuilder', ['storeBuilder', 'aiProductCreation']],
     'growth.ad_planning': ['growthCenter', 'aiAdGenerator']
 };
 export function getAiAccess(user, feature) {

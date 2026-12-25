@@ -49,12 +49,11 @@ export default async function VendorLayout({ children, params }) {
                     } : {})} />
 
                     <Navbar subdomain={subdomain} />
+                    <AnalyticsConsentBanner />
 
                     <main className="min-w-0 flex-grow">{children}</main>
 
                     <StorefrontFooter subdomain={subdomain} />
-
-                    <AnalyticsConsentBanner />
 
                 </CartProvider>
 

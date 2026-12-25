@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { getAiAccess, aiErrorMessage } from '../utils/aiAccess.js';
 import { useAuth } from '../context/AuthContext.jsx';
-import { aiSnapshot, createAiOperationState } from '../utils/aiOperationState.js';
+import { aiSnapshot, canRetryAiResponse, createAiOperationState } from '../utils/aiOperationState.js';
 
 export function useAiOperation({ feature, entity, input }) {
     const { user, setUser } = useAuth();
@@ -49,7 +49,7 @@ export function useAiOperation({ feature, entity, input }) {
                 setUser(current => current ? { ...current, planAccess: { ...current.planAccess,
                     usage: { ...current.planAccess?.usage, ai: payload.usage } } } : current);
             }
-            const retryable = !error.response || error.response.status >= 500 || payload.code === 'AI_REQUEST_IN_PROGRESS';
+            const retryable = canRetryAiResponse(error.response);
             setStatus({ state: retryable ? 'retryable' : 'failed', meta: null,
                 error: aiErrorMessage(payload) || error.message || 'Suggestions are unavailable.' });
             return null;

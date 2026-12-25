@@ -38,6 +38,12 @@ const buildCoreEntries = ({ shop, data, host, subdomain }) => {
     const homepage = getHomepageCanonicalUrl({ host, subdomain, shop });
     return dedupeEntries([
         { loc: homepage, lastmod: shop?.updatedAt, changefreq: "daily", priority: "1.0" },
+        ...(shop.theme?.customPages || []).map(page => ({
+            loc: new URL("/pages/" + encodeURIComponent(page.slug), homepage).href,
+            lastmod: shop.updatedAt,
+            changefreq: "weekly",
+            priority: "0.6"
+        })),
         ...((data.categories || []).map(category => ({
             loc: getCategoryCanonicalUrl({ host, subdomain, shop, category: category.slug || category.name }),
             lastmod: category.updatedAt,

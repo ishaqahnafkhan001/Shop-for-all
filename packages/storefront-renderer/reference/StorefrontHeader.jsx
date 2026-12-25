@@ -98,7 +98,7 @@ const HeaderNavItem = ({ item, LinkComponent, onClick }) => {
                 className="inline-flex min-w-0 max-w-32 items-center rounded-full px-3 py-2 transition hover:bg-slate-100 hover:text-[var(--sf-navbar-hover)]"
                 title={item.label}
             >
-                <span className="truncate whitespace-nowrap">{item.label}</span>
+                <span className="truncate whitespace-nowrap">{item.displayLabel ?? item.label}</span>
             </LinkSlot>
         );
     }
@@ -113,7 +113,7 @@ const HeaderNavItem = ({ item, LinkComponent, onClick }) => {
                 className="inline-flex max-w-[min(9rem,100%)] items-center gap-1 rounded-full px-3 py-2 transition hover:bg-slate-100 hover:text-[var(--sf-navbar-hover)]"
                 title={item.label}
             >
-                <span className="truncate whitespace-nowrap">{item.label}</span>
+                <span className="truncate whitespace-nowrap">{item.displayLabel ?? item.label}</span>
                 <ChevronDown size={14} className="shrink-0 transition group-hover:rotate-180" />
             </LinkSlot>
             <div className={`invisible absolute top-full z-40 max-h-[70vh] translate-y-2 overflow-y-auto rounded-2xl border p-2 opacity-0 shadow-xl shadow-slate-900/10 transition group-hover:visible group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:visible group-focus-within:translate-y-0 group-focus-within:opacity-100 ${item.megaMenu ? 'inset-x-4 grid grid-cols-2 gap-2 lg:grid-cols-3' : 'left-0 min-w-56'}`} style={{ backgroundColor: 'var(--sf-header-background)', borderColor: 'var(--sf-header-border)' }}>
@@ -126,7 +126,7 @@ const HeaderNavItem = ({ item, LinkComponent, onClick }) => {
                         onClick={onClick}
                         className="block rounded-xl px-3 py-2 text-sm font-bold text-slate-600 transition hover:bg-slate-50 hover:text-[var(--sf-navbar-hover)]"
                     >
-                        {child.label}
+                        {child.displayLabel ?? child.label}
                     </LinkSlot>
                 ))}
             </div>
@@ -159,7 +159,7 @@ const HeaderOverflowMenu = ({ items, LinkComponent }) => {
                             role="menuitem"
                             title={item.label}
                         >
-                            {item.label}
+                            {item.displayLabel ?? item.label}
                         </LinkSlot>
                         {(item.children || []).map((child, childIndex) => (
                             <LinkSlot
@@ -171,7 +171,7 @@ const HeaderOverflowMenu = ({ items, LinkComponent }) => {
                                 role="menuitem"
                                 title={child.label}
                             >
-                                {child.label}
+                                {child.displayLabel ?? child.label}
                             </LinkSlot>
                         ))}
                     </div>
@@ -203,7 +203,10 @@ export function ReferenceStorefrontHeader({
     const resolveLink = (item) => ({ ...item, url: resolveCatalogLink(item.url, catalogEnabled) });
     const navLinks = getSortedNavigation(theme).map((item) => ({
         ...resolveLink(item),
-        children: (item.children || []).map(resolveLink).filter((child) => child.url),
+        displayLabel: editor?.menuText?.(item),
+        children: (item.children || []).map(child => ({
+            ...resolveLink(child), displayLabel: editor?.menuText?.(item, child)
+        })).filter((child) => child.url),
     })).filter((item) => item.url || item.children.length);
     const headerNavLinks = navLinks.filter((item) =>
         item.children.length || utilityLabels[item.url] !== item.label.toLowerCase()
@@ -405,7 +408,7 @@ export function ReferenceStorefrontHeader({
                                         onClick={() => setMobileMenuOpen(false)}
                                         className="block px-4 py-3 text-sm font-black text-slate-800 transition hover:text-[var(--sf-navbar-hover)]"
                                     >
-                                        {item.label}
+                                        {item.displayLabel ?? item.label}
                                     </LinkSlot>
                                     {(item.children || []).length > 0 && (
                                         <div className="border-t border-slate-100 px-3 pb-3">
@@ -418,7 +421,7 @@ export function ReferenceStorefrontHeader({
                                                     onClick={() => setMobileMenuOpen(false)}
                                                     className="mt-2 block rounded-xl bg-slate-50 px-3 py-2 text-sm font-bold text-slate-600"
                                                 >
-                                                    {child.label}
+                                                    {child.displayLabel ?? child.label}
                                                 </LinkSlot>
                                             ))}
                                         </div>

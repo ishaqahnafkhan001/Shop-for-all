@@ -100,12 +100,13 @@ const StoreIdentity = ({ user, isVendorUser }) => {
     );
 };
 
-const LiveStoreButton = ({ href }) => (
+const LiveStoreButton = ({ href, compact }) => (
     <a
         href={href}
         target="_blank"
         rel="noopener noreferrer"
         className={[
+            compact ? 'max-sm:min-w-11 max-sm:justify-center' : '',
             'group inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200/90 bg-white px-2.5 py-2 sm:min-h-10 sm:gap-2 sm:px-3.5',
             'text-sm font-bold text-slate-700 shadow-sm outline-none transition duration-200',
             'hover:border-indigo-200 hover:bg-indigo-50/60 hover:text-indigo-700',
@@ -115,7 +116,7 @@ const LiveStoreButton = ({ href }) => (
         <span className="hidden h-6 w-6 place-items-center rounded-lg bg-slate-100 text-slate-500 transition group-hover:bg-white group-hover:text-indigo-600 sm:grid">
             <Store className="h-3.5 w-3.5" aria-hidden="true" />
         </span>
-        <span>Live store</span>
+        <span className={compact ? 'max-sm:sr-only' : ''}>Live store</span>
         <ExternalLink
             className="h-3.5 w-3.5 text-slate-400 transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-indigo-500"
             aria-hidden="true"
@@ -492,7 +493,7 @@ const TopbarNotifications = () => {
     );
 };
 
-const Topbar = ({ onOpenMenu, menuButton, menuOpen }) => {
+const Topbar = ({ onOpenMenu, menuButton, menuOpen, builder = false }) => {
     const { user, logout } = useAuth();
 
     const isVendorUser = ['VendorAdmin', 'VendorStaff'].includes(user?.role);
@@ -529,7 +530,7 @@ const Topbar = ({ onOpenMenu, menuButton, menuOpen }) => {
                             {getStoreName(user, isVendorUser)}
                         </p>
                         <p className="truncate text-[10px] font-semibold text-slate-400">
-                            {isVendorUser ? 'Store workspace' : 'Admin workspace'}
+                            {builder ? 'Store Builder' : isVendorUser ? 'Store workspace' : 'Admin workspace'}
                         </p>
                     </div>
 
@@ -541,7 +542,7 @@ const Topbar = ({ onOpenMenu, menuButton, menuOpen }) => {
 
                 <div className="flex shrink-0 items-center gap-1 sm:gap-2">
                     {isVendorUser && liveStoreUrl && (
-                        <LiveStoreButton href={liveStoreUrl} />
+                        <LiveStoreButton href={liveStoreUrl} compact={builder} />
                     )}
 
                     {notificationsAvailable && (

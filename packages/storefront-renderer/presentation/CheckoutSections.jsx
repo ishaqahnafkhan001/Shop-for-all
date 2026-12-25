@@ -126,11 +126,11 @@ export function CheckoutBrandingBanner({ checkoutBranding }) {
 
 function CheckoutHeader() {
     return (
-        <div className="mb-7 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+        <div className="mb-3 flex flex-col gap-5 sm:mb-7 sm:flex-row sm:items-end sm:justify-between">
             <div>
                 <Link
                     href="/cart"
-                    className="mb-4 inline-flex items-center text-sm font-bold text-slate-500 transition hover:text-[var(--sf-checkout-accent)]"
+                    className="inline-flex min-h-11 items-center text-sm font-bold text-slate-500 transition hover:text-[var(--sf-checkout-accent)] sm:mb-4 sm:min-h-0"
                 >
                     <ArrowLeft
                         size={16}
@@ -138,13 +138,13 @@ function CheckoutHeader() {
                     />
                     Back to Cart
                 </Link>
-                <p className="sf-kicker">Checkout</p>
-                <h1 className="sf-heading mt-1 text-3xl sm:text-4xl" style={{ color: 'var(--sf-checkout-text)' }}>Complete your order</h1>
-                <p className="mt-2 max-w-2xl text-sm font-semibold leading-6 text-slate-500">
+                <p className="sf-kicker hidden sm:block">Checkout</p>
+                <h1 className="sf-heading mt-1 text-2xl sm:text-4xl" style={{ color: 'var(--sf-checkout-text)' }}>Complete your order</h1>
+                <p className="mt-2 hidden max-w-2xl text-sm font-semibold leading-6 text-slate-500 sm:block">
                     Confirm delivery details, review your items, and place the order securely.
                 </p>
             </div>
-            <CheckoutTrustBadges />
+            <div className="hidden sm:contents"><CheckoutTrustBadges /></div>
         </div>
     );
 }
@@ -168,7 +168,7 @@ export function CheckoutTrustBadges() {
 export function CheckoutPageShell({ checkoutBranding, children, mobileStickyBar, onSubmit }) {
     return (
         <div className="sf-checkout-page sf-page sf-mobile-action-page">
-            <div className="sf-shell-wide py-8 sm:py-10">
+            <div className="sf-shell-wide pb-8 pt-1 sm:py-10">
                 <CheckoutBrandingBanner checkoutBranding={checkoutBranding} />
                 <CheckoutHeader />
 
@@ -179,6 +179,7 @@ export function CheckoutPageShell({ checkoutBranding, children, mobileStickyBar,
                     {children}
                     {mobileStickyBar}
                 </form>
+                <div className="mt-4 sm:hidden"><CheckoutTrustBadges /></div>
             </div>
         </div>
     );
@@ -186,8 +187,8 @@ export function CheckoutPageShell({ checkoutBranding, children, mobileStickyBar,
 
 export function CheckoutCustomerInfo({ formData, onInputChange, districts = [] }) {
     return (
-        <div className="rounded-[2rem] border border-slate-200 bg-[var(--sf-checkout-card-background)] p-6 shadow-sm sm:p-8">
-            <h2 className="mb-6 text-2xl font-black text-[var(--sf-checkout-text)]">
+        <div className="rounded-2xl border border-slate-200 bg-[var(--sf-checkout-card-background)] p-4 shadow-sm sm:rounded-[2rem] sm:p-8">
+            <h2 className="mb-3 text-xl font-black text-[var(--sf-checkout-text)] sm:mb-6 sm:text-2xl">
                 Customer Information
             </h2>
 
@@ -620,6 +621,7 @@ function CheckoutOrderItem({
 export function CheckoutOrderSummary({
     presentationVariant,
     cartItems,
+    onTestCheckout,
     checkoutBranding,
     finalShippingCost,
     deliveryReady = true,
@@ -634,7 +636,6 @@ export function CheckoutOrderSummary({
     removeFromCart,
     setPolicyAccepted,
     setPromotionCode,
-    phoneVerified,
     subtotal,
     totalAmount,
     updateQuantity,
@@ -728,7 +729,8 @@ export function CheckoutOrderSummary({
                     />
 
                     <button
-                        type="submit"
+                        type={onTestCheckout ? "button" : "submit"}
+                        onClick={onTestCheckout}
                         disabled={loading || !policyAccepted || !deliveryReady}
                         className="sf-btn sf-checkout-submit mt-7 w-full py-5 text-lg disabled:opacity-50"
                         style={{ borderRadius: "var(--sf-checkout-radius)" }}
@@ -741,7 +743,7 @@ export function CheckoutOrderSummary({
                         ) : (
                             <>
                                 <Lock size={18} />
-                                {phoneVerified ? "Place Order" : "Place Order"}
+                                {onTestCheckout ? "Complete test checkout" : "Place Order"}
                             </>
                         )}
                     </button>
@@ -769,22 +771,25 @@ export function CheckoutOrderSummary({
     );
 }
 
-export function CheckoutMobileStickyBar({ loading, phoneVerified, policyAccepted, totalAmount, deliveryReady = true }) {
+export function CheckoutMobileStickyBar({ loading, policyAccepted, totalAmount, deliveryReady = true, onTestCheckout }) {
     return (
-        <div className="sf-mobile-action-bar fixed inset-x-0 z-40 border-t border-slate-200 bg-[var(--sf-checkout-card-background)] p-3 shadow-[0_-10px_30px_rgba(15,23,42,0.08)] backdrop-blur lg:hidden">
+        // In short preview frames, use the form's own submit button to keep fields clear.
+        <div className={"sf-mobile-action-bar fixed inset-x-0 z-40 border-t border-slate-200 bg-[var(--sf-checkout-card-background)] p-3 shadow-[0_-10px_30px_rgba(15,23,42,0.08)] backdrop-blur lg:hidden" + (onTestCheckout ? " [@media(max-height:540px)]:hidden" : "")}>
             <div className="mx-auto flex max-w-xl items-center gap-3">
                 <div className="min-w-0 flex-1">
                     <p className="text-xs font-bold uppercase tracking-[0.14em] text-slate-500">Pay on delivery</p>
                     <p className="text-xl font-black text-[var(--sf-checkout-text)]">{totalAmount == null ? "Awaiting delivery charge" : `৳ ${totalAmount}`}</p>
                 </div>
                 <button
-                    type="submit"
+                    type={onTestCheckout ? "button" : "submit"}
+                    onClick={onTestCheckout}
                     disabled={loading || !policyAccepted || !deliveryReady}
-                    className="sf-btn min-h-0 px-5 py-3 text-sm disabled:opacity-50"
+                    aria-label={onTestCheckout ? "Complete test checkout" : undefined}
+                    className="sf-btn min-h-11 px-5 py-3 text-sm disabled:opacity-50"
                     style={{ borderRadius: 'var(--sf-checkout-radius)', backgroundColor: 'var(--sf-checkout-button-background)', color: 'var(--sf-checkout-button-text)' }}
                 >
                     {loading ? <Loader2 size={17} className="animate-spin" /> : <Lock size={16} />}
-                    {phoneVerified ? "Place order" : "Place order"}
+                    {onTestCheckout ? "Test order" : "Place order"}
                 </button>
             </div>
         </div>

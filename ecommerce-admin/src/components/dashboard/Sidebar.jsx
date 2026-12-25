@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { NavLink, useLocation } from 'react-router-dom';
+import { Link, NavLink, useLocation } from 'react-router-dom';
 import {
     Activity,
     AlertTriangle,
@@ -217,7 +217,19 @@ const VendorNavigationLink = ({ item, user, onNavigate }) => {
     );
 };
 
+// The three commerce links redirect to different tabs of one billing route.
+const platformSection = ({ pathname, search }) => {
+    const path = pathname.replace(/\/$/, '');
+    if (path.startsWith('/super-admin/shops/')) return '/super-admin/shops';
+    if (path !== '/super-admin/billing') return path;
+    const tab = new URLSearchParams(search).get('tab');
+    if (tab === 'invoices') return '/super-admin/invoices';
+    if (['payment-verification', 'failed-payments'].includes(tab)) return '/super-admin/payments';
+    return '/super-admin/subscriptions';
+};
+
 const PlatformNavigation = ({ groups, onNavigate, user, searchQuery }) => {
+    const activePath = platformSection(useLocation());
     const normalizedQuery = searchQuery.trim().toLowerCase();
     const visibleGroups = groups
         .map((group) => ({
@@ -249,29 +261,26 @@ const PlatformNavigation = ({ groups, onNavigate, user, searchQuery }) => {
                         <div className="space-y-1">
                             {group.items.map((item) => {
                                 const Icon = item.icon;
+                                const isActive = activePath === item.path;
 
                                 return (
-                                    <NavLink
+                                    <Link
                                         key={item.path}
                                         to={item.path}
-                                        end={item.path === '/super-admin' || item.path === '/support'}
+                                        aria-current={isActive ? 'page' : undefined}
                                         onClick={onNavigate}
-                                        className={({ isActive }) => navigationLinkClass(isActive)}
+                                        className={navigationLinkClass(isActive)}
                                     >
-                                        {({ isActive }) => (
-                                            <>
-                                                <span className={`flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg transition-colors ${
-                                                    isActive
-                                                        ? 'text-[var(--admin-lime)]'
-                                                        : 'text-slate-400 group-hover:text-slate-600'
-                                                }`}>
-                                                    <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
-                                                </span>
-                                                <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                                                {isActive && <span className="h-1.5 w-1.5 flex-shrink-0 rounded-full bg-[var(--admin-lime)]" aria-hidden="true" />}
-                                            </>
-                                        )}
-                                    </NavLink>
+                                        <span className={`flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg transition-colors ${
+                                            isActive
+                                                ? 'text-[var(--admin-lime)]'
+                                                : 'text-slate-400 group-hover:text-slate-600'
+                                        }`}>
+                                            <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
+                                        </span>
+                                        <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                                        {isActive && <span className="h-1.5 w-1.5 flex-shrink-0 rounded-full bg-[var(--admin-lime)]" aria-hidden="true" />}
+                                    </Link>
                                 );
                             })}
                         </div>

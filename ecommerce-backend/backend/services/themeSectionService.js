@@ -7,30 +7,6 @@ const FIXED_SECTION_TYPES = new Set(['Hero']);
 
 const makeSectionId = (prefix, value) => `${prefix}-${String(value || Date.now()).replace(/[^a-zA-Z0-9_-]/g, '').slice(-40)}`;
 
-const normalizeProductSource = (section = {}) => {
-    const settings = section.settings || {};
-    const source = settings.source || section.source || {};
-    const productIds = settings.productIds || source.productIds || [];
-
-    if (section.type !== 'FeaturedProducts') return section;
-
-    return {
-        ...section,
-        settings: {
-            ...settings,
-            productIds,
-            source: {
-                type: source.type || 'manual',
-                productIds
-            }
-        },
-        source: {
-            type: source.type || 'manual',
-            productIds
-        }
-    };
-};
-
 const isLegacyAllProductsSection = (section = {}) => {
     if (!['FeaturedProducts', 'Collection'].includes(section.type)) return false;
     const settings = section.settings || {};
@@ -42,7 +18,7 @@ const isLegacyAllProductsSection = (section = {}) => {
 const normalizeDynamicSections = (sections = []) => normalizeHomepageSections(
     sections
         .filter(section => section && !FIXED_SECTION_TYPES.has(section.type) && !isLegacyAllProductsSection(section))
-        .map((section, index) => normalizeProductSource({
+        .map((section, index) => ({
             ...section,
             id: section.id || makeSectionId(section.type || 'section', section._id || index),
             settings: section.settings || {},

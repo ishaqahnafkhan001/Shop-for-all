@@ -21,8 +21,8 @@ export function AtelierHeader({ theme, brandName, badges, navigation, links, car
         </div>
         {open && <nav id="atelier-mobile-navigation" className="atelier-mobile-navigation atelier-container" aria-label="Store navigation">
             {links.map((item, index) => <div key={`${item.label}-${index}`}>
-                <LinkSlot LinkComponent={LinkComponent} href={item.url || '#'} onClick={onClose}>{item.label}</LinkSlot>
-                {item.children?.length > 0 && <ul>{item.children.map((child, childIndex) => <li key={`${child.label}-${childIndex}`}><LinkSlot LinkComponent={LinkComponent} href={child.url} onClick={onClose}>{child.label}</LinkSlot></li>)}</ul>}
+                <LinkSlot LinkComponent={LinkComponent} href={item.url || '#'} onClick={onClose}>{item.displayLabel ?? item.label}</LinkSlot>
+                {item.children?.length > 0 && <ul>{item.children.map((child, childIndex) => <li key={`${child.label}-${childIndex}`}><LinkSlot LinkComponent={LinkComponent} href={child.url} onClick={onClose}>{child.displayLabel ?? child.label}</LinkSlot></li>)}</ul>}
             </div>)}
         </nav>}
     </header>;

@@ -294,6 +294,7 @@ export const API = {
 };
 export default API;
 export const trackStorefrontEvent = () => {};
+export const canTrackAnalytics = () => false;
 export const getAnalyticsConsent = () => typeof localStorage === 'undefined' ? null : localStorage.getItem('atelier-fixture-consent') || 'unknown';
 export const setAnalyticsConsent = value => {
   localStorage.setItem('atelier-fixture-consent', value);

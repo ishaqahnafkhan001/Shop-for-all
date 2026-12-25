@@ -8,6 +8,7 @@ import {
     Copy,
     Eye,
     EyeOff,
+    GripVertical,
     LockKeyhole,
     Search,
     Trash2,
@@ -20,6 +21,7 @@ import {
     seoStatusItem,
     themeSettingItems
 } from './storeBuilderConstants.jsx';
+import { useSectionReordering } from './hooks/useSectionReordering.js';
 
 const DESIGN_SETTING_IDS = new Set(['brand', 'colors', 'typography', 'layout', 'mobile']);
 const EXPERIENCE_SETTING_IDS = new Set(['checkout', 'policies']);
@@ -60,7 +62,7 @@ const NavigationRow = ({ item, active, lockedByPlan, onSelect }) => {
             onClick={onSelect}
             aria-current={active ? 'page' : undefined}
             className={cx(
-                'group relative flex min-h-12 w-full items-start gap-3 rounded-xl px-3 py-2.5 text-left',
+                'group relative flex min-h-12 w-full items-start gap-2 rounded-xl px-2 py-2.5 text-left',
                 'outline-none transition-all duration-150',
                 'focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1',
                 active
@@ -89,7 +91,7 @@ const NavigationRow = ({ item, active, lockedByPlan, onSelect }) => {
 
             <span className="min-w-0 flex-1 pt-0.5">
                 <span className="flex min-w-0 items-center gap-2">
-                    <span className={cx('truncate text-sm font-semibold', active && 'text-indigo-900')}>
+                    <span className={cx('min-w-0 break-words text-sm font-semibold leading-5', active && 'text-indigo-900')}>
                         {item.label}
                     </span>
                     {isLocked && <LockBadge lockedByPlan={lockedByPlan} />}
@@ -171,6 +173,7 @@ const SectionStatus = ({ hidden, issueCount }) => (
 const DynamicSectionRow = ({
                                section,
                                index,
+                               reorder,
                                canMoveUp,
                                canMoveDown,
                                selected,
@@ -184,23 +187,38 @@ const DynamicSectionRow = ({
                                onRemoveSection
                            }) => {
     const hidden = section.isEnabled === false;
-    const label = section.settings?.visualLabel || section.title || section.type;
+    const label = section.title || section.settings?.visualLabel || section.type;
+    const drop = reorder?.drop;
+    const movable = reorder && canEditStructure && !locked && (canMoveUp || canMoveDown);
 
     return (
         <div
+            data-builder-row={index}
             className={cx(
-                'group rounded-xl border transition-all duration-150',
+                'group relative rounded-xl border transition-colors duration-150',
+                drop?.from === index && 'opacity-50',
                 selected
                     ? 'border-indigo-200 bg-indigo-50/80 shadow-sm'
                     : 'border-transparent bg-transparent hover:border-slate-200 hover:bg-slate-50/80'
             )}
         >
+            {drop?.to === index && (
+                <div aria-hidden="true" className={cx('pointer-events-none absolute inset-x-0 z-10 h-1 rounded-full bg-indigo-600', drop.from < index ? '-bottom-1' : '-top-1')} />
+            )}
+            {movable && (
+                <button type="button"
+                    {...reorder.handleProps(index, label)}
+                    className="absolute left-0 top-1 inline-flex h-11 w-11 cursor-grab touch-none items-center justify-center rounded-lg text-slate-400 hover:bg-indigo-100 hover:text-indigo-700 focus-visible:outline-2 focus-visible:outline-indigo-500 active:cursor-grabbing">
+                    <GripVertical size={17} aria-hidden="true" />
+                </button>
+            )}
             <button
                 type="button"
                 onClick={onSelect}
                 aria-current={selected ? 'true' : undefined}
                 className={cx(
                     'flex min-h-12 w-full items-start gap-2 rounded-xl px-2.5 py-2 text-left outline-none',
+                    movable && 'pl-12',
                     'focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1'
                 )}
             >
@@ -301,6 +319,12 @@ const SeoScoreBadge = ({ score = 0 }) => {
 
 export function StoreBuilderSidebar({
                                         mobileWorkspace,
+                                        pageTitle,
+                                        pageTools,
+                                        setupTools,
+                                        settingResults,
+                                        onSettingSearchChange,
+                                        moveSectionTo,
                                         activeElement,
                                         activeGroup,
                                         selectEditorTarget,
@@ -318,8 +342,13 @@ export function StoreBuilderSidebar({
     const [navigationSearch, setNavigationSearch] = useState('');
     const [sectionsExpanded, setSectionsExpanded] = useState(true);
 
+    const updateSearch = value => {
+        setNavigationSearch(value);
+        onSettingSearchChange?.(value);
+    };
     const search = navigationSearch.trim().toLowerCase();
     const dynamicSections = theme?.homepageSections || EMPTY_SECTIONS;
+    const reorder = useSectionReordering(dynamicSections, capabilities, moveSectionTo);
     const canMovePast = section => Boolean(section && !isHomepageSectionLocked(section) && capabilities.sections[section.type]?.editable);
 
     const sectionsIndex = builderSectionItems.findIndex(item => item.id === 'sections');
@@ -328,20 +357,22 @@ export function StoreBuilderSidebar({
     const { beforeSections, afterSections } = useMemo(() => {
         const visibleItems = builderSectionItems
             .map((item, index) => ({ item, index }))
+            .filter(({ item }) => !pageTitle || !['hero', 'allProducts'].includes(item.id))
             .filter(({ item }) => item.id !== 'sections' && matchesSearch(item, search));
 
         return {
             beforeSections: visibleItems.filter(({ index }) => sectionsIndex < 0 || index < sectionsIndex).map(({ item }) => item),
             afterSections: visibleItems.filter(({ index }) => sectionsIndex >= 0 && index > sectionsIndex).map(({ item }) => item)
         };
-    }, [search, sectionsIndex]);
+    }, [search, sectionsIndex, pageTitle]);
 
     const matchingDynamicSections = useMemo(
         () => dynamicSections
             .map((section, index) => ({ section, index }))
             .filter(({ section }) => matchesSearch(sectionsItem, search) || matchesSearch({
-                label: section.settings?.visualLabel || section.title || section.type,
-                description: section.type
+                label: section.title,
+                description: section.settings?.visualLabel,
+                group: section.type
             }, search)),
         [dynamicSections, search, sectionsItem]
     );
@@ -368,7 +399,7 @@ export function StoreBuilderSidebar({
     const showDynamicSections = !search || matchesSearch(sectionsItem, search) || matchingDynamicSections.length > 0;
     const showSeo = matchesSearch(seoStatusItem, search);
     const hasLayoutResults = beforeSections.length > 0 || showDynamicSections || afterSections.length > 0;
-    const hasResults = hasLayoutResults || settingGroups.design.length > 0 || settingGroups.experience.length > 0 || showSeo;
+    const hasResults = (search && settingResults) || hasLayoutResults || settingGroups.design.length > 0 || settingGroups.experience.length > 0 || showSeo;
     const canEditStructure = Boolean(capabilities.sectionStructure.editable);
 
     const renderSetting = item => {
@@ -406,18 +437,7 @@ export function StoreBuilderSidebar({
         >
             <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_8px_30px_rgba(15,23,42,0.06)]">
                 <div className="border-b border-slate-100 bg-gradient-to-b from-slate-50/80 to-white px-3.5 pb-3 pt-3.5">
-                    <div className="mb-3 flex items-start justify-between gap-3 px-0.5">
-                        <div>
-                            <h1 className="text-sm font-bold tracking-tight text-slate-950">Store builder</h1>
-                            <p className="mt-0.5 text-xs leading-4 text-slate-500">
-                                Structure, design and storefront settings
-                            </p>
-                        </div>
-                        <span className="rounded-full bg-indigo-50 px-2 py-1 text-[10px] font-bold uppercase tracking-[0.1em] text-indigo-600 ring-1 ring-inset ring-indigo-100">
-                            Editor
-                        </span>
-                    </div>
-
+                    {setupTools}
                     <label className="group relative block">
                         <span className="sr-only">Find Store Builder settings</span>
                         <Search
@@ -428,8 +448,8 @@ export function StoreBuilderSidebar({
                         <input
                             type="search"
                             value={navigationSearch}
-                            onChange={event => setNavigationSearch(event.target.value)}
-                            placeholder="Search sections and settings..."
+                            onChange={event => updateSearch(event.target.value)}
+                            placeholder="Search settings"
                             className={cx(
                                 'min-h-11 w-full rounded-xl border border-slate-200 bg-white pl-9 pr-9 text-sm text-slate-900 shadow-sm outline-none transition',
                                 'placeholder:text-slate-400 hover:border-slate-300',
@@ -441,7 +461,7 @@ export function StoreBuilderSidebar({
                                 type="button"
                                 aria-label="Clear search"
                                 title="Clear search"
-                                onClick={() => setNavigationSearch('')}
+                                onClick={() => updateSearch('')}
                                 className="absolute right-2 top-1/2 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 outline-none transition hover:bg-slate-100 hover:text-slate-700 focus-visible:ring-2 focus-visible:ring-indigo-500"
                             >
                                 <X size={14} aria-hidden="true" />
@@ -450,7 +470,9 @@ export function StoreBuilderSidebar({
                     </label>
                 </div>
 
-                <div className="max-h-[calc(100vh-15rem)] overflow-y-auto overscroll-contain px-2.5 py-3 [scrollbar-gutter:stable]">
+                <span className="sr-only" aria-live="polite">{reorder.announcement}</span>
+                <div data-builder-scroller className="max-h-[calc(100vh-15rem)] overflow-y-auto overscroll-contain px-2.5 py-3 [scrollbar-gutter:stable]">
+                    {!search && pageTools}
                     {!hasResults ? (
                         <div className="mx-0.5 rounded-xl border border-dashed border-slate-200 bg-slate-50/80 px-4 py-8 text-center">
                             <span className="mx-auto flex h-9 w-9 items-center justify-center rounded-full bg-white text-slate-400 shadow-sm ring-1 ring-slate-200">
@@ -462,7 +484,7 @@ export function StoreBuilderSidebar({
                             </p>
                             <button
                                 type="button"
-                                onClick={() => setNavigationSearch('')}
+                                onClick={() => updateSearch('')}
                                 className="mt-3 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-indigo-600 outline-none transition hover:bg-indigo-50 focus-visible:ring-2 focus-visible:ring-indigo-500"
                             >
                                 Clear search
@@ -470,6 +492,7 @@ export function StoreBuilderSidebar({
                         </div>
                     ) : (
                         <nav className="space-y-4" aria-label="Store Builder">
+                            {search && settingResults}
                             {hasLayoutResults && (
                                 <NavigationGroup title="Store layout" description="Arrange what shoppers see on your storefront.">
                                     {beforeSections.map(renderLayoutItem)}
@@ -490,7 +513,7 @@ export function StoreBuilderSidebar({
                                                     )}
                                                 >
                                                     <span className="min-w-0">
-                                                        <span className="block truncate text-sm font-semibold">Homepage sections</span>
+                                                        <span className="block truncate text-sm font-semibold">{pageTitle ? 'Page sections' : 'Homepage sections'}</span>
                                                         <span className="block text-[11px] text-slate-400">Reusable content blocks</span>
                                                     </span>
                                                     <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold tabular-nums text-slate-500">
@@ -500,7 +523,7 @@ export function StoreBuilderSidebar({
 
                                                 <button
                                                     type="button"
-                                                    aria-label={sectionsExpanded || search ? 'Collapse homepage sections' : 'Expand homepage sections'}
+                                                    aria-label={(sectionsExpanded || search ? 'Collapse ' : 'Expand ') + (pageTitle ? 'page sections' : 'homepage sections')}
                                                     title={search ? 'Clear search to collapse sections' : sectionsExpanded ? 'Collapse sections' : 'Expand sections'}
                                                     aria-expanded={Boolean(sectionsExpanded || search)}
                                                     disabled={Boolean(search)}
@@ -528,6 +551,7 @@ export function StoreBuilderSidebar({
                                                                     key={section.id || section._id || index}
                                                                     section={section}
                                                                     index={index}
+                                                                    reorder={!search && moveSectionTo ? reorder : null}
                                                                     canMoveUp={canMovePast(dynamicSections[index - 1])}
                                                                     canMoveDown={canMovePast(dynamicSections[index + 1])}
                                                                     selected={selected}
@@ -544,7 +568,10 @@ export function StoreBuilderSidebar({
                                                         })
                                                     ) : (
                                                         <div className="px-3 py-4 text-center text-xs text-slate-400">
-                                                            No homepage sections match your search.
+                                                            {search ? 'No sections match your search.' : (
+                                                                <button type="button" className="min-h-11 rounded-lg border border-dashed border-indigo-300 px-3 font-bold text-indigo-700 hover:bg-indigo-50"
+                                                                    onClick={() => selectEditorTarget('sections')}>Choose your first section</button>
+                                                            )}
                                                         </div>
                                                     )}
                                                 </div>

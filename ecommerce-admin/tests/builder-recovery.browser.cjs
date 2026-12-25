@@ -35,7 +35,7 @@ test('F01 F02 reload is read-only, older drafts require an explicit decision, di
     assert.equal(recovered.theme.hero.title, 'Private draft');
     assert.equal(recovered.theme.policies.privacy, 'New live policy');
     assert.equal(recovered.basedOnRevision, 1);
-    await page.getByRole('button', { name: /^Typography/ }).click();
+    await page.getByRole('button', { name: /^Fonts & text/ }).click();
     const heading = page.getByRole('combobox', { name: /^Heading font/ });
     const [saved] = await Promise.all([waitFor(page, 'PUT'), heading.selectOption({ label: 'Arial' })]);
     assert.equal(saved.status(), 200);
@@ -45,12 +45,12 @@ test('F01 F02 reload is read-only, older drafts require an explicit decision, di
     assert.equal(await draft(), null);
     assert.equal(await page.evaluate(() => Object.keys(localStorage).some(k => k.startsWith('scaleup:store-builder:draft:'))), false);
     await page.reload();
-    await page.getByRole('button', { name: /^Typography/ }).waitFor();
+    await page.getByRole('button', { name: /^Fonts & text/ }).waitFor();
     assert.equal(await recovery.count(), 0);
     assert.deepEqual(writes, ['PUT', 'PUT', 'DELETE']);
 
     // A different editor updates the recovered copy before this tab discards.
-    await page.getByRole('button', { name: /^Typography/ }).click();
+    await page.getByRole('button', { name: /^Fonts & text/ }).click();
     await Promise.all([waitFor(page, 'PUT'), heading.selectOption({ label: 'Arial' })]);
     await page.reload();
     await recovery.waitFor();

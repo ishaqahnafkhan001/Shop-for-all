@@ -5,7 +5,7 @@
 module.exports = ({ STRUCTURAL_VARIANTS, SECTION_REGISTRY, HOMEPAGE_COMPOSITIONS,
     getHomepageComposition, normalizeTheme, normalizeHomepageSections, PRODUCT_CARD_STYLE_FIELDS }) => {
     const limitedEditableSections = Object.freeze(['Hero', 'FeaturedProducts']);
-    const restrictedKeys = Object.freeze(['layout', 'productGridStyle']);
+    const restrictedKeys = Object.freeze(['layout', 'productGridStyle', 'customPages', 'savedSections']);
     const restrictedVariants = Object.freeze([Object.freeze(['header', 'variant']), Object.freeze(['hero', 'variant'])]);
     const safe = { level: 'safe', classification: 'fully-customizable' };
     const structural = { level: 'structural', classification: 'partially-customizable' };
@@ -27,7 +27,7 @@ module.exports = ({ STRUCTURAL_VARIANTS, SECTION_REGISTRY, HOMEPAGE_COMPOSITIONS
         checkoutBranding: safe, mobile: responsive, paymentSettings: structural,
         'mobile.stickyCheckoutButton': { ...locked, reason: 'Sticky checkout customization is not available.' },
         policies: safe, seo: safe, 'seo.aiSuggestion': locked,
-        homepageSections: structural,
+        homepageSections: structural, customPages: structural, savedSections: structural,
         'homepageSections.*': { level: 'safe', classification: 'section-specific' },
         'homepageSections.*.type': structural, 'homepageSections.*.sortOrder': structural,
         'homepageSections.*.settings.variant': structural,

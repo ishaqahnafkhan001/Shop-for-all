@@ -107,13 +107,14 @@ export const EmptyState = ({ message = 'No records found.' }) => (
 export const ReasonModal = ({ open, title, warning, reason, setReason, onCancel, onConfirm, confirmLabel = 'Confirm', loading = false }) => {
     const titleId = useId();
     const descriptionId = useId();
+    const reasonId = useId();
     const textareaRef = useRef(null);
     const dialogRef = useRef(null);
 
     useEffect(() => {
         if (!open) return undefined;
         const previousFocus = document.activeElement;
-        window.setTimeout(() => textareaRef.current?.focus(), 0);
+        const timer = window.setTimeout(() => textareaRef.current?.focus(), 0);
         const handleKeyDown = (event) => {
             if (event.key === 'Escape' && !loading) onCancel();
             if (event.key !== 'Tab') return;
@@ -133,6 +134,7 @@ export const ReasonModal = ({ open, title, warning, reason, setReason, onCancel,
         };
         document.addEventListener('keydown', handleKeyDown);
         return () => {
+            window.clearTimeout(timer);
             document.removeEventListener('keydown', handleKeyDown);
             previousFocus?.focus?.();
         };
@@ -160,9 +162,10 @@ export const ReasonModal = ({ open, title, warning, reason, setReason, onCancel,
                     <p id={descriptionId} className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-900">
                         {warning}
                     </p>
-                    <label className="block">
-                        <span className="text-sm font-bold text-slate-950">Reason</span>
+                    <div>
+                        <label htmlFor={reasonId} className="text-sm font-bold text-slate-950">Reason</label>
                         <textarea
+                            id={reasonId}
                             ref={textareaRef}
                             value={reason}
                             onChange={event => setReason(event.target.value)}
@@ -170,10 +173,10 @@ export const ReasonModal = ({ open, title, warning, reason, setReason, onCancel,
                             className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100"
                             placeholder="Explain why this action is needed."
                         />
-                    </label>
+                    </div>
                 </div>
                 <div className="flex justify-end gap-3 border-t border-slate-100 px-5 py-4">
-                    <button onClick={onCancel} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50">
+                    <button onClick={onCancel} disabled={loading} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50">
                         Cancel
                     </button>
                     <button

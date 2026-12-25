@@ -426,6 +426,7 @@ test('actual undo/redo/recovery functions preserve optional identity and merchan
     },
     canUndo: true,
     canRedo: false,
+    lastHistorySnapshotRef: { current: second },
     currentSnapshot: second,
     HISTORY_LIMIT: 50,
     editorHistory: history,
@@ -442,9 +443,19 @@ test('actual undo/redo/recovery functions preserve optional identity and merchan
   assert.equal(discount, 7);
   context.editorHistory = history;
   context.currentSnapshot = first;
+  context.lastHistorySnapshotRef.current = first;
   context.canRedo = true;
   context.result.redoBuilderChange();
   assert.equal(contract.getStorefrontPresentationVariant(applied), 'atelier-editorial');
+  // Undo during the coalescing window must preserve the preceding action.
+  context.lastHistorySnapshotRef.current = second;
+  context.currentSnapshot = first;
+  context.editorHistory = history;
+  const previousSteps = history.past.length;
+  context.result.undoBuilderChange();
+  assert.equal(contract.getStorefrontPresentationVariant(applied), 'atelier-editorial');
+  assert.equal(history.past.length, previousSteps);
+  assert.equal(history.future[0], first);
   assert.equal(context.result.applyBuilderSnapshot('{invalid'), false);
   assert.equal(context.result.applyBuilderSnapshot(second), true);
   assert.equal(contract.getStorefrontPresentationVariant(applied), 'atelier-editorial');

@@ -133,7 +133,7 @@ export function CartView({ cartItems, removeFromCart, updateQuantity, subtotal, 
                                                 onClick={() => updateQuantity(item.cartItemId || item._id, item.quantity - 1)}
                                                 disabled={item.quantity <= 1}
                                                 aria-label={`Decrease quantity for ${item.title}`}
-                                                className="p-2.5 text-slate-500 transition-colors hover:bg-slate-200 hover:text-slate-950 disabled:opacity-30 disabled:hover:bg-transparent"
+                                                className="grid min-h-11 min-w-11 place-items-center text-slate-500 transition-colors hover:bg-slate-200 hover:text-slate-950 disabled:opacity-30 disabled:hover:bg-transparent"
                                             >
                                                 <Minus size={14} />
                                             </button>
@@ -145,7 +145,7 @@ export function CartView({ cartItems, removeFromCart, updateQuantity, subtotal, 
                                                 onClick={() => updateQuantity(item.cartItemId || item._id, item.quantity + 1)}
                                                 disabled={item.quantity >= (item.selectedVariant?.stock || item.stock || 99)}
                                                 aria-label={`Increase quantity for ${item.title}`}
-                                                className="p-2.5 text-slate-500 transition-colors hover:bg-slate-200 hover:text-slate-950 disabled:opacity-30 disabled:hover:bg-transparent"
+                                                className="grid min-h-11 min-w-11 place-items-center text-slate-500 transition-colors hover:bg-slate-200 hover:text-slate-950 disabled:opacity-30 disabled:hover:bg-transparent"
                                             >
                                                 <Plus size={14} />
                                             </button>

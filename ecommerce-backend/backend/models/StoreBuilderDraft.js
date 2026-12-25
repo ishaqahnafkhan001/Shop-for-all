@@ -10,6 +10,7 @@ const storeBuilderDraftSchema = new mongoose.Schema({
         index: true
     },
     theme: { type: mongoose.Schema.Types.Mixed, required: true, default: {} },
+    scheduledPublicationId: { type: mongoose.Schema.Types.ObjectId, ref: 'Job', select: false },
     searchAliases: { type: [String], default: [] },
     customDomain: { type: mongoose.Schema.Types.Mixed, default: {} },
     storewideDiscount: { type: Number, min: 0, max: 100, default: 0 },

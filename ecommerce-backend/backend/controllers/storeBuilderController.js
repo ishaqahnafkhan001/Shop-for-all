@@ -9,6 +9,10 @@ const { invalidateTenantCache } = require('../middlewares/tenant');
 const { applyEffectiveStoreTheme } = require('../services/storeBuilder/effectiveThemeService');
 const { generateStoreSeoSuggestion } = require('../services/storeSeoAiService');
 const { buildPublicProductQuery } = require('../services/products/publicProductQueryService');
+const { getAutomaticSectionProducts } = require('../services/products/automaticSectionProducts');
+const { sanitizePublicProducts } = require('../services/publicProductSerializer');
+const { applyScheduledSalesToProducts } = require('../services/sales/scheduledSaleService');
+const { AUTOMATIC_PRODUCT_SOURCES } = require('@scaleup/storefront-theme');
 const {
     normalizeCustomDomain,
     parseCustomDomainAssignment,
@@ -33,6 +37,7 @@ const StoreBuilderRevision = require('../models/StoreBuilderRevision');
 const { logAudit } = require('../services/auditLogService');
 const {
     getStoreBuilderBootstrap,
+    PREVIEW_PRODUCT_FIELDS,
     publishStoreBuilder,
     resolveStoreBuilderRevision,
     restoreStoreBuilderRevision,
@@ -40,6 +45,7 @@ const {
 } = require('../services/storeBuilder/storeBuilderService');
 const {
     deleteTemporaryAsset,
+    listBuilderImages,
     registerTemporaryAsset
 } = require('../services/storeBuilder/storeBuilderAssetService');
 const {
@@ -436,6 +442,55 @@ exports.publishStoreBuilderSeo = async (req, res) => {
     }
 };
 
+exports.getStoreBuilderCollections = async (req, res) => {
+    try {
+        const search = escapeRegex(String(req.query.search || '').trim().slice(0, 80));
+        const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+        const query = { shop_id: req.tenantId, isActive: true };
+        if (search) {
+            const match = { $regex: search, $options: 'i' };
+            query.$or = [{ title: match }, { slug: match }];
+        }
+        const total = await Collection.countDocuments(query);
+        const pages = Math.max(1, Math.ceil(total / 20));
+        const collections = page > pages ? [] : await Collection.find(query)
+            .select('_id title slug').sort({ title: 1, _id: 1 }).skip((page - 1) * 20).limit(20).lean();
+        return res.status(200).json({ success: true, collections, pages });
+    } catch {
+        return res.status(500).json({ success: false, error: 'Could not load collections.' });
+    }
+};
+
+// Read the same public cards as the live grid. The extra public product details
+// keep variant selection and checkout working inside the isolated shopper preview.
+exports.getSectionProducts = async (req, res) => {
+    const { type, collectionId } = req.query;
+    if (!AUTOMATIC_PRODUCT_SOURCES.includes(type) ||
+        (type === 'collection' && !mongoose.isObjectIdOrHexString(collectionId))) {
+        return res.status(400).json({ success: false, error: 'Choose a valid product source.' });
+    }
+    const shopId = req.tenantId;
+    const now = new Date();
+    try {
+        const { preview } = await getAutomaticSectionProducts({
+            shopId, now,
+            sections: [{ id: 'preview', type: 'FeaturedProducts', source: { type, collectionId, limit: 12 } }]
+        });
+        const ids = preview.map(card => card._id);
+        const raw = ids.length ? await Product.find(buildPublicProductQuery(shopId, { _id: { $in: ids } }))
+            .select(PREVIEW_PRODUCT_FIELDS).lean() : [];
+        const details = sanitizePublicProducts(await applyScheduledSalesToProducts({ shopId, now, products: raw }));
+        const byId = new Map(details.map(item => [String(item._id), item]));
+        const products = preview.filter(card => byId.has(String(card._id))).map(card => ({
+            ...byId.get(String(card._id)), previewCard: card
+        }));
+        res.set('Cache-Control', 'private, no-store');
+        return res.json({ success: true, products });
+    } catch {
+        return res.status(500).json({ success: false, error: 'Could not load the selected products.' });
+    }
+};
+
 exports.getStoreBuilderReviews = async (req, res) => {
     try {
         const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
@@ -698,6 +753,23 @@ exports.restoreStoreBuilderRevision = async (req, res) => {
             ...(err.latestRevision !== undefined && { latestRevision: err.latestRevision }),
             ...(err.lastPublishedAt !== undefined && { lastPublishedAt: err.lastPublishedAt })
         });
+    }
+};
+
+exports.getStoreBuilderAssets = async (req, res) => {
+    const { before, search } = req.query;
+    if (before && (typeof before !== 'string' || !/^[a-f\d]{24}$/i.test(before))) {
+        return res.status(400).json({ success: false, error: 'Invalid media cursor.' });
+    }
+    try {
+        const data = await listBuilderImages({
+            shopId: req.tenantId, before,
+            search: typeof search === 'string' ? escapeRegex(search.trim().slice(0, 80)) : ''
+        });
+        res.set('Cache-Control', 'private, no-store');
+        res.json({ success: true, data });
+    } catch {
+        res.status(500).json({ success: false, error: 'Could not load the media library.' });
     }
 };
 

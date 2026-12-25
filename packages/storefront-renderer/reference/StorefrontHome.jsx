@@ -1,9 +1,11 @@
 "use client";
 
-import { getEnabledHomepageSections, getStorefrontPresentationVariant, resolveEffectiveTheme as normalizeTheme } from "@scaleup/storefront-theme";
+import { getEnabledHomepageSections, getStorefrontPresentationVariant, normalizeHomepageSections, resolveEffectiveTheme as normalizeTheme } from "@scaleup/storefront-theme";
 import {
     DefaultLink,
+    getContainerClass,
     getReferenceThemeStyle,
+    headingStyle,
     isPreviewMobile,
     isPreviewNarrow,
     noop,
@@ -13,8 +15,31 @@ import { StorefrontHero } from "./StorefrontHero";
 import { StorefrontComposition } from "./StorefrontComposition";
 import { HomepageSection } from "./StorefrontSectionRenderer";
 
+// Campaigns can end after publishing. Keep an arrival point for existing
+// links, while unreferenced rows with no qualifying products stay hidden.
+function sectionDestinations(theme) {
+    const urls = new Set();
+    const collect = links => (links || []).forEach(link => {
+        urls.add(link.url);
+        if (link.children) collect(link.children);
+    });
+    collect(theme.navigation);
+    collect(theme.footer?.links);
+    urls.add(theme.hero?.ctaUrl);
+    for (const slide of theme.hero?.bannerSlides || []) {
+        urls.add(slide.primaryCtaLink);
+        urls.add(slide.secondaryCtaLink);
+    }
+    for (const section of [...theme.homepageSections, ...(theme.customPages || []).flatMap(page => page.sections)]) {
+        urls.add(section.settings?.buttonLink);
+    }
+    return urls;
+}
+
 export function ReferenceStorefrontHome({
     theme: themeCandidate,
+    customPage,
+    identifySlides = false,
     shopName = "",
     products = [],
     categories = [],
@@ -59,8 +84,11 @@ export function ReferenceStorefrontHome({
     };
     const sectionColors = theme.colors?.sections || {};
     const allProducts = theme.allProducts || {};
-    const enabledSections = getEnabledHomepageSections(theme);
+    const enabledSections = customPage
+        ? normalizeHomepageSections(customPage.sections).filter(section => section.isEnabled)
+        : getEnabledHomepageSections(theme);
     const catalogProducts = products || [];
+    const destinations = customPage ? new Set() : sectionDestinations(theme);
     const forcedMobilePreview = isPreviewMobile(previewDevice);
     const forcedNarrowPreview = isPreviewNarrow(previewDevice);
 
@@ -81,8 +109,10 @@ export function ReferenceStorefrontHome({
     const renderSection = (section, index) => (
         <HomepageSection
             catalogEnabled={allProducts.isEnabled !== false}
+            catalogHref={customPage ? "/#products" : "#products"}
             key={section.id || section._id || `${section.type}-${index}`}
             section={section}
+            linked={destinations.has('/#section-' + encodeURIComponent(section.id)) || destinations.has('#section-' + encodeURIComponent(section.id))}
             sectionIndex={index}
             categories={categoryDetails.length ? categoryDetails : categories}
             sectionProducts={sectionProducts}
@@ -103,8 +133,21 @@ export function ReferenceStorefrontHome({
             editor={editor}
         />
     );
+    if (customPage) {
+        const container = presentationVariant === "atelier-editorial"
+            ? "atelier-container atelier-home-content" : getContainerClass(layout);
+        return (
+            <article data-store-page={customPage.slug} className={`${container} min-w-0 overflow-x-hidden py-6 sm:py-10`} style={getReferenceThemeStyle(theme)}>
+                <h1 className="break-words text-3xl font-black tracking-tight sm:text-5xl" style={{ ...headingStyle, color: "var(--sf-section-title)" }}>
+                    {customPage.title}
+                </h1>
+                {enabledSections.map(renderSection)}
+            </article>
+        );
+    }
     const hero = (
         <StorefrontHero
+            identifySlides={identifySlides}
             theme={theme}
             shopName={shopName}
             storewideDiscount={storewideDiscount}

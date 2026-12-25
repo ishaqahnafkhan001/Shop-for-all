@@ -33,15 +33,15 @@ export default function AnalyticsConsentBanner() {
     };
 
     return (
-        <div className={(atelier ? 'atelier-consent ' : '') + "fixed inset-x-3 bottom-3 z-50 mx-auto max-w-3xl rounded-2xl border border-slate-200 bg-white/95 p-4 shadow-2xl shadow-slate-900/15 backdrop-blur sm:bottom-5 sm:p-5"}>
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div role="region" aria-label="Analytics preferences" className={(atelier ? 'atelier-consent ' : '') + "mx-3 my-2 max-w-3xl rounded-2xl border border-slate-200 bg-white p-3 shadow-sm md:mx-auto lg:fixed lg:inset-x-3 lg:bottom-5 lg:z-50 lg:p-5 lg:shadow-2xl"}>
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
                 <div className="min-w-0">
                     <p className="text-sm font-black text-slate-950">Help improve this store</p>
                     <p className="mt-1 text-xs leading-5 text-slate-500 sm:text-sm">
-                        We use privacy-friendly analytics to understand product interest and improve the shopping experience.
+                        Can we measure product interest, section views and clicks, and which clicks lead to orders?
                     </p>
                 </div>
-                <div className="flex shrink-0 gap-2">
+                <div className="flex shrink-0 gap-2 [&_button]:min-h-11 max-sm:[&_button]:grow">
                     <button
                         type="button"
                         onClick={() => choose("declined")}

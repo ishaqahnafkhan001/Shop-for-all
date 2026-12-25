@@ -2,7 +2,6 @@ const mongoose = require('mongoose');
 const AbuseReport = require('../models/AbuseReport');
 const Invoice = require('../models/Invoice');
 const Job = require('../models/Job');
-const Order = require('../models/Order');
 const PaymentTransaction = require('../models/PaymentTransaction');
 const PlatformAuditOutbox = require('../models/PlatformAuditOutbox');
 const Shop = require('../models/Shop');
@@ -10,6 +9,13 @@ const Subscription = require('../models/Subscription');
 const User = require('../models/User');
 const VendorVerification = require('../models/VendorVerification');
 const WorkerLease = require('../models/WorkerLease');
+const { RECENT_AUTH_MAX_AGE_MS } = require('../middlewares/platformAuthorization');
+const { getSmsConfig } = require('../services/sms/smsProviderService');
+const {
+    adminEmailConfiguration,
+    registrationAlertRecipientConfigured,
+    resendWebhookKeys
+} = require('../services/mail/adminEmailConfiguration');
 const {
     FEATURE_KEYS,
     getFeatureRegistryMetadata
@@ -44,11 +50,11 @@ const JOB_SORTS = Object.freeze({
     next_run: { runAt: 1 },
     most_attempts: { attempts: -1, createdAt: -1 }
 });
-const RECONCILIATION_SORTS = Object.freeze({
+const reconciliationSorts = section => ({
     newest: { updatedAt: -1 },
     oldest: { updatedAt: 1 },
-    next_retry: { 'reconciliation.nextRetryAt': 1, updatedAt: 1 },
-    most_attempts: { 'reconciliation.attempts': -1, updatedAt: -1 }
+    next_retry: { [section + '.nextRetryAt']: 1, updatedAt: 1 },
+    most_attempts: { [section + '.attempts']: -1, updatedAt: -1 }
 });
 const SHOP_SORTS = Object.freeze({
     newest: { createdAt: -1 },
@@ -316,7 +322,7 @@ exports.getReconciliations = async (req, res) => {
         const [items, total] = await Promise.all([
             Subscription.find(filter)
                 .populate('shopId', 'shopName subdomain')
-                .sort(getAllowlistedSort({ query: req.query, map: RECONCILIATION_SORTS }))
+                .sort(getAllowlistedSort({ query: req.query, map: reconciliationSorts(section) }))
                 .skip(skip)
                 .limit(limit)
                 .lean(),
@@ -676,6 +682,8 @@ exports.getPlatformReports = async (req, res) => {
 
 exports.getPlatformSettings = async (_req, res) => {
     const configured = name => Boolean(String(process.env[name] || '').trim());
+    const sms = getSmsConfig();
+    const email = adminEmailConfiguration();
     const aiHealth = await require('../services/ai/aiHealthService').getAiHealth();
     res.json({
         success: true,
@@ -685,17 +693,19 @@ exports.getPlatformSettings = async (_req, res) => {
                 csrfConfigured: configured('CSRF_SECRET'),
                 orderAccessConfigured: configured('SFA_PROOF_KEYS'),
                 storefrontProxyConfigured: configured('STOREFRONT_PROXY_SECRET'),
-                recentAuthenticationMinutes: Math.round(
-                    (Number(process.env.PLATFORM_RECENT_AUTH_MAX_AGE_MS) || 15 * 60 * 1000) / 60000
-                )
+                recentAuthenticationMinutes: RECENT_AUTH_MAX_AGE_MS / 60000
             },
             providers: {
+                emailProvider: email.provider,
+                adminEmailConfigured: email.issues.length === 0,
+                registrationAlertRecipientConfigured: registrationAlertRecipientConfigured(),
+                ...(email.provider === 'resend' && { resendWebhookConfigured: Boolean(resendWebhookKeys()) }),
                 smtpConfigured: configured('ADMIN_EMAIL_USER') && configured('ADMIN_EMAIL_PASS'),
                 cloudinaryConfigured: configured('CLOUDINARY_CLOUD_NAME') &&
                     configured('CLOUDINARY_API_KEY') &&
                     configured('CLOUDINARY_API_SECRET'),
                 openaiConfigured: configured('OPENAI_API_KEY'),
-                smsConfigured: configured('SMS_API_KEY') || configured('SMS_PROVIDER_TOKEN')
+                smsConfigured: Boolean(!sms.mockMode && sms.apiKey.trim() && sms.baseUrl.trim())
             },
             valuesExposed: false,
             aiHealth

@@ -28,7 +28,7 @@ test('Starter Store Builder autosaves typography privately and publishes one rev
     const waitForApi = (method, pathname) => page.waitForResponse(response =>
         response.request().method() === method && new URL(response.url()).pathname === pathname);
     const heading = page.getByRole('combobox', { name: /^Heading font/ });
-    const selectTypography = () => page.getByRole('button', { name: /^Typography/ }).click();
+    const selectTypography = () => page.getByRole('button', { name: /^Fonts & text/ }).click();
     await page.goto(fixture.origin + '/dashboard/store-builder');
     await selectTypography();
     assert.equal(await heading.inputValue(), 'Inter');

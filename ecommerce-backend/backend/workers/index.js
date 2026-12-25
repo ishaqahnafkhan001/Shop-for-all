@@ -37,6 +37,7 @@ const { getAiConfig } = require('../config/ai');
 const { cleanupExpiredActivityLogs } = require('../services/billing/activityLogRetentionService');
 const { initializeSubscriptionEventHandlers } = require('../services/billing/subscriptionEventHandlers');
 const { cleanupExpiredStoreBuilderAssets } = require('../services/storeBuilder/storeBuilderAssetService');
+const { PUBLICATION_QUEUE, processScheduledPublication } = require('../services/storeBuilder/scheduledPublication');
 const { cleanupProductSubmissionAssets } = require('../services/products/productSubmissionService');
 const { cleanupDraftPhotos } = require('../services/products/productDraftPhotos');
 const { createSupervisor } = require('../services/workers/supervisor');
@@ -75,6 +76,7 @@ const handlers = {
     'customer-email': processCustomerEmailCampaignJob,
     'marketing-consent': processMarketingConsentJob,
     [SCHEDULED_PRODUCT_QUEUE]: processScheduledProductJob,
+    [PUBLICATION_QUEUE]: processScheduledPublication,
     [LOW_STOCK_ALERT_QUEUE]: processLowStockAlertJob,
     [REGISTRATION_NOTIFICATION_QUEUE]: processRegistrationNotificationJob,
     support: processSupportJob
@@ -84,6 +86,7 @@ const QUEUE_FEATURES = Object.freeze({
     badges: 'trustSystem',
     'customer-email': 'emailCampaigns',
     [SCHEDULED_PRODUCT_QUEUE]: 'scheduledProductPublishing',
+    [PUBLICATION_QUEUE]: 'storeBuilder',
     [LOW_STOCK_ALERT_QUEUE]: 'lowStockAlerts'
 });
 
@@ -126,7 +129,7 @@ const processNextJob = async (queue) => {
             await cancelJob(job, result.reason || 'Cancelled by handler');
             return true;
         }
-        await completeJob(job);
+        if (queue !== PUBLICATION_QUEUE || !result?.committed) await completeJob(job);
         logger.info('job_completed', { jobId: job._id, queue: job.queue, name: job.name });
     } catch (error) {
         if (error?.code === 'JOB_ENTITLEMENT_SUPPRESSED') {

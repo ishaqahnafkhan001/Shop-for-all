@@ -113,6 +113,8 @@ const ALLOWED_THEME_KEYS = Object.freeze([
     'paymentSettings',
     'seo',
     'homepageSections',
+    'customPages',
+    'savedSections',
     'allProducts',
     'migrations',
     'navigation',
@@ -601,16 +603,22 @@ const normalizeFocalPoint = (value = {}) => ({
     y: clamp(value?.y, 0, 100, 50),
 });
 
+const AUTOMATIC_PRODUCT_SOURCES = Object.freeze(['newest', 'bestSellers', 'discounted', 'collection']);
+const MANUAL_PRODUCT_LIMIT = 50;
 const normalizeProductSource = (section = {}) => {
     const settings = isPlainObject(section.settings) ? section.settings : {};
     const source = isPlainObject(settings.source) ? settings.source : (isPlainObject(section.source) ? section.source : {});
     const productIds = Array.isArray(settings.productIds) ? settings.productIds : (Array.isArray(source.productIds) ? source.productIds : []);
     if (!['FeaturedProducts', 'Collection', 'CollectionShowcase'].includes(section.type)) return { settings, source: section.source || {} };
-    const ids = [...new Set(productIds.map(String).filter(Boolean))].slice(0, 50);
-    return {
-        settings: { ...settings, productIds: ids, source: { type: source.type || 'manual', productIds: ids } },
-        source: { type: source.type || 'manual', productIds: ids },
-    };
+    const ids = [...new Set(productIds.map(String).filter(Boolean))].slice(0, MANUAL_PRODUCT_LIMIT);
+    // Retain hand-picked IDs when the merchant switches back to manual selection.
+    // Automatic results themselves always come from the current public catalog.
+    const normalized = { type: source.type || 'manual', productIds: ids };
+    if (section.type === 'FeaturedProducts' && AUTOMATIC_PRODUCT_SOURCES.includes(source.type)) {
+        normalized.limit = Math.trunc(clamp(source.limit, 1, 12, 8));
+        if (source.type === 'collection') normalized.collectionId = cleanText(source.collectionId || '', 24);
+    }
+    return { settings: { ...settings, productIds: ids, source: normalized }, source: { ...normalized } };
 };
 
 const isLegacyAllProductsSection = (section = {}) => {
@@ -667,6 +675,10 @@ const normalizeHomepageSections = (sections = []) => (Array.isArray(sections) ? 
     .slice(0, 30)
     .map((section, index) => ({ ...section, sortOrder: index }));
 
+const { normalizePageContent, validatePageContent } = require('./pageContent.cjs')({
+    cleanText, normalizeHomepageSections, isLegacyAllProductsSection
+});
+
 // Resolve presence before sanitization so Builder typing keeps its whitespace
 // and explicit empty fields never revive legacy content.
 const resolveHeroSlideFields = (slide = {}, index = 0, hero = {}) => ({
@@ -686,6 +698,18 @@ const resolveHeroSlideFields = (slide = {}, index = 0, hero = {}) => ({
     desktopFocalPoint: normalizeFocalPoint({ x: slide.desktopFocalPoint?.x ?? undefined, y: slide.desktopFocalPoint?.y ?? undefined }),
     mobileFocalPoint: normalizeFocalPoint({ x: slide.mobileFocalPoint?.x ?? undefined, y: slide.mobileFocalPoint?.y ?? undefined }),
 });
+
+// Use the headline a shopper sees. Add positions only if that label is
+// ambiguous within this page, including titles truncated for analytics.
+const getSectionDisplayTitles = (sections = []) => {
+    const titles = sections.map(({ type, title, settings, isEnabled, mobileSettings, desktopSettings }) => {
+        if (isEnabled === false || (mobileSettings?.isVisible === false && desktopSettings?.isVisible === false)) return '';
+        return String((type === 'Banner' && settings?.title) || title || settings?.title || type || 'Section')
+            .trim().slice(0, 120);
+    });
+    return titles.map((title, index) => !title || titles.indexOf(title) === titles.lastIndexOf(title)
+        ? title : ('Section ' + (index + 1) + ' · ' + title).slice(0, 120));
+};
 
 const normalizeHeroSlide = (slide = {}, index = 0, hero = {}) => {
     const resolved = resolveHeroSlideFields(slide, index, hero);
@@ -909,6 +933,7 @@ const normalizeAllProducts = ({ theme, layout, legacyAllProducts }) => {
 
 const normalizeTheme = (candidate = {}) => {
     const theme = mergeThemePatch({}, sanitizeThemePayload(isPlainObject(candidate) ? candidate : {}));
+    normalizePageContent(theme);
     const legacyAllProducts = (Array.isArray(theme.homepageSections) ? theme.homepageSections : []).find(isLegacyAllProductsSection);
     const hero = mergeObject(FALLBACK_THEME.hero, theme.hero);
     hero.variant = normalizeStructuralVariant(theme.hero?.variant, STRUCTURAL_VARIANTS.hero);
@@ -1011,21 +1036,45 @@ const validateTheme = (candidate = {}) => {
         errors.push({ path: 'homepageSections', code: 'INVALID_SECTION_LIST', message: 'Homepage sections must be an array.' });
     }
     const rawSections = Array.isArray(candidate?.homepageSections) ? candidate.homepageSections : [];
-    rawSections.forEach((section, index) => {
+    const validateSection = (section, index, path) => {
         const type = section?.type === 'BannerGrid' ? 'Banner' : section?.type;
         if (typeof type !== 'string' || !Object.hasOwn(SECTION_REGISTRY, type)) {
             const label = typeof type === 'string' && type ? type : 'unknown';
-            errors.push({ path: `homepageSections.${index}.type`, code: 'UNSUPPORTED_SECTION', message: `Unsupported homepage section: ${label}.`, sectionIndex: index });
+            errors.push({ path: `${path}.type`, code: 'UNSUPPORTED_SECTION', message: `Unsupported homepage section: ${label}.`, sectionIndex: index });
         } else if (STRUCTURAL_VARIANTS.sections[type]) {
-            validateVariant(section?.settings?.variant, STRUCTURAL_VARIANTS.sections[type], `homepageSections.${index}.settings.variant`);
+            validateVariant(section?.settings?.variant, STRUCTURAL_VARIANTS.sections[type], `${path}.settings.variant`);
+        }
+        if (typeof type === 'string' && SECTION_REGISTRY[type]?.productSource) {
+            const selections = [section.settings?.productIds, section.settings?.source?.productIds, section.source?.productIds];
+            if (selections.some(ids => Array.isArray(ids) && ids.length > MANUAL_PRODUCT_LIMIT)) {
+                errors.push({ path: `${path}.settings.productIds`, sectionIndex: index, code: 'TOO_MANY_PRODUCTS',
+                    message: `Choose up to ${MANUAL_PRODUCT_LIMIT} products per section.` });
+            }
+        }
+        if (type === 'FeaturedProducts') {
+            const source = section.settings?.source || section.source || {};
+            const invalid = (key, message) => errors.push({ path: `${path}.settings.source.${key}`,
+                code: 'INVALID_PRODUCT_SOURCE', message, sectionIndex: index });
+            if (source.type && source.type !== 'manual' && !AUTOMATIC_PRODUCT_SOURCES.includes(source.type)) {
+                invalid('type', 'Choose a supported product source.');
+            }
+            if (source.type === 'collection' && (typeof source.collectionId !== 'string' || !/^[a-f\d]{24}$/i.test(source.collectionId))) {
+                invalid('collectionId', 'Choose an active collection.');
+            }
+            if (AUTOMATIC_PRODUCT_SOURCES.includes(source.type) && source.limit !== undefined &&
+                (!Number.isInteger(source.limit) || source.limit < 1 || source.limit > 12)) {
+                invalid('limit', 'Show between 1 and 12 products.');
+            }
         }
         for (const key of ['settings', 'desktopSettings', 'mobileSettings']) {
             if (section?.[key] !== undefined && !isPlainObject(section[key])) {
-                errors.push({ path: `homepageSections.${index}.${key}`, code: 'INVALID_SECTION_SETTINGS',
+                errors.push({ path: `${path}.${key}`, code: 'INVALID_SECTION_SETTINGS',
                     message: 'Section settings must be an object.', sectionIndex: index });
             }
         }
-    });
+    };
+    rawSections.forEach((section, index) => validateSection(section, index, `homepageSections.${index}`));
+    validatePageContent(candidate, rawSections, validateSection, errors);
     let depthExceeded = false;
     const checkUrls = (value, path = '', depth = 0) => {
         if (depth > MAX_THEME_DEPTH) {
@@ -1121,8 +1170,11 @@ const summarizeThemeChanges = (before = {}, after = {}) => {
     const summaries = [];
     const changed = (key) => JSON.stringify(previous[key]) !== JSON.stringify(next[key]);
     if (changed('header') || changed('logoUrl') || changed('navigation')) summaries.push({ area: 'Header', message: 'Store logo or navigation changed.' });
+    if (changed('faviconUrl')) summaries.push({ area: 'Browser icon', message: 'The browser tab icon changed.' });
     if (changed('hero')) summaries.push({ area: 'Hero', message: 'Hero content, links, or media changed.' });
     if (changed('homepageSections')) summaries.push({ area: 'Homepage', message: 'Homepage sections changed or were reordered.' });
+    if (changed('customPages')) summaries.push({ area: 'Pages', message: 'Custom pages, addresses or page sections changed.' });
+    if (changed('savedSections')) summaries.push({ area: 'Saved sections', message: 'Your private library of reusable sections changed.' });
     if (changed('colors') || changed('typography') || changed('layout')) summaries.push({ area: 'Design', message: 'Store colors, typography, or layout changed.' });
     if (changed('preset')) summaries.push({ area: 'Theme', message: 'A prebuilt storefront theme was applied.' });
     if (changed('productCard') || changed('allProducts')) summaries.push({ area: 'Catalog', message: 'Product grid or card styling changed.' });
@@ -1151,9 +1203,12 @@ module.exports = {
     normalizeTheme,
     mergeThemePatch,
     resolveHeroSlideFields,
+    getSectionDisplayTitles,
     PRODUCT_CARD_STYLE_FIELDS,
     updateProductCardSetting,
     createDefaultSection,
+    AUTOMATIC_PRODUCT_SOURCES,
+    MANUAL_PRODUCT_LIMIT,
     normalizeHomepageSections,
     normalizeThemeColors,
     sanitizeThemePayload,

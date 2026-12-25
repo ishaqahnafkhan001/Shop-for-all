@@ -762,6 +762,10 @@ exports.createVendorInvoice = async (req, res) => {
     }
 };
 
+const pendingApprovalFilter = () => ({
+    $or: [{ paymentReviewStatus: 'pending_approval' }, { status: 'pending_approval' }]
+});
+
 exports.getSuperAdminBillingOverview = async (req, res) => {
     try {
         const { monthStart, nextMonthStart, offsetMinutes } = getReportingMonthRange();
@@ -779,12 +783,7 @@ exports.getSuperAdminBillingOverview = async (req, res) => {
         const [trialsEndingSoon, billingSuspended, pendingApprovalSubscriptions] = await Promise.all([
             Subscription.countDocuments({ status: 'trialing', trialEndsAt: { $lte: soon, $gte: new Date() } }),
             Subscription.countDocuments({ status: 'suspended' }),
-            Subscription.countDocuments({
-                $or: [
-                    { paymentReviewStatus: 'pending_approval' },
-                    { status: 'pending_approval' }
-                ]
-            })
+            Subscription.countDocuments(pendingApprovalFilter())
         ]);
 
         res.status(200).json({
@@ -824,7 +823,15 @@ exports.getSuperAdminSubscriptions = async (req, res) => {
     try {
         const { page, limit, skip } = getPagination(req.query);
         const query = {};
-        if (req.query.status) query.status = req.query.status;
+        if (req.query.status === 'pending_approval') Object.assign(query, pendingApprovalFilter());
+        else if (req.query.status) query.status = req.query.status;
+        const trialMonitor = query.status === 'trialing' && req.query.activeTrials === 'true';
+        if (trialMonitor) {
+            const now = new Date();
+            query.trialStartedAt = { $lte: now };
+            query.trialEndsAt = { $gt: now };
+            query.$or = [{ cancelEffectiveAt: null }, { cancelEffectiveAt: { $gt: now } }];
+        }
         if (req.query.shopId && isValidObjectId(req.query.shopId)) query.shopId = req.query.shopId;
 
         const [items, total] = await Promise.all([
@@ -832,7 +839,7 @@ exports.getSuperAdminSubscriptions = async (req, res) => {
                 .populate('shopId', 'shopName subdomain approvalStatus isActive suspensionReason')
                 .populate('planId', 'name slug monthlyPrice yearlyPrice')
                 .populate('pendingPlanId', 'name slug monthlyPrice yearlyPrice')
-                .sort({ updatedAt: -1 })
+                .sort(trialMonitor ? { trialEndsAt: 1, _id: 1 } : { updatedAt: -1, _id: -1 })
                 .skip(skip)
                 .limit(limit),
             Subscription.countDocuments(query)
@@ -898,7 +905,7 @@ exports.getSuperAdminInvoices = async (req, res) => {
         if (searchRegex) query.invoiceNumber = searchRegex;
 
         const [items, total] = await Promise.all([
-            Invoice.find(query).populate('shopId', 'shopName subdomain').populate('planId', 'name slug').sort({ createdAt: -1 }).skip(skip).limit(limit),
+            Invoice.find(query).populate('shopId', 'shopName subdomain').populate('planId', 'name slug').sort({ createdAt: -1, _id: -1 }).skip(skip).limit(limit),
             Invoice.countDocuments(query)
         ]);
         const payments = await PaymentTransaction.find({
@@ -947,7 +954,7 @@ exports.getSuperAdminPayments = async (req, res) => {
                     select: 'invoiceNumber amount status billingCycle planId planName planSlug',
                     populate: { path: 'planId', select: 'name slug' }
                 })
-                .sort({ createdAt: -1 })
+                .sort({ createdAt: -1, _id: -1 })
                 .skip(skip)
                 .limit(limit),
             PaymentTransaction.countDocuments(query)

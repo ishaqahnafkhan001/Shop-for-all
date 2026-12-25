@@ -244,7 +244,7 @@ const serializeAnnouncementSummary = (announcement) => {
         targetAudience: plain.targetAudience || 'all_vendors',
         targetPlan: plain.targetPlan || '',
         targetPlans: Array.isArray(plain.targetPlans) ? plain.targetPlans : [],
-        targetStatuses: Array.isArray(plain.targetStatuses) ? plain.targetStatuses : [],
+        targetStatuses: plain.subscriptionStatuses ?? plain.targetStatuses ?? [],
         targetPlanId: idOf(plain.targetPlanId),
         targetShopId: idOf(plain.targetShopId),
         severity: plain.severity || 'Info',

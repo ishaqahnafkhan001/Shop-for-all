@@ -38,8 +38,6 @@ function releaseConfiguration() {
     check('Invalid or non-isolated SFA_RATE_LIMIT_REDIS_URL', validateQuotaConfiguration);
     for (const name of apiConfigurationIssues()) issues.push('Missing or invalid ' + name);
     check('Missing or invalid SFA_ASSET_KEYS', () => ring('SFA_ASSET_KEYS'));
-    check('Set a registration recipient in SUPER_ADMIN_EMAIL or PLATFORM_OWNER_EMAIL', () =>
-        /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(env.SUPER_ADMIN_EMAIL || env.PLATFORM_OWNER_EMAIL || ''));
     for (const key of ['CLOUDINARY_CLOUD_NAME', 'CLOUDINARY_API_KEY', 'CLOUDINARY_API_SECRET']) {
         check('Missing ' + key, () => Boolean(env[key]?.trim()));
     }

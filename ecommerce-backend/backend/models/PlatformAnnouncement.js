@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { SUBSCRIPTION_STATUS_REGISTRY } = require('../config/subscriptionPlans');
 
 const platformAnnouncementSchema = new mongoose.Schema({
     title: {
@@ -35,12 +36,13 @@ const platformAnnouncementSchema = new mongoose.Schema({
         lowercase: true,
         trim: true
     }],
-    targetStatuses: [{
-        type: String,
-        enum: ['trialing', 'active', 'grace', 'past_due', 'pending_approval', 'suspended', 'cancelled'],
-        lowercase: true,
-        trim: true
-    }],
+    // The deployed compound index covers targetPlans and legacy targetStatuses.
+    // MongoDB cannot index both as arrays, even when one is empty.
+    targetStatuses: { type: [String], default: undefined },
+    subscriptionStatuses: {
+        type: [{ type: String, enum: SUBSCRIPTION_STATUS_REGISTRY, lowercase: true, trim: true }],
+        default: undefined
+    },
     targetPlanId: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'VendorPlan',

@@ -35,6 +35,19 @@ const homepageSectionSchema = new mongoose.Schema({
     source: { type: mongoose.Schema.Types.Mixed, default: {} }
 }, { _id: true });
 
+const customPageSchema = new mongoose.Schema({
+    id: { type: String, required: true, maxlength: 100 },
+    title: { type: String, required: true, trim: true, maxlength: 100 },
+    slug: { type: String, required: true, maxlength: 80, match: /^[a-z0-9]+(?:-[a-z0-9]+)*$/ },
+    sections: { type: [homepageSectionSchema], default: [] }
+}, { _id: false });
+
+const savedSectionSchema = new mongoose.Schema({
+    id: { type: String, required: true, maxlength: 100 },
+    name: { type: String, required: true, trim: true, maxlength: 100 },
+    section: { type: homepageSectionSchema, required: true }
+}, { _id: false });
+
 const heroSlideSchema = new mongoose.Schema({
     id: { type: String, trim: true, maxlength: 80 },
     enabled: { type: Boolean, default: true },
@@ -644,6 +657,8 @@ const shopSchema = new mongoose.Schema({
             aiSuggestion: { type: mongoose.Schema.Types.Mixed, default: () => ({}) },
             autoUpdate: { type: Boolean, default: false }
         },
+        customPages: { type: [customPageSchema], default: undefined },
+        savedSections: { type: [savedSectionSchema], default: undefined },
         homepageSections: {
             type: [homepageSectionSchema],
             default: function () {
@@ -714,21 +729,29 @@ const shopSchema = new mongoose.Schema({
         }
     },
     themeRevision: { type: Number, default: 0, min: 0 },
+    // Points to the latest private publication job. No schedule data enters a public theme.
+    storeBuilderScheduleId: { type: mongoose.Schema.Types.ObjectId, ref: 'Job', select: false },
     lastPublishedAt: { type: Date, default: null },
     lastPublishedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
     featureFlags: {
         basicStoreBranding: { type: Boolean, default: true },
         storeBuilder: { type: Boolean, default: true },
+        homepageSeo: { type: Boolean, default: true },
         coupons: { type: Boolean, default: true },
         analytics: { type: Boolean, default: true },
+        dashboardTopProducts: { type: Boolean, default: true },
+        lowStockAlerts: { type: Boolean, default: true },
         customDomain: { type: Boolean, default: false },
         staffAccounts: { type: Boolean, default: true },
         bulkProductTools: { type: Boolean, default: true },
         growthCenter: { type: Boolean, default: true },
         aiAdGenerator: { type: Boolean, default: true },
         customerSection: { type: Boolean, default: true },
+        emailCampaigns: { type: Boolean, default: true },
         trustSystem: { type: Boolean, default: true },
         notifications: { type: Boolean, default: true },
+        privacyRequests: { type: Boolean, default: true },
+        activityLogs: { type: Boolean, default: true },
         scheduledProductPublishing: { type: Boolean, default: true },
         scheduledSales: { type: Boolean, default: true }
     },

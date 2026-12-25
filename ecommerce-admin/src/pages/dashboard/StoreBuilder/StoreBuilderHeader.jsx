@@ -1,10 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { AlertCircle, Cloud, Ellipsis, ExternalLink, History, LayoutTemplate, Redo2, RefreshCw, RotateCcw, Save, Trash2, Undo2 } from 'lucide-react';
+import { AlertCircle, ChartNoAxesColumn, CalendarClock, Columns2, Sparkles, Cloud, Ellipsis, ExternalLink, History, LayoutTemplate, Redo2, RefreshCw, RotateCcw, Save, Trash2, Undo2 } from 'lucide-react';
+import { useNarrowBuilder } from './hooks/useNarrowBuilder.js';
+import { MobileBuilderDialog } from './shell/MobileBuilderDialog.jsx';
 import { BuilderButton } from './builderUi.jsx';
 
 const statusCopy = ({ saving, hasUnsavedChanges, autosaveStatus, conflict, offline }) => {
     if (conflict) return { label: 'Conflict detected', tone: 'bg-red-100 text-red-800' };
     if (autosaveStatus === 'conflict') return { label: 'Draft changed elsewhere — reload', tone: 'bg-red-100 text-red-800' };
+    if (autosaveStatus === 'removing') return { label: 'Removing reverted draft…', tone: 'bg-blue-100 text-blue-800' };
+    if (autosaveStatus === 'remove-error') return { label: 'Draft removal not confirmed', tone: 'bg-red-100 text-red-800' };
     if (autosaveStatus === 'error') return { label: 'Draft not saved — keep this page open', tone: 'bg-red-100 text-red-800' };
     if (hasUnsavedChanges && autosaveStatus === 'local-only') return { label: 'Saved on this device only', tone: 'bg-amber-100 text-amber-900' };
     if (offline) return { label: 'Offline', tone: 'bg-red-100 text-red-800' };
@@ -14,6 +18,20 @@ const statusCopy = ({ saving, hasUnsavedChanges, autosaveStatus, conflict, offli
     if (hasUnsavedChanges) return { label: 'Unpublished changes', tone: 'bg-amber-100 text-amber-800' };
     return { label: 'Published', tone: 'bg-emerald-100 text-emerald-800' };
 };
+
+function ActionMenu({ mobile, dismiss, onKeyDown, children }) {
+    const menu = <div role="menu" aria-label="Store Builder actions" onKeyDown={onKeyDown}
+        className={mobile ? 'min-h-0 overflow-y-auto overscroll-contain p-2' : 'absolute right-0 top-12 z-50 max-h-[60dvh] w-64 overflow-y-auto rounded-lg border border-slate-200 bg-white p-2 shadow-xl'}>
+        {children}
+    </div>;
+    return mobile ? <MobileBuilderDialog label="Store Builder actions" onDismiss={dismiss}>
+        <div className="flex shrink-0 items-center justify-between border-b px-4 py-1">
+            <h2 className="font-bold">More actions</h2>
+            <button type="button" className="font-semibold text-indigo-700" onClick={dismiss}>Close</button>
+        </div>
+        {menu}
+    </MobileBuilderDialog> : menu;
+}
 
 export const StoreBuilderHeader = ({
     hasUnsavedChanges,
@@ -35,6 +53,7 @@ export const StoreBuilderHeader = ({
     onOpenIssues,
     onOpenHistory,
     onOpenThemes,
+    onOpenTool,
     liveStoreUrl,
     autosaveStatus,
     revision,
@@ -43,6 +62,7 @@ export const StoreBuilderHeader = ({
     onWorkspaceChange
 }) => {
     const [menuOpen, setMenuOpen] = useState(false);
+    const mobile = useNarrowBuilder();
     const menuRef = useRef(null);
     const menuButtonRef = useRef(null);
     const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
@@ -79,30 +99,49 @@ export const StoreBuilderHeader = ({
     };
 
     const locked = saving || recoveryPending || uploading;
+    const tools = [
+        { key: 'ai', label: 'AI assistant', icon: Sparkles },
+        { key: 'compare', label: 'Compare', icon: Columns2 },
+        { key: 'analytics', label: 'Analytics', icon: ChartNoAxesColumn }
+    ];
     return (
         <header data-builder-header className="sticky top-0 z-50 border-b border-slate-200 bg-white/95 backdrop-blur">
-            <div className="mx-auto flex max-w-[1800px] flex-wrap items-center justify-between gap-3 px-4 py-3">
-                <div className="min-w-0">
+            <div className="mx-auto flex max-w-[1800px] flex-wrap items-center justify-between gap-1 px-2 py-1 sm:gap-3 sm:px-4 sm:py-3">
+                <div className="min-w-0 max-sm:max-w-[calc(100%-14rem)]">
                     <div className="flex flex-wrap items-center gap-2">
-                        <h1 className="text-lg font-black text-slate-950">Store Builder</h1>
-                        <span role="status" aria-live="polite" className={`rounded-full px-2.5 py-1 text-xs font-black ${status.tone}`}>{status.label}</span>
+                        <h1 className="max-sm:sr-only text-lg font-black text-slate-950">Store Builder</h1>
+                        <span role="status" aria-live="polite" className={`rounded-full px-2.5 py-1 text-xs font-black max-sm:rounded-xl max-sm:px-1.5 max-sm:leading-tight max-sm:[overflow-wrap:anywhere] ${status.tone}`}>{status.label}</span>
                     </div>
                     <p className="mt-1 hidden text-xs text-slate-500 sm:block">Revision {revision || 0} · Published {lastPublishedLabel || 'not yet'}</p>
                 </div>
 
-                <div className="flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto">
+                <div className="flex flex-wrap items-center justify-end gap-1 sm:gap-2">
                     <button type="button" disabled={locked} onClick={onOpenThemes} className="hidden min-h-10 items-center gap-2 rounded-lg border border-slate-200 px-3 text-sm font-black text-slate-700 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 xl:inline-flex"><LayoutTemplate size={16} /> Themes</button>
+                    {tools.map(({ key, label, icon: Icon }) => <button key={key} type="button"
+                        onClick={() => onOpenTool(key)} disabled={locked}
+                        className="hidden min-h-10 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50 min-[1380px]:inline-flex">
+                        <Icon size={16} aria-hidden /> {label}
+                    </button>)}
                     <button type="button" aria-label="Undo last change" title="Undo" onClick={onUndo} disabled={!canUndo || saving} className="min-h-10 min-w-10 rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:opacity-40"><Undo2 className="mx-auto" size={17} /></button>
                     <button type="button" aria-label="Redo last change" title="Redo" onClick={onRedo} disabled={!canRedo || saving} className="min-h-10 min-w-10 rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:opacity-40"><Redo2 className="mx-auto" size={17} /></button>
                     <button type="button" onClick={onOpenIssues} className={`hidden min-h-10 items-center gap-2 rounded-lg border px-3 text-sm font-black focus:outline-none focus:ring-2 focus:ring-indigo-500 xl:inline-flex ${validationCount ? 'border-red-200 bg-red-50 text-red-700' : 'border-slate-200 text-slate-600 hover:bg-slate-50'}`}><AlertCircle size={16} /> Issues {validationCount || 0}</button>
-                    <BuilderButton type="button" className="flex-1 sm:flex-none" onClick={onSave} disabled={locked || validationCount > 0}><Save size={16} /> {saving ? 'Publishing…' : 'Publish'}</BuilderButton>
+                    <BuilderButton type="button" className="max-sm:!gap-1 max-sm:!px-2 max-sm:[&_svg]:hidden" onClick={onSave} disabled={locked || validationCount > 0}><Save size={16} /> {saving ? 'Publishing…' : 'Publish'}</BuilderButton>
 
                     <div ref={menuRef} className="relative">
                         <button ref={menuButtonRef} type="button" aria-label="More Store Builder actions" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(value => !value)} className="min-h-10 min-w-10 rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500"><Ellipsis className="mx-auto" size={18} /></button>
                         {menuOpen && (
-                            <div role="menu" aria-label="Store Builder actions" onKeyDown={handleMenuKey} className="absolute right-0 top-12 z-50 max-h-[60dvh] w-64 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-lg border border-slate-200 bg-white p-2 shadow-xl">
+                            <ActionMenu mobile={mobile} dismiss={() => setMenuOpen(false)} onKeyDown={handleMenuKey}>
                                 <button role="menuitem" type="button" disabled={locked} onClick={() => runMenuAction(onOpenThemes)} className="flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-left text-sm font-bold text-slate-700 hover:bg-slate-50 xl:hidden"><LayoutTemplate size={16} /> Choose a theme</button>
                                 <button role="menuitem" type="button" onClick={() => runMenuAction(onOpenIssues)} className="flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-left text-sm font-bold text-slate-700 hover:bg-slate-50 xl:hidden"><AlertCircle size={16} /> Issues {validationCount || 0}</button>
+                                {tools.map(({ key, label, icon: Icon }) => <button key={key} role="menuitem" type="button" disabled={locked}
+                                    onClick={() => runMenuAction(() => onOpenTool(key))}
+                                    className="flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-left text-sm font-bold text-slate-700 hover:bg-slate-50 min-[1380px]:hidden">
+                                    <Icon size={16} aria-hidden /> {label}
+                                </button>)}
+                                <button role="menuitem" type="button" disabled={saving || uploading} onClick={() => runMenuAction(() => onOpenTool('schedule'))}
+                                    className="flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-left text-sm font-bold text-slate-700 hover:bg-slate-50">
+                                    <CalendarClock size={16} aria-hidden /> Schedule publishing
+                                </button>
                                 <button role="menuitem" type="button" disabled={!hasUnsavedChanges || locked} onClick={() => runMenuAction(onSaveDraft)} className="flex min-h-10 w-full items-center gap-3 rounded-md px-3 text-left text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40"><Cloud size={16} /> Save draft now</button>
                                 {liveStoreUrl && <a role="menuitem" href={liveStoreUrl} target="_blank" rel="noreferrer" className="flex min-h-10 items-center gap-3 rounded-md px-3 text-sm font-bold text-slate-700 hover:bg-slate-50"><ExternalLink size={16} /> Open live store</a>}
                                 <button role="menuitem" type="button" disabled={saving || uploading} onClick={() => runMenuAction(onReload)} className="flex min-h-10 w-full items-center gap-3 rounded-md px-3 text-left text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40"><RefreshCw size={16} /> Reload published version</button>
@@ -110,7 +149,7 @@ export const StoreBuilderHeader = ({
                                 <div className="my-2 border-t border-slate-200" />
                                 <button role="menuitem" type="button" disabled={locked} onClick={() => runMenuAction(() => window.confirm('Reset visual styling to defaults while keeping your content? This remains a draft until published.') && onResetStyling())} className="flex min-h-10 w-full items-center gap-3 rounded-md px-3 text-left text-sm font-bold text-amber-700 hover:bg-amber-50 disabled:opacity-40"><RotateCcw size={16} /> Reset styling</button>
                                 <button role="menuitem" type="button" disabled={!hasUnsavedChanges || locked} onClick={() => runMenuAction(onRestorePublished)} className="flex min-h-10 w-full items-center gap-3 rounded-md px-3 text-left text-sm font-bold text-red-700 hover:bg-red-50 disabled:opacity-40"><Trash2 size={16} /> Discard all draft changes</button>
-                            </div>
+                            </ActionMenu>
                         )}
                     </div>
                 </div>

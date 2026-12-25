@@ -53,7 +53,7 @@ test.before(async () => {
             if (id === 'virtual:cart') return `export const useCart = () => ({cartCount: 3});`;
             if (id === 'virtual:auth') return `export const useAuth = () => ({user: null});`;
             if (id === 'virtual:actions') return `export const useStorefrontProductActions = () => ({addProductToCart() {}, buyNow() {}, toggleWishlist() {}, isWishlisted: () => false, variantPicker: null});`;
-            if (id === 'virtual:analytics') return `export const trackStorefrontEvent = () => {};`;
+            if (id === 'virtual:analytics') return `export const trackStorefrontEvent = () => {}; export const canTrackAnalytics = () => false;`;
             if (id === 'virtual:search') return `export default () => null;`;
             return null;
         } }],

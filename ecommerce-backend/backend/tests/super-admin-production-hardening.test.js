@@ -320,3 +320,85 @@ test('operational recovery routes require scoped permissions and recent authenti
     assert.match(routes, /'\/reconciliations\/:id\/retry'[\s\S]*platform\.reconciliation\.retry[\s\S]*requireRecentAuthentication[\s\S]*retryReconciliation/);
     assert.match(routes, /'\/sessions\/:id\/revoke'[\s\S]*platform\.sessions\.manage[\s\S]*requireRecentAuthentication[\s\S]*revokePlatformSessions/);
 });
+
+test('platform settings report enforced authentication time and complete non-mock SMS configuration', async t => {
+    const { getPlatformSettings } = require('../controllers/superAdminOperationsController');
+    const { RECENT_AUTH_MAX_AGE_MS } = require('../middlewares/platformAuthorization');
+    t.mock.method(require('../services/ai/aiHealthService'), 'getAiHealth', async () => ({}));
+    const original = process.env;
+    t.after(() => { process.env = original; });
+    process.env = { SMS_PROVIDER_TOKEN: 'ignored', PLATFORM_RECENT_AUTH_MAX_AGE_MS: '1' };
+    const readSettings = async () => {
+        let settings;
+        await getPlatformSettings({}, { json: response => { settings = response.data; } });
+        assert.equal(settings.security.recentAuthenticationMinutes, RECENT_AUTH_MAX_AGE_MS / 60000);
+        assert.doesNotMatch(JSON.stringify(settings), /fixture-key/);
+        return settings.providers.smsConfigured;
+    };
+    assert.equal(await readSettings(), false);
+    process.env.SMS_API_KEY = 'fixture-key';
+    assert.equal(await readSettings(), false);
+    process.env.SMS_API_BASE_URL = 'https://sms.example.invalid';
+    assert.equal(await readSettings(), true);
+    process.env.SMS_MOCK_MODE = 'true';
+    assert.equal(await readSettings(), false);
+});
+
+test('admin email readiness checks the selected transport, actual sender, recipient and Resend tracking separately', async t => {
+    const { getPlatformSettings } = require('../controllers/superAdminOperationsController');
+    const { notificationConfiguration } = require('../scripts/check-notification-config');
+    const { getFromEmail } = require('../services/mail/mailService');
+    t.mock.method(require('../services/ai/aiHealthService'), 'getAiHealth', async () => ({}));
+    const original = process.env;
+    t.after(() => { process.env = original; });
+    const read = async overrides => {
+        process.env = { PUBLIC_API_URL: 'https://api.example.invalid', SMS_MOCK_MODE: 'true', ...overrides };
+        let providers;
+        await getPlatformSettings({}, { json: response => { providers = response.data.providers; } });
+        const { issues, warnings } = notificationConfiguration();
+        assert.doesNotMatch(JSON.stringify({ providers, issues, warnings }), /@example\.invalid|fixture-|whsec_/);
+        return { providers, issues, warnings };
+    };
+    const smtp = { ADMIN_EMAIL_USER: 'admin@example.invalid', ADMIN_EMAIL_PASS: 'fixture-password' };
+    const initial = await read(smtp);
+    assert.deepEqual(initial.issues, []);
+    assert.equal(initial.providers.emailProvider, 'smtp');
+    assert.equal(initial.providers.adminEmailConfigured, true);
+    assert.equal(initial.providers.registrationAlertRecipientConfigured, false);
+    assert.match(initial.warnings.join(' '), /SUPER_ADMIN_EMAIL or PLATFORM_OWNER_EMAIL/);
+    const production = await read({ ...smtp, NODE_ENV: 'production' });
+    assert.match(production.issues.join(' '), /SUPER_ADMIN_EMAIL or PLATFORM_OWNER_EMAIL/);
+    assert.equal(Object.hasOwn(initial.providers, 'resendWebhookConfigured'), false);
+    assert.equal((await read({ ...smtp, ADMIN_EMAIL_PASS: ' ' })).providers.adminEmailConfigured, false);
+    const invalid = await read({ ...smtp, EMAIL_PROVIDER: 'fixture-invalid-provider' });
+    assert.equal(invalid.providers.emailProvider, 'invalid');
+    assert.equal(invalid.providers.adminEmailConfigured, false);
+
+    const resend = { EMAIL_PROVIDER: 'Resend', RESEND_API_KEY: 'fixture-key', EMAIL_USER: 'welcome@example.invalid' };
+    const missingSender = await read(resend);
+    assert.equal(getFromEmail('confirmation'), resend.EMAIL_USER);
+    assert.equal(getFromEmail('admin'), undefined);
+    assert.equal(missingSender.providers.emailProvider, 'resend');
+    assert.equal(missingSender.providers.adminEmailConfigured, false);
+    assert.match(missingSender.issues.join(' '), /ADMIN_EMAIL_USER or RESEND_FROM/);
+    const ready = { ...resend, RESEND_FROM: 'alerts@example.invalid', PLATFORM_OWNER_EMAIL: 'owner@example.invalid',
+        RESEND_WEBHOOK_SECRET: 'whsec_' + Buffer.alloc(32, 1).toString('base64') };
+    const valid = await read(ready);
+    assert.equal(getFromEmail('admin'), ready.RESEND_FROM);
+    assert.deepEqual(valid.issues, []);
+    assert.equal(valid.providers.adminEmailConfigured, true);
+    assert.equal(valid.providers.registrationAlertRecipientConfigured, true);
+    assert.doesNotMatch(valid.warnings.join(' '), /SUPER_ADMIN_EMAIL/);
+    assert.equal(valid.providers.resendWebhookConfigured, true);
+    const broken = await read({ ...ready, ADMIN_EMAIL_USER: 'fixture-invalid-sender',
+        SUPER_ADMIN_EMAIL: 'fixture-invalid-recipient', RESEND_WEBHOOK_PREVIOUS_SECRET: 'fixture-bad-key' });
+    assert.equal(broken.providers.adminEmailConfigured, false);
+    assert.equal(broken.providers.registrationAlertRecipientConfigured, false);
+    assert.equal(broken.providers.resendWebhookConfigured, false);
+    assert.match(broken.issues.join(' '), /Admin email sender address is invalid/);
+    assert.match(broken.issues.join(' '), /RESEND_WEBHOOK_PREVIOUS_SECRET/);
+    const noKey = await read({ ...ready, ...smtp, RESEND_API_KEY: ' ', SUPER_ADMIN_EMAIL: 'recipient@example.invalid' });
+    assert.equal(noKey.providers.adminEmailConfigured, false);
+    assert.equal(noKey.providers.registrationAlertRecipientConfigured, true);
+    assert.match(noKey.issues.join(' '), /RESEND_API_KEY is missing/);
+});

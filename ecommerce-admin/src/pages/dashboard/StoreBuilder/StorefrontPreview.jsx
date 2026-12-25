@@ -1,7 +1,10 @@
 import { CheckoutBrandingBanner, CheckoutTrustBadges } from '@scaleup/storefront-renderer/presentation/CheckoutSections';
-import { useMemo } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { StorefrontPreviewFrame } from './StorefrontPreviewFrame.jsx';
 import { PreviewCommercePage } from './PreviewCommercePages.jsx';
+import { ShopperCatalog } from './ShopperCatalog.jsx';
+import { previewListing } from './shopperSession.js';
+import { useAutomaticProducts } from './hooks/useAutomaticProducts.js';
 import { normalizeProduct } from '@scaleup/storefront-renderer/product-data';
 import { PresentationRuntime, NativeImage } from '@scaleup/storefront-renderer/presentation/Runtime';
 import { STOREFRONT_VIEWPORTS } from '@scaleup/storefront-renderer/viewports';
@@ -45,16 +48,36 @@ export const StorefrontPreviewContent = ({
     shopVerification,
     cartCount = 3,
     previewPage = 'home',
+    customPage: editingPage,
+    readOnly = false,
     availableProducts = [],
+    shopKey,
+    loadAutomaticProducts,
+    onEmptySectionsChange,
     previewCatalog,
     availableCategories = [],
     availableReviews = [],
+    shopper,
+    collections = [],
+    setTheme,
     activeElement,
     onSelectElement,
     onToggleSectionVisibility
 }) => {
-    const normalizedTheme = resolveEffectiveTheme(theme || {}, { planAccess, branding, shopName });
-    const products = availableProducts.map(normalizeProduct).filter(Boolean);
+    const resolved = resolveEffectiveTheme(theme || {}, { planAccess, branding, shopName });
+    const current = shopper ? (shopper.route.page === 'custom' && resolved.customPages?.find(item => item.slug === shopper.route.value)) : editingPage;
+    const customPage = current && resolved.customPages?.find(item => item.id === current.id);
+    const normalizedTheme = customPage ? { ...resolved, homepageSections: customPage.sections } : resolved;
+    const automatic = useAutomaticProducts(normalizedTheme.homepageSections, shopKey, loadAutomaticProducts, shopper);
+    // Reuse the resolved homepage request without treating failures as empty
+    // rows or replacing the homepage status while previewing a custom page.
+    const emptyKey = customPage ? null : JSON.stringify(automatic.emptyIds);
+    useEffect(() => {
+        if (emptyKey !== null) onEmptySectionsChange?.(emptyKey);
+    }, [emptyKey, onEmptySectionsChange]);
+    const sample = new Map(availableProducts.map(item => [String(item._id), item]));
+    automatic.details.forEach((item, id) => sample.set(id, item));
+    const products = [...sample.values()].map(normalizeProduct).filter(Boolean);
     const catalogProducts = previewCatalog?.products ? previewCatalog.products.map(normalizeProduct).filter(Boolean) : products;
     const previewCategories = availableCategories.length
         ? availableCategories
@@ -74,12 +97,16 @@ export const StorefrontPreviewContent = ({
         return (normalizedTheme.homepageSections || []).reduce((acc, section) => {
             if (!['FeaturedProducts', 'Collection', 'CollectionShowcase'].includes(section.type)) return acc;
             const sectionId = section.id || section._id;
+            if (automatic.rows.has(sectionId)) {
+                acc[sectionId] = automatic.rows.get(sectionId).map(normalizeProduct).filter(Boolean);
+                return acc;
+            }
             const productIds = section.settings?.productIds || section.settings?.source?.productIds || section.source?.productIds || [];
             if (!sectionId || !Array.isArray(productIds) || productIds.length === 0) return acc;
             acc[sectionId] = productIds.map(id => productMap.get(String(id))).filter(Boolean);
             return acc;
         }, {});
-    }, [products, previewCatalog, normalizedTheme.homepageSections]);
+    }, [products, previewCatalog, normalizedTheme.homepageSections, automatic.rows]);
     const previewSectionReviews = useMemo(() => {
         const reviewMap = new Map(availableReviews.map(review => [String(review._id), review]));
         return (normalizedTheme.homepageSections || []).reduce((acc, section) => {
@@ -91,13 +118,46 @@ export const StorefrontPreviewContent = ({
             return acc;
         }, {});
     }, [availableReviews, normalizedTheme.homepageSections]);
-    const editor = useMemo(() => createPreviewEditor({ theme, activeElement, onSelectElement, onToggleSectionVisibility }),
-        [activeElement, theme, onSelectElement, onToggleSectionVisibility]);
+    const editor = useMemo(() => shopper || readOnly ? null : createPreviewEditor({ theme, activeElement, onSelectElement, onToggleSectionVisibility, setTheme, planAccess, branding }),
+        [activeElement, theme, onSelectElement, onToggleSectionVisibility, setTheme, planAccess, branding, shopper, readOnly]);
+    const root = useRef(null);
+    const route = shopper?.route;
+    useLayoutEffect(() => {
+        if (!route || !root.current) return;
+        const doc = root.current.ownerDocument;
+        const target = route.anchor && doc.getElementById(route.anchor);
+        if (target) target.scrollIntoView({ block: 'start' });
+        else doc.defaultView.scrollTo(0, 0);
+        const focus = route.page === 'search' ? doc.querySelector('[aria-label="Search catalog"]') : root.current;
+        focus?.focus({ preventScroll: true });
+    }, [route]);
+
+    // Route all links inside the sandbox, including policy and checkout links
+    // rendered by shared components. No navigation reaches the parent dashboard.
+    const follow = event => {
+        const anchor = event.target.closest?.('a[href]');
+        if (!anchor) return;
+        event.preventDefault();
+        const href = anchor.getAttribute('href');
+        if (href && href !== '#') shopper.visit(href);
+    };
     const renderPreviewPage = () => {
+        if (shopper) {
+            const value = route.value;
+            const listing = previewListing(route, products, categoryDetails, collections);
+            if (previewPage === 'home' || customPage || listing) return <ShopperCatalog customPage={customPage} key={shopper.history.length}
+                shopper={shopper} listing={listing} theme={normalizedTheme} shopName={shopName || 'Store preview'}
+                categories={categoryNames} categoryDetails={categoryDetails} sectionProducts={previewSectionProducts}
+                sectionReviews={previewSectionReviews} products={products} storewideDiscount={storewideDiscount} LinkComponent={PreviewLink} />;
+            const product = products.find(item => item.slug === value || String(item._id) === value);
+            return <PreviewCommercePage key={`${previewPage}-${value || ''}`} page={previewPage} shopper={shopper}
+                theme={normalizedTheme} shopName={shopName} products={products} reviews={availableReviews} selectedProduct={product} />;
+        }
         if (previewPage !== 'home') return <PreviewCommercePage key={`${previewPage}-${products[0]?._id || 'empty'}`} page={previewPage} theme={normalizedTheme} shopName={shopName} products={products} reviews={availableReviews} />;
 
         return (
             <ReferenceStorefrontHome
+                customPage={customPage}
                 theme={normalizedTheme}
                 shopName={shopName || 'Store preview'}
                 subdomain="preview"
@@ -122,19 +182,32 @@ export const StorefrontPreviewContent = ({
     };
 
     return <PresentationRuntime value={{ Link: PreviewLink, Image: NativeImage }}>
-        <div className="sf-presentation" style={{ ...getReferenceThemeStyle(normalizedTheme), minHeight: '100vh' }} data-sf-presentation={getStorefrontPresentationVariant(normalizedTheme) === 'atelier-editorial' ? 'atelier-editorial' : undefined}>
-            <ReferenceStorefrontHeader theme={normalizedTheme} shopName={shopName || 'Store preview'} subdomain="preview" cartCount={cartCount} trustedBadge={trustedBadge} shopVerification={shopVerification} editor={editor} LinkComponent={PreviewLink} />
+        <div ref={root} tabIndex={shopper ? -1 : undefined} inert={readOnly} onClickCapture={shopper ? follow : undefined}
+            onAuxClick={event => event.preventDefault()} onSubmitCapture={event => event.preventDefault()}
+            className="sf-presentation" style={{ ...getReferenceThemeStyle(normalizedTheme), minHeight: '100vh' }} data-sf-presentation={getStorefrontPresentationVariant(normalizedTheme) === 'atelier-editorial' ? 'atelier-editorial' : undefined}>
+            <ReferenceStorefrontHeader theme={normalizedTheme} shopName={shopName || 'Store preview'} subdomain="preview" cartCount={cartCount} trustedBadge={trustedBadge} shopVerification={shopVerification} editor={editor} LinkComponent={PreviewLink}
+                onSearch={shopper ? () => shopper.visit('/search') : undefined} />
+            {shopper?.message && <div role="status" className="fixed inset-x-3 top-24 z-[100] flex items-center justify-between gap-3 rounded-xl bg-indigo-950 px-4 py-3 text-sm font-semibold text-white shadow-lg">
+                {shopper.message}
+                <button type="button" className="p-2 underline" onClick={() => shopper.dispatch({ type: 'message', text: '' })}>Dismiss</button>
+            </div>}
+            {!shopper && previewPage === 'home' && (automatic.failed || automatic.loading || automatic.empty.length > 0) &&
+                <div role="status" className="m-3 rounded-xl bg-amber-50 p-3 text-sm font-semibold text-amber-950">
+                    {automatic.failed ? <>Could not preview automatic products. <button type="button" className="underline" onClick={automatic.retry}>Retry</button></>
+                        : automatic.loading ? 'Loading automatic products…'
+                            : <>Hidden until products match · {automatic.empty.join(', ')}</>}
+                </div>}
             {renderPreviewPage()}
             <ReferenceStorefrontFooter showPlatformBranding={planAccess?.features?.platformBrandingRemoval !== true} theme={normalizedTheme} shopName={shopName || 'Store preview'} subdomain="preview" cartCount={cartCount} shopVerification={shopVerification} editor={editor} LinkComponent={PreviewLink} />
         </div>
     </PresentationRuntime>;
 };
 
-export function StorefrontPreview({ device = 'desktop', previewZoom = 'fit', thumbnail = false, ...props }) {
+export function StorefrontPreview({ device = 'desktop', previewZoom = 'fit', thumbnail = false, fluid = false, frameTitle, onFrameReady, ...props }) {
     const viewport = STOREFRONT_VIEWPORTS[device] || STOREFRONT_VIEWPORTS.desktop;
-    return <div data-preview-device={device} className={thumbnail ? '' : 'rounded-lg border border-slate-200 bg-slate-100 p-3'}>
-        <StorefrontPreviewFrame width={viewport.width} height={thumbnail ? 740 : viewport.height}
-            title={`${props.shopName || 'Store'} ${props.previewPage || 'home'} preview`} zoom={previewZoom} thumbnail={thumbnail}>
+    return <div data-preview-device={device} className={fluid ? 'min-h-0 flex-1' : thumbnail ? '' : 'rounded-lg border border-slate-200 bg-slate-100 sm:p-3'}>
+        <StorefrontPreviewFrame fluid={fluid} width={viewport.width} height={thumbnail ? 740 : viewport.height}
+            onFrameReady={onFrameReady} title={frameTitle || `${props.shopName || 'Store'} ${props.previewPage || 'home'} preview`} zoom={previewZoom} thumbnail={thumbnail}>
             <StorefrontPreviewContent {...props} device={device} />
         </StorefrontPreviewFrame>
     </div>;

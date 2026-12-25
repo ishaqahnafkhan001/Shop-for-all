@@ -104,7 +104,7 @@ export function proxyTarget(request, path, base) {
 
 export function projectHeaders(source) {
     const headers = new Headers();
-    for (const key of ['accept', 'content-type', 'x-csrf-token', 'x-order-access-token', 'idempotency-key']) {
+    for (const key of ['accept', 'content-type', 'x-csrf-token', 'x-order-access-token', 'idempotency-key', 'x-section-click']) {
         if (source.has(key)) headers.set(key, source.get(key));
     }
     const cookies = (source.get('cookie') || '').split(/;\s*/).filter(value => credential.test(value));

@@ -449,6 +449,9 @@ exports.getVendorVerifications = async (req, res) => {
         const soon = new Date(now.getTime() + (3 * 24 * 60 * 60 * 1000));
 
         if (status && status !== 'all') query.status = status;
+        if (expired === 'true' || deadlineSoon === 'true') {
+            query.status = query.status ? { $eq: status, $ne: 'approved' } : { $ne: 'approved' };
+        }
         if (expired === 'true') query.verificationDeadline = { ...(query.verificationDeadline || {}), $lt: new Date() };
         if (deadlineSoon === 'true') query.verificationDeadline = { ...(query.verificationDeadline || {}), $gte: now, $lte: soon };
         if (dateFrom || dateTo) {

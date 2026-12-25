@@ -18,6 +18,7 @@ const names = ['orders', 'checkoutattempts', 'inventorylogs', 'financialfacts', 
 const capacity = chain.find(r => r.version === '008-capacity');
 const commerce = chain.find(r => r.version === '009-commerce');
 const fences = chain.find(r => r.version === '010-checkout-fences');
+const assets = chain.find(r => r.version === '011-store-builder-assets');
 const needsReview = { code: 'SCHEMA_REVIEW_REQUIRED' };
 const priorIncomplete = { code: 'PRIOR_MIGRATION_INCOMPLETE' };
 const ledger = db => db.collection('_schemaMigrations');
@@ -129,8 +130,8 @@ async function assertConstraints(db) {
 
 async function advanceFences(db) {
     await assert.rejects(verifyRuntime(db), needsReview);
-    if (latest !== fences) await interrupted(db, fences);
-    const resume = latest === fences ? {} : { resume: fences.version };
+    await interrupted(db, fences);
+    const resume = { resume: fences.version };
     const missing = [{ name: 'plancheckoutfences', index: 'planId_1_slot_1' }];
     assert.deepEqual((await migrate(db, resume)).missing, missing);
     await assert.rejects(migrate(db, { ...resume, apply: true, afterCreate: async (name, index) => {
@@ -138,7 +139,7 @@ async function advanceFences(db) {
         throw new Error('interrupted fence build');
     } }), /interrupted fence build/);
     // A complete catalog with a pending receipt is still unsafe to boot.
-    await assert.rejects(verifyRuntime(db), latest === fences ? needsReview : priorIncomplete);
+    await assert.rejects(verifyRuntime(db), priorIncomplete);
     assert.equal((await receipt(db, fences)).state, 'building');
     complete(await migrate(db, { resume: fences.version }), fences);
     complete(await migrate(db, { resume: fences.version, apply: true,
@@ -146,7 +147,36 @@ async function advanceFences(db) {
     const verified = await receipt(db, fences);
     assert.equal(verified.progress.completed, 448);
     assert.equal(verified.state, 'verified');
-    if (latest !== fences) complete(await migrate(db, { apply: true }), latest);
+}
+
+async function advanceAssets(db) {
+    const previous = await receipt(db, fences);
+    const library = db.collection('storebuilderassets');
+    const shop = id();
+    const rows = [shop, id(), shop].map((shop_id, i) => ({
+        _id: id(), shop_id, publicId: 'image-' + i, url: 'https://cdn.example.com/' + i, status: 'active'
+    }));
+    await library.insertMany(rows);
+    await assert.rejects(verifyRuntime(db), needsReview);
+    if (latest !== assets) await interrupted(db, assets);
+    const options = latest === assets ? {} : { resume: assets.version };
+    const delta = [{ name: 'storebuilderassets', index: 'shop_id_1__id_-1' }];
+    assert.deepEqual((await migrate(db, options)).missing, delta);
+    const built = [];
+    complete(await migrate(db, { ...options, apply: true,
+        afterCreate: (name, index) => built.push({ name, index }) }), assets);
+    assert.deepEqual(built, delta);
+    assert.equal((await receipt(db, assets)).progress.completed, 449);
+    assert.deepEqual(await receipt(db, fences), previous);
+    assert.deepEqual(await library.find().sort({ _id: 1 }).toArray(), rows);
+    const page = await library.find({ shop_id: shop }).sort({ _id: -1 }).hint(delta[0].index).toArray();
+    assert.deepEqual(page, [rows[2], rows[0]]);
+    if (latest === assets) {
+        complete(await migrate(db, { apply: true,
+            afterCreate: () => assert.fail('Asset index already built') }), assets);
+    } else {
+        complete(await migrate(db, { apply: true }), latest);
+    }
 }
 
 test('EA-14 commerce upgrade resumes partial DDL and restores a consistent BSON snapshot without replacing receipts', async t => {
@@ -199,6 +229,7 @@ test('EA-14 commerce upgrade resumes partial DDL and restores a consistent BSON 
     assert.notEqual(upgraded.owner, pending.owner);
 
     await advanceFences(db);
+    await advanceAssets(db);
     complete(await verifyRuntime(db), latest);
     await assert.rejects(migrate(db, { resume: capacity.version, apply: true }), { code: 'DOWNGRADE_FORBIDDEN' });
     assert.deepEqual(await receipt(db, capacity), previous);

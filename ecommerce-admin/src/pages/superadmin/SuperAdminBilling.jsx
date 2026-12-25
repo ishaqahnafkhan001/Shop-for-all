@@ -1,5 +1,5 @@
 import { downloadPrivateEvidence } from '../../api/privateEvidence';
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
 import {
@@ -19,20 +19,24 @@ import {
     X
 } from 'lucide-react';
 import API from '../../api/api';
+import { useAuth } from '../../context/AuthContext.jsx';
+import { hasPlatformPermission } from '../../utils/platformAccess.js';
 import useDebouncedValue from '../../hooks/useDebouncedValue.js';
 import { EmptyState, PaginationControls, SectionCard } from './SuperAdminComponents.jsx';
 
-const tabs = [
-    'Subscriptions',
-    'Invoices',
-    'Payment Verification',
-    'Trial Monitor',
-    'Revenue by Plan',
-    'Subscription Timeline'
-];
+const tabOptions = {
+    Subscriptions: { path: '/super-admin/billing/subscriptions' },
+    Invoices: { path: '/super-admin/billing/invoices', searchLabel: 'Search invoice number' },
+    'Payment Verification': { path: '/super-admin/billing/payments', searchLabel: 'Search transaction ID', status: 'pending' },
+    'Failed Payments': { path: '/super-admin/failed-payments', searchLabel: 'Search order ID' },
+    'Trial Monitor': { path: '/super-admin/billing/subscriptions', status: 'trialing', activeTrials: true },
+    'Revenue by Plan': {},
+    'Subscription Timeline': { path: '/super-admin/subscription-timeline', searchLabel: 'Search subscription events' }
+};
+const tabs = Object.keys(tabOptions);
 const tabKey = (tab) => tab.toLowerCase().replace(/\s+/g, '-');
 const tabFromKey = (value) => tabs.find(tab => tabKey(tab) === value) || 'Subscriptions';
-const positivePage = (value) => Math.max(1, Number(value) || 1);
+const positivePage = value => Number.isSafeInteger(Number(value)) && Number(value) > 0 ? Number(value) : 1;
 
 const money = (value) => `৳${Number(value || 0).toLocaleString()}`;
 
@@ -93,7 +97,7 @@ const ActionModal = ({
     useEffect(() => {
         if (!action) return undefined;
         const previousFocus = document.activeElement;
-        window.setTimeout(() => initialFocusRef.current?.focus(), 0);
+        const timer = window.setTimeout(() => initialFocusRef.current?.focus(), 0);
         const handleKeyDown = (event) => {
             if (event.key === 'Escape' && !loading) onClose();
             if (event.key !== 'Tab') return;
@@ -113,6 +117,7 @@ const ActionModal = ({
         };
         document.addEventListener('keydown', handleKeyDown);
         return () => {
+            window.clearTimeout(timer);
             document.removeEventListener('keydown', handleKeyDown);
             previousFocus?.focus?.();
         };
@@ -133,7 +138,7 @@ const ActionModal = ({
             >
                 <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
                     <h2 id={titleId} className="text-lg font-black text-slate-950">{action.title}</h2>
-                    <button onClick={onClose} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="Close modal">
+                    <button disabled={loading} onClick={onClose} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="Close modal">
                         <X className="h-5 w-5" />
                     </button>
                 </div>
@@ -141,9 +146,9 @@ const ActionModal = ({
                     <p id={descriptionId} className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-900">
                         {action.warning}
                     </p>
-                    {requiresReason && (
+                    {(requiresReason || action.allowReason) && (
                         <label className="block">
-                            <span className="text-sm font-bold text-slate-950">Reason</span>
+                            <span className="text-sm font-bold text-slate-950">Reason{!requiresReason && ' (optional)'}</span>
                             <textarea
                                 ref={initialFocusRef}
                                 value={reason}
@@ -184,7 +189,7 @@ const ActionModal = ({
                     )}
                 </div>
                 <div className="flex justify-end gap-3 border-t border-slate-100 px-5 py-4">
-                    <button onClick={onClose} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50">
+                    <button disabled={loading} onClick={onClose} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50">
                         Cancel
                     </button>
                     <button
@@ -206,184 +211,77 @@ const ActionModal = ({
 
 const SuperAdminBilling = () => {
     const [searchParams, setSearchParams] = useSearchParams();
-    const initialTab = tabFromKey(searchParams.get('tab'));
-    const initialPage = positivePage(searchParams.get('page'));
+    const { user } = useAuth();
+    const canViewShops = hasPlatformPermission(user, 'platform.shops.read');
+    const activeTab = tabFromKey(searchParams.get('tab'));
+    const { path, searchLabel, status: fixedStatus, activeTrials } = tabOptions[activeTab];
+    const page = positivePage(searchParams.get('page'));
+    const search = searchLabel ? searchParams.get('search') || '' : '';
+    const debouncedSearch = useDebouncedValue(search, 300);
+    const status = activeTab === 'Subscriptions' ? searchParams.get('status') || '' : fixedStatus;
     const [overview, setOverview] = useState({});
-    const [subscriptions, setSubscriptions] = useState([]);
-    const [invoices, setInvoices] = useState([]);
-    const [payments, setPayments] = useState([]);
-    const [timeline, setTimeline] = useState([]);
-    const [activeTab, setActiveTab] = useState(initialTab);
-    const [loading, setLoading] = useState(true);
+    const [overviewError, setOverviewError] = useState('');
+    const [result, setResult] = useState(null);
+    const [revision, setRevision] = useState(0);
     const [actionLoading, setActionLoading] = useState(false);
+    const [runningLifecycle, setRunningLifecycle] = useState(false);
     const [action, setAction] = useState(null);
     const [reason, setReason] = useState('');
     const [note, setNote] = useState('');
     const [extensionDays, setExtensionDays] = useState('30');
-    const [filters, setFilters] = useState({
-        search: searchParams.get('search') || '',
-        status: searchParams.get('status') || ''
-    });
-    const debouncedSearch = useDebouncedValue(filters.search, 300);
-    const [pagination, setPagination] = useState({
-        subscriptions: { page: ['Subscriptions', 'Trial Monitor'].includes(initialTab) ? initialPage : 1, limit: 20, total: 0, pages: 1 },
-        invoices: { page: initialTab === 'Invoices' ? initialPage : 1, limit: 20, total: 0, pages: 1 },
-        payments: { page: initialTab === 'Payment Verification' ? initialPage : 1, limit: 20, total: 0, pages: 1 }
-    });
-
-    const currentPageKey = ['Subscriptions', 'Trial Monitor'].includes(activeTab)
-        ? 'subscriptions'
-        : (activeTab === 'Invoices' ? 'invoices' : (activeTab === 'Payment Verification' ? 'payments' : null));
-
-    const updateLocation = useCallback((updates = {}, { replace = true } = {}) => {
+    const load = () => setRevision(previous => previous + 1);
+    const updateLocation = useCallback((updates, { replace = true } = {}) => {
         setSearchParams(current => {
             const next = new URLSearchParams(current);
             Object.entries(updates).forEach(([key, value]) => {
-                if (value === undefined || value === null || value === '' || value === 1) next.delete(key);
+                if (!value || value === 1) next.delete(key);
                 else next.set(key, String(value));
             });
-            return next.toString() === current.toString() ? current : next;
+            return next;
         }, { replace });
     }, [setSearchParams]);
-
-    useEffect(() => {
-        const timer = window.setTimeout(() => {
-            const nextTab = tabFromKey(searchParams.get('tab'));
-            const nextSearch = searchParams.get('search') || '';
-            const nextStatus = searchParams.get('status') || '';
-            const nextPage = positivePage(searchParams.get('page'));
-            setActiveTab(previous => previous === nextTab ? previous : nextTab);
-            setFilters(previous => (
-                previous.search === nextSearch && previous.status === nextStatus
-                    ? previous
-                    : { search: nextSearch, status: nextStatus }
-            ));
-            const key = ['Subscriptions', 'Trial Monitor'].includes(nextTab)
-                ? 'subscriptions'
-                : (nextTab === 'Invoices' ? 'invoices' : (nextTab === 'Payment Verification' ? 'payments' : null));
-            if (key) {
-                setPagination(previous => previous[key].page === nextPage
-                    ? previous
-                    : { ...previous, [key]: { ...previous[key], page: nextPage } });
-            }
-        }, 0);
-        return () => window.clearTimeout(timer);
-    }, [searchParams]);
-
-    useEffect(() => {
-        const timer = window.setTimeout(() => {
-            updateLocation({
-                tab: tabKey(activeTab) === tabKey('Subscriptions') ? '' : tabKey(activeTab),
-                search: debouncedSearch,
-                status: filters.status,
-                page: currentPageKey ? pagination[currentPageKey].page : ''
-            });
-        }, 0);
-        return () => window.clearTimeout(timer);
-    }, [
-        activeTab,
-        currentPageKey,
-        debouncedSearch,
-        filters.status,
-        pagination,
-        updateLocation
-    ]);
-
-    const loadOverview = useCallback(async (signal) => {
-        try {
-            const response = await API.get('/super-admin/billing/overview', { signal });
-            setOverview(response.data.data || {});
-        } catch (err) {
-            if (err.code !== 'ERR_CANCELED') toast.error(err.response?.data?.error || 'Failed to load billing summary');
-        }
-    }, []);
-
-    const loadActiveTab = useCallback(async (signal) => {
-        setLoading(true);
-        try {
-            if (['Subscriptions', 'Trial Monitor'].includes(activeTab)) {
-                const response = await API.get('/super-admin/billing/subscriptions', {
-                    params: {
-                        page: pagination.subscriptions.page,
-                        limit: 20,
-                        status: activeTab === 'Trial Monitor' ? 'trialing' : (filters.status || undefined)
-                    },
-                    signal
-                });
-                setSubscriptions(response.data.data || []);
-                setPagination(prev => ({
-                    ...prev,
-                    subscriptions: response.data.pagination || prev.subscriptions
-                }));
-            } else if (activeTab === 'Invoices') {
-                const response = await API.get('/super-admin/billing/invoices', {
-                    params: {
-                        page: pagination.invoices.page,
-                        limit: 20,
-                        search: debouncedSearch || undefined
-                    },
-                    signal
-                });
-                setInvoices(response.data.data || []);
-                setPagination(prev => ({
-                    ...prev,
-                    invoices: response.data.pagination || prev.invoices
-                }));
-            } else if (activeTab === 'Payment Verification') {
-                const response = await API.get('/super-admin/billing/payments', {
-                    params: {
-                        page: pagination.payments.page,
-                        limit: 20,
-                        status: 'pending',
-                        search: debouncedSearch || undefined
-                    },
-                    signal
-                });
-                setPayments(response.data.data || []);
-                setPagination(prev => ({
-                    ...prev,
-                    payments: response.data.pagination || prev.payments
-                }));
-            } else if (activeTab === 'Subscription Timeline') {
-                const response = await API.get('/super-admin/subscription-timeline', { params: { limit: 50 }, signal });
-                setTimeline(response.data.data || []);
-            }
-        } catch (err) {
-            if (err.code !== 'ERR_CANCELED') toast.error(err.response?.data?.error || `Failed to load ${activeTab.toLowerCase()}`);
-        } finally {
-            if (!signal?.aborted) setLoading(false);
-        }
-    }, [
-        activeTab,
-        debouncedSearch,
-        filters.status,
-        pagination.invoices.page,
-        pagination.payments.page,
-        pagination.subscriptions.page
-    ]);
-
-    const load = useCallback(async () => {
-        await Promise.all([loadOverview(), loadActiveTab()]);
-    }, [loadActiveTab, loadOverview]);
+    const setPage = page => updateLocation({ page }, { replace: false });
 
     useEffect(() => {
         const controller = new AbortController();
-        const timer = window.setTimeout(() => loadOverview(controller.signal), 0);
-        return () => {
-            window.clearTimeout(timer);
-            controller.abort();
-        };
-    }, [loadOverview]);
+        const { signal } = controller;
+        API.get('/super-admin/billing/overview', { signal }).then(({ data }) => {
+            if (signal.aborted) return;
+            setOverview(data.data || {});
+            setOverviewError('');
+        }).catch(error => {
+            if (!signal.aborted) setOverviewError(error.response?.data?.error || 'Failed to load billing summary');
+        });
+        return () => controller.abort();
+    }, [revision]);
 
+    // Keep the URL authoritative for back/forward navigation. Never show the
+    // previous tab's rows or actions while loading a different query.
+    const queryKey = JSON.stringify([activeTab, page, search, status, revision]);
     useEffect(() => {
+        if (!path || search !== debouncedSearch) return;
         const controller = new AbortController();
-        const timer = window.setTimeout(() => loadActiveTab(controller.signal), 0);
-        return () => {
-            window.clearTimeout(timer);
-            controller.abort();
-        };
-    }, [loadActiveTab]);
+        const { signal } = controller;
+        API.get(path, {
+            params: { page, limit: 20, search: search || undefined, status: status || undefined, activeTrials },
+            signal
+        }).then(({ data }) => {
+            if (signal.aborted) return;
+            const lastPage = data.pagination?.totalPages || data.pagination?.pages || 1;
+            if (page > lastPage) {
+                updateLocation({ page: lastPage });
+                return;
+            }
+            setResult({ queryKey, rows: data.data || [], pagination: data.pagination });
+        }).catch(error => {
+            if (!signal.aborted) setResult({ queryKey, error: error.response?.data?.error || 'Failed to load billing records' });
+        });
+        return () => controller.abort();
+    }, [path, page, search, debouncedSearch, status, activeTrials, queryKey, updateLocation]);
 
+    const loading = path && queryKey !== result?.queryKey;
+    const rows = loading ? [] : result?.rows || [];
+    const error = !loading && path && result?.error;
     const summary = overview.summary || {};
 
     const overviewCards = [
@@ -398,12 +296,6 @@ const SuperAdminBilling = () => {
         { label: 'Paid invoices this month', value: summary.paidInvoicesThisMonth || 0, icon: FileText, tone: 'slate' }
     ];
 
-    const trialRows = useMemo(() => {
-        return subscriptions
-            .filter(item => item.status === 'trialing')
-            .sort((a, b) => new Date(a.trialEndsAt || 0) - new Date(b.trialEndsAt || 0));
-    }, [subscriptions]);
-
     const openAction = (config) => {
         setReason('');
         setNote('');
@@ -411,12 +303,12 @@ const SuperAdminBilling = () => {
         setAction(config);
     };
 
-    const closeAction = () => {
+    const closeAction = useCallback(() => {
         setAction(null);
         setReason('');
         setNote('');
         setExtensionDays('30');
-    };
+    }, [setReason, setNote, setExtensionDays]);
 
     const confirmAction = async () => {
         if (!action) return;
@@ -429,7 +321,7 @@ const SuperAdminBilling = () => {
             });
             toast.success(action.successMessage || 'Action completed');
             closeAction();
-            await load();
+            load();
         } catch (err) {
             toast.error(err.response?.data?.error || action.errorMessage || 'Action failed');
         } finally {
@@ -452,11 +344,11 @@ const SuperAdminBilling = () => {
         openAction({
             title: labels[status] || 'Update subscription',
             warning: status === 'active'
-                ? 'This will reactivate billing if the shop is only billing-suspended. Manual or NID suspensions remain protected.'
+                ? 'This resumes the original subscription term if it is still valid. Shop restrictions remain in place. The reason is recorded in the subscription timeline.'
                 : `This will mark the subscription ${status}.`,
             confirmLabel: labels[status] || 'Update',
             requiresReason: ['suspended', 'cancelled'].includes(status),
-            allowNote: status === 'active',
+            allowReason: status === 'active',
             successMessage: 'Subscription updated',
             onConfirm: ({ reason: actionReason }) => API.post(`/super-admin/billing/subscriptions/${subscription.id}/actions/${actionName}`, {
                 reason: actionReason,
@@ -524,43 +416,22 @@ const SuperAdminBilling = () => {
     };
 
     const runLifecycle = async () => {
+        if (runningLifecycle) return;
+        setRunningLifecycle(true);
         try {
-            await API.post('/super-admin/billing/lifecycle/check');
-            toast.success('Billing lifecycle check completed');
-            await load();
+            const { data } = await API.post('/super-admin/billing/lifecycle/check');
+            const result = data.data;
+            const failures = (result.failures?.length || 0) + (result.downgrades?.failed || 0);
+            if (result.skipped) toast('A billing lifecycle check is already running.');
+            else if (failures) toast.error(`Billing lifecycle check finished with ${failures} failed action(s).`);
+            else toast.success('Billing lifecycle check completed');
+            load();
         } catch (err) {
             toast.error(err.response?.data?.error || 'Lifecycle check failed');
+        } finally {
+            setRunningLifecycle(false);
         }
     };
-
-    const setPage = (key, page) => {
-        setPagination(prev => ({
-            ...prev,
-            [key]: { ...prev[key], page }
-        }));
-        updateLocation({ page }, { replace: false });
-    };
-
-    const hasHydratedContent = Boolean(
-        overview.summary ||
-        subscriptions.length ||
-        invoices.length ||
-        payments.length ||
-        timeline.length
-    );
-
-    if (loading && !hasHydratedContent) {
-        return (
-            <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-                <div className="flex min-h-[40vh] items-center justify-center rounded-2xl border border-slate-200 bg-white">
-                    <div className="flex items-center gap-3 text-sm font-bold text-slate-500">
-                        <Loader2 className="h-5 w-5 animate-spin text-indigo-600" />
-                        Loading billing dashboard...
-                    </div>
-                </div>
-            </div>
-        );
-    }
 
     return (
         <div className="mx-auto max-w-7xl space-y-6 px-4 py-8 pb-12 sm:px-6 lg:px-8">
@@ -574,14 +445,18 @@ const SuperAdminBilling = () => {
                 </div>
                 <button
                     onClick={runLifecycle}
+                    disabled={runningLifecycle}
                     className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 shadow-sm hover:bg-slate-50"
                 >
                     <RefreshCcw className="h-4 w-4" />
-                    Run lifecycle check
+                    {runningLifecycle ? 'Checking billing…' : 'Run lifecycle check'}
                 </button>
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {overviewError && (
+                <p role="alert" className="text-rose-700">{overviewError} <button className="font-bold" onClick={load}>Retry summary</button></p>
+            )}
+            {!overviewError && overview.summary && <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 {summary.incomplete && <p role="status" className="col-span-full text-sm text-amber-900">Receipt coverage is incomplete. Only dated subscription facts are included. Verify historical payments and refunds before using these totals.</p>}
                 {overviewCards.map(card => {
                     const Icon = card.icon;
@@ -599,23 +474,20 @@ const SuperAdminBilling = () => {
                         </div>
                     );
                 })}
-            </div>
+            </div>}
 
             <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm lg:flex-row lg:items-center lg:justify-between">
                 <div className="flex overflow-x-auto">
                     {tabs.map(tab => (
                         <button
                             key={tab}
-                            onClick={() => {
-                                setActiveTab(tab);
-                                const key = ['Subscriptions', 'Trial Monitor'].includes(tab)
-                                    ? 'subscriptions'
-                                    : (tab === 'Invoices' ? 'invoices' : (tab === 'Payment Verification' ? 'payments' : null));
-                                updateLocation({
-                                    tab: tabKey(tab) === tabKey('Subscriptions') ? '' : tabKey(tab),
-                                    page: key ? pagination[key].page : ''
-                                }, { replace: false });
-                            }}
+                            onClick={() => updateLocation({
+                                tab: tab === 'Subscriptions' ? '' : tabKey(tab),
+                                page: 1,
+                                search: '',
+                                status: ''
+                            }, { replace: false })}
+                            aria-pressed={activeTab === tab}
                             className={`whitespace-nowrap rounded-xl px-4 py-2.5 text-sm font-bold transition ${activeTab === tab ? 'bg-slate-950 text-white' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900'}`}
                         >
                             {tab}
@@ -623,24 +495,21 @@ const SuperAdminBilling = () => {
                     ))}
                 </div>
                 <div className="flex flex-col gap-2 sm:flex-row">
-                    <label className="relative">
+                    {searchLabel && <label className="relative">
                         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                         <input
-                            value={filters.search}
-                            onChange={event => {
-                                setFilters(prev => ({ ...prev, search: event.target.value }));
-                                if (currentPageKey) setPage(currentPageKey, 1);
-                            }}
-                            placeholder="Search invoice or transaction"
+                            value={search}
+                            onChange={event => updateLocation({ search: event.target.value, page: 1 })}
+                            placeholder={searchLabel}
+                            aria-label={searchLabel}
+                            maxLength={80}
                             className="w-full rounded-xl border border-slate-200 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100 sm:w-72"
                         />
-                    </label>
-                    <select
-                        value={filters.status}
-                        onChange={event => {
-                            setFilters(prev => ({ ...prev, status: event.target.value }));
-                            if (currentPageKey) setPage(currentPageKey, 1);
-                        }}
+                    </label>}
+                    {activeTab === 'Subscriptions' && <select
+                        value={status}
+                        aria-label="Subscription status"
+                        onChange={event => updateLocation({ status: event.target.value, page: 1 })}
                         className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100"
                     >
                         <option value="">All subscription statuses</option>
@@ -651,7 +520,7 @@ const SuperAdminBilling = () => {
                         <option value="grace">Grace</option>
                         <option value="suspended">Suspended</option>
                         <option value="cancelled">Cancelled</option>
-                    </select>
+                    </select>}
                 </div>
             </div>
 
@@ -662,7 +531,11 @@ const SuperAdminBilling = () => {
                 </div>
             )}
 
-            {activeTab === 'Subscriptions' && (
+            {error && (
+                <p role="alert" className="text-rose-700">{error} <button className="font-bold" onClick={load}>Retry</button></p>
+            )}
+
+            {!loading && !error && activeTab === 'Subscriptions' && (
                 <SectionCard title="Subscriptions" icon={Store}>
                     <div className="overflow-x-auto">
                         <table className="w-full min-w-[1120px] text-left text-sm">
@@ -680,9 +553,9 @@ const SuperAdminBilling = () => {
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100">
-                                {subscriptions.length === 0 ? (
+                                {rows.length === 0 ? (
                                     <tr><td colSpan={9}><EmptyState message="No subscriptions found." /></td></tr>
-                                ) : subscriptions.map(item => (
+                                ) : rows.map(item => (
                                     <tr key={item.id}>
                                         <td className="px-5 py-4">
                                             <p className="font-bold text-slate-950">{item.shop?.shopName || '-'}</p>
@@ -701,14 +574,17 @@ const SuperAdminBilling = () => {
                                                 <p className="text-xs text-indigo-600">Pending: {item.billingDisplay.pendingPlanName}</p>
                                             )}
                                         </td>
-                                        <td className="px-5 py-4"><StatusBadge value={item.status} /></td>
+                                        <td className="px-5 py-4">
+                                            <StatusBadge value={item.status} />
+                                            {item.paymentReviewStatus === 'pending_approval' && <StatusBadge value="pending_approval" />}
+                                        </td>
                                         <td className="px-5 py-4 capitalize">{item.billingCycle}</td>
                                         <td className="px-5 py-4">{formatDate(item.trialEndsAt)}</td>
                                         <td className="px-5 py-4">{formatDate(item.currentPeriodEnd)}</td>
                                         <td className="px-5 py-4">{formatDate(item.graceEndsAt)}</td>
                                         <td className="px-5 py-4">
                                             <div className="flex flex-wrap gap-2">
-                                                {item.shop?._id && (
+                                                {canViewShops && item.shop?._id && (
                                                     <Link to={`/super-admin/shops/${item.shop._id}`} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50">
                                                         View shop
                                                     </Link>
@@ -740,11 +616,10 @@ const SuperAdminBilling = () => {
                             </tbody>
                         </table>
                     </div>
-                    <PaginationControls pagination={pagination.subscriptions} onPageChange={page => setPage('subscriptions', page)} />
                 </SectionCard>
             )}
 
-            {activeTab === 'Invoices' && (
+            {!loading && !error && activeTab === 'Invoices' && (
                 <SectionCard title="Invoices" icon={FileText}>
                     <div className="overflow-x-auto">
                         <table className="w-full min-w-[920px] text-left text-sm">
@@ -760,9 +635,9 @@ const SuperAdminBilling = () => {
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100">
-                                {invoices.length === 0 ? (
+                                {rows.length === 0 ? (
                                     <tr><td colSpan={7}><EmptyState message="No invoices found." /></td></tr>
-                                ) : invoices.map(invoice => (
+                                ) : rows.map(invoice => (
                                     <tr key={invoice.id}>
                                         <td className="px-5 py-4 font-bold text-slate-950">{invoice.invoiceNumber}</td>
                                         <td className="px-5 py-4">{invoice.shop?.shopName || '-'}</td>
@@ -778,11 +653,10 @@ const SuperAdminBilling = () => {
                             </tbody>
                         </table>
                     </div>
-                    <PaginationControls pagination={pagination.invoices} onPageChange={page => setPage('invoices', page)} />
                 </SectionCard>
             )}
 
-            {activeTab === 'Payment Verification' && (
+            {!loading && !error && activeTab === 'Payment Verification' && (
                 <SectionCard title="Payment Verification" icon={CreditCard}>
                     <div className="overflow-x-auto">
                         <table className="w-full min-w-[1080px] text-left text-sm">
@@ -801,9 +675,9 @@ const SuperAdminBilling = () => {
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100">
-                                {payments.length === 0 ? (
+                                {rows.length === 0 ? (
                                     <tr><td colSpan={10}><EmptyState message="No pending manual payments." /></td></tr>
-                                ) : payments.map(payment => (
+                                ) : rows.map(payment => (
                                     <tr key={payment.id}>
                                         <td className="px-5 py-4">
                                             <p className="font-bold text-slate-950">{payment.shop?.shopName || '-'}</p>
@@ -838,11 +712,38 @@ const SuperAdminBilling = () => {
                             </tbody>
                         </table>
                     </div>
-                    <PaginationControls pagination={pagination.payments} onPageChange={page => setPage('payments', page)} />
                 </SectionCard>
             )}
 
-            {activeTab === 'Trial Monitor' && (
+            {!loading && !error && activeTab === 'Failed Payments' && (
+                <SectionCard title="Failed order payments" icon={AlertTriangle}>
+                    <div className="overflow-x-auto">
+                        <table className="w-full min-w-[800px] text-left text-sm">
+                            <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                                <tr>{['Order ID', 'Shop', 'Method', 'Order total', 'Order status', 'Created'].map(label => (
+                                    <th key={label} className="px-5 py-3">{label}</th>
+                                ))}</tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100">
+                                {rows.length === 0 ? (
+                                    <tr><td colSpan={6}><EmptyState message="No failed order payments found." /></td></tr>
+                                ) : rows.map(order => (
+                                    <tr key={order.id}>
+                                        <td className="px-5 py-4 font-mono text-xs">{order.id}</td>
+                                        <td className="px-5 py-4">{order.shop?.shopName || '-'}</td>
+                                        <td className="px-5 py-4">{order.payment?.method || '-'}</td>
+                                        <td className="px-5 py-4">{order.currency} {Number(order.total).toLocaleString()}</td>
+                                        <td className="px-5 py-4">{order.status || '-'}</td>
+                                        <td className="px-5 py-4">{formatDate(order.createdAt)}</td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                </SectionCard>
+            )}
+
+            {!loading && !error && activeTab === 'Trial Monitor' && (
                 <SectionCard title="Trial Monitor" icon={CalendarClock}>
                     <div className="overflow-x-auto">
                         <table className="w-full min-w-[960px] text-left text-sm">
@@ -859,9 +760,9 @@ const SuperAdminBilling = () => {
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100">
-                                {trialRows.length === 0 ? (
-                                    <tr><td colSpan={8}><EmptyState message="No active trials in this page." /></td></tr>
-                                ) : trialRows.map(item => (
+                                {rows.length === 0 ? (
+                                    <tr><td colSpan={8}><EmptyState message="No active trials found." /></td></tr>
+                                ) : rows.map(item => (
                                     <tr key={item.id}>
                                         <td className="px-5 py-4">
                                             <p className="font-bold text-slate-950">{item.shop?.shopName || '-'}</p>
@@ -881,7 +782,7 @@ const SuperAdminBilling = () => {
                                         <td className="px-5 py-4">{item.metrics?.products || 0}</td>
                                         <td className="px-5 py-4">{item.metrics?.orders || 0}</td>
                                         <td className="px-5 py-4">
-                                            {item.shop?._id && (
+                                            {canViewShops && item.shop?._id && (
                                                 <Link to={`/super-admin/shops/${item.shop._id}`} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50">
                                                     View shop
                                                 </Link>
@@ -895,7 +796,7 @@ const SuperAdminBilling = () => {
                 </SectionCard>
             )}
 
-            {activeTab === 'Revenue by Plan' && (
+            {!overviewError && overview.summary && activeTab === 'Revenue by Plan' && (
                 <SectionCard title="Recorded gross receipts by plan" icon={TrendingUp}>
                     <div className="grid gap-4 p-5 md:grid-cols-3">
                         {(overview.revenueByPlan || []).length === 0 ? (
@@ -911,12 +812,12 @@ const SuperAdminBilling = () => {
                 </SectionCard>
             )}
 
-            {activeTab === 'Subscription Timeline' && (
+            {!loading && !error && activeTab === 'Subscription Timeline' && (
                 <SectionCard title="Subscription Timeline" icon={History}>
                     <div className="divide-y divide-slate-100">
-                        {timeline.length === 0 ? (
+                        {rows.length === 0 ? (
                             <EmptyState message="No subscription events have been recorded yet." />
-                        ) : timeline.map(item => (
+                        ) : rows.map(item => (
                             <div key={item._id} className="grid gap-3 p-5 md:grid-cols-[1fr_0.8fr_0.8fr_auto] md:items-center">
                                 <div>
                                     <p className="font-black text-slate-950">{String(item.eventType || '').replace(/([a-z])([A-Z])/g, '$1 $2')}</p>
@@ -935,6 +836,10 @@ const SuperAdminBilling = () => {
                         ))}
                     </div>
                 </SectionCard>
+            )}
+
+            {!loading && path && !error && (
+                <PaginationControls pagination={result?.pagination} onPageChange={setPage} />
             )}
 
             <ActionModal

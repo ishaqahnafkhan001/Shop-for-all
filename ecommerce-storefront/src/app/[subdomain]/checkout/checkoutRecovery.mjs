@@ -102,13 +102,16 @@ export function checkoutOutcome(response, checkingStatus) {
     return { state: "pending" };
 }
 
-export async function requestCheckout(api, subdomain, attempt, checkingStatus) {
+export async function requestCheckout(api, subdomain, attempt, checkingStatus, clickToken) {
     const { idempotencyKey, checkoutSessionId, original } = attempt;
     let response;
     try {
         response = checkingStatus
             ? await api.post(`/storefront/${subdomain}/checkout/status`, { idempotencyKey, checkoutSessionId }, { timeout: 15000 })
-            : await api.post(original.url, JSON.parse(original.body), { timeout: 30000 });
+            : await api.post(original.url, JSON.parse(original.body), {
+                timeout: 30000,
+                ...(clickToken ? { headers: { 'X-Section-Click': clickToken } } : {})
+            });
     } catch (error) {
         response = error?.response;
     }

@@ -9,6 +9,7 @@ import { useStorefrontProductActions } from '@/hooks/useStorefrontProductActions
 import { useStorefrontTheme } from '@/components/storefront/StorefrontThemeProvider';
 import { ReferenceStorefrontHome } from '@/components/storefront/ReferenceStorefront';
 import { trackStorefrontEvent } from '@/utils/analyticsTracker';
+import { useSectionAnalytics } from '@/hooks/useSectionAnalytics';
 
 const getServerOffset = (serverNow) => {
     const serverTime = new Date(serverNow || 0).getTime();
@@ -178,6 +179,8 @@ function StorefrontLaunchBanners({ banners = [], serverNow, onCountdownBoundary 
 export default function StorefrontHomeClient({ subdomain, initialData = null }) {
     const { user } = useAuth();
     const { theme } = useStorefrontTheme();
+    const customPage = initialData?.customPage;
+    const productLocation = customPage ? 'custom_page' : 'home';
     const [filters, setFilters] = useState({ category: 'All', minPrice: '', maxPrice: '', minRating: '', stock: '', sort: 'newest', page: 1 });
     const [priceInput, setPriceInput] = useState({ min: '', max: '' });
     const [catalogSearch, setCatalogSearch] = useState('');
@@ -200,11 +203,13 @@ export default function StorefrontHomeClient({ subdomain, initialData = null }) 
         pagination
     } = useShopData(subdomain, {
         ...filters,
+        customPage: customPage?.slug,
         search: debouncedCatalogSearch
     }, initialData);
     const [dismissedSalePopupId, setDismissedSalePopupId] = useState('');
     const [salePopupClosedForPage, setSalePopupClosedForPage] = useState(false);
     const storewideDiscount = shop?.storewideDiscount || initialData?.shop?.storewideDiscount || 0;
+    useSectionAnalytics(subdomain, customPage?.id, shop?.themeRevision ?? initialData?.shop?.themeRevision, !error);
     const customerId = user?.role === 'Customer' ? (user._id || user.id) : null;
     const productActions = useStorefrontProductActions({
         subdomain,
@@ -280,8 +285,8 @@ export default function StorefrontHomeClient({ subdomain, initialData = null }) 
     }, []);
 
     const handleProductAdd = useCallback((product) => {
-        productActions.addProductToCart(product, { location: 'home' });
-    }, [productActions]);
+        productActions.addProductToCart(product, { location: productLocation });
+    }, [productActions, productLocation]);
 
     const getSalePopupKey = useCallback((popup) => (
         `sale-popup:${subdomain}:${popup?.saleId || 'sale'}:${popup?.version || 'v1'}`
@@ -294,7 +299,7 @@ export default function StorefrontHomeClient({ subdomain, initialData = null }) 
         }
         return window.sessionStorage.getItem(key) === 'dismissed';
     }, [getSalePopupKey]);
-    const activeSalePopup = !salePopupClosedForPage && activeSalePopups.find(popup => (
+    const activeSalePopup = !customPage && !salePopupClosedForPage && activeSalePopups.find(popup => (
         String(popup.saleId) !== dismissedSalePopupId &&
         !isSalePopupDismissed(popup)
     ));
@@ -361,7 +366,9 @@ export default function StorefrontHomeClient({ subdomain, initialData = null }) 
     return (
         <>
             <ReferenceStorefrontHome
+                identifySlides
                 theme={theme}
+                customPage={customPage}
                 shopName={shop?.shopName || initialData?.shop?.shopName || subdomain}
                 products={products}
                 categories={categories}
@@ -388,7 +395,7 @@ export default function StorefrontHomeClient({ subdomain, initialData = null }) 
                 onClearFilters={handleClearFilters}
                 onPageChange={handlePageChange}
                 onProductAdd={handleProductAdd}
-                onProductBuyNow={(product) => productActions.buyNow(product, { location: 'home' })}
+                onProductBuyNow={(product) => productActions.buyNow(product, { location: productLocation })}
                 onWishlistToggle={productActions.toggleWishlist}
                 isProductWishlisted={productActions.isWishlisted}
                 LinkComponent={Link}

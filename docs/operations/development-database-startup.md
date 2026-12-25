@@ -10,7 +10,7 @@ Check that the connection selects the intended development cluster and database 
 
 The API first attempts normal schema verification. If the schema is missing, initialization requires a complete catalog listing with zero entries. Even an empty collection, a view or a migration ledger prevents automatic setup. Before writing, the API checks the migration preview, identity review and effective install permissions. The account needs full collection listing, reads, index inspection, collection and index creation, plus insert, update and remove access on `_schemaMigrations`. Use a writable replica set.
 
-The [migration](../../ecommerce-backend/backend/migrations/schema.js) acquires an exclusive lease, rechecks the catalog and installs the current manifest. The lease coordinates migration processes only. Wait for `MongoDB connected. Schema verified.` before editing files or restarting. The first run can take several minutes on Atlas. The current release creates 448 secondary indexes across 80 application collections and records the verified version. It does not seed accounts, plans or demo data. Subsequent starts verify the installed schema without rewriting it.
+The [migration](../../ecommerce-backend/backend/migrations/schema.js) acquires an exclusive lease, rechecks the catalog and installs the current manifest. The lease coordinates migration processes only. Wait for `MongoDB connected. Schema verified.` before editing files or restarting. The first run can take several minutes on Atlas. Release `011-store-builder-assets` creates 449 secondary indexes across 80 application collections and records the verified version. It does not seed accounts, plans or demo data. Subsequent starts verify the installed schema without rewriting it.
 
 ## Startup errors
 
@@ -19,7 +19,7 @@ The [migration](../../ecommerce-backend/backend/migrations/schema.js) acquires a
 
 ## Atlas role for startup review
 
-For a dedicated development user, the following proposed custom role, `sfaTestStartup`, covers the read-only startup checks for release `010-checkout-fences`. It grants no application writes, migration rights or cluster administration. Check that the user is restricted to the intended development cluster. Do not change the existing account or assign this role alongside broader roles. Atlas combines permissions granted to the user, including inherited permissions. See [MongoDB custom roles](https://www.mongodb.com/docs/atlas/security-add-mongodb-roles/) and [Atlas actions](https://www.mongodb.com/docs/atlas/reference/custom-role-actions/).
+For a dedicated development user, the following proposed custom role, `sfaTestStartup`, covers the read-only startup checks for release `011-store-builder-assets`. It grants no application writes, migration rights or cluster administration. Check that the user is restricted to the intended development cluster. Do not change the existing account or assign this role alongside broader roles. Atlas combines permissions granted to the user, including inherited permissions. See [MongoDB custom roles](https://www.mongodb.com/docs/atlas/security-add-mongodb-roles/) and [Atlas actions](https://www.mongodb.com/docs/atlas/reference/custom-role-actions/).
 
 | Action | Database | Collection | Purpose |
 | --- | --- | --- | --- |
@@ -36,7 +36,7 @@ LIST_INDEXES@test,FIND@test._schemaMigrations,FIND@test.vendorplans,FIND@test.pl
 
 This role is for diagnosing startup and API health only. For login, orders or other application work, the database owner must separately review collection-specific read and write access against the [runtime policy](../../ecommerce-backend/backend/migrations/privileges.js). In particular, database-wide writes, updates or deletes on financial facts and entries, and writes to the migration ledger are disallowed. Never use a migration account for the API.
 
-## Verification scope
+## Earlier verification on schema 010
 
 The API started with these four permissions on fresh authenticated loopback replicas using MongoDB 7.0.14, Node 22.23.5 and Node 24.12.0. A separate fixture identity installed the schema for 80 collections and 448 indexes. A second rehearsal used an identity with a grant outside `test`. The strict runtime check rejected it and the local development API allowed it on `test`. The API returned HTTP 200 for `/api/live`, `/api/ready` and `/api/health`. No Atlas role was installed.
 

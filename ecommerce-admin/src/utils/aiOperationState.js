@@ -1,5 +1,14 @@
 import { createAiRequestId } from './aiRequestId.js';
 
+const pendingCodes = new Set([
+    'AI_REQUEST_IN_PROGRESS', 'AI_SETTLEMENT_PENDING', 'AI_RESULT_NOT_ACCEPTED',
+    'AI_CAPACITY_PENDING', 'AI_WINDOW_PENDING'
+]);
+
+export function canRetryAiResponse(response) {
+    return !response || response.status >= 500 || pendingCodes.has(response.data?.code);
+}
+
 const files = new WeakMap();
 let fileNumber = 0;
 export function aiSnapshot(value) {

@@ -46,6 +46,7 @@ const emptyShopData = {
 export const useShopData = (subdomain, filters, initialData = null) => {
     const {
         page = 1,
+        customPage,
         sort,
         category,
         minPrice,
@@ -114,6 +115,7 @@ export const useShopData = (subdomain, filters, initialData = null) => {
 
         const params = {
             page,
+            ...(customPage && { customPage }),
             limit: 9,
             sort,
             ...(category !== 'All' && { category }),
@@ -172,14 +174,14 @@ export const useShopData = (subdomain, filters, initialData = null) => {
         if (subdomain) {
             if (skippedInitialFetchRef.current) {
                 skippedInitialFetchRef.current = false;
-            } else if (forceBootstrapRef.current) {
+            } else if (forceBootstrapRef.current || customPage) {
                 fetchBootstrap();
             } else if (hasBootstrappedRef.current) fetchProductsOnly();
             else fetchBootstrap();
         }
 
         return () => { isMounted = false; };
-    }, [subdomain, page, sort, category, minPrice, maxPrice, minRating, stock, search, refreshKey]);
+    }, [subdomain, page, customPage, sort, category, minPrice, maxPrice, minRating, stock, search, refreshKey]);
 
     return { ...data, refreshBootstrap };
 };
