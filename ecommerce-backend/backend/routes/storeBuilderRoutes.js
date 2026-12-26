@@ -66,6 +66,13 @@ const storeBuilderAiLimiter = trafficLimit('storeBuilderAiLimiter', {
     message: { success: false, code: 'RATE_LIMITED', error: 'Too many Store Builder AI requests. Please try again later.' }
 });
 
+const chapterPages = require('../services/assets/chapterPages');
+const chapterAccess = [protect, authorize('VendorAdmin', 'VendorStaff'), requirePermission('storeBuilder'),
+    requireShopFeature('storeBuilder'), requireShopFeature('advancedStoreDesign')];
+router.post('/admin/chapter-pages', ...chapterAccess, blockBillingSuspendedShop, blockVerificationSuspendedShop,
+    storeBuilderUploadLimiter, chapterPages.upload);
+router.get('/admin/chapter-pages/:id', ...chapterAccess, chapterPages.readPreview);
+
 router.get(
     '/admin',
     protect,

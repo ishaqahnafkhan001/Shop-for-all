@@ -1,6 +1,9 @@
+import {hasJourneySearch, PreviewSearch} from '@scaleup/storefront-renderer/presentation/JourneySearch';
+import { StudioProvider } from '@scaleup/storefront-renderer/studio';
 import { CheckoutBrandingBanner, CheckoutTrustBadges } from '@scaleup/storefront-renderer/presentation/CheckoutSections';
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { StorefrontPreviewFrame } from './StorefrontPreviewFrame.jsx';
+import { PreviewReaderButton } from './PreviewReaderButton.jsx';
 import { PreviewCommercePage } from './PreviewCommercePages.jsx';
 import { ShopperCatalog } from './ShopperCatalog.jsx';
 import { previewListing } from './shopperSession.js';
@@ -35,7 +38,7 @@ const PreviewLink = ({ href, children, className, ...props }) => {
 
 export const CheckoutBrandingPreview = ({ theme, shopName }) => {
     const resolved = resolveEffectiveTheme(theme, { shopName });
-    return <div className="sf-presentation" data-sf-presentation={getStorefrontPresentationVariant(resolved) === 'atelier-editorial' ? 'atelier-editorial' : undefined} style={getReferenceThemeStyle(resolved)}><CheckoutBrandingBanner checkoutBranding={resolved.checkoutBranding} /><CheckoutTrustBadges /></div>;
+    return <div className="sf-presentation" data-sf-presentation={getStorefrontPresentationVariant(resolved) === 'default' ? undefined : getStorefrontPresentationVariant(resolved)} style={getReferenceThemeStyle(resolved)}><CheckoutBrandingBanner checkoutBranding={resolved.checkoutBranding} /><CheckoutTrustBadges /></div>;
 };
 
 export const StorefrontPreviewContent = ({
@@ -53,6 +56,8 @@ export const StorefrontPreviewContent = ({
     availableProducts = [],
     shopKey,
     loadAutomaticProducts,
+    readSamplePage,
+    readerButton,
     onEmptySectionsChange,
     previewCatalog,
     availableCategories = [],
@@ -128,7 +133,7 @@ export const StorefrontPreviewContent = ({
         const target = route.anchor && doc.getElementById(route.anchor);
         if (target) target.scrollIntoView({ block: 'start' });
         else doc.defaultView.scrollTo(0, 0);
-        const focus = route.page === 'search' ? doc.querySelector('[aria-label="Search catalog"]') : root.current;
+        const focus = route.page === 'search' ? doc.querySelector('input[aria-label^="Search catalog"], .js-finder input') : root.current;
         focus?.focus({ preventScroll: true });
     }, [route]);
 
@@ -144,6 +149,10 @@ export const StorefrontPreviewContent = ({
     const renderPreviewPage = () => {
         if (shopper) {
             const value = route.value;
+            if (route.page === 'search' && hasJourneySearch(normalizedTheme.presentationVariant)) {
+                return <PreviewSearch theme={normalizedTheme} products={products} Link={PreviewLink}
+                    close={()=>shopper.dispatch({type:'back'})}/>;
+            }
             const listing = previewListing(route, products, categoryDetails, collections);
             if (previewPage === 'home' || customPage || listing) return <ShopperCatalog customPage={customPage} key={shopper.history.length}
                 shopper={shopper} listing={listing} theme={normalizedTheme} shopName={shopName || 'Store preview'}
@@ -182,9 +191,17 @@ export const StorefrontPreviewContent = ({
     };
 
     return <PresentationRuntime value={{ Link: PreviewLink, Image: NativeImage }}>
+        <StudioProvider theme={normalizedTheme} readSamplePage={readSamplePage} readerButton={readerButton} cart={shopper?.cart} products={products}
+            change={(id, quantity) => shopper?.dispatch({type:'quantity', id, quantity})}
+            order={(product, {selectedVariant, quantity}, buyNow) => {
+                if (!shopper) return;
+                const attributes = selectedVariant && Object.fromEntries((selectedVariant.attributes || []).map(a => [a.name,a.value]));
+                shopper.dispatch({type:'add', product, quantity, attributes, buyNow, stay: !buyNow});
+                return true;
+            }}>
         <div ref={root} tabIndex={shopper ? -1 : undefined} inert={readOnly} onClickCapture={shopper ? follow : undefined}
             onAuxClick={event => event.preventDefault()} onSubmitCapture={event => event.preventDefault()}
-            className="sf-presentation" style={{ ...getReferenceThemeStyle(normalizedTheme), minHeight: '100vh' }} data-sf-presentation={getStorefrontPresentationVariant(normalizedTheme) === 'atelier-editorial' ? 'atelier-editorial' : undefined}>
+            className="sf-presentation" style={{ ...getReferenceThemeStyle(normalizedTheme), minHeight: '100vh' }} data-sf-presentation={getStorefrontPresentationVariant(normalizedTheme) === 'default' ? undefined : getStorefrontPresentationVariant(normalizedTheme)}>
             <ReferenceStorefrontHeader theme={normalizedTheme} shopName={shopName || 'Store preview'} subdomain="preview" cartCount={cartCount} trustedBadge={trustedBadge} shopVerification={shopVerification} editor={editor} LinkComponent={PreviewLink}
                 onSearch={shopper ? () => shopper.visit('/search') : undefined} />
             {shopper?.message && <div role="status" className="fixed inset-x-3 top-24 z-[100] flex items-center justify-between gap-3 rounded-xl bg-indigo-950 px-4 py-3 text-sm font-semibold text-white shadow-lg">
@@ -200,15 +217,31 @@ export const StorefrontPreviewContent = ({
             {renderPreviewPage()}
             <ReferenceStorefrontFooter showPlatformBranding={planAccess?.features?.platformBrandingRemoval !== true} theme={normalizedTheme} shopName={shopName || 'Store preview'} subdomain="preview" cartCount={cartCount} shopVerification={shopVerification} editor={editor} LinkComponent={PreviewLink} />
         </div>
-    </PresentationRuntime>;
+    </StudioProvider></PresentationRuntime>;
 };
+
+// Some engines suppress even parent-owned event listeners in a scriptless
+// iframe. Probe the actual preview document without changing its sandbox.
+function supportsPreviewClicks(doc) {
+    const button = doc.createElement('button');
+    let received = false;
+    button.addEventListener('click', () => { received = true; }, { once: true });
+    button.click();
+    return received;
+}
 
 export function StorefrontPreview({ device = 'desktop', previewZoom = 'fit', thumbnail = false, fluid = false, frameTitle, onFrameReady, ...props }) {
     const viewport = STOREFRONT_VIEWPORTS[device] || STOREFRONT_VIEWPORTS.desktop;
+    const [nativeReader, setNativeReader] = useState(false);
+    const testReader = Boolean(props.shopper && props.theme?.presentationVariant === 'chapter');
+    const ready = useCallback(doc => {
+        setNativeReader(testReader && !supportsPreviewClicks(doc));
+        return onFrameReady?.(doc);
+    }, [testReader, onFrameReady]);
     return <div data-preview-device={device} className={fluid ? 'min-h-0 flex-1' : thumbnail ? '' : 'rounded-lg border border-slate-200 bg-slate-100 sm:p-3'}>
         <StorefrontPreviewFrame fluid={fluid} width={viewport.width} height={thumbnail ? 740 : viewport.height}
-            onFrameReady={onFrameReady} title={frameTitle || `${props.shopName || 'Store'} ${props.previewPage || 'home'} preview`} zoom={previewZoom} thumbnail={thumbnail}>
-            <StorefrontPreviewContent {...props} device={device} />
+            onFrameReady={ready} title={frameTitle || `${props.shopName || 'Store'} ${props.previewPage || 'home'} preview`} zoom={previewZoom} thumbnail={thumbnail}>
+            <StorefrontPreviewContent {...props} device={device} readerButton={nativeReader ? PreviewReaderButton : undefined} />
         </StorefrontPreviewFrame>
     </div>;
 }

@@ -1,0 +1,493 @@
+{
+  "id": "brutalist-streetwear",
+  "views": [
+    "brutalist-streetwear-1440-home.jpg",
+    "brutalist-streetwear-1440-collection.jpg",
+    "brutalist-streetwear-1440-product.jpg",
+    "brutalist-streetwear-1440-cart.jpg",
+    "brutalist-streetwear-1440-checkout.jpg",
+    "brutalist-streetwear-1440-builder.jpg",
+    "brutalist-streetwear-390-home.jpg",
+    "brutalist-streetwear-390-collection.jpg",
+    "brutalist-streetwear-390-product.jpg",
+    "brutalist-streetwear-390-cart.jpg",
+    "brutalist-streetwear-390-checkout.jpg",
+    "brutalist-streetwear-390-builder.jpg"
+  ],
+  "signatureViews": [
+    "brutalist-streetwear-1440-signature.jpg",
+    "brutalist-streetwear-390-signature.jpg"
+  ],
+  "manifest": [
+    {
+      "file": "brutalist-streetwear-1440-home.jpg",
+      "theme": "brutalist-streetwear",
+      "view": "home",
+      "width": 1440,
+      "route": "/",
+      "state": "Off grid"
+    },
+    {
+      "file": "brutalist-streetwear-1440-signature.jpg",
+      "theme": "brutalist-streetwear",
+      "view": "signature",
+      "width": 1440,
+      "route": "/",
+      "state": "Heavy hood 01 · Size L selected"
+    },
+    {
+      "file": "brutalist-streetwear-1440-collection.jpg",
+      "theme": "brutalist-streetwear",
+      "view": "collection",
+      "width": 1440,
+      "route": "/collections/edit",
+      "state": "Off grid / Edit"
+    },
+    {
+      "file": "brutalist-streetwear-1440-product.jpg",
+      "theme": "brutalist-streetwear",
+      "view": "product",
+      "width": 1440,
+      "route": "/products/item-0",
+      "state": "Heavy hood 01 · L"
+    },
+    {
+      "file": "brutalist-streetwear-1440-cart.jpg",
+      "theme": "brutalist-streetwear",
+      "view": "cart",
+      "width": 1440,
+      "route": "/cart",
+      "state": "Two units · L"
+    },
+    {
+      "file": "brutalist-streetwear-1440-checkout.jpg",
+      "theme": "brutalist-streetwear",
+      "view": "checkout",
+      "width": 1440,
+      "route": "/checkout",
+      "state": "Dhaka delivery · L"
+    },
+    {
+      "file": "brutalist-streetwear-1440-builder.jpg",
+      "theme": "brutalist-streetwear",
+      "view": "builder",
+      "width": 1440,
+      "route": "/dashboard/store-builder",
+      "state": "Store Builder canvas · SPLICE"
+    },
+    {
+      "file": "brutalist-streetwear-390-home.jpg",
+      "theme": "brutalist-streetwear",
+      "view": "home",
+      "width": 390,
+      "route": "/",
+      "state": "Off grid"
+    },
+    {
+      "file": "brutalist-streetwear-390-signature.jpg",
+      "theme": "brutalist-streetwear",
+      "view": "signature",
+      "width": 390,
+      "route": "/",
+      "state": "Heavy hood 01 · Size L selected"
+    },
+    {
+      "file": "brutalist-streetwear-390-collection.jpg",
+      "theme": "brutalist-streetwear",
+      "view": "collection",
+      "width": 390,
+      "route": "/collections/edit",
+      "state": "Off grid / Edit"
+    },
+    {
+      "file": "brutalist-streetwear-390-product.jpg",
+      "theme": "brutalist-streetwear",
+      "view": "product",
+      "width": 390,
+      "route": "/products/item-0",
+      "state": "Heavy hood 01 · L"
+    },
+    {
+      "file": "brutalist-streetwear-390-cart.jpg",
+      "theme": "brutalist-streetwear",
+      "view": "cart",
+      "width": 390,
+      "route": "/cart",
+      "state": "Two units · L"
+    },
+    {
+      "file": "brutalist-streetwear-390-checkout.jpg",
+      "theme": "brutalist-streetwear",
+      "view": "checkout",
+      "width": 390,
+      "route": "/checkout",
+      "state": "Dhaka delivery · L"
+    },
+    {
+      "file": "brutalist-streetwear-390-builder.jpg",
+      "theme": "brutalist-streetwear",
+      "view": "builder",
+      "width": 390,
+      "route": "/dashboard/store-builder",
+      "state": "Store Builder canvas · SPLICE"
+    }
+  ],
+  "checks": [
+    "seed",
+    "home 1440",
+    "width audit 1440",
+    "signature 1440",
+    "discovery 1440",
+    "collection and category 1440",
+    "variant and cart persistence 1440",
+    "COD, shipping and inventory 1440",
+    "Builder canvas 1440",
+    "home 390",
+    "width audit 390",
+    "signature 390",
+    "discovery 390",
+    "collection and category 390",
+    "variant and cart persistence 390",
+    "COD, shipping and inventory 390",
+    "Builder canvas 390",
+    "tenant reference rejected",
+    "customize, save, switch and reload"
+  ],
+  "errors": [],
+  "structure": "brutalist-streetwear-structure.jpg",
+  "performance": {
+    "390": {
+      "lcp": 576,
+      "cls": 0,
+      "maxEvent": 32
+    },
+    "1440": {
+      "lcp": 1612,
+      "cls": 0,
+      "maxEvent": 24
+    }
+  },
+  "axe": {
+    "390": [],
+    "1440": []
+  },
+  "layout": [
+    {
+      "width": 1920,
+      "height": 900,
+      "overflow": 0,
+      "edge": [],
+      "columns": 12
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "overflow": 0,
+      "edge": [],
+      "columns": 12
+    },
+    {
+      "width": 1024,
+      "height": 900,
+      "overflow": 0,
+      "edge": [],
+      "columns": 12
+    },
+    {
+      "width": 768,
+      "height": 900,
+      "overflow": 0,
+      "edge": [],
+      "columns": 12
+    },
+    {
+      "width": 320,
+      "height": 844,
+      "overflow": 0,
+      "edge": [],
+      "columns": 12
+    },
+    {
+      "width": 375,
+      "height": 844,
+      "overflow": 0,
+      "edge": [],
+      "columns": 12
+    },
+    {
+      "width": 430,
+      "height": 844,
+      "overflow": 0,
+      "edge": [],
+      "columns": 12
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "overflow": 0,
+      "edge": [],
+      "columns": 12
+    },
+    {
+      "width": 844,
+      "height": 390,
+      "overflow": 0,
+      "edge": [],
+      "columns": 12
+    }
+  ],
+  "routes": [
+    {
+      "view": "collection",
+      "width": 1920,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "collection",
+      "width": 1440,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "collection",
+      "width": 1024,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "collection",
+      "width": 768,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "product",
+      "width": 1920,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "product",
+      "width": 1440,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "product",
+      "width": 1024,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "product",
+      "width": 768,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "cart",
+      "width": 1920,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "cart",
+      "width": 1440,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "cart",
+      "width": 1024,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "cart",
+      "width": 768,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "checkout",
+      "width": 1920,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "checkout",
+      "width": 1440,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "checkout",
+      "width": 1024,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "checkout",
+      "width": 768,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "collection",
+      "width": 320,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "collection",
+      "width": 375,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "collection",
+      "width": 430,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "collection",
+      "width": 390,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "collection",
+      "width": 844,
+      "height": 390,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "product",
+      "width": 320,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "product",
+      "width": 375,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "product",
+      "width": 430,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "product",
+      "width": 390,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "product",
+      "width": 844,
+      "height": 390,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "cart",
+      "width": 320,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "cart",
+      "width": 375,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "cart",
+      "width": 430,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "cart",
+      "width": 390,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "cart",
+      "width": 844,
+      "height": 390,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "checkout",
+      "width": 320,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "checkout",
+      "width": 375,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "checkout",
+      "width": 430,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "checkout",
+      "width": 390,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "checkout",
+      "width": 844,
+      "height": 390,
+      "overflow": 0,
+      "edge": []
+    }
+  ]
+}

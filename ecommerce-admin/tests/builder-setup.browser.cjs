@@ -17,7 +17,8 @@ test('guided setup previews the merchant catalog, cancels safely and applies onl
     await button(page, 'Store setup').click();
     await button(wizard, 'Fashion').click();
     await next();
-    await wizard.getByRole('button', { name: /Modern Fashion/ }).click();
+    assert.equal(await wizard.getByRole('button', { name: /Modern Fashion|Luxury Jewellery|Minimal Jewellery/ }).count(), 0);
+    await wizard.getByRole('button', { name: /Editorial Fashion/ }).click();
     await page.keyboard.press('Escape');
     await wizard.waitFor({ state: 'hidden' });
     assert.equal(await draft(), null);

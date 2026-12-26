@@ -66,10 +66,10 @@ test('merchant preview uses effective branding removal and retains the credit wi
     }
 });
 
-test('ordinary gallery contains exactly nine; trusted pilot metadata adds only the tenth candidate', () => {
-    assert.equal(ui.getAvailableGalleryThemes().length, 9);
-    assert.equal(ui.getAvailableGalleryThemes({ 'atelier-editorial': { available: false } }).length, 9);
-    assert.equal(ui.getAvailableGalleryThemes({ 'atelier-editorial': { available: true } }).length, 10);
+test('ordinary gallery contains sixteen and only trusted pilot metadata adds Atelier', () => {
+    assert.equal(ui.getAvailableGalleryThemes().length, 16);
+    assert.equal(ui.getAvailableGalleryThemes({ 'atelier-editorial': { available: false } }).length, 16);
+    assert.equal(ui.getAvailableGalleryThemes({ 'atelier-editorial': { available: true } }).length, 17);
 });
 
 test('explicit marker selects shared shell/home/card views and real merchant data; removing it leaves legacy markup', () => {

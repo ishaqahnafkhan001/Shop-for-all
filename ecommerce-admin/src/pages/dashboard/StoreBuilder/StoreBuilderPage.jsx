@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { liveStoreUrl as buildLiveStoreUrl } from '../../../utils/liveStoreUrl';
 import {
+    isStudio,
     contrastRatio,
     MANUAL_PRODUCT_LIMIT,
     getThemeCapabilities,
@@ -94,6 +95,7 @@ import {
 } from './storeBuilderColorConfig.js';
 
 const StoreBuilderPreviewPanel = lazy(() => import('./StoreBuilderPreviewPanel.jsx').then(module => ({ default: module.StoreBuilderPreviewPanel })));
+const StudioEditor = lazy(() => import('./editors/StudioEditor.jsx'));
 const ColorEditor = lazy(() => import('./editors/ColorEditor.jsx').then(module => ({ default: module.ColorEditor })));
 const DynamicSectionsEditor = lazy(() => import('./editors/DynamicSectionsEditor.jsx').then(module => ({ default: module.DynamicSectionsEditor })));
 const BrandEditor = lazy(() => import('./editors/BasicEditors.jsx').then(module => ({ default: module.BrandEditor })));
@@ -1777,6 +1779,9 @@ const StoreBuilderPage = () => {
                     </div>
                 </div>
             );
+        }
+        if (isStudio(theme.presentationVariant) && ['layout','products','mobile'].includes(activeGroup) && planAccess?.storeBuilderAccess === 'full') {
+            return <StudioEditor key={theme.presentationVariant} group={activeGroup} theme={theme} setTheme={setTheme} products={availableProducts} onProducts={mergeProductCache}/>;
         }
         switch (activeGroup) {
             case 'brand':

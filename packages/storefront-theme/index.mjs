@@ -6,6 +6,7 @@ import * as contractNamespace from './index.cjs';
 const contract = contractNamespace.default || contractNamespace;
 
 export const {
+    STUDIO_IDS, isStudio, studioOptions, studioProductIds,
     getStorefrontPresentationVariant,
     HOMEPAGE_COMPOSITIONS,
     getHomepageComposition,

@@ -1,4 +1,7 @@
 "use client";
+import {fixedComponents, SelectionLine, SelectionGroups, unitLabel} from './SelectionSummary';
+import {isStudio} from '@scaleup/storefront-theme';
+import {OrderHeading} from '../studio/OrderHeading';
 import { getCartItemPrice } from '../normalizeProduct.js';
 
 import { useAtelierDialog } from '../atelier/useAtelierDialog.js';
@@ -27,7 +30,7 @@ import {
 
 import { shouldUseUnoptimizedImage } from "../imageDomains.js";
 
-export function CheckoutSuccessState({ orderId }) {
+export function CheckoutSuccessState({ orderId, items }) {
     return (
         <div className="sf-checkout-page sf-page flex min-h-screen items-center justify-center px-4">
             <div className="w-full max-w-lg rounded-[2rem] border border-slate-200 bg-[var(--sf-checkout-card-background)] p-8 text-center shadow-2xl shadow-slate-200/70 sm:p-10">
@@ -44,6 +47,7 @@ export function CheckoutSuccessState({ orderId }) {
                     Thank you for your purchase.
                 </p>
 
+                <SelectionGroups items={items}/>
                 <div className="mt-7 rounded-2xl border border-slate-200 bg-slate-50 p-5">
                     <p className="mb-2 text-sm font-black uppercase tracking-[0.16em] text-slate-500">
                         ORDER ID FOR TRACKING
@@ -165,12 +169,12 @@ export function CheckoutTrustBadges() {
     );
 }
 
-export function CheckoutPageShell({ checkoutBranding, children, mobileStickyBar, onSubmit }) {
+export function CheckoutPageShell({ checkoutBranding, children, mobileStickyBar, onSubmit, presentationVariant, cartItems=[] }) {
     return (
         <div className="sf-checkout-page sf-page sf-mobile-action-page">
             <div className="sf-shell-wide pb-8 pt-1 sm:py-10">
                 <CheckoutBrandingBanner checkoutBranding={checkoutBranding} />
-                <CheckoutHeader />
+                {isStudio(presentationVariant) ? <OrderHeading checkout id={presentationVariant} items={cartItems}/> : <CheckoutHeader />}
 
                 <form
                     onSubmit={onSubmit}
@@ -515,6 +519,7 @@ function CheckoutPolicies({ policies, visiblePolicies }) {
 }
 
 function CheckoutOrderItem({
+    cartItems,
     presentationVariant,
     item,
     product,
@@ -540,22 +545,24 @@ function CheckoutOrderItem({
                     iconClassName="h-7 w-7"
                 />
 
-                <div className="flex-1">
+                <div className={item.selection ? "min-w-0 flex-1" : "flex-1"}>
                     <h3 className="line-clamp-2 font-black text-[var(--sf-checkout-text)]">
                         {item.title}
                     </h3>
 
-                    {product?.shortDescription && (
+                    <SelectionLine item={item} items={cartItems} privateDetails/>
+                    {item.selection && <p className="text-sm">{item.selectedVariant?.attributes?.map(a => a.value).join(' · ')}</p>}
+                    {product?.shortDescription && !item.selection && (
                         <p className="mt-1 line-clamp-2 text-sm text-slate-500">
                             {product.shortDescription}
                         </p>
                     )}
 
-                    <div className="flex items-center justify-between mt-5">
-                        <div className="flex items-center gap-2">
+                    <div className={item.selection ? "mt-2 flex flex-wrap items-center justify-between gap-2" : "flex items-center justify-between mt-5"}>
+                        {fixedComponents(item) ? <b>× {item.quantity}</b> : <div className="flex items-center gap-2">
                             <button
                                 type="button"
-                                aria-label={presentationVariant === 'atelier-editorial' ? 'Decrease quantity for ' + item.title : undefined}
+                                aria-label={isStudio(presentationVariant) || presentationVariant === 'atelier-editorial' ? 'Decrease quantity for ' + item.title : undefined}
                                 onClick={() =>
                                     updateQuantity(
                                         item.cartItemId || item._id,
@@ -573,7 +580,7 @@ function CheckoutOrderItem({
 
                             <button
                                 type="button"
-                                aria-label={presentationVariant === 'atelier-editorial' ? 'Increase quantity for ' + item.title : undefined}
+                                aria-label={isStudio(presentationVariant) || presentationVariant === 'atelier-editorial' ? 'Increase quantity for ' + item.title : undefined}
                                 onClick={() =>
                                     updateQuantity(
                                         item.cartItemId || item._id,
@@ -584,7 +591,7 @@ function CheckoutOrderItem({
                             >
                                 <Plus size={16} />
                             </button>
-                        </div>
+                        </div>}
 
                         <div className="text-right">
                             <p className="text-lg font-black text-[var(--sf-checkout-text)]">
@@ -610,7 +617,7 @@ function CheckoutOrderItem({
                         className="mt-4 inline-flex items-center gap-2 text-sm font-bold text-[var(--sf-checkout-error)] hover:text-[var(--sf-checkout-error)]"
                     >
                         <Trash2 size={14} />
-                        Remove
+                        {fixedComponents(item) ? 'Remove ' + unitLabel(item).toLowerCase() : 'Remove'}
                     </button>
                 </div>
             </div>
@@ -661,6 +668,7 @@ export function CheckoutOrderSummary({
                 <div className="max-h-[460px] space-y-5 overflow-y-auto p-6 sm:p-7">
                     {cartItems.map((item) => (
                         <CheckoutOrderItem
+                            cartItems={cartItems}
                             presentationVariant={presentationVariant}
                             key={item.cartItemId || item._id}
                             item={item}

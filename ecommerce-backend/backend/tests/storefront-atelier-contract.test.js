@@ -13,14 +13,27 @@ const { normalizeTheme, mergeThemePatch, getStorefrontPresentationVariant: selec
 const at = '2026-10-20T00:00:00.000Z';
 const candidate = () => prebuilt.resolvePrebuiltTheme({ presetId: 'atelier-editorial', appliedAt: at });
 
-test('original nine complete definitions, versions, normalized snapshots, effective output and capabilities are immutable', () => {
-    assert.deepEqual(JSON.parse(JSON.stringify(capture())), baseline);
+test('all nine legacy snapshots and capabilities survive retirement of three presets', () => {
+    const retired = new Set(['modern-fashion', 'luxury-jewellery', 'minimal-jewellery']);
+    assert.deepEqual(JSON.parse(JSON.stringify(capture())), baseline.filter(row => !retired.has(row.id)));
+    for (const id of retired) {
+        assert.equal(prebuilt.getPrebuiltTheme(id), null);
+        assert.throws(() => prebuilt.resolvePrebuiltTheme({presetId:id}), {code:'PREBUILT_THEME_NOT_FOUND'});
+        const row = baseline.find(r => r.id === id);
+        const stored = Shop.hydrate({theme:row.rawPublishedSnapshot}).toObject().theme;
+        assert.deepEqual(normalizeTheme(stored), row.normalized);
+        for (const access of ['full','limited','none']) {
+            const planAccess = {storeBuilderAccess:access};
+            assert.deepEqual(contract.getThemeCapabilities(stored,planAccess),row.capabilities[access]);
+            assert.deepEqual(contract.resolveEffectiveTheme(stored,{shopName:'Fixture store',planAccess}),row.effective[access]);
+        }
+    }
 });
 
-test('tenth candidate is hidden and contract-valid without changing nine active presets or schema v4', () => {
+test('Atelier remains hidden and contract-valid on schema v4', () => {
     assert.equal(contract.THEME_SCHEMA_VERSION, 4);
-    assert.equal(prebuilt.PREBUILT_THEMES.length, 10);
-    assert.equal(prebuilt.getPrebuiltThemes().length, 9);
+    assert.equal(prebuilt.PREBUILT_THEMES.length, 17);
+    assert.equal(prebuilt.getPrebuiltThemes().length, 16);
     assert.equal(prebuilt.getPrebuiltTheme('atelier-editorial').status, 'hidden');
     assert.equal(prebuilt.getPrebuiltTheme('atelier-editorial').version, 1);
     assert.deepEqual(prebuilt.validatePrebuiltThemeRegistry(), { valid: true, errors: [] });
@@ -60,7 +73,7 @@ test('homepage composition and preset provenance cannot select or remove the per
 test('full legacy preset application removes identity; limited appearance-only application retains protected identity', () => {
     for (const preset of prebuilt.getPrebuiltThemes()) {
         const full = prebuilt.resolvePrebuiltTheme({ currentTheme: candidate(), presetId: preset.id, appliedAt: at });
-        assert.equal(Object.hasOwn(full, 'presentationVariant'), false);
+        assert.equal(full.presentationVariant, preset.presentation.presentationVariant);
         const limited = prebuilt.resolvePrebuiltTheme({ currentTheme: candidate(), presetId: preset.id, appliedAt: at, planAccess: { storeBuilderAccess: 'limited' } });
         assert.equal(select(limited), 'atelier-editorial');
     }

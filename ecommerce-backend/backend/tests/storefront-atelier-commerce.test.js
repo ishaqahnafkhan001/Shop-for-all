@@ -8,7 +8,7 @@ const {
   root
 } = require('./helpers/atelier-routes.cjs');
 const {
-  getPrebuiltThemes,
+  getPrebuiltTheme,
   resolvePrebuiltTheme
 } = require('@scaleup/storefront-theme/prebuilt');
 const frozen = require('./fixtures/atelier-legacy/phase4-markup-sha256.json');
@@ -17,7 +17,10 @@ let h;
 test.before(async () => {
   h = await loadRoutes();
 });
-const theme = id => resolvePrebuiltTheme({
+// Retired designs must keep rendering without restoring a selectable preset.
+const snapshots = require('./fixtures/atelier-legacy/contracts.json');
+const theme = id => !getPrebuiltTheme(id) ?
+  structuredClone(snapshots.find(row => row.id === id).rawPublishedSnapshot) : resolvePrebuiltTheme({
   presetId: id,
   appliedAt: '2026-01-01T00:00:00Z'
 });
@@ -26,7 +29,7 @@ const render = (page, extra = {}) => h.render(h.React.createElement(h.ui.Phase4C
   theme: theme('atelier-editorial'),
   ...extra
 }));
-for (const preset of getPrebuiltThemes()) for (const page of ['cart', 'checkout', 'policy', 'account', 'register', 'reset', 'dashboard', 'profile', 'security', 'vendor', 'track', 'otp', 'policy-index']) test(preset.id + '/' + page + ': matches the legacy preset markup snapshot', async () => {
+for (const preset of snapshots) for (const page of ['cart', 'checkout', 'policy', 'account', 'register', 'reset', 'dashboard', 'profile', 'security', 'vendor', 'track', 'otp', 'policy-index']) test(preset.id + '/' + page + ': matches the legacy preset markup snapshot', async () => {
   const candidate = theme(preset.id);
   let view;
   if (page === 'policy-index') {

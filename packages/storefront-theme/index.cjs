@@ -98,6 +98,7 @@ const ALLOWED_THEME_KEYS = Object.freeze([
     'extensions',
     'preset',
     'presentationVariant',
+    'studio',
     'logoUrl',
     'faviconUrl',
     'fontFamily',
@@ -258,7 +259,7 @@ const FALLBACK_THEME = Object.freeze({
 const HEX_COLOR_REGEX = /^#(?:[0-9a-fA-F]{3}){1,2}$/;
 const LEGACY_LOW_CONTRAST_FOOTER_TEXT = '#94a3b8';
 const UNSAFE_URL_PATTERN = /^(?:javascript|vbscript|data):/i;
-const URL_FIELD_PATTERN = /(?:url|href|link|image|images|logo|favicon)$/i;
+const URL_FIELD_PATTERN = /(?:url|href|link|image|images|photo|logo|favicon)$/i;
 const LEGACY_DEFAULT_COLORS = {
     accent: '#4f46e5', accentHover: '#4338ca', accentSoft: '#c7d2fe', accentBg: '#eef2ff', accentStrong: '#3730a3', accentMuted: '#818cf8', accentLight: '#a5b4fc', accentRing: '#e0e7ff',
 };
@@ -336,7 +337,13 @@ const sanitizeThemePayload = (theme = {}) => {
     }
     if (picked.colors) picked.colors = sanitizeColorObject(picked.colors);
     // Optional identity: legacy snapshots must not acquire a materialized default.
-    if (picked.presentationVariant !== 'atelier-editorial') delete picked.presentationVariant;
+    if (picked.studio !== undefined) {
+        // Validate coordinates before a generic numeric fallback can turn NaN into a valid edge point.
+        const cleaned = sanitizeThemeValue(cleanStudio(theme.studio), 'studio');
+        if (cleaned) picked.studio = cleaned;
+        else delete picked.studio;
+    }
+    if (!isStudio(picked.presentationVariant) && picked.presentationVariant !== 'atelier-editorial') delete picked.presentationVariant;
     if (picked.preset) {
         const presetId = cleanText(picked.preset.id, 80)
             .toLowerCase()
@@ -1000,7 +1007,8 @@ const normalizeTheme = (candidate = {}) => {
 
 const validateTheme = (candidate = {}) => {
     const errors = [];
-    if (candidate.presentationVariant != null && candidate.presentationVariant !== 'atelier-editorial') {
+    validateStudio(candidate.studio, errors);
+    if (candidate.presentationVariant != null && !isStudio(candidate.presentationVariant) && candidate.presentationVariant !== 'atelier-editorial') {
         errors.push({ path: 'presentationVariant', code: 'UNSUPPORTED_VARIANT', message: 'Unsupported storefront presentation variant.' });
     }
     if (candidate.version !== undefined && (!Number.isInteger(Number(candidate.version)) || Number(candidate.version) < 1 || Number(candidate.version) > THEME_SCHEMA_VERSION)) {
@@ -1173,6 +1181,7 @@ const summarizeThemeChanges = (before = {}, after = {}) => {
     if (changed('faviconUrl')) summaries.push({ area: 'Browser icon', message: 'The browser tab icon changed.' });
     if (changed('hero')) summaries.push({ area: 'Hero', message: 'Hero content, links, or media changed.' });
     if (changed('homepageSections')) summaries.push({ area: 'Homepage', message: 'Homepage sections changed or were reordered.' });
+    if (changed('studio')) summaries.push({ area: 'Theme', message: 'Theme shopping settings changed.' });
     if (changed('customPages')) summaries.push({ area: 'Pages', message: 'Custom pages, addresses or page sections changed.' });
     if (changed('savedSections')) summaries.push({ area: 'Saved sections', message: 'Your private library of reusable sections changed.' });
     if (changed('colors') || changed('typography') || changed('layout')) summaries.push({ area: 'Design', message: 'Store colors, typography, or layout changed.' });
@@ -1186,9 +1195,12 @@ const summarizeThemeChanges = (before = {}, after = {}) => {
     return summaries;
 };
 
-const getStorefrontPresentationVariant = (theme = {}) => theme?.presentationVariant === 'atelier-editorial' ? 'atelier-editorial' : 'default';
+const { STUDIO_IDS, isStudio, studioOptions, cleanStudio, validateStudio, studioProductIds } = require('./studio.cjs');
+const getStorefrontPresentationVariant = (theme = {}) => isStudio(theme.presentationVariant)
+    ? theme.presentationVariant : theme.presentationVariant === 'atelier-editorial' ? 'atelier-editorial' : 'default';
 
 module.exports = {
+    STUDIO_IDS, isStudio, studioOptions, studioProductIds, journeyReferences:require('./journeys.cjs').references,
     getStorefrontPresentationVariant,
     HOMEPAGE_COMPOSITIONS,
     getHomepageComposition,

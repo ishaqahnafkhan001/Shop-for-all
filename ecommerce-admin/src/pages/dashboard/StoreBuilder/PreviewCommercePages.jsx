@@ -79,7 +79,7 @@ export function PreviewCommercePage({ page, theme, products, shopName, reviews =
     const details = <CheckoutDetailsColumn presentationVariant={presentationVariant} formData={formData} delivery={delivery}
         onInputChange={shopper ? event => setFormData({ ...formData, [event.target.name]: event.target.value }) : noop} />;
     const consent = <CheckoutMarketingConsent checked={marketingEmailOptIn} onChange={setMarketingEmailOptIn} />;
-    return <CheckoutPageShell checkoutBranding={theme.checkoutBranding} onSubmit={event => event.preventDefault()}
+    return <CheckoutPageShell presentationVariant={presentationVariant} cartItems={cartItems} checkoutBranding={theme.checkoutBranding} onSubmit={event => event.preventDefault()}
         mobileStickyBar={<CheckoutMobileStickyBar loading={false} phoneVerified={false} policyAccepted={policyAccepted} deliveryReady={deliveryReady} totalAmount={totalAmount} onTestCheckout={onTestCheckout} />}>
         {shopper && !shopper.compact && <p className="rounded-xl bg-indigo-50 p-4 text-sm font-semibold text-indigo-950 lg:col-span-2">Sample checkout with free test delivery. Use fictional details only. Nothing will be submitted.</p>}
         {shopper ? <div className="min-w-0 space-y-5">{details}{consent}</div> : <>{details}{consent}</>}

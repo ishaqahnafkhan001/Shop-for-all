@@ -28,6 +28,7 @@ const logger = require('../logger');
 const { logAudit } = require('../auditLogService');
 const {
     assertThemeAssetOwnership,
+    ownedBuilderImages,
     attachAssetsToDraft,
     promotePublishedAssets
 } = require('./storeBuilderAssetService');
@@ -47,7 +48,7 @@ const BUILDER_SHOP_FIELDS = [
     'badgeStatus', 'badgeType', 'badgeApprovedAt', 'badgeExpiresAt', 'badgeRevokedAt',
     'verification.status', 'verification.phoneVerified', 'verification.phoneVerifiedAt', 'verification.isVendorVerified', 'verification.verifiedAt'
 ].join(' ');
-const PREVIEW_PRODUCT_FIELDS = '_id title slug category collections tags images imageAltText coverMediaId entitlementMedia pricing.sellingPrice pricing.discount pricing.salePrice pricing.compareAtPrice averageRating numReviews variants._id variants.stock variants.inventory.reservedStock variants.priceOverride variants.pricing.price variants.attributes variants.image variants.isActive variants.status options features specifications comments status isActive';
+const PREVIEW_PRODUCT_FIELDS = '_id title slug category collections tags images imageAltText coverMediaId entitlementMedia pricing.sellingPrice pricing.discount pricing.salePrice pricing.compareAtPrice averageRating numReviews variants._id variants.stock variants.inventory.reservedStock variants.priceOverride variants.pricing.price variants.attributes variants.image variants.isActive variants.status options features specifications comments description videos status isActive';
 
 const getActorId = (req) => req?.user?._id || req?.user?.id || null;
 const getActorName = (req) => String(req?.user?.fullName || req?.user?.email || req?.user?.role || 'Vendor').slice(0, 120);
@@ -83,6 +84,93 @@ const normalizeShopAliases = async ({ aliases, shop }) => {
     return result;
 };
 
+const { studioProductIds,journeyReferences:references } = require('@scaleup/storefront-theme');
+
+function studioMedia(theme) {
+    // Compare stable keys so reordering a saved look or print surface never
+    // forces a merchant to repair an unrelated archived product photograph.
+    const images = new Map();
+    for (const look of theme?.studio?.jora?.records || []) {
+        if (look?.photo) images.set('jora/' + look.id, look.photo);
+    }
+    for (const template of theme?.studio?.forma?.records || []) {
+        for (const surface of template?.surfaces || []) {
+            if (surface?.image) images.set('forma/' + template.id + '/' + surface.id, surface.image);
+        }
+    }
+    return images;
+}
+
+async function checkStudioMedia(shop, theme) {
+    const previous = studioMedia(shop.theme);
+    const changed = new Set();
+    for (const [key, url] of studioMedia(theme)) {
+        if (previous.get(key) !== url) changed.add(url);
+    }
+    if (!changed.size) return;
+
+    const invalid = () => Object.assign(new Error('Choose an available product photograph or uploaded hero image from this store.'), {
+        statusCode: 403, code: 'ASSET_NOT_OWNED'
+    });
+    const { classifyPublicMedia } = require('../assets/publicMedia');
+    if ([...changed].some(url => !classifyPublicMedia(url)?.managed)) throw invalid();
+
+    // A submitted slide URL alone cannot establish ownership. Resolve the
+    // authenticated upload in the same asset registry used at publication.
+    const heroUrls = new Set();
+    for (const hero of [shop.theme?.hero, theme.hero]) {
+        if (hero?.imageUrl) heroUrls.add(hero.imageUrl);
+        for (const slide of hero?.bannerSlides || []) {
+            heroUrls.add(slide?.desktopImage);
+            heroUrls.add(slide?.mobileImage);
+        }
+    }
+    const heroImages = [...changed].filter(url => heroUrls.has(url));
+    if (heroImages.length) {
+        const owned = await ownedBuilderImages(shop._id, heroImages);
+        for (const image of owned) changed.delete(image.url);
+    }
+    if (!changed.size) return;
+
+    const urls = [...changed];
+    const products = await Product.find({
+        ...buildPublicProductQuery(shop._id),
+        $or: [{ images: { $in: urls } }, { 'variants.image': { $in: urls } }]
+    }).select('images entitlementMedia variants.image variants.status variants.isActive').lean();
+    // Use the public media projection so plan-hidden sources stay inaccessible.
+    for (const product of sanitizePublicProducts(products)) {
+        for (const image of product.images) changed.delete(image);
+        for (const variant of product.variants || []) {
+            if (variant.isActive !== false && (variant.status ?? 'active') === 'active') changed.delete(variant.image);
+        }
+    }
+    if (changed.size) throw invalid();
+}
+
+const usesChapterPages = theme => theme?.studio?.chapter?.records?.some(row => row.pages?.length);
+
+async function checkStudioProducts(shop, theme) {
+    await checkStudioMedia(shop, theme);
+    if (usesChapterPages(theme)) await require('../assets/chapterPages').validatePages(shop._id, theme);
+    const previous = new Set(studioProductIds(shop.theme, true));
+    const ids = studioProductIds(theme, true).filter(id => !previous.has(id));
+    const oldRefs = new Set(references(shop.theme,true).map(ref=>JSON.stringify(ref)));
+    const edits = references(theme,true).filter(ref=>!oldRefs.has(JSON.stringify(ref)));
+    const chosen = [...new Set(edits.flatMap(r=>r.products))];
+    if(chosen.length){
+        const rows=await Product.find({...buildPublicProductQuery(shop._id),shop_id:shop._id,_id:{$in:chosen}})
+            .select('_id variants._id variants.isActive variants.status').lean();
+        const available=new Map(rows.map(p=>[String(p._id),p.variants.filter(v=>v.isActive!==false&&v.status!=='archived').map(v=>String(v._id))]));
+        if(rows.length!==chosen.length || edits.some(ref=>ref.variants.some(v=>!ref.products.some(id=>available.get(id)?.includes(v)))))
+            throw Object.assign(new Error('Choose published products and their own available variants from this store.'),{statusCode:400,code:'INVALID_STUDIO_PRODUCT'});
+    }
+    if (!ids.length) return;
+    const count = await Product.countDocuments({ ...buildPublicProductQuery(shop._id), shop_id: shop._id, _id: { $in: ids } });
+    if (count !== ids.length) throw Object.assign(new Error('Select published products from this store.'), {
+        statusCode: 400, code: 'INVALID_STUDIO_PRODUCT'
+    });
+}
+
 const normalizeThemeForShop = async (theme, shop, { readOnly = false, changeScope } = {}) => {
     if (!readOnly) {
         assertSupportedThemeVersion(shop?.theme || {});
@@ -90,6 +178,7 @@ const normalizeThemeForShop = async (theme, shop, { readOnly = false, changeScop
     }
     const sanitizedTheme = preserveThemeExtensions(toJsonSafeTheme(theme), shop?.theme || {});
     const validation = validateTheme({ ...sanitizedTheme,
+        ...(Object.hasOwn(theme || {}, 'studio') ? { studio: theme.studio } : {}),
         ...(Object.hasOwn(theme || {}, 'presentationVariant') ? { presentationVariant: theme.presentationVariant } : {}) });
     if (!validation.valid && !readOnly) {
         const error = new Error(validation.errors[0]?.message || 'The Store Builder theme is invalid.');
@@ -100,6 +189,7 @@ const normalizeThemeForShop = async (theme, shop, { readOnly = false, changeScop
     }
 
     const cleanTheme = normalizeTheme(sanitizedTheme);
+    if (!readOnly) await checkStudioProducts(shop, cleanTheme);
     if (!readOnly) await assertNewCollectionSources(shop, cleanTheme);
     if (!readOnly) await assertThemeAvailability({ shop, rawTheme: theme, targetTheme: cleanTheme, changeScope });
     const holder = { _id: shop?._id, theme: cleanTheme };
@@ -143,11 +233,11 @@ async function assertNewCollectionSources(shop, cleanTheme) {
     });
 }
 
-const getSelectedProductIds = (theme = {}) => [...new Set(builderSections(theme)
+const getSelectedProductIds = (theme = {}) => [...new Set([...studioProductIds(theme, true), ...builderSections(theme)
     .filter(section => ['FeaturedProducts', 'Collection', 'CollectionShowcase'].includes(section?.type))
     .flatMap(section => section.settings?.productIds || section.settings?.source?.productIds || section.source?.productIds || [])
     .map(String)
-    .filter(id => mongoose.Types.ObjectId.isValid(id)))];
+    .filter(id => mongoose.Types.ObjectId.isValid(id))])];
 
 const getSelectedReviewIds = (theme = {}) => [...new Set(builderSections(theme)
     .filter(section => section?.type === 'Reviews')
@@ -543,6 +633,9 @@ const publishStoreBuilder = async ({
             throw error;
         }
         try {
+            if (usesChapterPages(current.theme) || usesChapterPages(normalizedTheme)) {
+                await require('../assets/chapterPages').publishPages(shopId, current.theme, normalizedTheme, session);
+            }
             revisionRecord = await createRevisionRecord({
                 shop: savedShop,
                 revision,

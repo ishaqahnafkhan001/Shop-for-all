@@ -27,6 +27,10 @@ const listBuilderImages = async ({ shopId, before, search }) => {
     };
 };
 
+const ownedBuilderImages = (shopId, urls) => StoreBuilderAsset.find({
+    shop_id: shopId, resourceType: 'image', status: { $in: USABLE_STATUSES }, url: { $in: urls }
+}).select('url').lean();
+
 const unavailableAsset = () => Object.assign(new Error('A storefront image is no longer available. Replace it before saving.'), {
     statusCode: 400, code: 'ASSET_UNAVAILABLE'
 });
@@ -315,6 +319,7 @@ module.exports = {
     TEMPORARY_ASSET_TTL_MS,
     RETIRED_ASSET_GRACE_MS,
     listBuilderImages,
+    ownedBuilderImages,
     registerTemporaryAsset,
     assertThemeAssetOwnership,
     promotePublishedAssets,

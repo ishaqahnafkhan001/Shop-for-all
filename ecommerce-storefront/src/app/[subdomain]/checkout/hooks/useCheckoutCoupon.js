@@ -14,7 +14,7 @@ export function useCheckoutCoupon({ cartItems, customerEmail, subdomain, subtota
     const [notice, setNotice] = useState(null);
     const request = useRef(0);
     const identity = JSON.stringify([subdomain, promotionCode, customerEmail, subtotal,
-        cartItems.map(item => [item._id, item.variantId, item.quantity, item.cartPrice])]);
+        cartItems.map(item => [item._id, item.variantId, item.quantity, item.cartPrice, item.selectionRevision])]);
     // Stale responses must not become valid again after A → B → A edits.
     const [lastIdentity, setLastIdentity] = useState(identity);
     if (identity !== lastIdentity) {
@@ -68,6 +68,7 @@ export function useCheckoutCoupon({ cartItems, customerEmail, subdomain, subtota
                             category: item.category,
                             collections: item.collections || [],
                             quantity: item.quantity,
+                            ...(item.selection ? { selection: item.selection } : {}),
                             price: unitPrice,
                             total: money.toTaka(money.multiply(money.parseTaka(unitPrice), item.quantity)),
                         };

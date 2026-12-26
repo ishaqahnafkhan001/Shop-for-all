@@ -203,6 +203,7 @@ export default function StorefrontHomeClient({ subdomain, initialData = null }) 
         pagination
     } = useShopData(subdomain, {
         ...filters,
+        pitstop: theme?.presentationVariant === 'pitstop',
         customPage: customPage?.slug,
         search: debouncedCatalogSearch
     }, initialData);
@@ -242,6 +243,11 @@ export default function StorefrontHomeClient({ subdomain, initialData = null }) 
         const value = event?.target?.value || '';
         setCatalogSearch(value);
         setFilters(prev => prev.page === 1 ? prev : { ...prev, page: 1 });
+    }, []);
+
+    const handleFitmentChange = useCallback((vehicleId, assembly, fit) => {
+        setFilters(prev => (prev.vehicleId || '') === vehicleId && (prev.assembly || '') === assembly &&
+            (prev.fit || '') === fit ? prev : { ...prev, vehicleId, assembly, fit, page: 1 });
     }, []);
 
     const handleCategoryChange = useCallback((category) => {
@@ -383,6 +389,7 @@ export default function StorefrontHomeClient({ subdomain, initialData = null }) 
                 catalogSearch={catalogSearch}
                 mobileFiltersOpen={mobileFiltersOpen}
                 onCatalogSearchChange={handleCatalogSearchChange}
+                onFitmentChange={handleFitmentChange}
                 onSortChange={handleSortChange}
                 onFilterOpen={() => setMobileFiltersOpen(true)}
                 onFilterClose={() => setMobileFiltersOpen(false)}

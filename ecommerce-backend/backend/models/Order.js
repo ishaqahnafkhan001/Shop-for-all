@@ -8,6 +8,8 @@ const { createSnapshot, accepted } = require('../services/finance/accepted');
  * Stores product/variant info at purchase time.
  */
 const orderItemSchema = new Schema({
+    // Only populated by the transaction's server-side selection resolver.
+    selection: { type: Schema.Types.Mixed, immutable: true },
     productId: {
         type: Schema.Types.ObjectId,
         ref: 'Product',
@@ -533,6 +535,8 @@ const orderSchema = new Schema({
  * 🚀 Indexes
  */
 orderSchema.index({ shop_id: 1, createdAt: -1 });
+orderSchema.index({ shop_id: 1, 'items.selection.deliveryDate': 1 },
+    { partialFilterExpression: { 'items.selection.deliveryDate': { $exists: true } } });
 orderSchema.index({ shop_id: 1, 'checkoutIdentity.guestContactDigest': 1, 'promotion.code': 1 });
 orderSchema.index({ shop_id: 1, 'promotion.code': 1, customer: 1 });
 orderSchema.index({ shop_id: 1, 'checkoutIdentity.accountId': 1, 'promotion.code': 1 });
@@ -563,11 +567,18 @@ orderSchema.pre('validate', function () {
     if (this.isNew) {
         initializeCod(this);
         this.acceptedPricing = createSnapshot(this);
+    } else if (this.isModified('items') && this.items.some(item => item.selection !== undefined)) {
+        throw new Error('Order personalization cannot be replaced.');
     } else if (this.isModified('acceptedPricing') || this.isModified('acceptedAgreement')) {
         throw new Error('Accepted pricing cannot be replaced.');
     } else if (this.acceptedPricing && ['items', 'pricing', 'promotion', 'shipping.cost', 'payment.codLiabilityPaisa']
         .some(key => this.isModified(key))) {
         accepted(this);
+    }
+
+    if (!this.isNew && this.isModified('items')) {
+        // A full array replacement could otherwise erase every selection before validation.
+        this.$where = { ...this.$where, 'items.selection': { $exists: false } };
     }
 
     const subtotal = Number(this.pricing.subtotal || 0);
@@ -590,7 +601,12 @@ orderSchema.pre('validate', function () {
 // Mixed snapshots must not be edited through a dotted update or a pipeline.
 orderSchema.pre(['updateOne', 'findOneAndUpdate', 'updateMany'], function () {
     const update = this.getUpdate() || {};
-    const protectedKey = key => ['acceptedPricing', 'acceptedAgreement'].some(name => key === name || key.startsWith(name + '.'));
+    let touchesItems = false;
+    const protectedKey = key => {
+        if (key === 'items' || key.startsWith('items.')) touchesItems = true;
+        return /^items(?:\.[^.]+)?\.selection(?:\.|$)/.test(key) ||
+            ['acceptedPricing', 'acceptedAgreement'].some(name => key === name || key.startsWith(name + '.'));
+    };
     const unsafe = Array.isArray(update) ? update.some(stage =>
         Object.entries(stage).some(([operator, fields]) =>
             !['$set', '$addFields'].includes(operator) || Object.keys(fields).some(protectedKey)))
@@ -600,6 +616,9 @@ orderSchema.pre(['updateOne', 'findOneAndUpdate', 'updateMany'], function () {
     if (unsafe) {
         throw new Error('Accepted pricing cannot be updated.');
     }
+    // Match only ordinary orders for legacy line operations. A write cannot
+    // detach a component, rewrite its SKU or erase personalization.
+    if (touchesItems) this.where({ 'items.selection': { $exists: false } });
 });
 
 orderSchema.index({ shop_id: 1, 'shipping.deliveredAt': 1 });

@@ -22,7 +22,8 @@ const buildCheckoutItemsHash = (items = []) => {
         .map(item => ({
             productId: getItemProductId(item),
             variantId: getItemVariantId(item),
-            quantity: Number(item.quantity || 0)
+            quantity: Number(item.quantity || 0),
+            ...(item.selection === undefined ? {} : { selection: item.selection })
         }))
         .filter(item => item.productId && Number.isInteger(item.quantity) && item.quantity > 0)
         .sort((a, b) => `${a.productId}:${a.variantId}`.localeCompare(`${b.productId}:${b.variantId}`));

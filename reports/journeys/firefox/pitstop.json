@@ -1,0 +1,559 @@
+{
+  "id": "pitstop",
+  "engine": "firefox",
+  "views": [
+    "pitstop-1440-home.jpg",
+    "pitstop-1440-signature.jpg",
+    "pitstop-1440-cart.jpg",
+    "pitstop-1440-checkout.jpg",
+    "pitstop-1440-collection.jpg",
+    "pitstop-1440-product.jpg",
+    "pitstop-1440-builder.jpg",
+    "pitstop-390-home.jpg",
+    "pitstop-390-signature.jpg",
+    "pitstop-390-cart.jpg",
+    "pitstop-390-checkout.jpg",
+    "pitstop-390-collection.jpg",
+    "pitstop-390-product.jpg",
+    "pitstop-390-builder.jpg"
+  ],
+  "checks": [
+    "seed",
+    "home 1440",
+    "width audit 1440",
+    "signature 1440",
+    "cart persistence 1440",
+    "OTP order tracking 1440",
+    "COD, shipping and inventory 1440",
+    "discovery 1440",
+    "collection and category 1440",
+    "product page cart operations 1440",
+    "Builder canvas 1440",
+    "home 390",
+    "width audit 390",
+    "signature 390",
+    "cart persistence 390",
+    "OTP order tracking 390",
+    "COD, shipping and inventory 390",
+    "discovery 390",
+    "collection and category 390",
+    "product page cart operations 390",
+    "Builder canvas 390",
+    "tenant reference rejected",
+    "customize, save, switch and reload"
+  ],
+  "errors": [],
+  "manifest": [
+    {
+      "file": "pitstop-1440-home.jpg",
+      "theme": "pitstop",
+      "width": 1440,
+      "route": "/",
+      "state": "Find your parts",
+      "view": "home"
+    },
+    {
+      "file": "pitstop-1440-signature.jpg",
+      "theme": "pitstop",
+      "width": 1440,
+      "route": "/",
+      "state": "2024 300NK · Brakes assembly",
+      "view": "signature"
+    },
+    {
+      "file": "pitstop-1440-cart.jpg",
+      "theme": "pitstop",
+      "width": 1440,
+      "route": "/cart",
+      "state": "Selected items and options",
+      "view": "cart"
+    },
+    {
+      "file": "pitstop-1440-checkout.jpg",
+      "theme": "pitstop",
+      "width": 1440,
+      "route": "/checkout",
+      "state": "Dhaka COD review",
+      "view": "checkout"
+    },
+    {
+      "file": "pitstop-1440-collection.jpg",
+      "theme": "pitstop",
+      "width": 1440,
+      "route": "/collections/edit",
+      "state": "Curated collection",
+      "view": "collection"
+    },
+    {
+      "file": "pitstop-1440-product.jpg",
+      "theme": "pitstop",
+      "width": 1440,
+      "route": "/products/item-0",
+      "state": "Silver",
+      "view": "product"
+    },
+    {
+      "file": "pitstop-1440-builder.jpg",
+      "theme": "pitstop",
+      "width": 1440,
+      "route": "/dashboard/store-builder",
+      "state": "Saved shopping settings",
+      "view": "builder"
+    },
+    {
+      "file": "pitstop-390-home.jpg",
+      "theme": "pitstop",
+      "width": 390,
+      "route": "/",
+      "state": "Find your parts",
+      "view": "home"
+    },
+    {
+      "file": "pitstop-390-signature.jpg",
+      "theme": "pitstop",
+      "width": 390,
+      "route": "/",
+      "state": "2024 300NK · Brakes assembly",
+      "view": "signature"
+    },
+    {
+      "file": "pitstop-390-cart.jpg",
+      "theme": "pitstop",
+      "width": 390,
+      "route": "/cart",
+      "state": "Selected items and options",
+      "view": "cart"
+    },
+    {
+      "file": "pitstop-390-checkout.jpg",
+      "theme": "pitstop",
+      "width": 390,
+      "route": "/checkout",
+      "state": "Dhaka COD review",
+      "view": "checkout"
+    },
+    {
+      "file": "pitstop-390-collection.jpg",
+      "theme": "pitstop",
+      "width": 390,
+      "route": "/collections/edit",
+      "state": "Curated collection",
+      "view": "collection"
+    },
+    {
+      "file": "pitstop-390-product.jpg",
+      "theme": "pitstop",
+      "width": 390,
+      "route": "/products/item-0",
+      "state": "Silver",
+      "view": "product"
+    },
+    {
+      "file": "pitstop-390-builder.jpg",
+      "theme": "pitstop",
+      "width": 390,
+      "route": "/dashboard/store-builder",
+      "state": "Saved shopping settings",
+      "view": "builder"
+    }
+  ],
+  "network": {
+    "390": {
+      "resources": 37,
+      "jsBytes": 864727
+    },
+    "1440": {
+      "resources": 42,
+      "jsBytes": 864727
+    }
+  },
+  "performance": {
+    "390": {
+      "lcp": 306,
+      "cls": 0,
+      "maxEvent": 32
+    },
+    "1440": {
+      "lcp": 3627,
+      "cls": 0,
+      "maxEvent": 16
+    }
+  },
+  "layout": [
+    {
+      "width": 1920,
+      "height": 900,
+      "overflow": 0,
+      "edge": [],
+      "columns": 1
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "overflow": 0,
+      "edge": [],
+      "columns": 1
+    },
+    {
+      "width": 1024,
+      "height": 900,
+      "overflow": 0,
+      "edge": [],
+      "columns": 1
+    },
+    {
+      "width": 768,
+      "height": 900,
+      "overflow": 0,
+      "edge": [],
+      "columns": 1
+    },
+    {
+      "width": 320,
+      "height": 844,
+      "overflow": 0,
+      "edge": [],
+      "columns": 1
+    },
+    {
+      "width": 375,
+      "height": 844,
+      "overflow": 0,
+      "edge": [],
+      "columns": 1
+    },
+    {
+      "width": 430,
+      "height": 844,
+      "overflow": 0,
+      "edge": [],
+      "columns": 1
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "overflow": 0,
+      "edge": [],
+      "columns": 1
+    },
+    {
+      "width": 844,
+      "height": 390,
+      "overflow": 0,
+      "edge": [],
+      "columns": 1
+    }
+  ],
+  "routes": [
+    {
+      "view": "cart",
+      "width": 1920,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "cart",
+      "width": 1440,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "cart",
+      "width": 1024,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "cart",
+      "width": 768,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "checkout",
+      "width": 1920,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "checkout",
+      "width": 1440,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "checkout",
+      "width": 1024,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "checkout",
+      "width": 768,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "collection",
+      "width": 1920,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "collection",
+      "width": 1440,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "collection",
+      "width": 1024,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "collection",
+      "width": 768,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "product",
+      "width": 1920,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "product",
+      "width": 1440,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "product",
+      "width": 1024,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "product",
+      "width": 768,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "cart",
+      "width": 320,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "cart",
+      "width": 375,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "cart",
+      "width": 430,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "cart",
+      "width": 390,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "cart",
+      "width": 844,
+      "height": 390,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "checkout",
+      "width": 320,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "checkout",
+      "width": 375,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "checkout",
+      "width": 430,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "checkout",
+      "width": 390,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "checkout",
+      "width": 844,
+      "height": 390,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "collection",
+      "width": 320,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "collection",
+      "width": 375,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "collection",
+      "width": 430,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "collection",
+      "width": 390,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "collection",
+      "width": 844,
+      "height": 390,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "product",
+      "width": 320,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "product",
+      "width": 375,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "product",
+      "width": 430,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "product",
+      "width": 390,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "product",
+      "width": 844,
+      "height": 390,
+      "overflow": 0,
+      "edge": []
+    }
+  ],
+  "orders": [
+    {
+      "width": 1440,
+      "total": 4080,
+      "delivery": 80,
+      "verifiedStock": true,
+      "merchantView": true,
+      "inventory": [
+        {
+          "sku": "pitstop-0-1",
+          "before": 26,
+          "after": 25,
+          "ordered": 1
+        }
+      ],
+      "storedTotal": 4080,
+      "customerTotal": 4080,
+      "trackingVerified": true,
+      "groupCount": 1,
+      "submitInput": "keyboard",
+      "lines": [
+        {
+          "sku": "pitstop-0-1",
+          "role": "part",
+          "price": 4000,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "width": 390,
+      "total": 4080,
+      "delivery": 80,
+      "verifiedStock": true,
+      "merchantView": true,
+      "inventory": [
+        {
+          "sku": "pitstop-0-1",
+          "before": 25,
+          "after": 24,
+          "ordered": 1
+        }
+      ],
+      "storedTotal": 4080,
+      "customerTotal": 4080,
+      "trackingVerified": true,
+      "groupCount": 1,
+      "submitInput": "touch",
+      "lines": [
+        {
+          "sku": "pitstop-0-1",
+          "role": "part",
+          "price": 4000,
+          "quantity": 1
+        }
+      ]
+    }
+  ]
+}

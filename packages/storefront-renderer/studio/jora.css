@@ -1,0 +1,54 @@
+[data-sf-presentation=jora]{
+    --brass:#be9858;
+    & .su-head {padding:10px 5vw;background:#541326;color:#fff7e8}
+    & .su-head .su-brand {font-family:var(--sf-heading-font);font-weight:400;letter-spacing:.08em}
+    & .jo-occasions {display:flex;align-items:center;gap:35px;justify-content:safe center;overflow:auto;padding:6px 5vw;border-bottom:3px double var(--brass)}
+    & .jo-occasions button {flex:none;font-family:var(--sf-heading-font);font-size:18px}
+    & .jo-occasions button[aria-pressed=true]{border-bottom:2px solid var(--shop)}
+    & .jo-look {display:grid;grid-template-columns:minmax(0,1.35fr) minmax(375px,1fr);max-width:1740px;margin:auto;gap:4vw;padding:32px 5vw 70px}
+    & .jo-portrait {position:sticky;top:24px;align-self:start;background:#541326;color:white}
+    & .jo-portrait picture {height:clamp(480px,75vh,960px)}
+    & .jo-look[data-portrait=false] .jo-portrait picture{height:50vh}
+    & .jo-portrait>div {position:absolute;inset:auto 0 0;padding:80px 4vw 3vw;background:linear-gradient(transparent,#380518e6)}
+    & .jo-portrait h1 {font-size:clamp(45px,5.4vw,96px);color:white;font-weight:400}
+    & .jo-look small {font-size:11px;letter-spacing:.14em}
+    & .jo-compose header,.jo-line {display:flex;align-items:center;justify-content:space-between;gap:10px}
+    & .jo-compose header {padding:10px 0 20px;border-bottom:3px double var(--brass)}
+    & .jo-compose header span {font:clamp(26px,2.4vw,40px) var(--sf-heading-font);color:var(--shop)}
+    & .jo-piece {padding:3px 0 12px;border-bottom:var(--line)}
+    & .jo-piece h3 {margin-right:auto;font-size:21px;font-weight:400}
+    & .jo-line {min-height:44px;font-size:13px}
+    & .jo-line>a {text-decoration:underline}
+    & .jo-line select {max-width:40%}
+    & .jo-strip {display:flex;overflow:auto;gap:8px;margin-bottom:6px;scroll-snap-type:x mandatory}
+    & .jo-strip button {display:flex;flex:1 0 min(46%,185px);text-align:left;align-items:center;gap:10px;padding:5px;border:var(--line);font-weight:600;scroll-snap-align:start;font-size:14px}
+    & .jo-strip button[aria-pressed=true]{border-color:var(--shop);background:#f7ecde}
+    & .jo-strip picture {width:clamp(53px,5vw,86px);aspect-ratio:1;flex:none}
+    & .jo-strip b {display:block;color:var(--shop)}
+    & .jo-total {padding:15px 0;border-top:3px double var(--brass);background:var(--paper)}
+    & .jo-total strong {display:block;font-size:20px}
+    & .jo-total .su-buy {width:56%;font-size:16px}
+    & .jo-compare {display:grid;grid-template-columns:1fr 1fr;gap:14px}
+    & .su-workspace {display:block}
+    & .su-tile picture {aspect-ratio:4/5}
+    & .su-tile h3 {font:normal 25px var(--sf-heading-font)}
+    & .su-footer {border-top:6px double var(--brass)}
+    & .su-order {border-bottom:4px double var(--brass)}
+    & .su-detail-layout {grid-template-columns:1fr 1fr}
+    & .sf-checkout-page h2 {font-family:var(--sf-heading-font)}
+    @media(max-width:800px){
+        & .jo-look {display:block;padding:0 0 100px}
+        & .jo-portrait {position:relative;top:auto}
+        & .jo-portrait picture {height:45svh}
+        & .jo-compose {padding:10px var(--edge)}
+        & .jo-piece {scroll-margin-bottom:145px}
+        & .jo-piece select {font-size:16px}
+        & .jo-portrait>div {padding-bottom:24px}
+        & .jo-line {flex-wrap:wrap}
+        & .jo-occasions {gap:24px}
+        & .jo-total[data-tray=true]{position:fixed;inset:auto 0 0;z-index:44;padding:6px var(--edge) max(8px,env(safe-area-inset-bottom));max-height:50svh;overflow:auto}
+        & .jo-strip button {flex-basis:64%}
+        & .su-detail-layout {grid-template-columns:1fr}
+        & .jo-compose header small {letter-spacing:.05em}
+    }
+}

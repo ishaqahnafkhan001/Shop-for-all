@@ -20,6 +20,7 @@ test.before(async () => {
         plugins: [{ name: 'first-render', resolveId(id) {
             if (id.startsWith('virtual:')) return id;
             if (['next/headers', 'next/navigation', 'next/server', 'react-hot-toast'].includes(id)) return `virtual:${id}`;
+            if (id.endsWith('/storefront/StudioBridge')) return 'virtual:studio-bridge';
             if (id.includes('/context/CartContext')) return 'virtual:cart';
             if (id.includes('/storefront/Navbar')) return 'virtual:navbar';
             if (id.includes('/storefront/StorefrontFooter')) return 'virtual:footer';
@@ -45,6 +46,7 @@ test.before(async () => {
             if (id === 'virtual:next/headers') return `let host = '', path = '/'; export const setHost = value => {host = value}; export const setPath = value => {path = value}; export const headers = async () => new Map([['host',host], ['x-storefront-pathname',path]]);`;
             if (id === 'virtual:next/server') return `export const NextResponse = { next: options => ({options}), rewrite: (url, options) => ({url: String(url), options}) };`;
             if (id === 'virtual:next/navigation') return `export const notFound = () => {throw new Error('NOT_FOUND')}; export const redirect = url => {throw new Error('REDIRECT:' + url)};`;
+            if (id === 'virtual:studio-bridge') return 'export default function StudioBridge({children}) {return children}';
             if (id === 'virtual:cart') return `export const CartProvider = ({children}) => children;`;
             if (id === 'virtual:consent') return `export default () => null;`;
             if (id === 'virtual:react-hot-toast') return `export const Toaster = () => null;`;

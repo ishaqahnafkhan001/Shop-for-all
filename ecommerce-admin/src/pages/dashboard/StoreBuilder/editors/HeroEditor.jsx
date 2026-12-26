@@ -1,4 +1,4 @@
-import { getThemeCapabilities } from '@scaleup/storefront-theme';
+import { getThemeCapabilities, isStudio } from '@scaleup/storefront-theme';
 import { ChevronDown, ChevronUp, Image, LayoutTemplate, Plus, Trash2, Upload } from 'lucide-react';
 import { MediaTools } from '../media/MediaTools.jsx';
 import { useState } from 'react';
@@ -83,11 +83,11 @@ function SlideEditor({ start, theme, uploadingThemeImage, setThemeGroup, addHero
                     <BuilderTextarea label="Subtitle" data-field-path={path('subtitle')} value={slide.subtitle || ''} onChange={event => updateHeroSlide(selectedIndex, 'subtitle', event.target.value)} />
                     <BannerImage keyName="desktopImage" label="Banner image" slide={slide} path={path} index={selectedIndex}
                         uploading={uploadingThemeImage} upload={handleThemeImageUpload} update={updateHeroSlide} />
-                    <BuilderInput label="Primary button text" data-field-path={path('primaryCtaText')} value={slide.primaryCtaText || ''} onChange={event => updateHeroSlide(selectedIndex, 'primaryCtaText', event.target.value)} />
-                    <LinkPicker label="Primary button link" path={path('primaryCtaLink')} value={slide.primaryCtaLink || ''} onChange={url => updateHeroSlide(selectedIndex, 'primaryCtaLink', url)} optional />
+                    {theme.presentationVariant!=='single-product' && <><BuilderInput label="Primary button text" data-field-path={path('primaryCtaText')} value={slide.primaryCtaText || ''} onChange={event => updateHeroSlide(selectedIndex, 'primaryCtaText', event.target.value)} />
+                    <LinkPicker label="Primary button link" path={path('primaryCtaLink')} value={slide.primaryCtaLink || ''} onChange={url => updateHeroSlide(selectedIndex, 'primaryCtaLink', url)} optional /></>}
 
-                    <SettingsGroup title="Appearance" hint="Layout, height and shading for every slide">
-                        <BuilderSelect
+                    {!['nordic-living','single-product'].includes(theme.presentationVariant) && <SettingsGroup title="Appearance" hint="Layout, height and shading for every slide">
+                        {!isStudio(theme.presentationVariant) && <BuilderSelect
                             label="Hero layout" data-field-path="hero.variant"
                             value={theme.hero?.variant || 'fullBleed'}
                             onChange={event => setThemeGroup('hero', 'variant', event.target.value)}
@@ -95,7 +95,7 @@ function SlideEditor({ start, theme, uploadingThemeImage, setThemeGroup, addHero
                             help={capabilities.hero.merchantSelectable ? 'All layouts keep the same slides, text, and buttons.' : capabilities.hero.reason}
                         >
                             {heroVariantOptions.filter(option => capabilities.hero.allowed.includes(option.value)).map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-                        </BuilderSelect>
+                        </BuilderSelect>}
                         <BuilderSelect label="Hero height" data-field-path="hero.height" value={theme.hero?.height || 'Medium'} onChange={event => setThemeGroup('hero', 'height', event.target.value)}
                             disabled={!hasImage} help={hasImage ? 'Sets the minimum height for slides with an image.' : 'Add a slide image to adjust the height and overlay.'}>
                             <option>Compact</option><option>Medium</option><option>Tall</option>
@@ -110,7 +110,7 @@ function SlideEditor({ start, theme, uploadingThemeImage, setThemeGroup, addHero
                             onChange={event => setThemeGroup('hero', 'overlayOpacity', Math.min(80, Math.max(0, Number(event.target.value) || 0)))}
                             help="Shades images without fading text or buttons. Full Bleed and Centered use a gradient for readability. Use 0 for no overlay."
                         />
-                    </SettingsGroup>
+                    </SettingsGroup>}
 
                     <SettingsGroup title="Advanced settings" hint="Visibility, mobile image, offer and second button">
                         <BuilderToggle
@@ -119,15 +119,15 @@ function SlideEditor({ start, theme, uploadingThemeImage, setThemeGroup, addHero
                             checked={slide.enabled !== false}
                             onChange={event => updateHeroSlide(selectedIndex, 'enabled', event.target.checked)}
                         />
-                        <BannerImage keyName="mobileImage" label="Mobile image" slide={slide} path={path} index={selectedIndex}
-                            uploading={uploadingThemeImage} upload={handleThemeImageUpload} update={updateHeroSlide} />
+                        {theme.presentationVariant!=='nordic-living' && <BannerImage keyName="mobileImage" label="Mobile image" slide={slide} path={path} index={selectedIndex}
+                            uploading={uploadingThemeImage} upload={handleThemeImageUpload} update={updateHeroSlide} />}
                         <BuilderInput label="Badge text" data-field-path={path('badgeText')} value={slide.badgeText || ''} onChange={event => updateHeroSlide(selectedIndex, 'badgeText', event.target.value)} />
                         <BuilderInput label="Offer text" data-field-path={path('discountText')} value={slide.discountText || ''} onChange={event => updateHeroSlide(selectedIndex, 'discountText', event.target.value)} />
-                        <BuilderInput label="Secondary button text" data-field-path={path('secondaryCtaText')} value={slide.secondaryCtaText || ''} onChange={event => updateHeroSlide(selectedIndex, 'secondaryCtaText', event.target.value)} />
-                        <LinkPicker label="Secondary button link" path={path('secondaryCtaLink')} value={slide.secondaryCtaLink || ''} onChange={url => updateHeroSlide(selectedIndex, 'secondaryCtaLink', url)} optional />
+                        {theme.presentationVariant!=='single-product' && <><BuilderInput label="Secondary button text" data-field-path={path('secondaryCtaText')} value={slide.secondaryCtaText || ''} onChange={event => updateHeroSlide(selectedIndex, 'secondaryCtaText', event.target.value)} />
+                        <LinkPicker label="Secondary button link" path={path('secondaryCtaLink')} value={slide.secondaryCtaLink || ''} onChange={url => updateHeroSlide(selectedIndex, 'secondaryCtaLink', url)} optional /></>}
                     </SettingsGroup>
 
-                    {(slide.desktopImage || slide.mobileImage) && <details className="rounded-lg border border-slate-200 bg-white">
+                    {!['nordic-living','single-product'].includes(theme.presentationVariant) && (slide.desktopImage || slide.mobileImage) && <details className="rounded-lg border border-slate-200 bg-white">
                         <summary className="cursor-pointer px-3 py-3 text-sm font-black text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500">Advanced image positioning</summary>
                         <div className="grid gap-3 border-t border-slate-200 p-3 sm:grid-cols-2">
                             {[['desktopFocalPoint', 'Desktop'], ['mobileFocalPoint', 'Mobile']].map(([pointKey, label]) => (

@@ -1,4 +1,5 @@
 "use client";
+import { isStudio } from '@scaleup/storefront-theme';
 import React, { memo } from 'react';
 import { Link } from './Runtime.jsx';
 import { ProductCard } from '../reference/StorefrontProductCard.jsx';
@@ -8,6 +9,10 @@ import { getImageUrlFromValue, getProductImageAlt } from '../media.js';
 const RelatedProducts = memo(function RelatedProducts({ products, presentationVariant, productCard }) {
     if (!products?.length) return null;
 
+    if (isStudio(presentationVariant)) return <section className="su-related">
+        <h2>More from this shop</h2>
+        <div>{products.map((product,index)=><ProductCard key={product._id} {...{product,index,presentationVariant,productCard}} LinkComponent={Link}/>)}</div>
+    </section>;
     if (presentationVariant === 'atelier-editorial') return <section className="atelier-related">
         <h2>More from this shop</h2>
         <div className="atelier-related-grid">{products.map((product, index) => <ProductCard key={product._id} product={product} index={index} presentationVariant={presentationVariant} productCard={{ ...productCard, showQuickBuy: false, showWishlist: false }} LinkComponent={Link} />)}</div>

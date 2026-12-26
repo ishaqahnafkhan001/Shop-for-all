@@ -50,31 +50,36 @@ async function priceLines({ items, shopId, session, admission, checkDeadline = (
     validateCart(items);
     const catalog = await checkoutCatalog({ items, shopId, session, checkDeadline });
     const { byId, lines, saleContext } = catalog;
+    const selections = admission.checkPrintPolicy || items.some(item => item.selection !== undefined)
+        ? await require('./selections').resolveSelections({ shopId, session, items, admission }) : [];
     const checkSales = admission.scheduledSales && !admission.noScheduledSales?.(shopId, session);
     const promotionItems = [], orderItems = [], revisions = [];
     const demand = new Map();
     let subtotalPaisa = 0;
     for (const { item, index, id } of lines) {
         checkDeadline();
+        const selection = selections[index];
+        const unavailable = code => Object.assign(fault(code), selection ? { selectionIndex: index } : {});
         const product = byId.get(id);
-        if (!product || !product.isActive || product.status !== 'Published') throw fault('INVALID_CHECKOUT');
+        if (!product || !product.isActive || product.status !== 'Published') throw unavailable(selection ? 'PRODUCT_UNAVAILABLE' : 'INVALID_CHECKOUT');
         const variantId = item.variantId ?? item.selectedVariant?._id;
         if (!variantId) throw fault('INVALID_CHECKOUT');
         const matches = product.variants.filter(v => String(v._id) === String(variantId).toLowerCase());
         const variant = matches[0];
-        if (matches.length !== 1 || variant.isActive !== true || variant.status !== 'active') throw fault('INVALID_CHECKOUT');
-        if (!consistentBalance(variant)) throw fault('INVENTORY_REVIEW_REQUIRED');
+        if (matches.length !== 1 || variant.isActive !== true || variant.status !== 'active') throw unavailable(selection ? 'PRODUCT_UNAVAILABLE' : 'INVALID_CHECKOUT');
+        if (!consistentBalance(variant)) throw unavailable('INVENTORY_REVIEW_REQUIRED');
         if (variant.inventory?.trackQuantity === false || variant.inventory?.allowOversell === true ||
-            (variant.tax?.rate ?? 0) !== 0 || variant.tax?.taxCode) throw fault('PRODUCT_UNAVAILABLE');
+            (variant.tax?.rate ?? 0) !== 0 || variant.tax?.taxCode) throw unavailable('PRODUCT_UNAVAILABLE');
         const key = id + '/' + variant._id;
         const required = (demand.get(key) || 0) + item.quantity;
-        if (required > sellableStock(variant)) throw fault('OUT_OF_STOCK');
+        if (required > sellableStock(variant)) throw unavailable('OUT_OF_STOCK');
         demand.set(key, required);
         const winner = checkSales && await getScheduledSaleLinePrice({
             admission, saleContext, shopId, product, variant, session
         });
         const line = buildOrderLineItem({ product, variant, item, unitPriceOverride: winner?.unitPrice,
-            scheduledSale: winner?.scheduledSale || null });
+            scheduledSale: winner?.scheduledSale || null, customizationFee: selection?.fee });
+        if (selection) line.orderItem.selection = selection;
         if (!Number.isFinite(line.orderItem.buyingPrice)) throw fault('INVALID_CHECKOUT');
         subtotalPaisa = add(subtotalPaisa, line.subtotalPaisa);
         orderItems[index] = line.orderItem;
@@ -82,6 +87,7 @@ async function priceLines({ items, shopId, session, admission, checkDeadline = (
         // Inventory updates change stock independently of the customer's terms.
         revisions[index] = [parseTaka(variant.pricing?.price ?? variant.priceOverride ?? product.pricing.sellingPrice),
             product.pricing.discount ?? 0, variant.sku, variant.attributes?.map(({ name, value }) => [name, value]), winner?.scheduledSale || null];
+        if (selection) revisions[index].push(digest([selection]));
     }
     return { ...catalog, revisions, promotionItems, orderItems, subtotal: toTaka(subtotalPaisa) };
 }
@@ -125,6 +131,7 @@ async function agreement({ body, shopId, session, customer, address, deliveryRat
     const total = totalPaisa({ subtotal, discount, shipping });
     const pricing = { subtotal, shipping, discount, tax: 0, total: toTaka(total) };
     const lines = priced.map(item => ({
+        ...(item.selection ? { selection: require('../orderPrivacyService').publicSelection(item.selection) } : {}),
         productId: String(item.productId), variantId: String(item.variantId), quantity: item.quantity,
         title: item.title, attributes: item.attributes?.map(({ name, value }) => ({ name, value })),
         unitPaisa: parseTaka(item.price),
@@ -139,6 +146,12 @@ async function agreement({ body, shopId, session, customer, address, deliveryRat
         address.fullName, address.phone, address.addressLine, districtKey(address.city), deliveryRate,
         admission.pricingPolicy, revisions, promotionSnapshot, promo.expiresAt, summary]);
     const cutoffs = [Date.now() + MAX_AGE, +proofUntil];
+    for (const {selection} of priced) {
+        if (selection?.deliveryDate) {
+            const { windowStart } = require('@scaleup/storefront-theme/journeys');
+            cutoffs.push(windowStart({date:selection.deliveryDate, start:selection.deliveryStart}));
+        }
+    }
     for (const date of [deliveryRate.validUntil, promo.expiresAt, saleContext.nextStartAt, ...priced.map(l => l.scheduledSale?.endsAt)]) {
         if (date != null) cutoffs.push(+new Date(date));
     }

@@ -25,7 +25,7 @@ const {
 } = require('../services/sales/scheduledSaleService');
 const { hasFeature } = require('../services/shops/featureAccessService');
 const { getShopPlanAccess } = require('../services/billing/planAccessService');
-const { applyEffectiveStoreTheme } = require('../services/storeBuilder/effectiveThemeService');
+const { applyEffectiveStoreTheme, getChapterVisibility } = require('../services/storeBuilder/effectiveThemeService');
 const { buildPagination } = require('../utils/pagination');
 const { mergeCategoryDetails, normalizeCategoryKey, publicCategoryMetadata } = require('../services/categories/categoryService');
 const { normalizeSearchText, addComputedProductFields } = require('../services/products/productQueryService');
@@ -182,8 +182,15 @@ exports.getStorefrontBootstrap = async (req, res) => {
         if (pageSlug && (planAccess.storeBuilderAccess !== 'full' || !shop.theme?.customPages?.some(item => item.slug === pageSlug))) {
             return res.status(404).json({ error: 'Page not found.' });
         }
+        if (shop.theme?.presentationVariant === 'pitstop') {
+            const { vehicleId, assembly, fit } = req.query;
+            Object.assign(filters, { vehicleId, assembly, fit });
+        }
+        const chapterVisibility = shop.theme?.presentationVariant === 'chapter'
+            ? await getChapterVisibility(shop, planAccess) : undefined;
         const cacheKey = `storefront:bootstrap:${shopId}:${JSON.stringify({
             customPage: pageSlug,
+            chapterVisibility,
             mediaPolicy: 2,
             bannerSchedule: 2,
             revision: Number(shop.themeRevision || 0),
@@ -230,7 +237,7 @@ exports.getStorefrontBootstrap = async (req, res) => {
                     .sort({ createdAt: -1 })
                     .lean()
                 : Promise.resolve([]),
-            getStorefrontCatalogPage({ shopId, filters, page: currentPage, limit, now: bannerTime }),
+            getStorefrontCatalogPage({ shopId, filters, page: currentPage, limit, now: bannerTime, searchContext: { shop, planAccess } }),
             planAccess.features.scheduledSales ? nextStorefrontSaleBoundary(shopObjectId, bannerTime) : null,
             Product.distinct('category', {
                 shop_id: shopObjectId,
@@ -262,7 +269,7 @@ exports.getStorefrontBootstrap = async (req, res) => {
             return res.status(404).json({ error: "Shop details not found." });
         }
 
-        await applyEffectiveStoreTheme(shop, planAccess, { includePageContent: Boolean(pageSlug) });
+        await applyEffectiveStoreTheme(shop, planAccess, { includePageContent: Boolean(pageSlug), chapterVisibility });
         const customPage = pageSlug && shop.theme?.customPages?.find(item => item.slug === pageSlug);
         if (pageSlug && !customPage) return res.status(404).json({ error: 'Page not found.' });
         if (customPage) {
@@ -293,6 +300,12 @@ exports.getStorefrontBootstrap = async (req, res) => {
         const allReviewIds = [...new Set(Object.values(reviewIdsBySection).flat())];
         let sectionProducts = {};
         let sectionReviews = {};
+        if (shop.theme?.presentationVariant && isStudio(shop.theme.presentationVariant)) {
+            const ids = [...new Set([...pricedProducts.map(p => String(p._id)), ...studioProductIds(shop.theme)])];
+            const details = ids.length ? await Product.find({ _id: { $in: ids }, shop_id: shopObjectId,
+                isDeleted: false, isActive: true, status: 'Published' }).select(studioSelection).lean({virtuals:true}) : [];
+            sectionProducts.__studio = sanitizePublicProducts(await applyScheduledSalesToProducts({ shopId, products:details, now:bannerTime }));
+        }
 
         if (allManualProductIds.length > 0) {
             const manualProducts = await Product.aggregate([
@@ -385,11 +398,10 @@ exports.getStorefrontBootstrap = async (req, res) => {
                     counts: new Map(categoryCounts.map(item => [normalizeCategoryKey(item._id), Number(item.productCount || 0)]))
                 }),
                 collections,
-                pagination: buildPagination({
-                    total: totalProducts,
-                    page: currentPage,
-                    limit
-                })
+                pagination: {
+                    ...buildPagination({ total: totalProducts, page: currentPage, limit }),
+                    ...(catalog.pitstop && { pitstop: catalog.pitstop })
+                }
             }
         };
 
@@ -642,6 +654,8 @@ exports.getStorefrontSlugRedirect = async (req, res) => {
     }
 };
 
+const {isStudio, studioProductIds} = require('@scaleup/storefront-theme');
+const studioSelection = 'title slug category collections imageAltText coverMediaId images pricing variants averageRating numReviews entitlementMedia specifications features comments description videos';
 exports.getBatchProducts = async (req, res) => {
     try {
         const ids = String(req.query.ids || '')
@@ -660,7 +674,7 @@ exports.getBatchProducts = async (req, res) => {
             isActive: true,
             status: 'Published'
         })
-            .select('title slug category collections imageAltText coverMediaId images pricing variants averageRating numReviews entitlementMedia')
+            .select(studioSelection)
             .lean({ virtuals: true });
 
         const pricedProducts = await applyScheduledSalesToProducts({ shopId: req.tenantId, products });

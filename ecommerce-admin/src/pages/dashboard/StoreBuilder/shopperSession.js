@@ -69,6 +69,7 @@ export function shopperReducer(state, action) {
             const item = { ...product, selectedVariant: currentVariant, cartItemId, quantity: count, stock: displayStock,
                 cartPrice: displayFinalPrice, finalPrice: displayFinalPrice };
             const cart = old ? state.cart.map(row => row === old ? item : row) : [...state.cart, item];
+            if (action.stay) return { ...state, cart, message: 'Added to the test cart.' };
             return visit({ ...state, cart }, { page: buyNow ? 'checkout' : 'cart' });
         }
         case 'complete':

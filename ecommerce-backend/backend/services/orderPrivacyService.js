@@ -2,7 +2,12 @@ const { maskPhone } = require('../utils/phoneUtils');
 
 // Allowlist both the DB read and the response. Checkout also calls these
 // functions with hydrated, unprojected documents before saving a receipt.
+const SELECTION_FIELDS = [
+    'kind', 'groupId', 'recordId', 'role', 'name', 'roleName', 'vehicleId', 'vehicle',
+    'number', 'status', 'author', 'isbn', 'format', 'edition', 'fee', 'deliveryWindow'
+];
 const HISTORY_FIELDS = [
+    ...SELECTION_FIELDS.map(key => 'items.selection.' + key),
     '_id status createdAt updatedAt',
     'items.productId items.variantId items.title items.sku items.quantity items.price items.total',
     'items.attributes.name items.attributes.value',
@@ -36,7 +41,14 @@ const date = value => {
 };
 const list = value => Array.isArray(value) ? value : [];
 
+// No gift messages, private artwork, proof tokens or production keys on receipts.
+const publicSelection = selection => Object.fromEntries(SELECTION_FIELDS.flatMap(key => {
+    const value = selection?.[key];
+    return (key === 'fee' ? Number.isFinite(value) : typeof value === 'string') ? [[key, value]] : [];
+}));
+
 const orderItem = (item = {}) => ({
+    ...(item.selection?.kind ? { selection: publicSelection(item.selection) } : {}),
     productId: id(item.productId),
     variantId: id(item.variantId),
     title: text(item.title),
@@ -189,6 +201,6 @@ const sanitizeTrackedOrder = (order, returnRequest, returnEligibility) => {
 };
 
 module.exports = {
-    HISTORY_FIELDS, DETAIL_FIELDS, TRACKING_FIELDS, RETURN_FIELDS,
+    HISTORY_FIELDS, DETAIL_FIELDS, TRACKING_FIELDS, RETURN_FIELDS, publicSelection,
     sanitizeOrderForCustomer, sanitizeOrderDetailForCustomer, sanitizeOrdersForCustomer, sanitizeTrackedOrder
 };

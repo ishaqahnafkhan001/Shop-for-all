@@ -1,4 +1,10 @@
 // Pure resolution stages. Environment/tenant loading belongs in server adapters.
+const { isStudio, studioOptions } = require('./studio.cjs');
+function publicStudio(theme) {
+    const id = theme.presentationVariant;
+    if (isStudio(id)) theme.studio = { [id]: studioOptions(id, theme.studio?.[id]) };
+    else delete theme.studio;
+}
 const { fillMissingPolicyDefaults } = require('./policies.cjs');
 
 // Only project links out of the public copy. A subsequent upgrade must restore
@@ -24,6 +30,11 @@ module.exports = ({ normalizeTheme, mergeThemePatch, FALLBACK_THEME, cloneTheme,
     const getPublicThemeForPlan = (theme = {}, planAccess = {}) => {
         const publicTheme = { ...theme };
         delete publicTheme.savedSections;
+        publicStudio(publicTheme);
+        if (isStudio(theme.presentationVariant) && planAccess?.storeBuilderAccess !== 'full') {
+            delete publicTheme.presentationVariant;
+            delete publicTheme.studio;
+        }
         if (planAccess?.storeBuilderAccess === 'full') return publicTheme;
         delete publicTheme.customPages;
 
@@ -166,6 +177,7 @@ module.exports = ({ normalizeTheme, mergeThemePatch, FALLBACK_THEME, cloneTheme,
         // CSS and shared components select the viewport; resolution never reads window.
         theme = normalizeTheme(theme);
         // Opaque compatibility data is saved by editors, never exposed to public UI.
+        publicStudio(theme);
         delete theme.extensions;
         delete theme.savedSections;
         return theme;

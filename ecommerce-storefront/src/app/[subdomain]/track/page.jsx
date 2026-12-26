@@ -1,5 +1,6 @@
 "use client";
 
+import { SelectionLine } from '@scaleup/storefront-renderer/presentation/SelectionSummary';
 import { useReturnPreviews } from '@/hooks/useReturnPreviews';
 import React, { useMemo, useRef, useState } from 'react';
 import {
@@ -628,7 +629,7 @@ export default function TrackOrderPage({ params }) {
                                     {orderItems.map((item) => {
                                         const image = item.productId?.images?.[0];
                                         return (
-                                            <div key={getItemKey(item)} className="flex gap-3 rounded-2xl border border-slate-100 bg-slate-50 p-3">
+                                            <div key={item.selection ? [getItemKey(item), item.selection.groupId, item.selection.role].join(':') : getItemKey(item)} className="flex gap-3 rounded-2xl border border-slate-100 bg-slate-50 p-3">
                                                 <div className="h-16 w-16 flex-shrink-0 overflow-hidden rounded-xl bg-white">
                                                     <SafeProductImage
                                                         src={image}
@@ -641,6 +642,7 @@ export default function TrackOrderPage({ params }) {
                                                 </div>
                                                 <div className="min-w-0 flex-1">
                                                     <p className="line-clamp-2 font-black text-slate-950">{item.title}</p>
+                                                    <SelectionLine item={item} items={orderItems}/>
                                                     <p className="mt-1 text-xs text-slate-500">
                                                         Qty {item.quantity} · {item.sku || 'No SKU'}
                                                     </p>

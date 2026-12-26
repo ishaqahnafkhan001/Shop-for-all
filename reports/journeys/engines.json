@@ -1,0 +1,6713 @@
+[
+  {
+    "theme": "forma",
+    "engine": "chromium",
+    "width": 1440,
+    "checks": [
+      "home 1440",
+      "width audit 1440",
+      "signature 1440",
+      "cart persistence 1440",
+      "OTP order tracking 1440",
+      "COD, shipping and inventory 1440",
+      "discovery 1440",
+      "collection and category 1440",
+      "product page cart operations 1440",
+      "Builder canvas 1440"
+    ],
+    "order": {
+      "width": 1440,
+      "total": 2760,
+      "delivery": 80,
+      "verifiedStock": true,
+      "merchantView": true,
+      "inventory": [
+        {
+          "sku": "forma-0-0",
+          "before": 26,
+          "after": 24,
+          "ordered": 2
+        }
+      ],
+      "storedTotal": 2760,
+      "customerTotal": 2760,
+      "trackingVerified": true,
+      "groupCount": 2,
+      "submitInput": "keyboard",
+      "lines": [
+        {
+          "sku": "forma-0-0",
+          "role": "design",
+          "price": 1380,
+          "quantity": 1
+        },
+        {
+          "sku": "forma-0-0",
+          "role": "design",
+          "price": 1300,
+          "quantity": 1
+        }
+      ]
+    },
+    "responsive": [
+      {
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": [],
+        "columns": 4
+      },
+      {
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": [],
+        "columns": 4
+      },
+      {
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": [],
+        "columns": 4
+      },
+      {
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": [],
+        "columns": 3
+      },
+      {
+        "view": "cart",
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      }
+    ]
+  },
+  {
+    "theme": "forma",
+    "engine": "firefox",
+    "width": 1440,
+    "checks": [
+      "home 1440",
+      "width audit 1440",
+      "signature 1440",
+      "cart persistence 1440",
+      "OTP order tracking 1440",
+      "COD, shipping and inventory 1440",
+      "discovery 1440",
+      "collection and category 1440",
+      "product page cart operations 1440",
+      "Builder canvas 1440"
+    ],
+    "order": {
+      "width": 1440,
+      "total": 2760,
+      "delivery": 80,
+      "verifiedStock": true,
+      "merchantView": true,
+      "inventory": [
+        {
+          "sku": "forma-0-0",
+          "before": 26,
+          "after": 24,
+          "ordered": 2
+        }
+      ],
+      "storedTotal": 2760,
+      "customerTotal": 2760,
+      "trackingVerified": true,
+      "groupCount": 2,
+      "submitInput": "keyboard",
+      "lines": [
+        {
+          "sku": "forma-0-0",
+          "role": "design",
+          "price": 1380,
+          "quantity": 1
+        },
+        {
+          "sku": "forma-0-0",
+          "role": "design",
+          "price": 1300,
+          "quantity": 1
+        }
+      ]
+    },
+    "responsive": [
+      {
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": [],
+        "columns": 4
+      },
+      {
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": [],
+        "columns": 4
+      },
+      {
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": [],
+        "columns": 4
+      },
+      {
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": [],
+        "columns": 3
+      },
+      {
+        "view": "cart",
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      }
+    ]
+  },
+  {
+    "theme": "forma",
+    "engine": "webkit",
+    "width": 1440,
+    "checks": [
+      "home 1440",
+      "width audit 1440",
+      "signature 1440",
+      "cart persistence 1440",
+      "OTP order tracking 1440",
+      "COD, shipping and inventory 1440",
+      "discovery 1440",
+      "collection and category 1440",
+      "product page cart operations 1440",
+      "Builder canvas 1440"
+    ],
+    "order": {
+      "width": 1440,
+      "total": 2760,
+      "delivery": 80,
+      "verifiedStock": true,
+      "merchantView": true,
+      "inventory": [
+        {
+          "sku": "forma-0-0",
+          "before": 26,
+          "after": 24,
+          "ordered": 2
+        }
+      ],
+      "storedTotal": 2760,
+      "customerTotal": 2760,
+      "trackingVerified": true,
+      "groupCount": 2,
+      "submitInput": "keyboard",
+      "lines": [
+        {
+          "sku": "forma-0-0",
+          "role": "design",
+          "price": 1380,
+          "quantity": 1
+        },
+        {
+          "sku": "forma-0-0",
+          "role": "design",
+          "price": 1300,
+          "quantity": 1
+        }
+      ]
+    },
+    "responsive": [
+      {
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": [],
+        "columns": 4
+      },
+      {
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": [],
+        "columns": 4
+      },
+      {
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": [],
+        "columns": 4
+      },
+      {
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": [],
+        "columns": 3
+      },
+      {
+        "view": "cart",
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      }
+    ]
+  },
+  {
+    "theme": "forma",
+    "engine": "chromium",
+    "width": 390,
+    "checks": [
+      "home 390",
+      "width audit 390",
+      "signature 390",
+      "cart persistence 390",
+      "OTP order tracking 390",
+      "COD, shipping and inventory 390",
+      "discovery 390",
+      "collection and category 390",
+      "product page cart operations 390",
+      "Builder canvas 390"
+    ],
+    "order": {
+      "width": 390,
+      "total": 2760,
+      "delivery": 80,
+      "verifiedStock": true,
+      "merchantView": true,
+      "inventory": [
+        {
+          "sku": "forma-0-0",
+          "before": 24,
+          "after": 22,
+          "ordered": 2
+        }
+      ],
+      "storedTotal": 2760,
+      "customerTotal": 2760,
+      "trackingVerified": true,
+      "groupCount": 2,
+      "submitInput": "touch",
+      "lines": [
+        {
+          "sku": "forma-0-0",
+          "role": "design",
+          "price": 1380,
+          "quantity": 1
+        },
+        {
+          "sku": "forma-0-0",
+          "role": "design",
+          "price": 1300,
+          "quantity": 1
+        }
+      ]
+    },
+    "responsive": [
+      {
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": [],
+        "columns": 2
+      },
+      {
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": [],
+        "columns": 2
+      },
+      {
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": [],
+        "columns": 2
+      },
+      {
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": [],
+        "columns": 2
+      },
+      {
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": [],
+        "columns": 3
+      },
+      {
+        "view": "cart",
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": []
+      }
+    ]
+  },
+  {
+    "theme": "forma",
+    "engine": "firefox",
+    "width": 390,
+    "checks": [
+      "home 390",
+      "width audit 390",
+      "signature 390",
+      "cart persistence 390",
+      "OTP order tracking 390",
+      "COD, shipping and inventory 390",
+      "discovery 390",
+      "collection and category 390",
+      "product page cart operations 390",
+      "Builder canvas 390"
+    ],
+    "order": {
+      "width": 390,
+      "total": 2760,
+      "delivery": 80,
+      "verifiedStock": true,
+      "merchantView": true,
+      "inventory": [
+        {
+          "sku": "forma-0-0",
+          "before": 24,
+          "after": 22,
+          "ordered": 2
+        }
+      ],
+      "storedTotal": 2760,
+      "customerTotal": 2760,
+      "trackingVerified": true,
+      "groupCount": 2,
+      "submitInput": "touch",
+      "lines": [
+        {
+          "sku": "forma-0-0",
+          "role": "design",
+          "price": 1380,
+          "quantity": 1
+        },
+        {
+          "sku": "forma-0-0",
+          "role": "design",
+          "price": 1300,
+          "quantity": 1
+        }
+      ]
+    },
+    "responsive": [
+      {
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": [],
+        "columns": 2
+      },
+      {
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": [],
+        "columns": 2
+      },
+      {
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": [],
+        "columns": 2
+      },
+      {
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": [],
+        "columns": 2
+      },
+      {
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": [],
+        "columns": 3
+      },
+      {
+        "view": "cart",
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": []
+      }
+    ]
+  },
+  {
+    "theme": "forma",
+    "engine": "webkit",
+    "width": 390,
+    "checks": [
+      "home 390",
+      "width audit 390",
+      "signature 390",
+      "cart persistence 390",
+      "OTP order tracking 390",
+      "COD, shipping and inventory 390",
+      "discovery 390",
+      "collection and category 390",
+      "product page cart operations 390",
+      "Builder canvas 390"
+    ],
+    "order": {
+      "width": 390,
+      "total": 2760,
+      "delivery": 80,
+      "verifiedStock": true,
+      "merchantView": true,
+      "inventory": [
+        {
+          "sku": "forma-0-0",
+          "before": 24,
+          "after": 22,
+          "ordered": 2
+        }
+      ],
+      "storedTotal": 2760,
+      "customerTotal": 2760,
+      "trackingVerified": true,
+      "groupCount": 2,
+      "submitInput": "touch",
+      "lines": [
+        {
+          "sku": "forma-0-0",
+          "role": "design",
+          "price": 1380,
+          "quantity": 1
+        },
+        {
+          "sku": "forma-0-0",
+          "role": "design",
+          "price": 1300,
+          "quantity": 1
+        }
+      ]
+    },
+    "responsive": [
+      {
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": [],
+        "columns": 2
+      },
+      {
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": [],
+        "columns": 2
+      },
+      {
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": [],
+        "columns": 2
+      },
+      {
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": [],
+        "columns": 2
+      },
+      {
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": [],
+        "columns": 3
+      },
+      {
+        "view": "cart",
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": []
+      }
+    ]
+  },
+  {
+    "theme": "chapter",
+    "engine": "chromium",
+    "width": 1440,
+    "checks": [
+      "home 1440",
+      "width audit 1440",
+      "signature 1440",
+      "cart persistence 1440",
+      "OTP order tracking 1440",
+      "COD, shipping and inventory 1440",
+      "discovery 1440",
+      "collection and category 1440",
+      "product page cart operations 1440",
+      "Builder canvas 1440"
+    ],
+    "order": {
+      "width": 1440,
+      "total": 680,
+      "delivery": 80,
+      "verifiedStock": true,
+      "merchantView": true,
+      "inventory": [
+        {
+          "sku": "chapter-0-1",
+          "before": 26,
+          "after": 25,
+          "ordered": 1
+        }
+      ],
+      "storedTotal": 680,
+      "customerTotal": 680,
+      "trackingVerified": true,
+      "groupCount": 1,
+      "submitInput": "keyboard",
+      "lines": [
+        {
+          "sku": "chapter-0-1",
+          "role": "book",
+          "price": 600,
+          "quantity": 1
+        }
+      ]
+    },
+    "responsive": [
+      {
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": [],
+        "columns": 4
+      },
+      {
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": [],
+        "columns": 4
+      },
+      {
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": [],
+        "columns": 4
+      },
+      {
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": [],
+        "columns": 3
+      },
+      {
+        "view": "cart",
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      }
+    ]
+  },
+  {
+    "theme": "chapter",
+    "engine": "firefox",
+    "width": 1440,
+    "checks": [
+      "home 1440",
+      "width audit 1440",
+      "signature 1440",
+      "cart persistence 1440",
+      "OTP order tracking 1440",
+      "COD, shipping and inventory 1440",
+      "discovery 1440",
+      "collection and category 1440",
+      "product page cart operations 1440",
+      "Builder canvas 1440"
+    ],
+    "order": {
+      "width": 1440,
+      "total": 680,
+      "delivery": 80,
+      "verifiedStock": true,
+      "merchantView": true,
+      "inventory": [
+        {
+          "sku": "chapter-0-1",
+          "before": 26,
+          "after": 25,
+          "ordered": 1
+        }
+      ],
+      "storedTotal": 680,
+      "customerTotal": 680,
+      "trackingVerified": true,
+      "groupCount": 1,
+      "submitInput": "keyboard",
+      "lines": [
+        {
+          "sku": "chapter-0-1",
+          "role": "book",
+          "price": 600,
+          "quantity": 1
+        }
+      ]
+    },
+    "responsive": [
+      {
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": [],
+        "columns": 4
+      },
+      {
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": [],
+        "columns": 4
+      },
+      {
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": [],
+        "columns": 4
+      },
+      {
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": [],
+        "columns": 3
+      },
+      {
+        "view": "cart",
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      }
+    ]
+  },
+  {
+    "theme": "chapter",
+    "engine": "webkit",
+    "width": 1440,
+    "checks": [
+      "home 1440",
+      "width audit 1440",
+      "signature 1440",
+      "cart persistence 1440",
+      "OTP order tracking 1440",
+      "COD, shipping and inventory 1440",
+      "discovery 1440",
+      "collection and category 1440",
+      "product page cart operations 1440",
+      "Builder canvas 1440"
+    ],
+    "order": {
+      "width": 1440,
+      "total": 680,
+      "delivery": 80,
+      "verifiedStock": true,
+      "merchantView": true,
+      "inventory": [
+        {
+          "sku": "chapter-0-1",
+          "before": 26,
+          "after": 25,
+          "ordered": 1
+        }
+      ],
+      "storedTotal": 680,
+      "customerTotal": 680,
+      "trackingVerified": true,
+      "groupCount": 1,
+      "submitInput": "keyboard",
+      "lines": [
+        {
+          "sku": "chapter-0-1",
+          "role": "book",
+          "price": 600,
+          "quantity": 1
+        }
+      ]
+    },
+    "responsive": [
+      {
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": [],
+        "columns": 4
+      },
+      {
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": [],
+        "columns": 4
+      },
+      {
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": [],
+        "columns": 4
+      },
+      {
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": [],
+        "columns": 3
+      },
+      {
+        "view": "cart",
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      }
+    ]
+  },
+  {
+    "theme": "chapter",
+    "engine": "chromium",
+    "width": 390,
+    "checks": [
+      "home 390",
+      "width audit 390",
+      "signature 390",
+      "cart persistence 390",
+      "OTP order tracking 390",
+      "COD, shipping and inventory 390",
+      "discovery 390",
+      "collection and category 390",
+      "product page cart operations 390",
+      "Builder canvas 390"
+    ],
+    "order": {
+      "width": 390,
+      "total": 680,
+      "delivery": 80,
+      "verifiedStock": true,
+      "merchantView": true,
+      "inventory": [
+        {
+          "sku": "chapter-0-1",
+          "before": 25,
+          "after": 24,
+          "ordered": 1
+        }
+      ],
+      "storedTotal": 680,
+      "customerTotal": 680,
+      "trackingVerified": true,
+      "groupCount": 1,
+      "submitInput": "touch",
+      "lines": [
+        {
+          "sku": "chapter-0-1",
+          "role": "book",
+          "price": 600,
+          "quantity": 1
+        }
+      ]
+    },
+    "responsive": [
+      {
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": [],
+        "columns": 2
+      },
+      {
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": [],
+        "columns": 2
+      },
+      {
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": [],
+        "columns": 2
+      },
+      {
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": [],
+        "columns": 2
+      },
+      {
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": [],
+        "columns": 3
+      },
+      {
+        "view": "cart",
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": []
+      }
+    ]
+  },
+  {
+    "theme": "chapter",
+    "engine": "firefox",
+    "width": 390,
+    "checks": [
+      "home 390",
+      "width audit 390",
+      "signature 390",
+      "cart persistence 390",
+      "OTP order tracking 390",
+      "COD, shipping and inventory 390",
+      "discovery 390",
+      "collection and category 390",
+      "product page cart operations 390",
+      "Builder canvas 390"
+    ],
+    "order": {
+      "width": 390,
+      "total": 680,
+      "delivery": 80,
+      "verifiedStock": true,
+      "merchantView": true,
+      "inventory": [
+        {
+          "sku": "chapter-0-1",
+          "before": 25,
+          "after": 24,
+          "ordered": 1
+        }
+      ],
+      "storedTotal": 680,
+      "customerTotal": 680,
+      "trackingVerified": true,
+      "groupCount": 1,
+      "submitInput": "touch",
+      "lines": [
+        {
+          "sku": "chapter-0-1",
+          "role": "book",
+          "price": 600,
+          "quantity": 1
+        }
+      ]
+    },
+    "responsive": [
+      {
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": [],
+        "columns": 2
+      },
+      {
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": [],
+        "columns": 2
+      },
+      {
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": [],
+        "columns": 2
+      },
+      {
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": [],
+        "columns": 2
+      },
+      {
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": [],
+        "columns": 3
+      },
+      {
+        "view": "cart",
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": []
+      }
+    ]
+  },
+  {
+    "theme": "chapter",
+    "engine": "webkit",
+    "width": 390,
+    "checks": [
+      "home 390",
+      "width audit 390",
+      "signature 390",
+      "cart persistence 390",
+      "OTP order tracking 390",
+      "COD, shipping and inventory 390",
+      "discovery 390",
+      "collection and category 390",
+      "product page cart operations 390",
+      "Builder canvas 390"
+    ],
+    "order": {
+      "width": 390,
+      "total": 680,
+      "delivery": 80,
+      "verifiedStock": true,
+      "merchantView": true,
+      "inventory": [
+        {
+          "sku": "chapter-0-1",
+          "before": 25,
+          "after": 24,
+          "ordered": 1
+        }
+      ],
+      "storedTotal": 680,
+      "customerTotal": 680,
+      "trackingVerified": true,
+      "groupCount": 1,
+      "submitInput": "touch",
+      "lines": [
+        {
+          "sku": "chapter-0-1",
+          "role": "book",
+          "price": 600,
+          "quantity": 1
+        }
+      ]
+    },
+    "responsive": [
+      {
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": [],
+        "columns": 2
+      },
+      {
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": [],
+        "columns": 2
+      },
+      {
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": [],
+        "columns": 2
+      },
+      {
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": [],
+        "columns": 2
+      },
+      {
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": [],
+        "columns": 3
+      },
+      {
+        "view": "cart",
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": []
+      }
+    ]
+  },
+  {
+    "theme": "boxly",
+    "engine": "chromium",
+    "width": 1440,
+    "checks": [
+      "home 1440",
+      "width audit 1440",
+      "signature 1440",
+      "cart persistence 1440",
+      "OTP order tracking 1440",
+      "COD, shipping and inventory 1440",
+      "discovery 1440",
+      "collection and category 1440",
+      "product page cart operations 1440",
+      "Builder canvas 1440"
+    ],
+    "order": {
+      "width": 1440,
+      "total": 2820,
+      "delivery": 80,
+      "verifiedStock": true,
+      "merchantView": true,
+      "inventory": [
+        {
+          "sku": "boxly-6-0",
+          "before": 32,
+          "after": 30,
+          "ordered": 2
+        },
+        {
+          "sku": "boxly-4-0",
+          "before": 30,
+          "after": 28,
+          "ordered": 2
+        },
+        {
+          "sku": "boxly-2-0",
+          "before": 28,
+          "after": 26,
+          "ordered": 2
+        },
+        {
+          "sku": "boxly-1-0",
+          "before": 27,
+          "after": 25,
+          "ordered": 2
+        },
+        {
+          "sku": "boxly-0-0",
+          "before": 26,
+          "after": 24,
+          "ordered": 2
+        }
+      ],
+      "storedTotal": 2820,
+      "customerTotal": 2820,
+      "trackingVerified": true,
+      "groupCount": 2,
+      "submitInput": "keyboard",
+      "lines": [
+        {
+          "sku": "boxly-0-0",
+          "role": "box",
+          "price": 250,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-6-0",
+          "role": "wrap",
+          "price": 80,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-1-0",
+          "role": "gift",
+          "price": 360,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-2-0",
+          "role": "gift",
+          "price": 360,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-4-0",
+          "role": "gift",
+          "price": 320,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-0-0",
+          "role": "box",
+          "price": 250,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-6-0",
+          "role": "wrap",
+          "price": 80,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-1-0",
+          "role": "gift",
+          "price": 360,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-2-0",
+          "role": "gift",
+          "price": 360,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-4-0",
+          "role": "gift",
+          "price": 320,
+          "quantity": 1
+        }
+      ]
+    },
+    "responsive": [
+      {
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": [],
+        "columns": 4
+      },
+      {
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": [],
+        "columns": 4
+      },
+      {
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": [],
+        "columns": 4
+      },
+      {
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": [],
+        "columns": 3
+      },
+      {
+        "view": "cart",
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      }
+    ]
+  },
+  {
+    "theme": "boxly",
+    "engine": "firefox",
+    "width": 1440,
+    "checks": [
+      "home 1440",
+      "width audit 1440",
+      "signature 1440",
+      "cart persistence 1440",
+      "OTP order tracking 1440",
+      "COD, shipping and inventory 1440",
+      "discovery 1440",
+      "collection and category 1440",
+      "product page cart operations 1440",
+      "Builder canvas 1440"
+    ],
+    "order": {
+      "width": 1440,
+      "total": 2820,
+      "delivery": 80,
+      "verifiedStock": true,
+      "merchantView": true,
+      "inventory": [
+        {
+          "sku": "boxly-6-0",
+          "before": 32,
+          "after": 30,
+          "ordered": 2
+        },
+        {
+          "sku": "boxly-4-0",
+          "before": 30,
+          "after": 28,
+          "ordered": 2
+        },
+        {
+          "sku": "boxly-2-0",
+          "before": 28,
+          "after": 26,
+          "ordered": 2
+        },
+        {
+          "sku": "boxly-1-0",
+          "before": 27,
+          "after": 25,
+          "ordered": 2
+        },
+        {
+          "sku": "boxly-0-0",
+          "before": 26,
+          "after": 24,
+          "ordered": 2
+        }
+      ],
+      "storedTotal": 2820,
+      "customerTotal": 2820,
+      "trackingVerified": true,
+      "groupCount": 2,
+      "submitInput": "keyboard",
+      "lines": [
+        {
+          "sku": "boxly-0-0",
+          "role": "box",
+          "price": 250,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-6-0",
+          "role": "wrap",
+          "price": 80,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-1-0",
+          "role": "gift",
+          "price": 360,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-2-0",
+          "role": "gift",
+          "price": 360,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-4-0",
+          "role": "gift",
+          "price": 320,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-0-0",
+          "role": "box",
+          "price": 250,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-6-0",
+          "role": "wrap",
+          "price": 80,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-1-0",
+          "role": "gift",
+          "price": 360,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-2-0",
+          "role": "gift",
+          "price": 360,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-4-0",
+          "role": "gift",
+          "price": 320,
+          "quantity": 1
+        }
+      ]
+    },
+    "responsive": [
+      {
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": [],
+        "columns": 4
+      },
+      {
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": [],
+        "columns": 4
+      },
+      {
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": [],
+        "columns": 4
+      },
+      {
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": [],
+        "columns": 3
+      },
+      {
+        "view": "cart",
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      }
+    ]
+  },
+  {
+    "theme": "boxly",
+    "engine": "webkit",
+    "width": 1440,
+    "checks": [
+      "home 1440",
+      "width audit 1440",
+      "signature 1440",
+      "cart persistence 1440",
+      "OTP order tracking 1440",
+      "COD, shipping and inventory 1440",
+      "discovery 1440",
+      "collection and category 1440",
+      "product page cart operations 1440",
+      "Builder canvas 1440"
+    ],
+    "order": {
+      "width": 1440,
+      "total": 2820,
+      "delivery": 80,
+      "verifiedStock": true,
+      "merchantView": true,
+      "inventory": [
+        {
+          "sku": "boxly-6-0",
+          "before": 32,
+          "after": 30,
+          "ordered": 2
+        },
+        {
+          "sku": "boxly-4-0",
+          "before": 30,
+          "after": 28,
+          "ordered": 2
+        },
+        {
+          "sku": "boxly-2-0",
+          "before": 28,
+          "after": 26,
+          "ordered": 2
+        },
+        {
+          "sku": "boxly-1-0",
+          "before": 27,
+          "after": 25,
+          "ordered": 2
+        },
+        {
+          "sku": "boxly-0-0",
+          "before": 26,
+          "after": 24,
+          "ordered": 2
+        }
+      ],
+      "storedTotal": 2820,
+      "customerTotal": 2820,
+      "trackingVerified": true,
+      "groupCount": 2,
+      "submitInput": "keyboard",
+      "lines": [
+        {
+          "sku": "boxly-0-0",
+          "role": "box",
+          "price": 250,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-6-0",
+          "role": "wrap",
+          "price": 80,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-1-0",
+          "role": "gift",
+          "price": 360,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-2-0",
+          "role": "gift",
+          "price": 360,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-4-0",
+          "role": "gift",
+          "price": 320,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-0-0",
+          "role": "box",
+          "price": 250,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-6-0",
+          "role": "wrap",
+          "price": 80,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-1-0",
+          "role": "gift",
+          "price": 360,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-2-0",
+          "role": "gift",
+          "price": 360,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-4-0",
+          "role": "gift",
+          "price": 320,
+          "quantity": 1
+        }
+      ]
+    },
+    "responsive": [
+      {
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": [],
+        "columns": 4
+      },
+      {
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": [],
+        "columns": 4
+      },
+      {
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": [],
+        "columns": 4
+      },
+      {
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": [],
+        "columns": 3
+      },
+      {
+        "view": "cart",
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      }
+    ]
+  },
+  {
+    "theme": "boxly",
+    "engine": "chromium",
+    "width": 390,
+    "checks": [
+      "home 390",
+      "width audit 390",
+      "signature 390",
+      "cart persistence 390",
+      "OTP order tracking 390",
+      "COD, shipping and inventory 390",
+      "discovery 390",
+      "collection and category 390",
+      "product page cart operations 390",
+      "Builder canvas 390"
+    ],
+    "order": {
+      "width": 390,
+      "total": 2820,
+      "delivery": 80,
+      "verifiedStock": true,
+      "merchantView": true,
+      "inventory": [
+        {
+          "sku": "boxly-6-0",
+          "before": 30,
+          "after": 28,
+          "ordered": 2
+        },
+        {
+          "sku": "boxly-4-0",
+          "before": 28,
+          "after": 26,
+          "ordered": 2
+        },
+        {
+          "sku": "boxly-2-0",
+          "before": 26,
+          "after": 24,
+          "ordered": 2
+        },
+        {
+          "sku": "boxly-1-0",
+          "before": 25,
+          "after": 23,
+          "ordered": 2
+        },
+        {
+          "sku": "boxly-0-0",
+          "before": 24,
+          "after": 22,
+          "ordered": 2
+        }
+      ],
+      "storedTotal": 2820,
+      "customerTotal": 2820,
+      "trackingVerified": true,
+      "groupCount": 2,
+      "submitInput": "touch",
+      "lines": [
+        {
+          "sku": "boxly-0-0",
+          "role": "box",
+          "price": 250,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-6-0",
+          "role": "wrap",
+          "price": 80,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-1-0",
+          "role": "gift",
+          "price": 360,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-2-0",
+          "role": "gift",
+          "price": 360,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-4-0",
+          "role": "gift",
+          "price": 320,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-0-0",
+          "role": "box",
+          "price": 250,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-6-0",
+          "role": "wrap",
+          "price": 80,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-1-0",
+          "role": "gift",
+          "price": 360,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-2-0",
+          "role": "gift",
+          "price": 360,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-4-0",
+          "role": "gift",
+          "price": 320,
+          "quantity": 1
+        }
+      ]
+    },
+    "responsive": [
+      {
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": [],
+        "columns": 2
+      },
+      {
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": [],
+        "columns": 2
+      },
+      {
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": [],
+        "columns": 2
+      },
+      {
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": [],
+        "columns": 2
+      },
+      {
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": [],
+        "columns": 3
+      },
+      {
+        "view": "cart",
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": []
+      }
+    ]
+  },
+  {
+    "theme": "boxly",
+    "engine": "firefox",
+    "width": 390,
+    "checks": [
+      "home 390",
+      "width audit 390",
+      "signature 390",
+      "cart persistence 390",
+      "OTP order tracking 390",
+      "COD, shipping and inventory 390",
+      "discovery 390",
+      "collection and category 390",
+      "product page cart operations 390",
+      "Builder canvas 390"
+    ],
+    "order": {
+      "width": 390,
+      "total": 2820,
+      "delivery": 80,
+      "verifiedStock": true,
+      "merchantView": true,
+      "inventory": [
+        {
+          "sku": "boxly-6-0",
+          "before": 30,
+          "after": 28,
+          "ordered": 2
+        },
+        {
+          "sku": "boxly-4-0",
+          "before": 28,
+          "after": 26,
+          "ordered": 2
+        },
+        {
+          "sku": "boxly-2-0",
+          "before": 26,
+          "after": 24,
+          "ordered": 2
+        },
+        {
+          "sku": "boxly-1-0",
+          "before": 25,
+          "after": 23,
+          "ordered": 2
+        },
+        {
+          "sku": "boxly-0-0",
+          "before": 24,
+          "after": 22,
+          "ordered": 2
+        }
+      ],
+      "storedTotal": 2820,
+      "customerTotal": 2820,
+      "trackingVerified": true,
+      "groupCount": 2,
+      "submitInput": "touch",
+      "lines": [
+        {
+          "sku": "boxly-0-0",
+          "role": "box",
+          "price": 250,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-6-0",
+          "role": "wrap",
+          "price": 80,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-1-0",
+          "role": "gift",
+          "price": 360,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-2-0",
+          "role": "gift",
+          "price": 360,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-4-0",
+          "role": "gift",
+          "price": 320,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-0-0",
+          "role": "box",
+          "price": 250,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-6-0",
+          "role": "wrap",
+          "price": 80,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-1-0",
+          "role": "gift",
+          "price": 360,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-2-0",
+          "role": "gift",
+          "price": 360,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-4-0",
+          "role": "gift",
+          "price": 320,
+          "quantity": 1
+        }
+      ]
+    },
+    "responsive": [
+      {
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": [],
+        "columns": 2
+      },
+      {
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": [],
+        "columns": 2
+      },
+      {
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": [],
+        "columns": 2
+      },
+      {
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": [],
+        "columns": 2
+      },
+      {
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": [],
+        "columns": 3
+      },
+      {
+        "view": "cart",
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": []
+      }
+    ]
+  },
+  {
+    "theme": "boxly",
+    "engine": "webkit",
+    "width": 390,
+    "checks": [
+      "home 390",
+      "width audit 390",
+      "signature 390",
+      "cart persistence 390",
+      "OTP order tracking 390",
+      "COD, shipping and inventory 390",
+      "discovery 390",
+      "collection and category 390",
+      "product page cart operations 390",
+      "Builder canvas 390"
+    ],
+    "order": {
+      "width": 390,
+      "total": 2820,
+      "delivery": 80,
+      "verifiedStock": true,
+      "merchantView": true,
+      "inventory": [
+        {
+          "sku": "boxly-6-0",
+          "before": 30,
+          "after": 28,
+          "ordered": 2
+        },
+        {
+          "sku": "boxly-4-0",
+          "before": 28,
+          "after": 26,
+          "ordered": 2
+        },
+        {
+          "sku": "boxly-2-0",
+          "before": 26,
+          "after": 24,
+          "ordered": 2
+        },
+        {
+          "sku": "boxly-1-0",
+          "before": 25,
+          "after": 23,
+          "ordered": 2
+        },
+        {
+          "sku": "boxly-0-0",
+          "before": 24,
+          "after": 22,
+          "ordered": 2
+        }
+      ],
+      "storedTotal": 2820,
+      "customerTotal": 2820,
+      "trackingVerified": true,
+      "groupCount": 2,
+      "submitInput": "touch",
+      "lines": [
+        {
+          "sku": "boxly-0-0",
+          "role": "box",
+          "price": 250,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-6-0",
+          "role": "wrap",
+          "price": 80,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-1-0",
+          "role": "gift",
+          "price": 360,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-2-0",
+          "role": "gift",
+          "price": 360,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-4-0",
+          "role": "gift",
+          "price": 320,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-0-0",
+          "role": "box",
+          "price": 250,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-6-0",
+          "role": "wrap",
+          "price": 80,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-1-0",
+          "role": "gift",
+          "price": 360,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-2-0",
+          "role": "gift",
+          "price": 360,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-4-0",
+          "role": "gift",
+          "price": 320,
+          "quantity": 1
+        }
+      ]
+    },
+    "responsive": [
+      {
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": [],
+        "columns": 2
+      },
+      {
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": [],
+        "columns": 2
+      },
+      {
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": [],
+        "columns": 2
+      },
+      {
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": [],
+        "columns": 2
+      },
+      {
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": [],
+        "columns": 3
+      },
+      {
+        "view": "cart",
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": []
+      }
+    ]
+  },
+  {
+    "theme": "pitstop",
+    "engine": "chromium",
+    "width": 1440,
+    "checks": [
+      "home 1440",
+      "width audit 1440",
+      "signature 1440",
+      "cart persistence 1440",
+      "OTP order tracking 1440",
+      "COD, shipping and inventory 1440",
+      "discovery 1440",
+      "collection and category 1440",
+      "product page cart operations 1440",
+      "Builder canvas 1440"
+    ],
+    "order": {
+      "width": 1440,
+      "total": 4080,
+      "delivery": 80,
+      "verifiedStock": true,
+      "merchantView": true,
+      "inventory": [
+        {
+          "sku": "pitstop-0-1",
+          "before": 26,
+          "after": 25,
+          "ordered": 1
+        }
+      ],
+      "storedTotal": 4080,
+      "customerTotal": 4080,
+      "trackingVerified": true,
+      "groupCount": 1,
+      "submitInput": "keyboard",
+      "lines": [
+        {
+          "sku": "pitstop-0-1",
+          "role": "part",
+          "price": 4000,
+          "quantity": 1
+        }
+      ]
+    },
+    "responsive": [
+      {
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": [],
+        "columns": 1
+      },
+      {
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": [],
+        "columns": 1
+      },
+      {
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": [],
+        "columns": 1
+      },
+      {
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": [],
+        "columns": 1
+      },
+      {
+        "view": "cart",
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      }
+    ]
+  },
+  {
+    "theme": "pitstop",
+    "engine": "firefox",
+    "width": 1440,
+    "checks": [
+      "home 1440",
+      "width audit 1440",
+      "signature 1440",
+      "cart persistence 1440",
+      "OTP order tracking 1440",
+      "COD, shipping and inventory 1440",
+      "discovery 1440",
+      "collection and category 1440",
+      "product page cart operations 1440",
+      "Builder canvas 1440"
+    ],
+    "order": {
+      "width": 1440,
+      "total": 4080,
+      "delivery": 80,
+      "verifiedStock": true,
+      "merchantView": true,
+      "inventory": [
+        {
+          "sku": "pitstop-0-1",
+          "before": 26,
+          "after": 25,
+          "ordered": 1
+        }
+      ],
+      "storedTotal": 4080,
+      "customerTotal": 4080,
+      "trackingVerified": true,
+      "groupCount": 1,
+      "submitInput": "keyboard",
+      "lines": [
+        {
+          "sku": "pitstop-0-1",
+          "role": "part",
+          "price": 4000,
+          "quantity": 1
+        }
+      ]
+    },
+    "responsive": [
+      {
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": [],
+        "columns": 1
+      },
+      {
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": [],
+        "columns": 1
+      },
+      {
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": [],
+        "columns": 1
+      },
+      {
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": [],
+        "columns": 1
+      },
+      {
+        "view": "cart",
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      }
+    ]
+  },
+  {
+    "theme": "pitstop",
+    "engine": "webkit",
+    "width": 1440,
+    "checks": [
+      "home 1440",
+      "width audit 1440",
+      "signature 1440",
+      "cart persistence 1440",
+      "OTP order tracking 1440",
+      "COD, shipping and inventory 1440",
+      "discovery 1440",
+      "collection and category 1440",
+      "product page cart operations 1440",
+      "Builder canvas 1440"
+    ],
+    "order": {
+      "width": 1440,
+      "total": 4080,
+      "delivery": 80,
+      "verifiedStock": true,
+      "merchantView": true,
+      "inventory": [
+        {
+          "sku": "pitstop-0-1",
+          "before": 26,
+          "after": 25,
+          "ordered": 1
+        }
+      ],
+      "storedTotal": 4080,
+      "customerTotal": 4080,
+      "trackingVerified": true,
+      "groupCount": 1,
+      "submitInput": "keyboard",
+      "lines": [
+        {
+          "sku": "pitstop-0-1",
+          "role": "part",
+          "price": 4000,
+          "quantity": 1
+        }
+      ]
+    },
+    "responsive": [
+      {
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": [],
+        "columns": 1
+      },
+      {
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": [],
+        "columns": 1
+      },
+      {
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": [],
+        "columns": 1
+      },
+      {
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": [],
+        "columns": 1
+      },
+      {
+        "view": "cart",
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      }
+    ]
+  },
+  {
+    "theme": "pitstop",
+    "engine": "chromium",
+    "width": 390,
+    "checks": [
+      "home 390",
+      "width audit 390",
+      "signature 390",
+      "cart persistence 390",
+      "OTP order tracking 390",
+      "COD, shipping and inventory 390",
+      "discovery 390",
+      "collection and category 390",
+      "product page cart operations 390",
+      "Builder canvas 390"
+    ],
+    "order": {
+      "width": 390,
+      "total": 4080,
+      "delivery": 80,
+      "verifiedStock": true,
+      "merchantView": true,
+      "inventory": [
+        {
+          "sku": "pitstop-0-1",
+          "before": 25,
+          "after": 24,
+          "ordered": 1
+        }
+      ],
+      "storedTotal": 4080,
+      "customerTotal": 4080,
+      "trackingVerified": true,
+      "groupCount": 1,
+      "submitInput": "touch",
+      "lines": [
+        {
+          "sku": "pitstop-0-1",
+          "role": "part",
+          "price": 4000,
+          "quantity": 1
+        }
+      ]
+    },
+    "responsive": [
+      {
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": [],
+        "columns": 1
+      },
+      {
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": [],
+        "columns": 1
+      },
+      {
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": [],
+        "columns": 1
+      },
+      {
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": [],
+        "columns": 1
+      },
+      {
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": [],
+        "columns": 1
+      },
+      {
+        "view": "cart",
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": []
+      }
+    ]
+  },
+  {
+    "theme": "pitstop",
+    "engine": "firefox",
+    "width": 390,
+    "checks": [
+      "home 390",
+      "width audit 390",
+      "signature 390",
+      "cart persistence 390",
+      "OTP order tracking 390",
+      "COD, shipping and inventory 390",
+      "discovery 390",
+      "collection and category 390",
+      "product page cart operations 390",
+      "Builder canvas 390"
+    ],
+    "order": {
+      "width": 390,
+      "total": 4080,
+      "delivery": 80,
+      "verifiedStock": true,
+      "merchantView": true,
+      "inventory": [
+        {
+          "sku": "pitstop-0-1",
+          "before": 25,
+          "after": 24,
+          "ordered": 1
+        }
+      ],
+      "storedTotal": 4080,
+      "customerTotal": 4080,
+      "trackingVerified": true,
+      "groupCount": 1,
+      "submitInput": "touch",
+      "lines": [
+        {
+          "sku": "pitstop-0-1",
+          "role": "part",
+          "price": 4000,
+          "quantity": 1
+        }
+      ]
+    },
+    "responsive": [
+      {
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": [],
+        "columns": 1
+      },
+      {
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": [],
+        "columns": 1
+      },
+      {
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": [],
+        "columns": 1
+      },
+      {
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": [],
+        "columns": 1
+      },
+      {
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": [],
+        "columns": 1
+      },
+      {
+        "view": "cart",
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": []
+      }
+    ]
+  },
+  {
+    "theme": "pitstop",
+    "engine": "webkit",
+    "width": 390,
+    "checks": [
+      "home 390",
+      "width audit 390",
+      "signature 390",
+      "cart persistence 390",
+      "OTP order tracking 390",
+      "COD, shipping and inventory 390",
+      "discovery 390",
+      "collection and category 390",
+      "product page cart operations 390",
+      "Builder canvas 390"
+    ],
+    "order": {
+      "width": 390,
+      "total": 4080,
+      "delivery": 80,
+      "verifiedStock": true,
+      "merchantView": true,
+      "inventory": [
+        {
+          "sku": "pitstop-0-1",
+          "before": 25,
+          "after": 24,
+          "ordered": 1
+        }
+      ],
+      "storedTotal": 4080,
+      "customerTotal": 4080,
+      "trackingVerified": true,
+      "groupCount": 1,
+      "submitInput": "touch",
+      "lines": [
+        {
+          "sku": "pitstop-0-1",
+          "role": "part",
+          "price": 4000,
+          "quantity": 1
+        }
+      ]
+    },
+    "responsive": [
+      {
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": [],
+        "columns": 1
+      },
+      {
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": [],
+        "columns": 1
+      },
+      {
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": [],
+        "columns": 1
+      },
+      {
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": [],
+        "columns": 1
+      },
+      {
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": [],
+        "columns": 1
+      },
+      {
+        "view": "cart",
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": []
+      }
+    ]
+  },
+  {
+    "theme": "jora",
+    "engine": "chromium",
+    "width": 1440,
+    "checks": [
+      "home 1440",
+      "width audit 1440",
+      "signature 1440",
+      "cart persistence 1440",
+      "OTP order tracking 1440",
+      "COD, shipping and inventory 1440",
+      "discovery 1440",
+      "collection and category 1440",
+      "product page cart operations 1440",
+      "Builder canvas 1440"
+    ],
+    "order": {
+      "width": 1440,
+      "total": 6905,
+      "delivery": 80,
+      "verifiedStock": true,
+      "merchantView": true,
+      "inventory": [
+        {
+          "sku": "jora-3-1",
+          "before": 29,
+          "after": 28,
+          "ordered": 1
+        },
+        {
+          "sku": "jora-0-0",
+          "before": 26,
+          "after": 25,
+          "ordered": 1
+        }
+      ],
+      "storedTotal": 6905,
+      "customerTotal": 6905,
+      "trackingVerified": true,
+      "groupCount": 1,
+      "submitInput": "keyboard",
+      "lines": [
+        {
+          "sku": "jora-0-0",
+          "role": "piece0",
+          "price": 4200,
+          "quantity": 1
+        },
+        {
+          "sku": "jora-3-1",
+          "role": "piece2",
+          "price": 2625,
+          "quantity": 1
+        }
+      ]
+    },
+    "responsive": [
+      {
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": [],
+        "columns": 3
+      },
+      {
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": [],
+        "columns": 3
+      },
+      {
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": [],
+        "columns": 3
+      },
+      {
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": [],
+        "columns": 3
+      },
+      {
+        "view": "cart",
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      }
+    ]
+  },
+  {
+    "theme": "jora",
+    "engine": "firefox",
+    "width": 1440,
+    "checks": [
+      "home 1440",
+      "width audit 1440",
+      "signature 1440",
+      "cart persistence 1440",
+      "OTP order tracking 1440",
+      "COD, shipping and inventory 1440",
+      "discovery 1440",
+      "collection and category 1440",
+      "product page cart operations 1440",
+      "Builder canvas 1440"
+    ],
+    "order": {
+      "width": 1440,
+      "total": 6905,
+      "delivery": 80,
+      "verifiedStock": true,
+      "merchantView": true,
+      "inventory": [
+        {
+          "sku": "jora-3-1",
+          "before": 29,
+          "after": 28,
+          "ordered": 1
+        },
+        {
+          "sku": "jora-0-0",
+          "before": 26,
+          "after": 25,
+          "ordered": 1
+        }
+      ],
+      "storedTotal": 6905,
+      "customerTotal": 6905,
+      "trackingVerified": true,
+      "groupCount": 1,
+      "submitInput": "keyboard",
+      "lines": [
+        {
+          "sku": "jora-0-0",
+          "role": "piece0",
+          "price": 4200,
+          "quantity": 1
+        },
+        {
+          "sku": "jora-3-1",
+          "role": "piece2",
+          "price": 2625,
+          "quantity": 1
+        }
+      ]
+    },
+    "responsive": [
+      {
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": [],
+        "columns": 3
+      },
+      {
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": [],
+        "columns": 3
+      },
+      {
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": [],
+        "columns": 3
+      },
+      {
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": [],
+        "columns": 3
+      },
+      {
+        "view": "cart",
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      }
+    ]
+  },
+  {
+    "theme": "jora",
+    "engine": "webkit",
+    "width": 1440,
+    "checks": [
+      "home 1440",
+      "width audit 1440",
+      "signature 1440",
+      "cart persistence 1440",
+      "OTP order tracking 1440",
+      "COD, shipping and inventory 1440",
+      "discovery 1440",
+      "collection and category 1440",
+      "product page cart operations 1440",
+      "Builder canvas 1440"
+    ],
+    "order": {
+      "width": 1440,
+      "total": 6905,
+      "delivery": 80,
+      "verifiedStock": true,
+      "merchantView": true,
+      "inventory": [
+        {
+          "sku": "jora-3-1",
+          "before": 29,
+          "after": 28,
+          "ordered": 1
+        },
+        {
+          "sku": "jora-0-0",
+          "before": 26,
+          "after": 25,
+          "ordered": 1
+        }
+      ],
+      "storedTotal": 6905,
+      "customerTotal": 6905,
+      "trackingVerified": true,
+      "groupCount": 1,
+      "submitInput": "keyboard",
+      "lines": [
+        {
+          "sku": "jora-0-0",
+          "role": "piece0",
+          "price": 4200,
+          "quantity": 1
+        },
+        {
+          "sku": "jora-3-1",
+          "role": "piece2",
+          "price": 2625,
+          "quantity": 1
+        }
+      ]
+    },
+    "responsive": [
+      {
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": [],
+        "columns": 3
+      },
+      {
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": [],
+        "columns": 3
+      },
+      {
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": [],
+        "columns": 3
+      },
+      {
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": [],
+        "columns": 3
+      },
+      {
+        "view": "cart",
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 1920,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 1440,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 1024,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 768,
+        "height": 900,
+        "overflow": 0,
+        "edge": []
+      }
+    ]
+  },
+  {
+    "theme": "jora",
+    "engine": "chromium",
+    "width": 390,
+    "checks": [
+      "home 390",
+      "width audit 390",
+      "signature 390",
+      "cart persistence 390",
+      "OTP order tracking 390",
+      "COD, shipping and inventory 390",
+      "discovery 390",
+      "collection and category 390",
+      "product page cart operations 390",
+      "Builder canvas 390"
+    ],
+    "order": {
+      "width": 390,
+      "total": 6905,
+      "delivery": 80,
+      "verifiedStock": true,
+      "merchantView": true,
+      "inventory": [
+        {
+          "sku": "jora-3-1",
+          "before": 28,
+          "after": 27,
+          "ordered": 1
+        },
+        {
+          "sku": "jora-0-0",
+          "before": 25,
+          "after": 24,
+          "ordered": 1
+        }
+      ],
+      "storedTotal": 6905,
+      "customerTotal": 6905,
+      "trackingVerified": true,
+      "groupCount": 1,
+      "submitInput": "touch",
+      "lines": [
+        {
+          "sku": "jora-0-0",
+          "role": "piece0",
+          "price": 4200,
+          "quantity": 1
+        },
+        {
+          "sku": "jora-3-1",
+          "role": "piece2",
+          "price": 2625,
+          "quantity": 1
+        }
+      ]
+    },
+    "responsive": [
+      {
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": [],
+        "columns": 2
+      },
+      {
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": [],
+        "columns": 2
+      },
+      {
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": [],
+        "columns": 2
+      },
+      {
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": [],
+        "columns": 2
+      },
+      {
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": [],
+        "columns": 3
+      },
+      {
+        "view": "cart",
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": []
+      }
+    ]
+  },
+  {
+    "theme": "jora",
+    "engine": "firefox",
+    "width": 390,
+    "checks": [
+      "home 390",
+      "width audit 390",
+      "signature 390",
+      "cart persistence 390",
+      "OTP order tracking 390",
+      "COD, shipping and inventory 390",
+      "discovery 390",
+      "collection and category 390",
+      "product page cart operations 390",
+      "Builder canvas 390"
+    ],
+    "order": {
+      "width": 390,
+      "total": 6905,
+      "delivery": 80,
+      "verifiedStock": true,
+      "merchantView": true,
+      "inventory": [
+        {
+          "sku": "jora-3-1",
+          "before": 28,
+          "after": 27,
+          "ordered": 1
+        },
+        {
+          "sku": "jora-0-0",
+          "before": 25,
+          "after": 24,
+          "ordered": 1
+        }
+      ],
+      "storedTotal": 6905,
+      "customerTotal": 6905,
+      "trackingVerified": true,
+      "groupCount": 1,
+      "submitInput": "touch",
+      "lines": [
+        {
+          "sku": "jora-0-0",
+          "role": "piece0",
+          "price": 4200,
+          "quantity": 1
+        },
+        {
+          "sku": "jora-3-1",
+          "role": "piece2",
+          "price": 2625,
+          "quantity": 1
+        }
+      ]
+    },
+    "responsive": [
+      {
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": [],
+        "columns": 2
+      },
+      {
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": [],
+        "columns": 2
+      },
+      {
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": [],
+        "columns": 2
+      },
+      {
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": [],
+        "columns": 2
+      },
+      {
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": [],
+        "columns": 3
+      },
+      {
+        "view": "cart",
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": []
+      }
+    ]
+  },
+  {
+    "theme": "jora",
+    "engine": "webkit",
+    "width": 390,
+    "checks": [
+      "home 390",
+      "width audit 390",
+      "signature 390",
+      "cart persistence 390",
+      "OTP order tracking 390",
+      "COD, shipping and inventory 390",
+      "discovery 390",
+      "collection and category 390",
+      "product page cart operations 390",
+      "Builder canvas 390"
+    ],
+    "order": {
+      "width": 390,
+      "total": 6905,
+      "delivery": 80,
+      "verifiedStock": true,
+      "merchantView": true,
+      "inventory": [
+        {
+          "sku": "jora-3-1",
+          "before": 28,
+          "after": 27,
+          "ordered": 1
+        },
+        {
+          "sku": "jora-0-0",
+          "before": 25,
+          "after": 24,
+          "ordered": 1
+        }
+      ],
+      "storedTotal": 6905,
+      "customerTotal": 6905,
+      "trackingVerified": true,
+      "groupCount": 1,
+      "submitInput": "touch",
+      "lines": [
+        {
+          "sku": "jora-0-0",
+          "role": "piece0",
+          "price": 4200,
+          "quantity": 1
+        },
+        {
+          "sku": "jora-3-1",
+          "role": "piece2",
+          "price": 2625,
+          "quantity": 1
+        }
+      ]
+    },
+    "responsive": [
+      {
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": [],
+        "columns": 2
+      },
+      {
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": [],
+        "columns": 2
+      },
+      {
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": [],
+        "columns": 2
+      },
+      {
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": [],
+        "columns": 2
+      },
+      {
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": [],
+        "columns": 3
+      },
+      {
+        "view": "cart",
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "cart",
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "checkout",
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "collection",
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 320,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 375,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 430,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 390,
+        "height": 844,
+        "overflow": 0,
+        "edge": []
+      },
+      {
+        "view": "product",
+        "width": 844,
+        "height": 390,
+        "overflow": 0,
+        "edge": []
+      }
+    ]
+  }
+]

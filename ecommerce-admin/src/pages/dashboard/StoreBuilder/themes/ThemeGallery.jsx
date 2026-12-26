@@ -18,10 +18,21 @@ export function ThemeGalleryPreview({ theme, planAccess, branding, storewideDisc
         availableProducts={products} previewCatalog={previewCatalog} availableCategories={categories} availableReviews={reviews} activeElement="" />;
 }
 
-const ThemeCard = ({ theme, resolvedTheme, previewProps, current, updateAvailable, onPreview, onUse }) => (
-    <article className={`overflow-hidden rounded-lg border bg-white transition ${current ? 'border-indigo-500 ring-2 ring-indigo-100' : 'border-slate-200 hover:border-slate-300 hover:shadow-md'}`}>
+const ThemeCard = ({ theme, resolvedTheme, previewProps, current, updateAvailable, onPreview, onUse }) => {
+    const card = useRef(null);
+    const [mounted, setMounted] = useState(() => typeof IntersectionObserver === 'undefined');
+    useEffect(() => {
+        if (mounted || !card.current) return;
+        const observer = new IntersectionObserver(entries => {
+            if (entries.some(entry => entry.isIntersecting)) setMounted(true);
+        }, {rootMargin:'160px'});
+        observer.observe(card.current);
+        return () => observer.disconnect();
+    }, [mounted]);
+    return (
+    <article ref={card} className={`overflow-hidden rounded-lg border bg-white transition ${current ? 'border-indigo-500 ring-2 ring-indigo-100' : 'border-slate-200 hover:border-slate-300 hover:shadow-md'}`}>
         <div className="relative aspect-[8/5] overflow-hidden border-b border-slate-200 bg-slate-100">
-            {resolvedTheme ? <StorefrontPreview {...previewProps} theme={resolvedTheme} device="desktop" thumbnail /> : <p className="p-4 text-sm text-slate-500">Preview unavailable. Open Preview for details.</p>}
+            {!mounted ? null : resolvedTheme ? <StorefrontPreview {...previewProps} theme={resolvedTheme} device="desktop" thumbnail /> : <p className="p-4 text-sm text-slate-500">Preview unavailable. Open Preview for details.</p>}
             {current && <span className="absolute left-3 top-3 inline-flex items-center gap-1 rounded-full bg-indigo-600 px-2.5 py-1 text-xs font-black text-white shadow"><Check size={13} /> Current theme</span>}
         </div>
         <div className="p-4">
@@ -42,7 +53,8 @@ const ThemeCard = ({ theme, resolvedTheme, previewProps, current, updateAvailabl
             </div>
         </div>
     </article>
-);
+    );
+};
 
 const ApplyThemeDialog = ({ theme, limited, onCancel, onConfirm, busy = false }) => {
     return (
@@ -255,7 +267,7 @@ export default function ThemeGallery({
                             <div>
                                 <h3 className="text-lg font-black text-slate-950">Choose a starting point</h3>
                                 <p className="mt-1 text-sm text-slate-600">Preview with your current products and content. Applying a theme never publishes automatically.</p>
-                                <p className="mt-1 text-sm font-bold text-slate-700">Current design: {currentPreset ? `Based on ${currentPreset.name}` : currentPresetId ? `Based on ${currentPresetId}` : 'Custom'}</p>
+                                <p className="mt-1 text-sm font-bold text-slate-700">Current design: {currentPreset ? `Based on ${currentPreset.name}` : currentPresetId ? 'Saved design' : 'Custom'}</p>
                                 {currentTheme?.presentationVariant === 'atelier-editorial' && currentPresetId !== 'atelier-editorial' && <p className="mt-1 text-sm text-slate-600">Current page presentation: Atelier Editorial. Appearance-only changes retain its structure.</p>}
                                 {currentPresetId === 'atelier-editorial' && currentTheme?.presentationVariant !== 'atelier-editorial' && <p className="mt-1 text-sm text-slate-600">Atelier appearance-only adaptation. Your existing page structure is retained.</p>}
                             </div>

@@ -1,6 +1,7 @@
 /* eslint-disable @next/next/no-img-element */
 "use client";
 
+import { studios, StudioNav } from '../studio/registry';
 import { useState } from "react";
 import {
     ChevronDown,
@@ -326,6 +327,10 @@ export function ReferenceStorefrontHeader({
         </div>
     );
 
+    if (Object.hasOwn(studios,theme.presentationVariant)) return <EditorSelectionFrame editor={editor} id="header" label="Navbar" locked>
+        <StudioNav {...{theme,brandName,navLinks:headerNavLinks,onSearch,cartCount,LinkComponent}}
+            badges={<><VerifiedSellerBadge verification={shopVerification}/><TrustedBadge badge={trustedBadge}/></>}/>
+    </EditorSelectionFrame>;
     if (getStorefrontPresentationVariant(theme) === 'atelier-editorial') return (
         <EditorSelectionFrame editor={editor} id="header" label="Navbar" locked>
             <AtelierHeader theme={theme} brandName={brandName} badges={<><VerifiedSellerBadge verification={shopVerification} /><TrustedBadge badge={trustedBadge} /></>}

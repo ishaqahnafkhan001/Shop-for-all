@@ -115,6 +115,7 @@ const getShopOrdersPage = async ({ shopId, page = 1, limit = 25, filters = {} })
                 'items.title',
                 'items.sku',
                 'items.attributes',
+                'items.selection',
                 'items.quantity',
                 'items.price',
                 'items.total',

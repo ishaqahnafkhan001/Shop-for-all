@@ -33,11 +33,11 @@ export default function AnalyticsConsentBanner() {
     };
 
     return (
-        <div role="region" aria-label="Analytics preferences" className={(atelier ? 'atelier-consent ' : '') + "mx-3 my-2 max-w-3xl rounded-2xl border border-slate-200 bg-white p-3 shadow-sm md:mx-auto lg:fixed lg:inset-x-3 lg:bottom-5 lg:z-50 lg:p-5 lg:shadow-2xl"}>
+        <div role="region" aria-label="Analytics preferences" className={(atelier ? 'atelier-consent ' : '') + "sf-consent fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-50 mx-auto max-h-[80dvh] max-w-3xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-2 shadow-sm sm:p-3 lg:bottom-5 lg:p-5 lg:shadow-2xl"}>
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
                 <div className="min-w-0">
-                    <p className="text-sm font-black text-slate-950">Help improve this store</p>
-                    <p className="mt-1 text-xs leading-5 text-slate-500 sm:text-sm">
+                    <p className="hidden text-sm font-black text-slate-950 sm:block">Help improve this store</p>
+                    <p className="text-xs leading-4 text-slate-600 sm:mt-1 sm:text-sm">
                         Can we measure product interest, section views and clicks, and which clicks lead to orders?
                     </p>
                 </div>
@@ -45,14 +45,14 @@ export default function AnalyticsConsentBanner() {
                     <button
                         type="button"
                         onClick={() => choose("declined")}
-                        className="rounded-full border border-slate-200 px-4 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-50 sm:text-sm"
+                        className="rounded-full border border-slate-200 px-2 py-2 text-xs sm:px-4 font-bold text-slate-700 transition hover:bg-slate-50 sm:text-sm"
                     >
                         Decline
                     </button>
                     <button
                         type="button"
                         onClick={() => choose("accepted")}
-                        className="rounded-full bg-slate-950 px-4 py-2 text-xs font-bold text-white transition hover:bg-slate-800 sm:text-sm"
+                        className="rounded-full bg-slate-950 px-2 py-2 text-xs sm:px-4 font-bold text-white transition hover:bg-slate-800 sm:text-sm"
                     >
                         Allow analytics
                     </button>

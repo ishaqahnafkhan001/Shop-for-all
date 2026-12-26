@@ -74,7 +74,7 @@ test('all MongoDB and browser suites go through the ownership gate before fixtur
     assert.deepEqual(await testFiles(['--browser']), browsers.sort().map(name => path.join(admin, name)));
     const harness = await fs.readFile(path.join(admin, 'helpers/isolatedBrowser.cjs'), 'utf8');
     const gate = harness.indexOf('await verifyActiveFixture()');
-    assert.ok(gate >= 0 && gate < harness.indexOf('await frontend(') && gate < harness.indexOf('chromium.launch('));
+    assert.ok(gate >= 0 && gate < harness.indexOf('await frontend(') && gate < harness.indexOf('driver.launch('));
     assert.match(harness, /serviceWorkers: 'block'/);
     assert.match(harness, /routeWebSocket/);
     assert.match(harness, /--host-resolver-rules=/);

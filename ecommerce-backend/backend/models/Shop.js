@@ -391,7 +391,8 @@ const shopSchema = new mongoose.Schema({
     },
     branding: { type: essentialBrandingSchema, default: () => ({}) },
     theme: {
-        presentationVariant: { type: String, enum: ['atelier-editorial'], default: undefined },
+        presentationVariant: { type: String, enum: ['atelier-editorial', ...require('@scaleup/storefront-theme').STUDIO_IDS], default: undefined },
+        studio: { type: mongoose.Schema.Types.Mixed, default: undefined },
         extensions: { type: mongoose.Schema.Types.Mixed, default: undefined },
         version: { type: Number, default: THEME_SCHEMA_VERSION, STRUCTURAL_VARIANTS, min: 1 },
         preset: { type: themePresetSchema, default: null },

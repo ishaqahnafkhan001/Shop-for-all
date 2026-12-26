@@ -3,7 +3,18 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
+  "imports": {
+    "#studio-tools": {
+      "browser": "./studio/tools.browser.js",
+      "default": "./studio/tools.js"
+    },
+    "#studio-components": {
+      "browser": "./studio/modules.browser.js",
+      "default": "./studio/modules.js"
+    }
+  },
   "exports": {
+    "./studio": "./studio/context.jsx",
     ".": "./index.jsx",
     "./design-tokens": "./designTokens.js",
     "./product-card": "./reference/StorefrontProductCard.jsx",

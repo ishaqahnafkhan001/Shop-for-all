@@ -68,13 +68,13 @@ function localComponentState(t) {
     return callback();
   };
 }
-test('trusted availability keeps nine ordinary gallery cards and hides revoked Atelier at confirmation', () => {
-  assert.equal(h.ui.getAvailableGalleryThemes().length, 9);
+test('trusted availability keeps sixteen ordinary gallery cards and hides revoked Atelier at confirmation', () => {
+  assert.equal(h.ui.getAvailableGalleryThemes().length, 16);
   assert.equal(h.ui.getAvailableGalleryThemes({
     'atelier-editorial': {
       available: true
     }
-  }).length, 10);
+  }).length, 17);
   for (const policy of [{}, {
     'atelier-editorial': {
       available: false
@@ -108,7 +108,7 @@ test('gallery identifies an existing Atelier presentation when re-adoption is of
   }));
   const html = render(candidate());
   assert.match(html, /Based on Atelier Editorial/);
-  assert.equal((html.match(/Use theme/g) || []).length, 9, 'Hidden current preset is named but not offered for re-adoption');
+  assert.equal((html.match(/Use theme/g) || []).length, 16, 'Hidden current preset is named but not offered for re-adoption');
   const limited = prebuilt.resolvePrebuiltTheme({
     currentTheme: candidate(),
     presetId: 'modern-general',
@@ -195,7 +195,7 @@ for (const preset of prebuilt.getPrebuiltThemes()) test(preset.id + ': full roun
     appliedAt: at
   });
   assert.equal(contract.getStorefrontPresentationVariant(atelier), 'atelier-editorial');
-  assert.equal(contract.getStorefrontPresentationVariant(result), 'default');
+  assert.equal(contract.getStorefrontPresentationVariant(result), preset.presentation.presentationVariant || 'default');
   for (const resultTheme of [atelier, result]) {
     for (const key of ['logoUrl', 'faviconUrl', 'navigation', 'footer', 'policies', 'seo', 'paymentSettings', 'checkoutBranding']) assert.deepEqual(resultTheme[key], initial[key], key);
     assert.deepEqual(resultTheme.hero.bannerSlides, initial.hero.bannerSlides);

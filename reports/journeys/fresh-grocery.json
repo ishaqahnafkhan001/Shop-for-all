@@ -1,0 +1,144 @@
+{
+  "id": "fresh-grocery",
+  "views": [
+    "fresh-grocery-1440-home.jpg",
+    "fresh-grocery-1440-signature.jpg",
+    "fresh-grocery-1440-collection.jpg",
+    "fresh-grocery-1440-product.jpg",
+    "fresh-grocery-1440-cart.jpg",
+    "fresh-grocery-1440-checkout.jpg",
+    "fresh-grocery-1440-builder.jpg",
+    "fresh-grocery-390-home.jpg",
+    "fresh-grocery-390-signature.jpg",
+    "fresh-grocery-390-collection.jpg",
+    "fresh-grocery-390-product.jpg",
+    "fresh-grocery-390-cart.jpg",
+    "fresh-grocery-390-checkout.jpg",
+    "fresh-grocery-390-builder.jpg"
+  ],
+  "checks": [
+    "discovery 1440",
+    "variant and cart persistence 1440",
+    "checkout review 1440",
+    "Builder canvas 1440",
+    "discovery 390",
+    "variant and cart persistence 390",
+    "checkout review 390",
+    "Builder canvas 390"
+  ],
+  "errors": [],
+  "manifest": [
+    {
+      "file": "fresh-grocery-1440-home.jpg",
+      "theme": "fresh-grocery",
+      "width": 1440,
+      "route": "/",
+      "view": "home",
+      "state": "Fresh picks today"
+    },
+    {
+      "file": "fresh-grocery-1440-signature.jpg",
+      "theme": "fresh-grocery",
+      "width": 1440,
+      "route": "/",
+      "view": "signature",
+      "state": "Search results for “garden”"
+    },
+    {
+      "file": "fresh-grocery-1440-collection.jpg",
+      "theme": "fresh-grocery",
+      "width": 1440,
+      "route": "/collections/edit",
+      "view": "collection",
+      "state": "Market basket"
+    },
+    {
+      "file": "fresh-grocery-1440-product.jpg",
+      "theme": "fresh-grocery",
+      "width": 1440,
+      "route": "/products/item-0",
+      "view": "product",
+      "state": "Garden tomatoes · 1 kg"
+    },
+    {
+      "file": "fresh-grocery-1440-cart.jpg",
+      "theme": "fresh-grocery",
+      "width": 1440,
+      "route": "/cart",
+      "view": "cart",
+      "state": "Garden tomatoes · 1 kg"
+    },
+    {
+      "file": "fresh-grocery-1440-checkout.jpg",
+      "theme": "fresh-grocery",
+      "width": 1440,
+      "route": "/checkout",
+      "view": "checkout",
+      "state": "Dhaka · cash on delivery review"
+    },
+    {
+      "file": "fresh-grocery-1440-builder.jpg",
+      "theme": "fresh-grocery",
+      "width": 1440,
+      "route": "/dashboard/store-builder",
+      "view": "builder",
+      "state": "Store Builder · 1440 px preview"
+    },
+    {
+      "file": "fresh-grocery-390-home.jpg",
+      "theme": "fresh-grocery",
+      "width": 390,
+      "route": "/",
+      "view": "home",
+      "state": "Fresh picks today"
+    },
+    {
+      "file": "fresh-grocery-390-signature.jpg",
+      "theme": "fresh-grocery",
+      "width": 390,
+      "route": "/",
+      "view": "signature",
+      "state": "Search results for “garden”"
+    },
+    {
+      "file": "fresh-grocery-390-collection.jpg",
+      "theme": "fresh-grocery",
+      "width": 390,
+      "route": "/collections/edit",
+      "view": "collection",
+      "state": "Market basket"
+    },
+    {
+      "file": "fresh-grocery-390-product.jpg",
+      "theme": "fresh-grocery",
+      "width": 390,
+      "route": "/products/item-0",
+      "view": "product",
+      "state": "Garden tomatoes · 1 kg"
+    },
+    {
+      "file": "fresh-grocery-390-cart.jpg",
+      "theme": "fresh-grocery",
+      "width": 390,
+      "route": "/cart",
+      "view": "cart",
+      "state": "Garden tomatoes · 1 kg"
+    },
+    {
+      "file": "fresh-grocery-390-checkout.jpg",
+      "theme": "fresh-grocery",
+      "width": 390,
+      "route": "/checkout",
+      "view": "checkout",
+      "state": "Dhaka · cash on delivery review"
+    },
+    {
+      "file": "fresh-grocery-390-builder.jpg",
+      "theme": "fresh-grocery",
+      "width": 390,
+      "route": "/dashboard/store-builder",
+      "view": "builder",
+      "state": "Store Builder · 390 px preview"
+    }
+  ]
+}

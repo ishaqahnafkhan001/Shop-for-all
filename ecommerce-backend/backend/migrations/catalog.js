@@ -103,17 +103,29 @@ async function retentionImpact(collection, name, spec, active, now) {
     const date = { $eq: [{ $type: field }, 'date'] };
     const absent = { $in: [{ $type: field }, ['missing', 'null']] };
     const count = expr => ({ $sum: { $cond: [expr, 1, 0] } });
+    // The chapter publisher unsets expiry while a page is live. Reject a
+    // published page with a TTL or a staged/withdrawn one without its TTL.
+    const published = { $and: [
+        { $eq: [{ $type:'$publishedAt' },'date'] },
+        { $in: [{ $type:'$withdrawnAt' },['missing','null']] }
+    ] };
     const [impact] = await collection.aggregate([{ $group: {
         _id: null,
+        ...(name === 'chapterpages' && {
+            retainedPages: count({ $and:[published, absent] }),
+            expiringPages: count({ $and:[published, date] })
+        }),
         eligible: count({ $and: [date, { $lte: [field, cutoff] }] }),
         imminent: count({ $and: [date, { $gt: [field, cutoff] }, { $lte: [field, imminent] }] }),
         malformed: count({ $not: [{ $or: [date, absent] }] }),
         absent: count(absent)
     } }]).toArray();
-    const { eligible = 0, imminent: near = 0, malformed = 0, absent: missing = 0 } = impact || {};
+    const { eligible = 0, imminent: near = 0, malformed = 0, absent: missing = 0,
+        retainedPages = 0, expiringPages = 0 } = impact || {};
     // Unsettled AI requests deliberately have no expiry.
+    const invalid = malformed + (name === 'aigenerationrequests' ? 0 : missing - retainedPages) + expiringPages;
     return { name, index: indexName(spec), active, expireAfterSeconds, eligible,
-        imminent: near, malformed, absent: missing, invalid: malformed + (name === 'aigenerationrequests' ? 0 : missing) };
+        imminent: near, malformed, absent: missing, invalid };
 }
 
 async function guardTTL(db, name, spec) {

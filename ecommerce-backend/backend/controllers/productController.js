@@ -469,7 +469,10 @@ exports.getShopProducts = async (req, res) => {
                 metadata: isStorefrontRequest ? await publicCategoryMetadata(categoryMetadata, shopId) : categoryMetadata,
                 counts: new Map(categoryCounts.map(item => [normalizeCategoryKey(item._id), Number(item.productCount || 0)]))
             }),
-            pagination: buildPagination({ total: effectiveTotal, page, limit })
+            pagination: {
+                ...buildPagination({ total: effectiveTotal, page, limit }),
+                ...(catalog.pitstop && { pitstop: catalog.pitstop })
+            }
         });
 
     } catch (err) {

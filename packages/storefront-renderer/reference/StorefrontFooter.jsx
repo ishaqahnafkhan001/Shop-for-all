@@ -2,7 +2,8 @@
 
 import { BarChart3, ChevronDown, CircleCheck, Home, Lock, Mail, Search, ShoppingBag, Truck, User } from "lucide-react";
 
-import { getSortedNavigation, getStorefrontPresentationVariant, resolveEffectiveTheme as normalizeTheme } from "@scaleup/storefront-theme";
+import { StudioFooter } from '../studio/Footer';
+import { isStudio, getSortedNavigation, getStorefrontPresentationVariant, resolveEffectiveTheme as normalizeTheme } from "@scaleup/storefront-theme";
 import { AtelierFooter } from '../atelier/AtelierFooter';
 import {
     DefaultLink,
@@ -138,6 +139,9 @@ export function ReferenceStorefrontFooter({ theme: themeCandidate, shopName, sub
         { label: "Cart", href: "/cart", icon: ShoppingBag, badge: cartCount },
     ];
     const isVerifiedSeller = Boolean(shopVerification?.isVerified);
+    if (isStudio(theme.presentationVariant)) return <EditorSelectionFrame editor={editor} id="footer" label="Footer" locked>
+        <StudioFooter {...{brandName,theme,storeLinks,supportLinks,LinkComponent,contactHref,socialLinks,shopVerification,showPlatformBranding}}/>
+    </EditorSelectionFrame>;
 
     return (
         <>

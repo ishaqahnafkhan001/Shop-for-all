@@ -7,6 +7,7 @@ import {useAtelierDialog} from "@scaleup/storefront-renderer";
 import {useStorefrontTheme} from "@/components/storefront/StorefrontThemeProvider";
 import { ArrowRight, Search, X } from "lucide-react";
 import { trackStorefrontEvent } from "@/utils/analyticsTracker";
+import {hasJourneySearch, JourneySearch} from "@scaleup/storefront-renderer/presentation/JourneySearch";
 import SafeProductImage from "@/components/storefront/SafeProductImage";
 
 export default function SearchModal({ subdomain, onClose, fetchProducts }) {
@@ -56,6 +57,15 @@ export default function SearchModal({ subdomain, onClose, fetchProducts }) {
         setResult(null);
         dialogRef.current?.querySelector('input')?.focus();
     };
+
+    if (hasJourneySearch(theme.presentationVariant)) {
+        return <JourneySearch {...{theme,dialogRef,query,result,page,changePage,Link}} close={onClose}
+            retry={()=>{setResult(null);setAttempt(value=>value+1);}}
+            change={value=>{
+                if(value.trim()!==search){setResult(null);setPage(1);}
+                setQuery(value);
+            }}/>;
+    }
 
     return (
         <div ref={dialogRef} data-atelier-dialog={atelier ? "search" : undefined} role="dialog" aria-modal="true" aria-label="Search products" className="fixed inset-0 z-[100] flex items-start justify-center bg-slate-950/65 p-3 backdrop-blur-sm sm:p-4">

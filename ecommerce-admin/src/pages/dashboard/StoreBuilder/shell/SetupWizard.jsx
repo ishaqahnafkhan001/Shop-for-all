@@ -30,8 +30,9 @@ export default function SetupWizard({ theme, themeAvailability, preview, uploadi
     const [sectionId] = useState(() => createBuilderSectionId('FeaturedProducts'));
     const { planAccess, products } = preview;
     const [category, suggestedColor] = recommend(industry);
+    const recommended = item => category === 'Jewellery' ? item.id === 'jora' : item.industry === category;
     const themes = getAvailableGalleryThemes(themeAvailability).sort((a, b) =>
-        Number(b.industry === category) - Number(a.industry === category));
+        Number(recommended(b)) - Number(recommended(a)));
     const base = useMemo(() => preset ? resolvePrebuiltTheme({
         currentTheme: theme, presetId: preset, planAccess, createSectionId: createBuilderSectionId
     }) : theme, [theme, preset, planAccess]);
@@ -78,7 +79,7 @@ export default function SetupWizard({ theme, themeAvailability, preview, uploadi
                     <button type="button" className={option(!preset) + ' w-full'} aria-pressed={!preset} onClick={() => setPreset('')}>Keep current design{!preset && <Check size={17} />}</button>
                     <div className="grid gap-2 sm:grid-cols-2">{themes.map(item =>
                         <button type="button" key={item.id} className={option(preset === item.id)} aria-pressed={preset === item.id} onClick={() => setPreset(item.id)}>
-                            <span>{item.name}<span className="mt-1 block text-xs font-normal">{item.industry === category ? 'Recommended · ' : ''}{item.style}</span></span>
+                            <span>{item.name}<span className="mt-1 block text-xs font-normal">{recommended(item) ? 'Recommended · ' : ''}{item.style}</span></span>
                             <span className="flex shrink-0 -space-x-1">{[item.presentation.colors.background, item.presentation.colors.accent, item.presentation.colors.foreground].map((value, i) =>
                                 <span key={i} className="size-4 rounded-full border border-slate-200" style={{ backgroundColor: value }} />)}</span>
                         </button>)}</div>

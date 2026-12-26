@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from 'react';
+import { SelectionGroups } from '@scaleup/storefront-renderer/presentation/SelectionSummary';
 
 const money = value => '৳ ' + (value / 100).toFixed(2);
 
@@ -20,6 +21,7 @@ export default function CheckoutReview({ agreement, busy, onConfirm, onBack, onR
                     Your order details or price changed. Check the updated total before confirming.
                 </p>}
                 <p className="mt-3 text-sm">{payload.shipping.address.addressLine}, {quote.district}</p>
+                <SelectionGroups items={quote.lines}/>
                 <ul className="my-5 divide-y divide-slate-200">
                     {quote.lines.map((line, i) => (
                         <li key={i} className="flex items-start justify-between gap-4 py-3">

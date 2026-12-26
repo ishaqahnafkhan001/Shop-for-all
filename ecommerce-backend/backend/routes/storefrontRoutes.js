@@ -201,6 +201,15 @@ router.post(
 // ORDER ROUTES
 // ======================================================
 
+router.post('/:subdomain/forma/proof',
+    trafficLimit('artworkProof', {
+        max: process.env.NODE_ENV === 'production' ? 12 : 100,
+        windowMs: 15 * 60 * 1000,
+        standardHeaders: true, legacyHeaders: false,
+        message: { error: 'Too many design previews. Keep your draft and try again later.' }
+    }),
+    resolveTenant, (req, res) => require('../services/assets/forma').proofHandler(req, res));
+
 router.post(
     '/:subdomain/checkout/send-otp',
     resolveTenant,
@@ -216,6 +225,13 @@ router.post(
 );
 
 const { quoteHandler } = require('../services/checkout/agreement');
+const library = require('../services/checkout/shopperLibrary');
+router.get('/:subdomain/chapter-pages/:id', resolveTenant, require('../services/assets/chapterPages').readPublished);
+const libraryAccess = [resolveTenant, protect, require('../middlewares/role').authorize('Customer')];
+router.get('/:subdomain/library/:kind', ...libraryAccess, library.handler);
+router.post('/:subdomain/library/:kind', ...libraryAccess, library.handler);
+router.post('/:subdomain/selections/check', resolveCheckoutTenant, require('../services/checkout/selections').handler);
+router.get('/:subdomain/boxly/windows', resolveCheckoutTenant, require('../services/checkout/selections').windowHandler);
 router.post('/:subdomain/checkout/quote', resolveCheckoutTenant, quoteHandler(true));
 router.post('/:subdomain/checkout/quote/account', resolveCheckoutTenant, protect, quoteHandler(false));
 

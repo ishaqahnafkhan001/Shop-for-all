@@ -81,3 +81,47 @@ body {
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   text-rendering: optimizeLegibility;
 }
+
+/* Keep the opt-in panel out of document flow, including during hydration.
+   Reserve tap space for the actual purchase tools on the current route. */
+@media (max-width: 1023px) {
+  .sf-presentation .sf-consent:not(.atelier-consent) {
+    --consent-gap: calc(var(--consent-tools, 0px) + max(.5rem, env(safe-area-inset-bottom)));
+    bottom: var(--consent-gap);
+    max-height: min(60dvh, calc(100dvh - var(--consent-gap) - .5rem));
+  }
+
+  .sf-presentation:has(.sf-mobile-action-bar, .su-dock, .market-basket a) {
+    --consent-tools: 5.5rem;
+  }
+
+  html:has(.sf-consent) {
+    scroll-padding-bottom: min(65dvh, calc(15rem + env(safe-area-inset-bottom)));
+  }
+}
+
+@media (max-width: 767px) {
+  .sf-presentation:not([data-sf-presentation]) {
+    --consent-tools: var(--sf-mobile-nav-offset);
+  }
+
+  .sf-presentation:has(.sf-mobile-action-bar) {
+    --consent-tools: calc(5.5rem + var(--sf-mobile-nav-offset));
+  }
+
+  .sf-presentation:has(.jo-total[data-tray="true"]),
+  .sf-presentation:has(.neon-tray):has(.su-detail .su-dock) {
+    --consent-tools: min(12rem, 50svh);
+  }
+
+  html:has(.sf-consent):has(.sf-mobile-action-bar) {
+    scroll-padding-bottom: min(67dvh, calc(21rem + env(safe-area-inset-bottom)));
+  }
+}
+
+/* On narrow phones product name and price stack above the action buttons. */
+@media (max-width: 389px) {
+  .sf-presentation:has(.sf-mobile-action-bar) {
+    --consent-tools: calc(8.5rem + var(--sf-mobile-nav-offset));
+  }
+}

@@ -10,6 +10,7 @@ import {
     isPreviewNarrow,
     noop,
 } from "./referenceCore";
+import { studios, StudioHome } from '../studio/registry';
 import { StorefrontAllProducts } from "./StorefrontAllProducts";
 import { StorefrontHero } from "./StorefrontHero";
 import { StorefrontComposition } from "./StorefrontComposition";
@@ -36,7 +37,8 @@ function sectionDestinations(theme) {
     return urls;
 }
 
-export function ReferenceStorefrontHome({
+export function ReferenceStorefrontHome(props) {
+    const {
     theme: themeCandidate,
     customPage,
     identifySlides = false,
@@ -73,7 +75,7 @@ export function ReferenceStorefrontHome({
     afterHeroContent = null,
     previewDevice,
     editor,
-}) {
+} = props;
     const theme = normalizeTheme(themeCandidate);
     const presentationVariant = getStorefrontPresentationVariant(theme);
     const layout = theme.layout || {};
@@ -145,6 +147,7 @@ export function ReferenceStorefrontHome({
             </article>
         );
     }
+    if (Object.hasOwn(studios,presentationVariant)) return <StudioHome {...props} {...{theme,enabledSections,renderSection,LinkComponent}}/>;
     const hero = (
         <StorefrontHero
             identifySlides={identifySlides}

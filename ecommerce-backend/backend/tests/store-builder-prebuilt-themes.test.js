@@ -15,9 +15,8 @@ const { normalizeTheme, validateTheme } = require('@scaleup/storefront-theme');
 const { assertStoreBuilderUpdateAllowed } = require('../services/billing/storeBuilderPlanService');
 
 const APPLIED_AT = '2026-08-05T00:00:00.000Z';
-// Keep every original nine-theme count, version and structural assertion intact.
-// The hidden tenth definition has its own additive contract tests.
-const PREBUILT_THEMES = Object.freeze(ALL_PREBUILT_THEMES.filter(theme => theme.id !== 'atelier-editorial'));
+// Studio and gated presets have their own contract tests.
+const PREBUILT_THEMES = Object.freeze(ALL_PREBUILT_THEMES.filter(theme => !theme.presentation.presentationVariant));
 
 const enabledSectionTypes = theme => theme.homepageSections
     .filter(section => section.isEnabled !== false)
@@ -42,10 +41,7 @@ const structuralSignature = preset => ({
 const EXPECTED_STRUCTURAL_SIGNATURES = {
     'modern-general': ['standard', 'split', 'CategoryList:cards', 'FeaturedProducts:default', 'PromoBlock:strip', 'CollectionShowcase:grid', 'Reviews:cards', 'Newsletter:boxed'],
     'minimal-general': ['minimal', 'minimal', 'FeaturedProducts:default', 'CategoryList:cards', 'BrandStory:standard', 'Newsletter:minimal'],
-    'modern-fashion': ['centered', 'fullBleed', 'CategoryList:imageGrid', 'FeaturedProducts:default', 'Banner:overlay', 'BrandStory:imageRight', 'CollectionShowcase:grid', 'Reviews:quote', 'Newsletter:fullWidth'],
     'editorial-fashion': ['minimal', 'editorial', 'BrandStory:editorial', 'CategoryList:editorial', 'CollectionShowcase:mosaic', 'FeaturedProducts:default', 'Reviews:minimal', 'Newsletter:minimal'],
-    'luxury-jewellery': ['centered', 'centered', 'CollectionShowcase:spacious', 'CategoryList:imageGrid', 'FeaturedProducts:default', 'BrandStory:fullWidth', 'Reviews:quote', 'TrustBadges:default', 'Newsletter:boxed'],
-    'minimal-jewellery': ['minimal', 'minimal', 'FeaturedProducts:default', 'CategoryList:circles', 'BrandStory:standard', 'Reviews:minimal'],
     'soft-beauty': ['centered', 'split', 'CategoryList:circles', 'FeaturedProducts:default', 'Banner:split', 'BrandStory:imageRight', 'Reviews:cards', 'FAQ:default', 'Newsletter:boxed'],
     'modern-electronics': ['standard', 'split', 'CategoryList:cards', 'FeaturedProducts:default', 'PromoBlock:strip', 'CollectionShowcase:grid', 'TrustBadges:default', 'FAQ:default'],
     'fresh-grocery': ['standard', 'centered', 'CategoryList:circles', 'FeaturedProducts:default', 'PromoBlock:split', 'CollectionShowcase:spacious', 'TrustBadges:default', 'Newsletter:fullWidth']
@@ -215,24 +211,21 @@ const deterministicIds = () => {
     return type => `test-${String(type).toLowerCase()}-${index += 1}`;
 };
 
-test('prebuilt registry contains nine immutable, unique, valid production themes', () => {
+test('prebuilt registry contains six immutable, unique, valid production themes', () => {
     const validation = validatePrebuiltThemeRegistry();
     assert.equal(validation.valid, true, JSON.stringify(validation.errors));
-    assert.equal(PREBUILT_THEMES.length, 9);
+    assert.equal(PREBUILT_THEMES.length, 6);
     assert.equal(PREBUILT_THEME_CATALOG_VERSION, 3);
-    assert.deepEqual(PREBUILT_THEMES.map(theme => theme.version), [2, 2, 2, 3, 3, 2, 2, 3, 2]);
-    assert.equal(getPrebuiltThemes().length, 9);
-    assert.equal(new Set(PREBUILT_THEMES.map(theme => theme.id)).size, 9);
+    assert.deepEqual(PREBUILT_THEMES.map(theme => theme.version), [2, 2, 3, 2, 3, 2]);
+    assert.equal(getPrebuiltThemes().length, 16);
+    assert.equal(new Set(PREBUILT_THEMES.map(theme => theme.id)).size, 6);
     assert.equal(Object.isFrozen(PREBUILT_THEMES), true);
     assert.equal(Object.isFrozen(PREBUILT_THEMES[0]), true);
     assert.equal(Object.isFrozen(PREBUILT_THEMES[0].presentation.colors), true);
     assert.deepEqual(PREBUILT_THEMES.map(theme => theme.name), [
         'Modern General',
         'Minimal General',
-        'Modern Fashion',
         'Editorial Fashion',
-        'Luxury Jewellery',
-        'Minimal Jewellery',
         'Soft Beauty',
         'Modern Electronics',
         'Fresh Grocery'
@@ -302,7 +295,7 @@ test('all full-plan presets follow their blueprints when safe merchant content i
     }
 });
 
-test('the nine themes no longer collapse into two effective section structures', () => {
+test('the six legacy themes no longer collapse into two effective section structures', () => {
     const merchantTheme = buildRepresentativeMerchantTheme();
     const sequenceFor = presetId => enabledSectionTypes(resolvePrebuiltTheme({
         currentTheme: merchantTheme,
@@ -312,10 +305,10 @@ test('the nine themes no longer collapse into two effective section structures',
     })).join(' > ');
 
     assert.notEqual(sequenceFor('modern-general'), sequenceFor('minimal-general'));
-    assert.notEqual(sequenceFor('modern-fashion'), sequenceFor('editorial-fashion'));
-    assert.notEqual(sequenceFor('luxury-jewellery'), sequenceFor('minimal-jewellery'));
+    assert.notEqual(sequenceFor('modern-general'), sequenceFor('editorial-fashion'));
+    assert.notEqual(sequenceFor('fresh-grocery'), sequenceFor('minimal-general'));
     assert.notEqual(sequenceFor('modern-electronics'), sequenceFor('fresh-grocery'));
-    assert.notEqual(sequenceFor('modern-fashion'), sequenceFor('luxury-jewellery'));
+    assert.notEqual(sequenceFor('editorial-fashion'), sequenceFor('soft-beauty'));
     assert.ok(new Set(PREBUILT_THEMES.map(theme => sequenceFor(theme.id))).size > 2);
 });
 
@@ -339,10 +332,10 @@ test('paired industries remain distinguishable without relying on color', () => 
 
     for (const [left, right] of [
         ['modern-general', 'minimal-general'],
-        ['modern-fashion', 'editorial-fashion'],
-        ['luxury-jewellery', 'minimal-jewellery'],
+        ['modern-general', 'editorial-fashion'],
+        ['fresh-grocery', 'minimal-general'],
         ['modern-electronics', 'fresh-grocery'],
-        ['modern-fashion', 'luxury-jewellery']
+        ['editorial-fashion', 'soft-beauty']
     ]) {
         assert.notEqual(signatureFor(left), signatureFor(right), `${left} and ${right}`);
     }
@@ -352,7 +345,7 @@ test('applying a preset preserves merchant content and selected commerce data', 
     const merchantTheme = buildMerchantTheme();
     const resolved = resolvePrebuiltTheme({
         currentTheme: merchantTheme,
-        presetId: 'luxury-jewellery',
+        presetId: 'fresh-grocery',
         createSectionId: deterministicIds(),
         appliedAt: APPLIED_AT
     });
@@ -382,7 +375,10 @@ test('applying a preset preserves merchant content and selected commerce data', 
     assert.equal(faq.settings.text, 'Merchant-authored FAQ');
 
     const generatedCategory = resolved.homepageSections.find(section => section.type === 'CategoryList');
-    const generatedReviews = resolved.homepageSections.find(section => section.type === 'Reviews');
+    // Review and trust blocks now belong to different active blueprints.
+    const withReviews = resolvePrebuiltTheme({currentTheme:merchantTheme,presetId:'modern-general',
+        createSectionId:deterministicIds(),appliedAt:APPLIED_AT});
+    const generatedReviews = withReviews.homepageSections.find(section => section.type === 'Reviews');
     const generatedTrust = resolved.homepageSections.find(section => section.type === 'TrustBadges');
     assert.equal(generatedCategory.isEnabled, true);
     assert.equal(generatedReviews.isEnabled, false);

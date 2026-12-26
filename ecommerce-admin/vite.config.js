@@ -94,7 +94,7 @@ export default defineConfig({
   server: {
     // Shared local font and decorative assets resolve outside node_modules through the package junction.
     // Permit only that asset directory, never the backend/workspace root.
-    fs: { allow: [__dirname, path.resolve(__dirname, '../packages/http'), path.resolve(__dirname, '../packages/storefront-renderer/fonts'), path.resolve(__dirname, '../packages/storefront-renderer/atelier')] },
+    fs: { allow: [__dirname, path.resolve(__dirname, '../packages/http'), path.resolve(__dirname, '../packages/storefront-renderer/fonts'), path.resolve(__dirname, '../packages/storefront-theme/fonts'), path.resolve(__dirname, '../packages/storefront-renderer/atelier')] },
     host: '0.0.0.0',
     port: 5173
   }

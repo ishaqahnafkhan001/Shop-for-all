@@ -20,6 +20,12 @@ test('manifest release order, cumulative hashes and inherited constraints cannot
     assert.equal(compile(entries)[0].indexCount, 417);
     assert.equal(compile(entries)[1].indexCount, 418);
     assert.equal(compile(entries)[2].indexCount, 422);
+    assert.equal(compile(entries)[10].indexCount, 449);
+    const journeys = compile(entries)[11];
+    assert.equal(journeys.version, '012-storefront-journeys');
+    assert.equal(journeys.indexCount, 452);
+    assert.equal(journeys.manifest.orders.length, 23);
+    assert.equal(journeys.manifest.chapterpages.length, 2);
     assert.throws(() => compile(entries.slice(1)), { code: 'MANIFEST_ORDER_INVALID' });
     const altered = structuredClone(entries);
     altered[0][1].users[0][1].unique = false;

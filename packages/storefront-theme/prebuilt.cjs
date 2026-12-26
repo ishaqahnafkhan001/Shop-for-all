@@ -11,7 +11,7 @@ const {
 } = require('./index.cjs');
 
 const PREBUILT_THEME_CATALOG_VERSION = 3;
-const SUPPORTED_INDUSTRIES = new Set(['General', 'Fashion', 'Jewellery', 'Beauty', 'Electronics', 'Grocery']);
+const SUPPORTED_INDUSTRIES = new Set(['General', 'Fashion', 'Jewellery', 'Beauty', 'Electronics', 'Grocery', 'Home']);
 const SUPPORTED_STYLES = new Set(['Modern', 'Minimal', 'Editorial', 'Luxury', 'Soft', 'Fresh']);
 const SUPPORTED_FONTS = new Set(['Inter', 'Arial', 'Georgia', 'Roboto', 'DM Sans']);
 const SUPPORTED_CARD_STYLES = new Set(['Minimal', 'Modern', 'Premium']);
@@ -321,29 +321,6 @@ const themes = [
         )
     }),
     defineTheme({
-        id: 'modern-fashion', version: 2, name: 'Modern Fashion', industry: 'Fashion', style: 'Modern', thumbnailKey: 'modern-fashion',
-        description: 'A centered brand header, full-bleed campaign hero, portrait cards, and image-led collections.',
-        tags: ['full-bleed', 'portrait', 'campaign'],
-        presentation: {
-            colors: palette({ accent: '#be123c', accentHover: '#9f1239', accentSoft: '#fecdd3', accentBg: '#fff1f2', accentStrong: '#881337', accentMuted: '#fb7185', accentLight: '#fda4af', accentRing: '#ffe4e6', background: '#fffafb', foreground: '#18181b', surface: '#ffffff', border: '#f1d7dd', muted: '#71717a', dark: '#18181b', heroBackground: '#3f0a1d' }),
-            typography: { headingFont: 'Georgia', bodyFont: 'Inter', baseSize: 16, headingWeight: '800' },
-            layout: layout({ containerWidth: 'Wide', spacing: 'Spacious', desktopColumns: 4, gap: 'Comfortable', padding: 48, margin: 48 }), productGridStyle: 'Editorial',
-            productCard: productCard({ style: 'Premium', imageFit: 'Cover', aspectRatio: 'Portrait', imageRadius: 'Soft', shadow: 'Soft', buttonShape: 'Pill' }),
-            header: { variant: 'centered', menuStyle: 'Nested' }, hero: { variant: 'fullBleed', overlayOpacity: 15, height: 'Tall' },
-            mobile: { stickyCheckoutButton: true, compactHeader: true, showBottomNavigation: true },
-            allProducts: { desktopColumns: 4, tabletColumns: 3, mobileColumns: 2, spacing: 'Comfortable' }
-        },
-        homepageBlueprint: blueprint(
-            { type: 'CategoryList', variant: 'imageGrid' },
-            'FeaturedProducts',
-            { type: 'Banner', variant: 'overlay' },
-            { type: 'BrandStory', variant: 'imageRight' },
-            { type: 'CollectionShowcase', variant: 'grid' },
-            { type: 'Reviews', variant: 'quote' },
-            { type: 'Newsletter', variant: 'fullWidth' }
-        )
-    }),
-    defineTheme({
         id: 'editorial-fashion', version: 3, name: 'Editorial Fashion', industry: 'Fashion', style: 'Editorial', thumbnailKey: 'editorial-fashion',
         description: 'An asymmetrical editorial composition with serif type, mosaic collections, and generous whitespace.',
         tags: ['editorial hero', 'mosaic', 'asymmetric'],
@@ -363,49 +340,6 @@ const themes = [
             { type: 'FeaturedProducts', desktopColumns: 3 },
             { type: 'Reviews', variant: 'minimal' },
             { type: 'Newsletter', variant: 'minimal' }
-        )
-    }),
-    defineTheme({
-        id: 'luxury-jewellery', version: 3, name: 'Luxury Jewellery', industry: 'Jewellery', style: 'Luxury', thumbnailKey: 'luxury-jewellery',
-        description: 'A centered luxury composition with restrained gold accents, curated collections, and spacious product cards.',
-        tags: ['centered', 'curated', 'premium'],
-        presentation: {
-            colors: palette({ accent: '#b7791f', accentHover: '#8f5f17', accentSoft: '#f4d58d', accentBg: '#fff8e7', accentStrong: '#6b3f0b', accentMuted: '#d69e2e', accentLight: '#f6e05e', accentRing: '#fef3c7', background: '#0f0f12', foreground: '#f8fafc', surface: '#18181b', border: '#3f3f46', muted: '#a1a1aa', dark: '#09090b', heroBackground: '#09090b', footerBackground: '#09090b', footerText: '#a1a1aa', footerHeading: '#f8fafc', rating: '#f4d58d' }),
-            typography: { headingFont: 'Georgia', bodyFont: 'Inter', baseSize: 16, headingWeight: '700' },
-            layout: layout({ composition: 'boutique', containerWidth: 'Narrow', spacing: 'Spacious', desktopColumns: 3, gap: 'Spacious', alignment: 'Center', padding: 64, margin: 64 }), productGridStyle: 'Spacious',
-            productCard: productCard({ style: 'Premium', imageFit: 'Contain', aspectRatio: 'Square', imageRadius: 'Soft', shadow: 'Elevated', buttonShape: 'Pill', showStock: false }),
-            header: { variant: 'centered', menuStyle: 'Simple' }, hero: { variant: 'centered', overlayOpacity: 18, height: 'Tall' },
-            mobile: { stickyCheckoutButton: true, compactHeader: true, showBottomNavigation: true },
-            allProducts: { desktopColumns: 3, tabletColumns: 2, mobileColumns: 2, spacing: 'Spacious' }
-        },
-        homepageBlueprint: blueprint(
-            { type: 'CollectionShowcase', variant: 'spacious' },
-            { type: 'CategoryList', variant: 'imageGrid', presentationSettings: { columns: 3, maxCategories: 6 } },
-            { type: 'FeaturedProducts', desktopColumns: 3 },
-            { type: 'BrandStory', variant: 'fullWidth' },
-            { type: 'Reviews', variant: 'quote' },
-            'TrustBadges',
-            { type: 'Newsletter', variant: 'boxed' }
-        )
-    }),
-    defineTheme({
-        id: 'minimal-jewellery', version: 2, name: 'Minimal Jewellery', industry: 'Jewellery', style: 'Minimal', thumbnailKey: 'minimal-jewellery',
-        description: 'A quiet gallery layout with a minimal hero, circular categories, and a focused three-column edit.',
-        tags: ['minimal', 'gallery', 'focused'],
-        presentation: {
-            colors: palette({ accent: '#047857', accentHover: '#065f46', accentSoft: '#a7f3d0', accentBg: '#ecfdf5', accentStrong: '#064e3b', accentMuted: '#34d399', accentLight: '#6ee7b7', accentRing: '#d1fae5', background: '#fafafa', foreground: '#171717', surface: '#ffffff', border: '#e5e5e5', muted: '#737373', dark: '#171717', footerBackground: '#f5f5f5', footerText: '#737373', footerHeading: '#171717' }),
-            typography: { headingFont: 'Georgia', bodyFont: 'Inter', baseSize: 16, headingWeight: '700' },
-            layout: layout({ containerWidth: 'Narrow', spacing: 'Spacious', desktopColumns: 3, gap: 'Spacious', padding: 56, margin: 56 }), productGridStyle: 'Spacious',
-            productCard: productCard({ style: 'Minimal', imageFit: 'Contain', imageRadius: 'Soft', shadow: 'None', showCategory: false, showStock: false }),
-            header: { variant: 'minimal', menuStyle: 'Simple' }, hero: { variant: 'minimal', overlayOpacity: 5, height: 'Compact' },
-            mobile: { stickyCheckoutButton: true, compactHeader: true, showBottomNavigation: false },
-            allProducts: { desktopColumns: 3, tabletColumns: 2, mobileColumns: 2, spacing: 'Spacious' }
-        },
-        homepageBlueprint: blueprint(
-            { type: 'FeaturedProducts', desktopColumns: 3 },
-            { type: 'CategoryList', variant: 'circles', presentationSettings: { columns: 3, maxCategories: 6 } },
-            { type: 'BrandStory', variant: 'standard' },
-            { type: 'Reviews', variant: 'minimal' }
         )
     }),
     defineTheme({
@@ -510,6 +444,48 @@ themes.push(defineTheme({
         'TrustBadges'
     )
 }));
+
+const { isStudio, designOf, studioOptions } = require('./studio.cjs');
+const studioPresets = [
+    ["forma","FORMA","General","Modern","Design both sides, review the proof and order a personalized product.","Inter",4,"Comfortable",["#2345be","#163390","#e7edff","#f6f6f3","#22262e","#ffffff","#d1d3dd","#505865","#20232c"],["FeaturedProducts","FAQ"]],
+    ["chapter","CHAPTER","General","Editorial","Browse curated shelves, read an authorized excerpt and choose a physical edition.","Georgia",4,"Spacious",["#162c4c","#111f37","#ebe0c5","#faf6e9","#172a43","#fffef8","#ccc1a6","#625939","#162c4c"],["CategoryList","BrandStory"]],
+    ["boxly","BOXLY","General","Soft","Fill an illustrated gift box, choose wrapping and attach a personal message.","DM Sans",4,"Comfortable",["#813853","#59263b","#eee4fc","#fffaf5","#372438","#ffffff","#e6d4cc","#725766","#442943"],["FeaturedProducts","CategoryList"]],
+    ["pitstop","PITSTOP","General","Modern","Search by part number, choose a vehicle and check documented fitment.","Roboto",4,"Compact",["#bd2425","#8c1617","#f4e5e6","#f6f7f8","#1c2026","#ffffff","#cdd1d5","#4b535d","#161b20"],["CategoryList","FeaturedProducts"]],
+    ["jora","JORA","Fashion","Luxury","Build a complete look from occasion edits, clothing and jewellery.","Georgia",3,"Spacious",["#722337","#581628","#f5eada","#fffaf2","#351722","#fcf5eb","#decbb9","#735b52","#4c1224"],["CategoryList","FeaturedProducts"]],
+    ['express-market','Express Market','Grocery','Fresh','Search aisles, preview groceries and fill an editable basket in place.', 'Inter',5,'Compact',
+        ['#086345','#05452f','#eef7f1','#ffffff','#132f26','#ffffff','#dce7de','#496659','#09392c'], ['CategoryList','FeaturedProducts']],
+    ['nordic-living','Nordic Living','Home','Minimal','Shop room photographs and explore materials in a spacious furniture gallery.', 'Georgia',2,'Spacious',
+        ['#565f40','#3e452d','#f1e9dc','#faf8f2','#382f25','#f5f0e7','#dcd3c4','#6e6153','#352e25'], ['CategoryList','BrandStory','FeaturedProducts']],
+    ['brutalist-streetwear','Brutalist Streetwear','Fashion','Editorial','Campaigns, mixed-scale drops and direct size selection.', 'Arial',4,'Editorial',
+        ['#111111','#292929','#edff21','#ffffff','#090909','#ffffff','#161616','#505050','#090909'], ['FeaturedProducts','CategoryList','BrandStory']],
+    ['neon-gaming','Neon Gaming','Electronics','Modern','Evaluate hardware specs and compare up to three products side by side.', 'Roboto',4,'Compact',
+        ['#6834d8','#5025a4','#272039','#0c0d14','#f6f5ff','#181924','#303142','#b8b7cc','#080911'], ['CategoryList','FeaturedProducts','BrandStory']],
+    ['single-product','Single Product','General','Minimal','Build an immersive product story with a synchronized purchase bar.', 'DM Sans',3,'Comfortable',
+        ['#214c8f','#163566','#e0e9f6','#f7f8fa','#131f34','#ffffff','#d3dce9','#505e71','#101d33'], ['BrandStory','Reviews','FAQ']]
+];
+for (const [id,name,industry,style,description,headingFont,desktopColumns,spacing,values,sections] of studioPresets) {
+    const [accent,accentHover,accentSoft,background,foreground,surface,border,muted,dark] = values;
+    const colors = palette({accent,accentHover,accentSoft,accentBg:accentSoft,accentStrong:accentHover,accentMuted:muted,
+        accentLight:accentSoft,accentRing:accent,background,foreground,surface,border,muted,dark});
+    colors.brand.secondary = foreground;
+    // Ensure the default error text clears AA against JORA's warm checkout paper.
+    if (id === 'jora') colors.checkout.error = '#a71938';
+    themes.push(defineTheme({
+        id, name, version: 1, industry, style, description, thumbnailKey:id, tags:[industry,style],
+        presentation: {
+            presentationVariant:id,
+            colors,
+            typography:{headingFont,bodyFont:headingFont === 'Georgia' ? 'Inter' : headingFont,baseSize:16,headingWeight:headingFont === 'Georgia' ? '500':'800'},
+            layout:layout({desktopColumns,spacing:spacing === 'Editorial' ? 'Comfortable' : spacing}),
+            productGridStyle:spacing,
+            productCard:productCard({style:'Minimal',imageRadius:'Soft',shadow:'None',imageFit:'Cover'}),
+            header:{variant:'standard',menuStyle:'Simple'}, hero:{variant:'split',overlayOpacity:0,height:'Tall'},
+            mobile:{stickyCheckoutButton:true,compactHeader:true,showBottomNavigation:false},
+            allProducts:{desktopColumns,tabletColumns:Math.min(3,desktopColumns),mobileColumns:2,spacing}
+        },
+        homepageBlueprint:blueprint(...sections)
+    }));
+}
 
 const PREBUILT_THEMES = deepFreeze(themes);
 const PREBUILT_THEME_BY_ID = new Map(PREBUILT_THEMES.map(theme => [theme.id, theme]));
@@ -735,6 +711,22 @@ const resolvePrebuiltTheme = ({
         createSectionId,
         appliedAt: String(appliedAt || new Date().toISOString()).slice(0, 40)
     });
+    if (access === 'full') {
+        const previous = normalizedCurrent.presentationVariant;
+        const id = resolved.presentationVariant;
+        if (isStudio(previous) && previous !== id) {
+            resolved.studio = { ...resolved.studio, [previous]: {
+                ...studioOptions(previous, normalizedCurrent.studio?.[previous]), design: designOf(normalizedCurrent)
+            }};
+        }
+        const saved = resolved.studio?.[id]?.design;
+        if (isStudio(id) && previous !== id && saved) {
+            Object.assign(resolved, designOf(saved));
+            resolved.fontFamily = resolved.typography.bodyFont;
+            resolved.allProducts.desktopColumns = resolved.layout.productColumnsDesktop;
+            resolved.allProducts.mobileColumns = resolved.layout.productColumnsMobile;
+        }
+    }
     const planSafeTheme = access === 'full'
         ? resolved
         : applyLimitedPlanBoundary({ currentTheme: normalizedCurrent, resolvedTheme: resolved });
@@ -789,7 +781,7 @@ const validatePrebuiltThemeRegistry = () => {
             errors.push({ path, message: error.message });
         }
     });
-    if (PREBUILT_THEMES.length !== 10 || getPrebuiltThemes().length !== 9) errors.push({ path: 'themes', message: 'The catalog must contain nine active themes and the hidden Atelier candidate.' });
+    if (PREBUILT_THEMES.length !== 17 || getPrebuiltThemes().length !== 16) errors.push({ path: 'themes', message: 'The catalog must contain the registered active themes and the hidden Atelier candidate.' });
     return { valid: errors.length === 0, errors };
 };
 

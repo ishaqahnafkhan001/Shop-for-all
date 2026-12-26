@@ -33,11 +33,13 @@ const nextConfig = {
     root: workspaceRoot,
     resolveAlias: {
       'lucide-react': lucideReactEntry,
+      '@scaleup/storefront-theme/journeys': './node_modules/@scaleup/storefront-theme/journeys.cjs',
       '@scaleup/storefront-theme': storefrontThemeEntry
     }
   },
   webpack: (config) => {
     config.resolve.alias['lucide-react'] = fromStorefrontNodeModules('lucide-react')
+    config.resolve.alias['@scaleup/storefront-theme/journeys'] = fromStorefrontNodeModules('@scaleup/storefront-theme/journeys.cjs')
     config.resolve.alias['@scaleup/storefront-theme/money'] = fromStorefrontNodeModules('@scaleup/storefront-theme/money.cjs')
     config.resolve.alias['@scaleup/storefront-theme'] = fromStorefrontNodeModules('@scaleup/storefront-theme')
     return config

@@ -33,6 +33,11 @@ test('preflight rejects malformed scope, unexpected constraints and expiry risk 
     ]);
     const support = db.collection('supportstaffinvitations');
     const now = (await db.admin().command({ hello: 1 })).localTime;
+    const future = new Date(now.getTime()+86400000);
+    await db.collection('chapterpages').insertMany([
+        { publishedAt:now }, { expiresAt:future }, { publishedAt:now, withdrawnAt:now, expiresAt:future },
+        {}, { publishedAt:now, withdrawnAt:now }, { publishedAt:now, expiresAt:future }
+    ]);
     await support.insertOne({ expiresAt: new Date(now.getTime() - 2592000000 + 90000) });
     await db.collection('aigenerationrequests').insertOne({ status: 'in_progress' });
     await db.collection('upgradeintents').createIndex({ extra: 1 }, { unique: true });
@@ -59,7 +64,11 @@ test('preflight rejects malformed scope, unexpected constraints and expiry risk 
     assert.equal(analytics.malformed, 2);
     assert.equal(analytics.absent, 2);
     assert.equal(analytics.active, false);
-    assert.equal(dry.retention.length, 10);
+    const pages = dry.retention.find(item => item.name === 'chapterpages');
+    assert.equal(pages.absent,3);
+    assert.equal(pages.invalid,3);
+    has('chapterpages', 'malformed-expiry', 3);
+    assert.equal(dry.retention.length, 11);
     const stopped = await migrate(db, { apply: true, afterCreate: () => assert.fail('Application DDL attempted') });
     assert.deepEqual(stopped, dry);
     assert.equal((await records.findOne({ _id: VERSION })).progress.phase, 'blocked');

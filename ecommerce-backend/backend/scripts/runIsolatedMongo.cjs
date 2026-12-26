@@ -95,7 +95,17 @@ async function browserEnvironment(env, files) {
             throw new Error('Build the clean storefront with scripts/verification/check.cjs build-storefront first.');
         });
     }
-    return { SFA_TEST_PLAYWRIGHT_MODULE: modulePath, SFA_TEST_CHROME: chrome };
+    const engine = env.SFA_TEST_ENGINE || 'chromium';
+    if (!['chromium','firefox','webkit'].includes(engine)) throw new Error('Unknown test browser.');
+    const browserEnv = { SFA_TEST_PLAYWRIGHT_MODULE: modulePath, SFA_TEST_CHROME: chrome, SFA_TEST_ENGINE: engine };
+    if (engine !== 'chromium') {
+        const directory = env.PLAYWRIGHT_BROWSERS_PATH;
+        if (!directory || !path.isAbsolute(directory) || !(await fs.stat(directory)).isDirectory()) {
+            throw new Error('Use an absolute PLAYWRIGHT_BROWSERS_PATH for the isolated engine.');
+        }
+        browserEnv.PLAYWRIGHT_BROWSERS_PATH = directory;
+    }
+    return browserEnv;
 }
 
 async function run() {

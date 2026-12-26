@@ -7,6 +7,7 @@ import { StorefrontPreview } from './StorefrontPreview.jsx';
 import { DeviceSwitcher } from './builderUi.jsx';
 import { shopperReducer, startShopping } from './shopperSession.js';
 import { loadAutomaticProducts } from './loadAutomaticProducts.js';
+import API from '../../../api/api';
 
 const testButton = 'inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-lg text-sm font-semibold hover:bg-slate-100 disabled:opacity-45';
 
@@ -44,6 +45,8 @@ function ShopperPreview({ onExit, fluid, ...props }) {
         <StorefrontPreview {...props} previewPage={state.route.page} cartCount={cartCount} shopper={{ ...state, visit, dispatch }} />
     </>;
 }
+
+const readSamplePage = async id => (await API.get('/store-builder/admin/chapter-pages/' + encodeURIComponent(id))).data.src;
 
 export function StoreBuilderPreviewPanel({
     shopKey,
@@ -165,6 +168,7 @@ export function StoreBuilderPreviewPanel({
                 {...(shopperMode && { fluid: narrow, onExit: () => setShopperMode(false) })}
                 shopKey={shopKey}
                 loadAutomaticProducts={loadAutomaticProducts}
+                readSamplePage={readSamplePage}
                 previewCatalog={previewCatalog}
                 onEmptySectionsChange={onEmptySectionsChange}
                 trustedBadge={trustedBadge}

@@ -1,0 +1,1440 @@
+ScaleUp local test record • 25 December 2026
+TAP totals and sanitized case names from isolated runs. Some reruns overlap. References to deployment signify local build tasks only.
+
+Primary grouped checks
+backend result 0
+admin result 0
+lint-admin result 0
+lint-storefront result 0
+build-admin result 0
+
+
+Backend units
+# tests 1100
+# pass 1100
+# fail 0
+# cancelled 0
+# skipped 0
+# duration_ms 55985.5122
+
+Admin units
+# tests 117
+# pass 117
+# fail 0
+# cancelled 0
+# skipped 0
+# duration_ms 6567.9355
+
+Replica index checks
+ok 1 - AbandonedCart initializes its declared indexes on an empty replica
+ok 2 - AbuseReport initializes its declared indexes on an empty replica
+ok 3 - Account initializes its declared indexes on an empty replica
+ok 4 - AiCampaignDraft initializes its declared indexes on an empty replica
+ok 5 - AiContentHistory initializes its declared indexes on an empty replica
+ok 6 - AiGenerationRequest initializes its declared indexes on an empty replica
+ok 7 - AiSpendBudget initializes its declared indexes on an empty replica
+ok 8 - AnalyticsEvent initializes its declared indexes on an empty replica
+ok 9 - AuditLog initializes its declared indexes on an empty replica
+ok 10 - BadgeApplication initializes its declared indexes on an empty replica
+ok 11 - Banner initializes its declared indexes on an empty replica
+ok 12 - CatalogImport initializes its declared indexes on an empty replica
+ok 13 - CatalogOperation initializes its declared indexes on an empty replica
+ok 14 - Category initializes its declared indexes on an empty replica
+ok 15 - ChapterPage initializes its declared indexes on an empty replica
+ok 16 - CheckoutAttempt initializes its declared indexes on an empty replica
+ok 17 - Collection initializes its declared indexes on an empty replica
+ok 18 - ConsentLog initializes its declared indexes on an empty replica
+ok 19 - CustomerEmailCampaign initializes its declared indexes on an empty replica
+ok 20 - CustomerEmailRecipient initializes its declared indexes on an empty replica
+ok 21 - CustomerProfile initializes its declared indexes on an empty replica
+ok 22 - DataRequest initializes its declared indexes on an empty replica
+ok 23 - EmailWebhookEvent initializes its declared indexes on an empty replica
+ok 24 - FinanceEntry initializes its declared indexes on an empty replica
+ok 25 - FinancialFact initializes its declared indexes on an empty replica
+ok 26 - InventoryLog initializes its declared indexes on an empty replica
+ok 27 - InventoryMutation initializes its declared indexes on an empty replica
+ok 28 - Invoice initializes its declared indexes on an empty replica
+ok 29 - Job initializes its declared indexes on an empty replica
+ok 30 - Notification initializes its declared indexes on an empty replica
+ok 31 - Order initializes its declared indexes on an empty replica
+ok 32 - OTP initializes its declared indexes on an empty replica
+ok 33 - PasswordReset initializes its declared indexes on an empty replica
+ok 34 - PaymentTransaction initializes its declared indexes on an empty replica
+ok 35 - PlanCheckoutFence initializes its declared indexes on an empty replica
+ok 36 - PlanQuotaReservation initializes its declared indexes on an empty replica
+ok 37 - PlanUsage initializes its declared indexes on an empty replica
+ok 38 - PlatformAnnouncement initializes its declared indexes on an empty replica
+ok 39 - PlatformAuditLog initializes its declared indexes on an empty replica
+ok 40 - PlatformAuditOutbox initializes its declared indexes on an empty replica
+ok 41 - PlatformNotification initializes its declared indexes on an empty replica
+ok 42 - PrivateAsset initializes its declared indexes on an empty replica
+ok 43 - Product initializes its declared indexes on an empty replica
+ok 44 - ProductDailyMetric initializes its declared indexes on an empty replica
+ok 45 - ProductDraftPhoto initializes its declared indexes on an empty replica
+ok 46 - ProductSubmission initializes its declared indexes on an empty replica
+ok 47 - Promotion initializes its declared indexes on an empty replica
+ok 48 - PurchaseOrder initializes its declared indexes on an empty replica
+ok 49 - RegistrationWelcomeDelivery initializes its declared indexes on an empty replica
+ok 50 - ReturnRequest initializes its declared indexes on an empty replica
+ok 51 - Review initializes its declared indexes on an empty replica
+ok 52 - ScheduledSale initializes its declared indexes on an empty replica
+ok 53 - ShipmentIntent initializes its declared indexes on an empty replica
+ok 54 - Shop initializes its declared indexes on an empty replica
+ok 55 - ShopDailyMetric initializes its declared indexes on an empty replica
+ok 56 - ShopMembership initializes its declared indexes on an empty replica
+ok 57 - SlugRedirect initializes its declared indexes on an empty replica
+ok 58 - StaffInvitation initializes its declared indexes on an empty replica
+ok 59 - StaffPermission initializes its declared indexes on an empty replica
+ok 60 - StoreBuilderAsset initializes its declared indexes on an empty replica
+ok 61 - StoreBuilderDraft initializes its declared indexes on an empty replica
+ok 62 - StoreBuilderRevision initializes its declared indexes on an empty replica
+ok 63 - Subscription initializes its declared indexes on an empty replica
+ok 64 - SubscriptionAnalyticsEvent initializes its declared indexes on an empty replica
+ok 65 - SubscriptionAuditLog initializes its declared indexes on an empty replica
+ok 66 - SubscriptionUsageWarning initializes its declared indexes on an empty replica
+ok 67 - SuperAdminInvitation initializes its declared indexes on an empty replica
+ok 68 - Supplier initializes its declared indexes on an empty replica
+ok 69 - SupportAssignmentHistory initializes its declared indexes on an empty replica
+ok 70 - SupportKnownIssue initializes its declared indexes on an empty replica
+ok 71 - SupportMessage initializes its declared indexes on an empty replica
+ok 72 - SupportSequence initializes its declared indexes on an empty replica
+ok 73 - SupportStaffInvitation initializes its declared indexes on an empty replica
+ok 74 - SupportStaffProfile initializes its declared indexes on an empty replica
+ok 75 - SupportTicket initializes its declared indexes on an empty replica
+ok 76 - UpgradeIntent initializes its declared indexes on an empty replica
+ok 77 - UpgradePromptState initializes its declared indexes on an empty replica
+ok 78 - User initializes its declared indexes on an empty replica
+ok 79 - VendorPlan initializes its declared indexes on an empty replica
+ok 80 - VendorVerification initializes its declared indexes on an empty replica
+ok 81 - WorkerLease initializes its declared indexes on an empty replica
+# tests 81
+# pass 81
+# fail 0
+# cancelled 0
+# skipped 0
+# duration_ms 6266.2951
+
+Integration group A • 66 files
+ok 1 - exact accepted pricing survives guest checkout and replay
+ok 2 - exact accepted pricing survives buyer checkout and replay
+ok 3 - fractional-paisa coupon refuses checkout atomically before creating a purchase
+ok 4 - admin login identifies eligible workspaces only after password verification and rechecks a selection
+ok 5 - customer state is a tenant-local, revisioned operation and old requests and sessions stay revoked
+ok 6 - missing and foreign customer links require review and never write to a foreign membership
+ok 7 - support permissions isolate capacity from privilege changes and atomic role/status changes revoke sessions
+ok 8 - A/B concurrent settlement owns receipts and cannot release another request
+ok 9 - same ID replays fresh usage; changed input conflicts; tenant cannot replay or settle another tenant
+ok 10 - finite allowance counts pending; unlimited still has concurrency limits
+ok 11 - crash after ledger creation keeps unresolved evidence, closes late admission and then assigns TTL
+ok 12 - reserve response loss and ledger-running write loss both recover only their own reservation
+ok 13 - every completion write boundary recovers the durable result without double consumption
+ok 14 - stale running operation is fenced; late result cannot replace unknown failure
+ok 15 - original week is immutable and settlement never debits a new week
+ok 16 - settled receipt remains a tombstone until deadline; repeated admission cannot recreate it
+ok 17 - migration is dry-run, preserves used, refuses ambiguous legacy, and is idempotent
+ok 18 - PL-27 explicit research, schema writing and bounded quality repair claim independent budgets before dispatch
+ok 19 - PL-27 incomplete, refused and empty responses retain usage, release the credit and never trigger a second call
+ok 20 - PL-27 missing, partial or incoherent usage and lost completion telemetry cannot authorize a repair
+ok 21 - PL-27 a refused ledger claim fails closed before the SDK and cannot debit tenant quota
+ok 22 - PL-25 real multipart replay rejects changed or reordered image bytes before provider dispatch
+ok 23 - PL-27 cumulative platform and tenant ceilings, unknown concurrency and rollback use separate durable counters
+ok 24 - PL-27 missing usage and billable failed response consume full conservative exposure without consuming success credits
+ok 25 - PL-27 platform settings surface held budget after the 24-hour attempt window
+ok 26 - saved Product history and campaign drafts isolate tenants, compare versions, preserve manual edits and expire
+ok 27 - concurrent campaign creation cannot exceed the tenant storage limit on either Mongo topology
+ok 28 - content index migration is additive, dry-run by default, idempotent and required for writes
+ok 29 - HTTP preferences are tenant scoped, versioned, staff protected and survive reload without public projection
+ok 30 - HTTP CSRF, revoked session, billing suspension, pending capacity and exhausted allowance prevent provider work
+ok 31 - HTTP SEO generation, Apply, draft reload and publication preserve provider and fallback origin in the shared resolver
+ok 32 - HTTP AI authorization, tenant ownership, image safety and fixed Growth evidence boundaries
+ok 33 - legacy description route uses OpenAI, replays once and health excludes previous-provider activity
+ok 34 - private grants bind session, owner and purpose through rotation, expiry, tampering and revocation
+ok 35 - login sets a session cookie and logout clears it through CSRF-protected flow
+ok 36 - session and CSRF reads leave the authentication attempt budget available
+ok 37 - protected and privileged APIs reject unauthenticated or wrong-role callers
+ok 38 - public product and order APIs do not leak cost or private fields
+ok 39 - NID verification document access is not public and list responses hide raw document URLs
+ok 40 - authorization rejects unbound actors, tenant changes, foreign resources and mismatched customer ownership
+ok 41 - inventory writes during billing recovery and restricted staff writes leave every collection unchanged
+ok 42 - support worker cancels foreign, reassigned, historical and revoked recipients before delivery
+ok 43 - CO-33 inventory delivery resolves authorized owners at send time and never falls back to a platform mailbox
+ok 44 - badge review threshold uses the same unrounded average for eligibility and analysis
+ok 45 - badge analysis detects a return rate just above 15% and allows the exact boundary
+ok 46 - warm storefront cache respects exact campaign boundaries and tenant isolation
+ok 47 - PL-01 a legacy plan edit read before first checkout advances all enrolled guards and rejects stale writes
+ok 48 - PL-01 guest cutoff during commit preparation preserves a prior purchase and rolls back the new one
+ok 49 - PL-01 account cutoff during commit preparation preserves a prior purchase and rolls back the new one
+ok 50 - PL-32 each paid invoice must match its own receipt even when unmatched records cancel in the count
+ok 51 - PL-04 rejecting a pending renewal cannot replace an existing grace deadline, even on replay
+ok 52 - concurrent invoice creation reuses the quote and payment submission commits once
+ok 53 - renewal applies after submission, carries paid days and approval retries do not extend twice
+ok 54 - pending and rejected annual payment preserve the active monthly cycle
+ok 55 - amount, state, ownership and reference validation prevent invalid submissions and approvals
+ok 56 - submission rollback leaves no orphan payment and old payable invoices remain discoverable
+ok 57 - a legacy banner and both promotional sections survive mixed activity batches
+ok 58 - only live sections are counted, deduplicated by impression and reported to authorized staff of that shop
+ok 59 - a committed checkout can credit its recent clicked section once, with stale and unrelated tokens ignored
+ok 60 - an old banner migration and a new publish respect campaign dates and never duplicate active banners
+ok 61 - EA-17 publish refuses stale shared drafts and clears only the selected version
+ok 62 - FE-27 policy edits and branding advance the public revision and invalidate stale writes
+ok 63 - FE-29 homepage SEO revision preview and restore keep the current merchant content and prices
+ok 64 - design AI scopes store context, enforces permissions, settles once, rejects unsafe results and never writes a draft
+ok 65 - Builder draft receipts with images match storage across consecutive edits
+ok 66 - SEO draft receipts with images match storage across consecutive edits
+ok 67 - media library pages and searches usable shop uploads without exposing other stores or renewing uploads
+ok 68 - nested page and saved-section media use the same ownership checks and cleanup references
+ok 69 - Replacing an autosaved logo preserves its version until save and keeps the previous logo for Undo
+ok 70 - Published and legacy social images survive retirement, cleanup, previews and full or SEO-only restores
+ok 71 - An in-progress media delete rejects reuse and a failed provider call can be retried
+ok 72 - Review picker finds product titles, comments and selected IDs while respecting visibility and shop scope
+ok 73 - pages survive draft, publish, removal and restore while saved sections stay private to the shop
+ok 74 - publishing a complete theme after its last page and library entry are removed clears old document values
+ok 75 - invalid pages and restricted creation are rejected before a draft or live write
+ok 76 - a new editor cannot silently overwrite a stale draft, even with the timestamp from bootstrap
+ok 77 - a policy change during recovery rolls the rejected write back to the exact older draft
+ok 78 - draft autosaves have independent capacity from publication
+ok 79 - publication schedules bind the saved draft and editor, reject wrong tenants and guard cancellation
+ok 80 - current worker lease publishes exactly once, promotes pinned media and records the original editor
+ok 81 - undoing the last edit removes only the scheduled draft and a due worker cannot publish it
+ok 82 - editing a scheduled draft skips it, permits replacement and prevents a cancelled claim from committing
+ok 83 - revoked editor authority and plan changes prevent scheduled writes without removing the draft
+ok 84 - campaign rejects missing and changed plain composer context before queueing
+ok 85 - campaign rejects missing and changed product composer context before queueing
+ok 86 - delayed retries need a bounded first submission, stable key, provider and unchanged claim state
+ok 87 - a queued product campaign holds a changed destination before the isolated transport
+ok 88 - product routing cannot overtake a marketing withdrawal before the last consent read
+ok 89 - scheduled campaign binds time to replay and permits cancellation only before a worker claim
+ok 90 - opted-in delivery report verifies the provider event and ignores a replay without a network send
+ok 91 - Catalog Tools bulk edit acknowledges committed changes and keeps foreign products untouched
+ok 92 - catalog low-stock summaries match Overview variants and bulk edits update variant alerts and prices
+ok 93 - two independent creators compete for the last slot and a fresh retry cannot exceed it
+ok 94 - bulk restoration and product creation arbitrate the same final slot
+ok 95 - CSV restore, editor reactivation and bulk undo hold at capacity and preserve the archived preimage
+ok 96 - mixed CSV only counts active and draft openings and rejects an over-cap restore
+ok 97 - client disconnect and expired legacy capacity marker cannot release a pending publication
+ok 98 - late movement failure releases only the aborted transaction and lost commit acknowledgment replays one slot
+ok 99 - tenant capacity is isolated and direct admission rejects a missing transaction or foreign listing
+ok 100 - manual and CSV reactivation cannot outrun plan work or restore a plan-owned archive
+ok 101 - a net-zero CSV swap cannot introduce an unselected listing during reconciliation
+ok 102 - a final-slot decision rejected after a plan limit changes cannot leave an orphan opening or stale receipt
+ok 103 - CO-05 both checkout routes reject unsupported methods before any writes or proof consumption
+ok 104 - CO-05 merchant transitions, creation and retry cannot advance historical unpaid orders or alter collection
+ok 105 - CO-05 pathao workers recheck tenant, eligibility and queued overrides before transport
+ok 106 - CO-05 redx workers recheck tenant, eligibility and queued overrides before transport
+ok 107 - CO-05 Pathao reloads the order after authentication and suppresses a stale dispatch
+ok 108 - CO-05 late REDX response keeps tracking evidence without reversing a concurrent cancellation
+ok 109 - CO-05 verified collection allows zero on REDX without exposing the private evidence
+ok 110 - CO-05 both refund completion routes require evidence and include surviving refund facts in the cap
+ok 111 - only distinct granted linked current verified finance actors can create and approve evidence
+ok 112 - cash and remittance require separate evidence, reverse in dependency order and never alter legacy payment status
+ok 113 - duplicate reference and digest, stale amount, malicious fields and altered evidence fail closed
+ok 114 - durable review without settlement for partial
+ok 115 - durable review without settlement for excessive
+ok 116 - durable review without settlement for different evidence
+ok 117 - failure after inserting an approval rolls back its order revision and ledger together
+ok 118 - no authority from a mutable status, historical amount or unsigned collection payload
+ok 119 - a restored proposer needs a new proposal after account suspension
+ok 120 - COD evidence key rollover preserves deduplication and requires an independent verifier
+ok 121 - legacy COD identity is proven against authenticated historical ciphertext before new entries
+ok 122 - one OTP exchange, one completion, rollback after each proof and credential write
+ok 123 - password change invalidates sessions and existing reset proofs across memberships
+ok 124 - platform support recovery has no tenant authority, stale and conflicting identities cannot recover
+ok 125 - vendor OTP cannot cross owners and a failed projection rolls back the verified phone claim
+ok 126 - two pending vendor challenges compete for a single normalized verified phone claim
+ok 127 - a provisioned owner must prove ownership and routing, and a replacement starts a new challenge
+ok 128 - a recheck withdraws access on lost proof and recovers only after fresh proof at the current hostname
+ok 129 - theme publish overlapping a failed recheck does not restore verification
+ok 130 - seo publish overlapping a failed recheck does not restore verification
+ok 131 - unchanged hostname publish overlapping a failed recheck does not restore verification
+ok 132 - restricted staff, store-disabled Pro and starter accounts cannot provision or check a domain
+ok 133 - EA-13 missing shop domains coexist and concurrent mixed-case assignments have one owner
+ok 134 - EA-13 malformed domain assignments cannot replace or silently clear an existing domain
+ok 135 - EA-13 stale domain initialization and late DNS results cannot restore a replaced challenge
+ok 136 - EA-13 canonical plan keys are unique and legacy alias seeding preserves invoice snapshots
+ok 137 - exclusive queue across concurrent pathao requests and replay
+ok 138 - exclusive queue across concurrent redx requests and replay
+ok 139 - exclusive queue across concurrent competing requests and replay
+ok 140 - intent insert interruption rolls back the job and order, legacy work requires manual review
+ok 141 - unproven legacy amounts, missing snapshots and unverified tracking IDs cannot create an intent
+ok 142 - approved partial COD refunds preserve exact one-paisa remainder, simultaneous attempts and replay
+ok 143 - two-person refund holds missing collection without recording payment
+ok 144 - two-person refund holds excess delivery without recording payment
+ok 145 - two-person refund holds excess tax without recording payment
+ok 146 - two-person refund holds excess goods without recording payment
+ok 147 - two-person refund holds overlapping pending quantities without recording payment
+ok 148 - two-person refund holds tampered receipt without recording payment
+ok 149 - two-person refund holds excess historical shipping without recording payment
+ok 150 - failure while appending the refund rolls back approval and permits retry of the same operation
+ok 151 - a new reservation fences a prior proposal, without enabling a merchant refund or closure
+ok 152 - two-person delivery correction posts one signed inverse without touching money or inventory
+ok 153 - partial refund, COD, inventory, dashboard, CSV and approved refund correction reconcile exactly
+ok 154 - subscription refund occurrence recognizes exact partial amounts independently of payment updates
+ok 155 - period index bounds events, repeated variants count once, missing costs stay unknown, duplicates fail
+ok 156 - rollup reruns ignore invented purchases and count shop, order and product independently
+ok 157 - read-only pages flag major units, undated events, duplicates, missing costs and refund conflicts
+ok 158 - inventory movement uses Dhaka day boundaries and honors zero threshold
+ok 159 - delivery is atomic, idempotent and append-only; mutable order/catalog cannot rewrite recorded totals
+ok 160 - receipt restores only sellable units; later refund changes revenue without repeating stock or cost
+ok 161 - deleted catalog supports zero-restock receipt and component caps cannot be bypassed
+ok 162 - receipt rollback is atomic and concurrent returns cannot exceed delivered units
+ok 163 - failed multi-product receipt rolls back the first stock write when a later variant is absent
+ok 164 - signed forwarding binds tenant, method and path to current verified domain ownership before login or protected reads
+ok 165 - job uniqueness applies to one tenant, queue, name and nonempty key including platform jobs
+ok 166 - legacy platform jobs and tenant duplicates retain their original outcome without exposing another tenant
+ok 167 - each retention index has one TTL definition and analytics retains its existing 180-day default
+ok 168 - expired support invitations and upgrade intents deny access while their records still exist
+ok 169 - merchant customer records are scoped, paginated, and editable without rewriting buyer identity
+ok 170 - a coupon applies to an active sale once, stale merchant changes conflict and the accepted order is unchanged
+ok 171 - one inventory notice per threshold crossing survives an email retry, later crossings are distinct
+ok 172 - actor and action searches apply literal text, shop, permission, retention, filters and pagination
+ok 173 - PL-24 obligation review pages pending payments and interrupted campaigns without changing either shop
+ok 174 - CO-05 proposal review needs an explicit finance grant and an approval removes only the linked proposal
+ok 175 - PL-24 the proposal review cursor advances past linked approvals and retains disputes and mismatches
+ok 176 - CO-05 linked approvals with repeated reviewers or inconsistent recorded terms remain read-only review items
+ok 177 - OTP and verification grants use independent retained key IDs, enforce scope and support retirement
+ok 178 - B09 fresh staff login and restoration expose the same scoped permissions
+ok 179 - B10 and B11 a quota jump creates distinct, idempotent staff notices and read counts reconcile
+ok 180 - B12 urgency then service tier sort before pagination and preserve agent scope
+ok 181 - B13 authenticated customer history is minimal and scoped by shop, customer and account
+ok 182 - Pro retention keeps exactly 45 days, hides older entries and prunes only expired rows
+ok 183 - downgrade intent survives a plan rollout, ignores foreign cancellation and preserves scheduled archival
+ok 184 - interrupted page has one lease winner, bounded cursor resume and no stale completion
+ok 185 - changed plan revision holds an old reconciliation page without touching the listing
+ok 186 - platform rejects unusable quota values before a rollout and preserves explicit unlimited counts
+ok 187 - new quotas honor available prior choices without making completed selections mandatory
+ok 188 - zero-seat suspension advances staff status and session revisions exactly once
+ok 189 - effective cancellation rejects new checkout but preserves confirmed recovery, tracking and eligible cancellation
+ok 190 - inventory reporting requires paid capability on every analytics surface
+ok 191 - platform retry binds operation and version, discloses progress without lease and leaves cancelled intent alone
+ok 192 - PL-10 every platform role and both PATCH routes enforce capability, fresh proof and unchanged state on denial
+ok 193 - support attachments require a visible ticket, keep legacy provider data private and roll back failed commits
+ok 194 - return proof storage follows order authorization, delivered status, item validation and single active claim
+ok 195 - identity documents reject legacy delivery and authorize only owners or elevated reviewers
+ok 196 - manual payment proof accepts an uploaded file only and requires recent platform review authority
+ok 197 - payment proof issuance and redemption recheck invoice terms, payer and the uploaded receipt
+ok 198 - editor metadata persists and reloads without inventory changes; tenant boundaries hold
+ok 199 - simple base price and cost edits agree after persistence, public reload and order pricing
+ok 200 - cover change persists, options reconcile, foreign collections and unsafe URLs fail atomically
+ok 201 - scheduled product edits reuse durable jobs, enforce staff permission and publish only when due
+ok 202 - legacy over-plan media can remain on metadata edits but cannot grow
+ok 203 - membership denial overrides stale legacy permissions for stocked removals and scheduling
+ok 204 - a partial upload failure removes newly uploaded assets and never persists a product
+ok 205 - initial product stock is logged and invalid multipart/media requests leave no product
+ok 206 - ordered variant identities survive deletion attempts and remain archivable
+ok 207 - public card shows stock per combination for uniform inventory and prompts for options for mixed inventory
+ok 208 - F06/F09 category omitted, whitespace, assigned and cleared; zero thresholds persist and protected inventory remains unchanged
+ok 209 - F07 complete resulting variants reject aliases while valid custom, add-option and matrix changes preserve existing identities and inventory
+ok 210 - F08 create and edit enforce 500 across flat, matrix, add-option, custom and conflicting operations with atomic failures
+ok 211 - F10 real multipart types, size/content rejection, persistence, tenant ownership, source limits and failed-save cleanup
+ok 212 - stock changes require inventory permission, whole quantities, atomic audit, and replay the same request once
+ok 213 - promotion create, update and delete preserve both shops and protected fields on denied writes
+ok 214 - promotion targets must belong to the current shop on both create and patch
+ok 215 - both shops can use the same coupon code and independently manage the merchant form
+ok 216 - promotion edits validate merged values and preserve server usage during concurrent redemption
+ok 217 - EA-04 vendor email persists each rejection then commits one membership and one welcome per channel
+ok 218 - EA-04 vendor sms persists each rejection then commits one membership and one welcome per channel
+ok 219 - EA-04 a late welcome write failure rolls back all enrollment writes and leaves the code usable once
+ok 220 - EA-04 customer email proof never authorizes a vendor and failure accounting is bounded under concurrency
+ok 221 - EA-04 historical unkeyed email proof uses bounded increments and atomic consumption
+ok 222 - vendor registration fails before delivery or commit when session signing is unavailable
+ok 223 - vendor lost commit acknowledgement leaves one enrollment and no unconfirmed cookie
+ok 224 - customer registration fails before delivery or commit when session signing is unavailable
+ok 225 - customer lost commit acknowledgement leaves one enrollment and no unconfirmed cookie
+ok 226 - vendor trial rejects stale or unresolved plan choices without consuming OTP or creating a shop
+ok 227 - vendor OTP checks the selected plan ID and slug before either channel can issue a challenge
+ok 228 - distinct merchants selecting the same plan concurrently keep separate trials, proofs and welcome jobs
+ok 229 - one lost registration reply retries the same commit and issues a session on confirmation
+ok 230 - customer notification failure rolls back registration and permits one resubmission
+ok 231 - aborting registration removes owner, shop, both deliveries and all jobs; commit exposes them together
+ok 232 - unique delivery and job indexes reject duplicate enrollment under concurrent writes
+ok 233 - one worker owns an atomic claim; a stale lock is recovered without old-worker completion
+ok 234 - accepted email is not submitted twice and stale ambiguous SMS is not replayed
+ok 235 - duplicate and out-of-order Resend events cannot downgrade a delivered welcome
+ok 236 - repeated variant lines preserve the coupon remainder and cap receipts for a full return
+ok 237 - repeated variant lines preserve the coupon remainder and cap receipts for split returns
+ok 238 - Overview, Analytics and Growth reconcile delivered lines, coupons, refunds and archived history
+ok 239 - merchant rates are scoped, versioned and revalidated for guest and authenticated checkout
+ok 240 - partial refunds preserve delivery, reject repeat/excess returns and invalidate Overview cache
+ok 241 - low stock scans beyond 500 products and respects variant thresholds and archived variants
+ok 242 - concurrent refunds of different products serialize on their order and finish fully returned
+ok 243 - explicit reporting periods reconcile across pages, comparisons and authenticated CSV export
+ok 244 - tracking and merchant submissions serialize overlapping reservations and release only rejected units
+ok 245 - keyed replay, partial receipts out of order and one-paisa remainder stay consistent with reserved quantities
+ok 246 - beginner privacy inbox is bounded, scoped and loses access when reviewer grant is revoked
+ok 247 - closure review blocks new sales reversibly, preserving existing orders and scoped recovery views
+ok 248 - logout revokes all cookies for the acting user only, independently of key rotation
+ok 249 - suspension, privilege restoration and conflicting links never revive sessions or auto-merge legacy rows
+ok 250 - unavailable pathao dispatch leaves a new order cancellable without a shipment
+ok 251 - unavailable redx dispatch leaves a new order cancellable without a shipment
+ok 252 - disabled dispatch preserves replay, competing carrier conflict and uncertain handoff review
+ok 253 - a legacy courier job still requires review when dispatch is unavailable
+ok 254 - verified guest cancellation fences the queued shipment before claim
+ok 255 - verified account cancellation fences the queued shipment before claim
+ok 256 - a claimed job and concurrent merchant cancellations restore once, even under rollback injection
+ok 257 - merchant and customer cancellation cannot pass a submission or unresolved handoff
+ok 258 - only a bound accepted provider reference can advance the shipment to delivery
+ok 259 - legacy tracking, lost stock evidence and another tenant cannot authorize stock credit
+ok 260 - concurrent queue and cancellation cannot leave an active shipment after stock is restored
+ok 261 - merchant can cancel a Pathao claim during authentication without submitting the parcel
+ok 262 - REDX crossing the submission boundary blocks both cancellations before the response arrives
+ok 263 - positive non-acceptance for the same operation supports a later cancellation
+ok 264 - a renewed subscription and concurrent workers deliver a single operation to the mock carrier
+ok 265 - expired pre-submission owner is fenced and cannot complete a replacement claim
+ok 266 - no automatic retry or replacement after timeout
+ok 267 - no automatic retry or replacement after unverified
+ok 268 - no automatic retry or replacement after stale completion
+ok 269 - worker death after independent carrier acceptance enters a durable review hold on restart
+ok 270 - subscription restrictions, changed data or absent adapter cannot reach submission
+ok 271 - only attested non-acceptance permits a new generation, old workers cannot resubmit
+ok 272 - staff creation, partial permissions, tenant isolation and safe staff listing through real routes
+ok 273 - concurrent permission patches never silently lose unrelated changes
+ok 274 - failed staff creation rolls back account, user, membership and permission records
+ok 275 - permission-write failure rolls back User and deactivation invalidates old sessions after reactivation
+ok 276 - invitation is bound to email, shop, existing account and purpose and grants no password control to the merchant
+ok 277 - reissue, expiration, failed delivery and inviter revocation all deny membership
+ok 278 - one invitation can create one staff membership even with concurrent acceptance
+ok 279 - two invitations racing for one seat cannot exceed capacity and declined grants remain unconsumed
+ok 280 - support acceptance rolls back every write, checks issuer and consumes exactly once
+ok 281 - authoritative staff grants survive stale user copies and missing grants deny edits
+ok 282 - concurrent requests never reactivate against a previously observed revision
+ok 283 - invitation proof key rotation permits a retained key and rejects retired keys
+ok 284 - feature evaluation, usage warnings, analytics, and audit timeline remain tenant-safe
+ok 285 - suspended trial resumes to its unchanged end, rejects past deadline and repeated stale transitions
+ok 286 - extension is versioned and cannot clear a shop security, manual or verification hold
+ok 287 - payment rejection after immediate cancellation preserves cancellation and creates no grace
+ok 288 - stale expiry loses to the renewed term and duplicate approval cannot lengthen it
+ok 289 - scheduled cancellation denies exactly at cutoff before the worker and projects cancellation atomically
+ok 290 - lifecycle uses contractual grace dates and continues past invalid first tenant with batch size one
+ok 291 - new purchases reject retired and unsupported tiers, downgrade bypasses, and unreviewed missing subscriptions
+ok 292 - administrator invoices require exact price, cycle, matching label and a future deadline
+ok 293 - submitted invoice is frozen and changed receipt, price or cycle cannot authorize a payment
+ok 294 - audit write failure rolls back a versioned extension and its shop projection
+ok 295 - price revision between submission and review holds original immutable terms
+ok 296 - payment review cannot replace a scheduled downgrade or its retained-product choices
+ok 297 - announcement targeting survives editing, publication changes and the existing compound index
+ok 298 - announcement edits preserve legacy trials and reject incomplete audiences and invalid schedules
+ok 299 - shop feature overrides persist, require reasons and respect shared override keys
+ok 300 - verification deadlines skip approved cases, and review decisions respect the current case state
+ok 301 - badge queue, detail, rejection and stale decisions operate on the selected application
+ok 302 - first-admin setup permits exactly one creation and produces a working platform login
+ok 303 - Super Admin registration enforces a current single-use invitation for a new email
+ok 304 - inviter logout blocks preview and redemption until a fresh link is issued
+ok 305 - vendor and staff requests stay scoped to their own shop
+ok 306 - customers and non-platform roles cannot cross account or admin boundaries
+ok 307 - public observations bind published products and variants to their store and reject identity, order and value claims
+ok 308 - unverified historical conversions cannot alter merchant summaries or product metrics
+ok 309 - synthetic foreign nested references never populate customer, return, privacy or storefront reads
+ok 310 - a selected CSV, foreign mutation, cache and asset retirement stay in the originating shop
+ok 311 - platform review rejects a payment linked to another tenant subscription without committing either side
+ok 312 - badge visibility stops on expiry, revocation, invalid dates, phone loss or inactive shop without issuing a badge
+ok 313 - owner sees the existing revocation and missing phone, while ineligible and staff requests cannot create an application
+ok 314 - a stale retry and a delayed failure never reopen a rejected or revoked badge application
+ok 315 - a claimed synthetic analysis reaches review without issuing a badge and replay leaves its result intact
+ok 316 - rejection of a pre-existing synthetic review clears seller flags immediately and keeps reviewer notes private
+ok 317 - a cached catalog cannot preserve expired public trust labels
+ok 318 - EA-15 EA-35 health probes lose readiness on worker stop and disconnected Mongo while liveness survives
+ok 319 - PL-20 canonical scoped enqueue conflicts on changed input and deadlines, including transactional duplicates
+ok 320 - PL-19 PL-20 worker takeover fences stale completion, rotates tenants and holds unresolved delivery
+ok 321 - PL-18 renewed work survives revision changes and expired terms retain order receipts but suppress campaigns atomically
+ok 322 - PL-21 CO-35 retention and scheduled publication progress past earlier ineligible rows
+ok 323 - CO-42 concurrent campaign creation and acknowledgement replay preserve one consented recipient snapshot
+# tests 323
+# pass 323
+# fail 0
+# cancelled 0
+# skipped 0
+# duration_ms 923716.8487
+
+Integration group B • 34 files
+ok 1 - real MongoDB unique indexes exist for draft, revision and OTP claims
+ok 2 - zero/null/positive/base prices persist correctly through guest and authenticated HTTP checkout
+ok 3 - default-off guard rejects raw/full/forged/client-policy adoption and ignores SEO marker injection
+ok 4 - allowlist, real draft/publish/reload/restore and recovery preserve tenant content
+ok 5 - concurrent publication claims one revision and returns a conflict for the loser
+ok 6 - real OTP concurrency, cooldown, code expiry and bound proof use existing HTTP contract
+ok 7 - checkout OTP proof is single-use and an idempotent order retry does not consume stock twice
+ok 8 - OTP attempt lockout and existing HTTP rate limiter stay enforced
+ok 9 - BOXLY reserves delivery at commit with tenant, date, cancellation and replay safety
+ok 10 - automatic product sections match preview across publish and sale boundaries independently of catalog filters
+ok 11 - automatic collections require an active, owned collection and never expose cross-tenant products
+ok 12 - shopper preview loads saved destinations beyond the opening grid, scoped to eligible shop products
+ok 13 - CSV creation previews remaining plan capacity and rejects an oversized import
+ok 14 - catalog import validates atomically, updates by owned ID, preserves variants and safely replays
+ok 15 - catalog paginates and searches SKU; bulk preview has no writes and undo rejects intervening edits
+ok 16 - catalog access is independent of product permission and failed collection writes roll back
+ok 17 - CSV preview and apply agree on legacy prices, alert scope and intervening edits
+ok 18 - merchant approval, static images only, product validation and plan restrictions
+ok 19 - only the current approved sample can be read, bookmarked or restored
+ok 20 - CO-21 guest must approve both higher and lower exact prices and only the accepted agreement replays
+ok 21 - CO-21 account must approve both higher and lower exact prices and only the accepted agreement replays
+ok 22 - CO-06 district, delivery mode, address, tenant and guest proof bind the commercial terms
+ok 23 - CO-21 a concurrent price edit invalidates the purchase snapshot before stock commits
+ok 24 - CO-21 expiry, a removed sale and a revoked coupon preserve stock and unspent proof
+ok 25 - CO-21 a lost acknowledgement resolves the original receipt after expiry without another debit
+ok 26 - CO-21 concurrent plan revision aborts stale terms, even when the payable stays the same
+ok 27 - FE-01 checkout refuses missing, foreign and archived variant selections before acceptance
+ok 28 - CO-39 ordered debits preserve repeated-line balances and replay for guest
+ok 29 - CO-39 ordered debits preserve repeated-line balances and replay for account
+ok 30 - CO-39 a partial ordered match aborts earlier debits, proof, promotion and movements
+ok 31 - CO-39 a concurrent reservation change during a multi-line debit preserves the entire floor
+ok 32 - CO-39 guest checkout commits two scoped and independently keyed jobs in one bounded insert
+ok 33 - CO-39 account checkout commits two scoped and independently keyed jobs in one bounded insert
+ok 34 - CO-39 guest inserts enforce COD, consent and atomic rollback before a single valid retry
+ok 35 - CO-39 a missed sale fence rolls back both counters, the purchase, inventory and proof
+ok 36 - CO-39 projected catalog retains historical reservation and oversell refusal on both reads
+ok 37 - CO-39 a legacy string sibling matching a BSON variant blocks both preview and purchase
+ok 38 - CO-39 guest checkout reads one shop per transaction and a retry rechecks the shop hold
+ok 39 - CO-39 account checkout reads one shop per transaction and a retry rechecks the shop hold
+ok 40 - CO-39 a canonical guest submission obtains the subscription and plan in the same shop read
+ok 41 - CO-39 the joined guest proof still checks the cart, verification token, expiry and one-use claim
+ok 42 - CO-39 only a proven empty sale set skips guest submit sale reads, scoped to the current shop
+ok 43 - CO-39 future sales retain both checkout reads and a newly active sale invalidates an old quote
+ok 44 - CO-39 a quote that exhausts its budget during cleanup returns retryable without using the proof
+ok 45 - an unavailable checkout ring prevents SMS dispatch and preserves a previously issued OTP until recovery
+ok 46 - exact OTP-issued closure fences a delayed POST when the original never reached reservation
+ok 47 - closure cannot supersede a real reservation or disclose a receipt
+ok 48 - rotation retains status, discovery, closure and exact replay only for allowed checkout proof versions
+ok 49 - guest claims of local and foreign account mailboxes never link orders or authorize notifications
+ok 50 - every delivery phone alias must match proof and guest coupon usage survives a changed email
+ok 51 - receipt and status delivery require the same verified buyer, membership, tenant and mailbox
+ok 52 - unverified registered opt-in issues no private IDs and existing signed consent remains usable
+ok 53 - guest double opt-in uses a neutral one-use intent and never transfers a guest purchase
+ok 54 - public checkout recalculates price and shipping instead of trusting client totals
+ok 55 - authenticated checkout recalculates totals and rejects cross-shop coupons
+ok 56 - concurrent checkout against stock one creates only one order and one inventory log
+ok 57 - order status and tracking APIs preserve role and privacy boundaries
+ok 58 - PL-01 an enrolled plan edit during checkout fences a revision with an unchanged payable
+ok 59 - PL-01 an enrolled plan edit during checkout fences a coupon revocation
+ok 60 - CO-39 two shops on one plan can hold independent admission writes before either commits
+ok 61 - PL-01 a stale plan writer and a colliding slot must both retry against the committed admission
+ok 62 - EA-14 coverage distinguishes a pre-versioned plan from a broken revision and incomplete restore
+ok 63 - PL-01 missing guard blocks purchase and rolls back the complete definition edit without auto-repair
+ok 64 - CO-39 sale admission binds the joined plan to its exact tenant, slug and live revision
+ok 65 - CO-39 legacy plan text retains the original scoped lookup and cannot silently select a different plan
+ok 66 - CO-39 matching legacy plan fields still require the model lookup on quote and purchase
+ok 67 - CO-39 concurrent commit markers retain exact tenant, operation, phase, majority and recovery boundaries
+ok 68 - abrupt checkout server termination at prepared preserves one purchase boundary
+ok 69 - abrupt checkout server termination at commit preserves one purchase boundary
+ok 70 - abrupt checkout server termination at acknowledgement preserves one purchase boundary
+ok 71 - live checkout races two reconcilers and corrupted receipts only reach restricted review
+ok 72 - expired and missing browsers can only discover a guest receipt with fresh tenant-bound proof
+ok 73 - guest checkout rolls back a late failure, preserves proof for retry and redacts storage details
+ok 74 - guest checkout recovers a lost commit acknowledgement without repeating effects or leaking driver errors
+ok 75 - guest concurrent identical requests have one effect and a stable replay
+ok 76 - authenticated checkout rolls back a late failure, preserves proof for retry and redacts storage details
+ok 77 - authenticated checkout recovers a lost commit acknowledgement without repeating effects or leaking driver errors
+ok 78 - authenticated concurrent identical requests have one effect and a stable replay
+ok 79 - guest and authenticated checkout contend for one unit without duplicate orders, receipts or coupon claims
+ok 80 - guest binds key to tenant, active buyer, contact proof, quote, policy, cart and promotion
+ok 81 - guest retries a sufficient-stock write conflict, tolerates failed cache and repairs a lost confirmation
+ok 82 - authenticated binds key to tenant, active buyer, contact proof, quote, policy, cart and promotion
+ok 83 - authenticated retries a sufficient-stock write conflict, tolerates failed cache and repairs a lost confirmation
+ok 84 - unresolved commit retries commit only, keeps a durable pending fence and never starts a second purchase
+ok 85 - definitive transaction abort at commit releases only the failed reservation before retry
+ok 86 - three competing purchases consume two units with two complete orders and no third claim
+ok 87 - cart bounds, pre-commit intent rollback and post-commit notification outage preserve exactly one effect
+ok 88 - public collection filters precede pagination and exclude nonmembers, hidden and foreign products
+ok 89 - private print proofs require valid input, a matching product, shop, template, group and live plan
+ok 90 - two printed designs keep original files after revisions, with scoped merchant grants, one COD order and no public artwork
+ok 91 - an unreadable staged print aborts order, mutations and asset commits together
+ok 92 - guest and customer checkout respect the same reserved floor as public views and manual stock
+ok 93 - missing, malformed and overcommitted reservations block sales and adjustments pending review
+ok 94 - the last unreserved unit supports a single buyer under mixed checkout contention
+ok 95 - checkout rechecks variant eligibility after a concurrent adjustment
+ok 96 - checkout rechecks variant eligibility after a concurrent archival
+ok 97 - cancellation credits the exact soft-deleted inventory tombstone once and leaves visibility unchanged
+ok 98 - a missing catalog variant holds cancellation without recreating a product or recording a credit
+ok 99 - return receipt after a bulk hide credits sellable units only, without republishing
+ok 100 - manual adjustments bind actor, reason, exact inventory and one durable job to each crossing
+ok 101 - overview counts a manual restock once and excludes openings and purchase receipts
+ok 102 - lost manual commit acknowledgment replays the movement once and alert failure aborts the crossing
+ok 103 - CSV validation rejects unsupported edits and malformed balances identically during preview and commit
+ok 104 - CSV opening movements roll back with their products and concurrent identical imports have one effect
+ok 105 - stocked variant openings require permission and even same-version undo cannot overwrite a reservation
+ok 106 - CO-04 history, invoice, verified tracking and returns exclude merchant and provider records
+ok 107 - CO-04 customer reads require a current linked buyer even when a legacy claim names the order owner
+ok 108 - CO-04 access authority is never accepted via query, another order or another action
+ok 109 - EA-26 customer failures, malformed JSON and oversize requests return safe correlation IDs
+ok 110 - EA-08 only route templates and safe dimensions reach request logs for public links
+ok 111 - CO-04 guest receipt and authorized replay never expose private data from a changed order
+ok 112 - CO-04 an authenticated checkout and replay expose only the original ID and total plus response metadata
+ok 113 - PITSTOP facets span the full visible catalog, before pagination and after search, stock and sale prices
+ok 114 - incomplete product uploads release the submission for review and retry
+ok 115 - status retires expired processing receipts without waiting for the worker
+ok 116 - publishing receipts replay a lost response, preserve drafts and initial stock, and isolate tenant and actor access
+ok 117 - rejected submissions restore and correct using the same stable identifier; authorization and CSRF cannot create receipts
+ok 118 - concurrent duplicate multipart requests claim before upload, and replay does not upload again
+ok 119 - an expired admission can recover while fencing the previous owner; partial provider failures clean new assets
+ok 120 - the existing worker can clean interrupted upload intents without deleting committed or active media
+ok 121 - staged photos are actor-scoped, roll back on failed saves, and attach in the submitted order
+ok 122 - CO-07 prior acceptance counts with no coupon, another code and later cancellation in the same tenant only
+ok 123 - CO-07 competing first purchases cannot both redeem different first-order coupons
+ok 124 - CO-01 concurrent final redemption leaves a single acceptance and a single counter increment
+ok 125 - CO-08 preview cannot consume capacity and a repeated reward is exact on committed lines
+ok 126 - CO-01 aborted redemption is reversible and neither a stale revision nor an expired code can commit
+ok 127 - CO-28 category selection survives rename, preview trusts the server and a missing legacy binding requires review
+ok 128 - CO-23 malformed sale scopes, partial edits and unsupported exact amounts never expand to the entire store
+ok 129 - CO-22 the actual option wins consistently across projected cards, detail, quote and committed order
+ok 130 - CO-22 expiry at the final pre-commit check rolls back order, stock, coupon and consumed proof
+ok 131 - CO-36 badge counts only visible reviews by a current buyer in the same shop
+ok 132 - EA-28 one marketing request consumes only one public quota unit
+ok 133 - preview and commit share media ownership, reject signed and private sources, and roll back all rows
+ok 134 - storefront and legacy product surfaces select approved images before dropping plan controls
+ok 135 - classification runs before retained-media or visibility exceptions
+ok 136 - cleanup refuses committed or referenced product assets even when an old receipt says to delete
+ok 137 - customer login and session refresh use public shop identity, merchant access remains available
+ok 138 - inventory-only staff see stock counts without buyer contacts, notes or foreign product titles
+ok 139 - inbox applies current topics to delivery, stale metadata, counts, filtering and mutations
+ok 140 - shop directory readers cannot retrieve unrelated billing, risk, verification, audit or SuperAdmin events
+ok 141 - support queue readers inherit assigned access, agents see only their own cases and no internal notes
+ok 142 - scheduled sale API enforces tenant scope and staff salesManage permission
+ok 143 - a linked Pro definition missing an optional sale field uses the same feature default at checkout
+ok 144 - scheduled sale pricing reaches public surfaces and checkout order snapshots
+ok 145 - scheduled sale worker recovers overdue activation and ending idempotently
+ok 146 - sale popups and scheduled product launch banners are tenant scoped and state aware
+ok 147 - EA-14 commerce upgrade resumes partial DDL and restores a consistent BSON snapshot without replacing receipts
+ok 148 - local first start requires an empty catalog, installs once and never repairs drift
+ok 149 - a collection appearing during the locked preflight prevents automatic index creation
+ok 150 - EA-13/14 legacy conflicts, aliases, duplicate groups and immediate expiry stop all builds
+ok 151 - EA-14 empty replica, interrupted writer, contested lock, resumption and simultaneous runtime boot
+ok 152 - preflight rejects malformed scope, unexpected constraints and expiry risk before application DDL
+ok 153 - an interrupted historical release needs explicit recovery and a superseded owner cannot finalize
+ok 154 - legacy global constraints survive an additive migration and unapproved drift blocks attestation
+ok 155 - vendor can load and save only their own Store Builder theme
+ok 156 - Store Builder sanitizes scriptable URLs and script tags across theme content
+ok 157 - non-VendorAdmin roles cannot mutate Store Builder theme
+ok 158 - vendor custom domain save normalizes, validates, and resets verification state
+ok 159 - custom domain save rejects platform, duplicate, and plan-disabled domains
+ok 160 - Store Builder publish round trip preserves contract fields and rejects stale revisions
+ok 161 - full-plan prebuilt blueprint and merchant content survive draft and publish round trips
+ok 162 - Store Builder bootstrap hydrates selected products beyond the first page and scopes SEO totals
+ok 163 - Store Builder drafts stay private, publish clears the draft, and restore creates a new revision
+ok 164 - Store Builder draft autosave enforces the same limited-plan boundary as publish
+ok 165 - malformed section snapshots are rejected by draft and publish before any theme write
+ok 166 - Store Builder asset ownership and lifecycle protect published media
+ok 167 - expired Store Builder asset cleanup deletes abandoned media but preserves published references
+ok 168 - F16 initial, filtered and refreshed catalog pages agree at both sale boundaries
+ok 169 - specialized selection, exact pricing, tenant and plan fencing, stock recovery and receipt replay
+ok 170 - garage persistence is private and selected part retains its original vehicle
+ok 171 - two boxes with the same SKUs preserve separate private packing lists and reconcile every unit
+ok 172 - reader bookmarks stay within published excerpts and physical hardcover pricing is variant-specific
+ok 173 - a custom-only template cannot be bypassed with a plain SKU or unproved design
+ok 174 - specialized search retains visibility, filters, tenant scoping, pagination and plan rules
+ok 175 - Store Builder verifies changed look and print media against owned, visible sources
+ok 176 - CHAPTER samples disappear from every public projection on withdrawal, including warm caches
+# tests 176
+# pass 176
+# fail 0
+# cancelled 0
+# skipped 0
+# duration_ms 777941.7796
+
+Targeted regression • 5 files included above
+ok 1 - BOXLY reserves delivery at commit with tenant, date, cancellation and replay safety
+ok 2 - merchant approval, static images only, product validation and plan restrictions
+ok 3 - only the current approved sample can be read, bookmarked or restored
+ok 4 - private print proofs require valid input, a matching product, shop, template, group and live plan
+ok 5 - two printed designs keep original files after revisions, with scoped merchant grants, one COD order and no public artwork
+ok 6 - an unreadable staged print aborts order, mutations and asset commits together
+ok 7 - PITSTOP facets span the full visible catalog, before pagination and after search, stock and sale prices
+ok 8 - preflight rejects malformed scope, unexpected constraints and expiry risk before application DDL
+# tests 8
+# pass 8
+# fail 0
+# cancelled 0
+# skipped 0
+# duration_ms 46004.5515
+
+Chrome • merchant editing, all registered themes, premium shopping and missing catalog
+# Test browser chromium 159.0.8154.113
+# Verified Builder express-market
+# Verified Builder nordic-living
+# Verified Builder brutalist-streetwear
+# Verified Builder neon-gaming
+# Verified Builder single-product
+# Verified Builder forma
+# Verified Builder chapter
+# Verified Builder boxly
+# Verified Builder pitstop
+# Verified Builder jora
+# Test browser chromium 159.0.8154.113
+# Verified storefront modern-general
+# Verified storefront minimal-general
+# Verified storefront editorial-fashion
+# Verified storefront soft-beauty
+# Verified storefront modern-electronics
+# Verified storefront fresh-grocery
+# Verified storefront atelier-editorial
+# Verified storefront forma
+# Verified storefront chapter
+# Verified storefront boxly
+# Verified storefront pitstop
+# Verified storefront jora
+# Verified storefront express-market
+# Verified storefront nordic-living
+# Verified storefront brutalist-streetwear
+# Verified storefront neon-gaming
+# Verified storefront single-product
+# Verified withdrawn product and empty catalog
+# Test browser chromium 159.0.8154.113
+# Test browser chromium 159.0.8154.113
+# Test browser chromium 159.0.8154.113
+# Test browser chromium 159.0.8154.113
+# Test browser chromium 159.0.8154.113
+ok 1 - Store Builder can apply and edit each new theme and publish safely
+ok 2 - Published legacy regression, tablet preview and missing data at all target widths
+ok 3 - premium / express-market
+ok 4 - premium / nordic-living
+ok 5 - premium / brutalist-streetwear
+ok 6 - premium / neon-gaming
+ok 7 - premium / single-product
+# tests 7
+# pass 7
+# fail 0
+# cancelled 0
+# skipped 0
+# duration_ms 401351.67
+
+Chrome • PDF publishing and BOXLY tracking rerun
+# Test browser chromium 159.0.8154.113
+# Test browser chromium 159.0.8154.113
+# boxly seed
+# boxly home 1440
+# boxly width audit 1440
+# boxly signature 1440
+# boxly cart persistence 1440
+# boxly OTP order tracking 1440
+# boxly COD, shipping and inventory 1440
+# boxly discovery 1440
+# boxly collection and category 1440
+# boxly product page cart operations 1440
+# boxly Builder canvas 1440
+# boxly home 390
+# boxly width audit 390
+# boxly signature 390
+# boxly cart persistence 390
+# boxly OTP order tracking 390
+# boxly COD, shipping and inventory 390
+# boxly discovery 390
+# boxly collection and category 390
+# boxly product page cart operations 390
+# boxly Builder canvas 390
+# boxly tenant reference rejected
+# boxly customize, save, switch and reload
+ok 1 - CHAPTER PDF page approval, zoom, draft preview, publication and withdrawal
+ok 2 - journey / boxly
+# tests 2
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# duration_ms 92595.1898
+
+Chrome • storefront webpack
+# Test browser chromium 159.0.8154.113
+# boxly seed
+# boxly home 1440
+# boxly width audit 1440
+# boxly signature 1440
+# boxly cart persistence 1440
+# boxly OTP order tracking 1440
+# boxly COD, shipping and inventory 1440
+# boxly discovery 1440
+# boxly collection and category 1440
+# boxly product page cart operations 1440
+# boxly Builder canvas 1440
+# boxly home 390
+# boxly width audit 390
+# boxly signature 390
+# boxly cart persistence 390
+# boxly OTP order tracking 390
+# boxly COD, shipping and inventory 390
+# boxly discovery 390
+# boxly collection and category 390
+# boxly product page cart operations 390
+# boxly Builder canvas 390
+# boxly tenant reference rejected
+# boxly customize, save, switch and reload
+# Test browser chromium 159.0.8154.113
+# chapter seed
+# chapter home 1440
+# chapter width audit 1440
+# chapter signature 1440
+# chapter cart persistence 1440
+# chapter OTP order tracking 1440
+# chapter COD, shipping and inventory 1440
+# chapter discovery 1440
+# chapter collection and category 1440
+# chapter product page cart operations 1440
+# chapter Builder canvas 1440
+# chapter home 390
+# chapter width audit 390
+# chapter signature 390
+# chapter cart persistence 390
+# chapter OTP order tracking 390
+# chapter COD, shipping and inventory 390
+# chapter discovery 390
+# chapter collection and category 390
+# chapter product page cart operations 390
+# chapter Builder canvas 390
+# chapter tenant reference rejected
+# chapter customize, save, switch and reload
+# Test browser chromium 159.0.8154.113
+# forma seed
+# forma home 1440
+# forma width audit 1440
+# forma signature 1440
+# forma cart persistence 1440
+# forma OTP order tracking 1440
+# forma COD, shipping and inventory 1440
+# forma discovery 1440
+# forma collection and category 1440
+# forma product page cart operations 1440
+# forma Builder canvas 1440
+# forma home 390
+# forma width audit 390
+# forma signature 390
+# forma cart persistence 390
+# forma OTP order tracking 390
+# forma COD, shipping and inventory 390
+# forma discovery 390
+# forma collection and category 390
+# forma product page cart operations 390
+# forma Builder canvas 390
+# forma tenant reference rejected
+# forma customize, save, switch and reload
+# Test browser chromium 159.0.8154.113
+# jora seed
+# jora home 1440
+# jora width audit 1440
+# jora signature 1440
+# jora cart persistence 1440
+# jora OTP order tracking 1440
+# jora COD, shipping and inventory 1440
+# jora discovery 1440
+# jora collection and category 1440
+# jora product page cart operations 1440
+# jora Builder canvas 1440
+# jora home 390
+# jora width audit 390
+# jora signature 390
+# jora cart persistence 390
+# jora OTP order tracking 390
+# jora COD, shipping and inventory 390
+# jora discovery 390
+# jora collection and category 390
+# jora product page cart operations 390
+# jora Builder canvas 390
+# jora tenant reference rejected
+# jora customize, save, switch and reload
+# Test browser chromium 159.0.8154.113
+# pitstop seed
+# pitstop home 1440
+# pitstop width audit 1440
+# pitstop signature 1440
+# pitstop cart persistence 1440
+# pitstop OTP order tracking 1440
+# pitstop COD, shipping and inventory 1440
+# pitstop discovery 1440
+# pitstop collection and category 1440
+# pitstop product page cart operations 1440
+# pitstop Builder canvas 1440
+# pitstop home 390
+# pitstop width audit 390
+# pitstop signature 390
+# pitstop cart persistence 390
+# pitstop OTP order tracking 390
+# pitstop COD, shipping and inventory 390
+# pitstop discovery 390
+# pitstop collection and category 390
+# pitstop product page cart operations 390
+# pitstop Builder canvas 390
+# pitstop tenant reference rejected
+# pitstop customize, save, switch and reload
+ok 1 - journey / boxly
+ok 2 - journey / chapter
+ok 3 - journey / forma
+ok 4 - journey / jora
+ok 5 - journey / pitstop
+# tests 5
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# duration_ms 368469.4906
+
+Chrome • production Turbopack capture and control
+# Test browser chromium 159.0.8154.113
+# boxly seed
+# boxly home 1440
+# boxly width audit 1440
+# boxly signature 1440
+# boxly cart persistence 1440
+# boxly OTP order tracking 1440
+# boxly COD, shipping and inventory 1440
+# boxly discovery 1440
+# boxly collection and category 1440
+# boxly product page cart operations 1440
+# boxly Builder canvas 1440
+# boxly home 390
+# boxly width audit 390
+# boxly signature 390
+# boxly cart persistence 390
+# boxly OTP order tracking 390
+# boxly COD, shipping and inventory 390
+# boxly discovery 390
+# boxly collection and category 390
+# boxly product page cart operations 390
+# boxly Builder canvas 390
+# boxly tenant reference rejected
+# boxly customize, save, switch and reload
+# Test browser chromium 159.0.8154.113
+# chapter seed
+# chapter home 1440
+# chapter width audit 1440
+# chapter signature 1440
+# chapter cart persistence 1440
+# chapter OTP order tracking 1440
+# chapter COD, shipping and inventory 1440
+# chapter discovery 1440
+# chapter collection and category 1440
+# chapter product page cart operations 1440
+# chapter Builder canvas 1440
+# chapter home 390
+# chapter width audit 390
+# chapter signature 390
+# chapter cart persistence 390
+# chapter OTP order tracking 390
+# chapter COD, shipping and inventory 390
+# chapter discovery 390
+# chapter collection and category 390
+# chapter product page cart operations 390
+# chapter Builder canvas 390
+# chapter tenant reference rejected
+# chapter customize, save, switch and reload
+# Test browser chromium 159.0.8154.113
+# forma seed
+# forma home 1440
+# forma width audit 1440
+# forma signature 1440
+# forma cart persistence 1440
+# forma OTP order tracking 1440
+# forma COD, shipping and inventory 1440
+# forma discovery 1440
+# forma collection and category 1440
+# forma product page cart operations 1440
+# forma Builder canvas 1440
+# forma home 390
+# forma width audit 390
+# forma signature 390
+# forma cart persistence 390
+# forma OTP order tracking 390
+# forma COD, shipping and inventory 390
+# forma discovery 390
+# forma collection and category 390
+# forma product page cart operations 390
+# forma Builder canvas 390
+# forma tenant reference rejected
+# forma customize, save, switch and reload
+# Test browser chromium 159.0.8154.113
+# jora seed
+# jora home 1440
+# jora width audit 1440
+# jora signature 1440
+# jora cart persistence 1440
+# jora OTP order tracking 1440
+# jora COD, shipping and inventory 1440
+# jora discovery 1440
+# jora collection and category 1440
+# jora product page cart operations 1440
+# jora Builder canvas 1440
+# jora home 390
+# jora width audit 390
+# jora signature 390
+# jora cart persistence 390
+# jora OTP order tracking 390
+# jora COD, shipping and inventory 390
+# jora discovery 390
+# jora collection and category 390
+# jora product page cart operations 390
+# jora Builder canvas 390
+# jora tenant reference rejected
+# jora customize, save, switch and reload
+# Test browser chromium 159.0.8154.113
+# Test browser chromium 159.0.8154.113
+# pitstop seed
+# pitstop home 1440
+# pitstop width audit 1440
+# pitstop signature 1440
+# pitstop cart persistence 1440
+# pitstop OTP order tracking 1440
+# pitstop COD, shipping and inventory 1440
+# pitstop discovery 1440
+# pitstop collection and category 1440
+# pitstop product page cart operations 1440
+# pitstop Builder canvas 1440
+# pitstop home 390
+# pitstop width audit 390
+# pitstop signature 390
+# pitstop cart persistence 390
+# pitstop OTP order tracking 390
+# pitstop COD, shipping and inventory 390
+# pitstop discovery 390
+# pitstop collection and category 390
+# pitstop product page cart operations 390
+# pitstop Builder canvas 390
+# pitstop tenant reference rejected
+# pitstop customize, save, switch and reload
+ok 1 - journey / boxly
+ok 2 - journey / chapter
+ok 3 - journey / forma
+ok 4 - journey / jora
+ok 5 - ordinary storefront resource control
+ok 6 - journey / pitstop
+# tests 6
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# duration_ms 313466.0664
+
+Chrome • webpack mobile consent and same-build control
+# Test browser chromium 159.0.8154.113
+# Test browser chromium 159.0.8154.113
+ok 1 - ordinary storefront resource control
+ok 2 - Phone consent leaves Add accessible and checkout fits at 320px
+# tests 2
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# duration_ms 34501.236
+
+Firefox • five shopping journeys
+# Test browser firefox 153.0
+# boxly seed
+# boxly home 1440
+# boxly width audit 1440
+# boxly signature 1440
+# boxly cart persistence 1440
+# boxly OTP order tracking 1440
+# boxly COD, shipping and inventory 1440
+# boxly discovery 1440
+# boxly collection and category 1440
+# boxly product page cart operations 1440
+# boxly Builder canvas 1440
+# boxly home 390
+# boxly width audit 390
+# boxly signature 390
+# boxly cart persistence 390
+# boxly OTP order tracking 390
+# boxly COD, shipping and inventory 390
+# boxly discovery 390
+# boxly collection and category 390
+# boxly product page cart operations 390
+# boxly Builder canvas 390
+# boxly tenant reference rejected
+# boxly customize, save, switch and reload
+# Test browser firefox 153.0
+# chapter seed
+# chapter home 1440
+# chapter width audit 1440
+# chapter signature 1440
+# chapter cart persistence 1440
+# chapter OTP order tracking 1440
+# chapter COD, shipping and inventory 1440
+# chapter discovery 1440
+# chapter collection and category 1440
+# chapter product page cart operations 1440
+# chapter Builder canvas 1440
+# chapter home 390
+# chapter width audit 390
+# chapter signature 390
+# chapter cart persistence 390
+# chapter OTP order tracking 390
+# chapter COD, shipping and inventory 390
+# chapter discovery 390
+# chapter collection and category 390
+# chapter product page cart operations 390
+# chapter Builder canvas 390
+# chapter tenant reference rejected
+# chapter customize, save, switch and reload
+# Test browser firefox 153.0
+# forma seed
+# forma home 1440
+# forma width audit 1440
+# forma signature 1440
+# forma cart persistence 1440
+# forma OTP order tracking 1440
+# forma COD, shipping and inventory 1440
+# forma discovery 1440
+# forma collection and category 1440
+# forma product page cart operations 1440
+# forma Builder canvas 1440
+# forma home 390
+# forma width audit 390
+# forma signature 390
+# forma cart persistence 390
+# forma OTP order tracking 390
+# forma COD, shipping and inventory 390
+# forma discovery 390
+# forma collection and category 390
+# forma product page cart operations 390
+# forma Builder canvas 390
+# forma tenant reference rejected
+# forma customize, save, switch and reload
+# Test browser firefox 153.0
+# jora seed
+# jora home 1440
+# jora width audit 1440
+# jora signature 1440
+# jora cart persistence 1440
+# jora OTP order tracking 1440
+# jora COD, shipping and inventory 1440
+# jora discovery 1440
+# jora collection and category 1440
+# jora product page cart operations 1440
+# jora Builder canvas 1440
+# jora home 390
+# jora width audit 390
+# jora signature 390
+# jora cart persistence 390
+# jora OTP order tracking 390
+# jora COD, shipping and inventory 390
+# jora discovery 390
+# jora collection and category 390
+# jora product page cart operations 390
+# jora Builder canvas 390
+# jora tenant reference rejected
+# jora customize, save, switch and reload
+# Test browser firefox 153.0
+# pitstop seed
+# pitstop home 1440
+# pitstop width audit 1440
+# pitstop signature 1440
+# pitstop cart persistence 1440
+# pitstop OTP order tracking 1440
+# pitstop COD, shipping and inventory 1440
+# pitstop discovery 1440
+# pitstop collection and category 1440
+# pitstop product page cart operations 1440
+# pitstop Builder canvas 1440
+# pitstop home 390
+# pitstop width audit 390
+# pitstop signature 390
+# pitstop cart persistence 390
+# pitstop OTP order tracking 390
+# pitstop COD, shipping and inventory 390
+# pitstop discovery 390
+# pitstop collection and category 390
+# pitstop product page cart operations 390
+# pitstop Builder canvas 390
+# pitstop tenant reference rejected
+# pitstop customize, save, switch and reload
+ok 1 - journey / boxly
+ok 2 - journey / chapter
+ok 3 - journey / forma
+ok 4 - journey / jora
+ok 5 - journey / pitstop
+# tests 5
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# duration_ms 461598.4492
+
+WebKit • JORA
+# Test browser webkit 26.5
+# jora seed
+# jora home 1440
+# jora width audit 1440
+# jora signature 1440
+# jora cart persistence 1440
+# jora OTP order tracking 1440
+# jora COD, shipping and inventory 1440
+# jora discovery 1440
+# jora collection and category 1440
+# jora product page cart operations 1440
+# jora Builder canvas 1440
+# jora home 390
+# jora width audit 390
+# jora signature 390
+# jora cart persistence 390
+# jora OTP order tracking 390
+# jora COD, shipping and inventory 390
+# jora discovery 390
+# jora collection and category 390
+# jora product page cart operations 390
+# jora Builder canvas 390
+# jora tenant reference rejected
+# jora customize, save, switch and reload
+ok 1 - journey / jora
+# tests 1
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# duration_ms 103366.4065
+
+WebKit • BOXLY and CHAPTER
+# Test browser webkit 26.5
+# boxly seed
+# boxly home 1440
+# boxly width audit 1440
+# boxly signature 1440
+# boxly cart persistence 1440
+# boxly OTP order tracking 1440
+# boxly COD, shipping and inventory 1440
+# boxly discovery 1440
+# boxly collection and category 1440
+# boxly product page cart operations 1440
+# boxly Builder canvas 1440
+# boxly home 390
+# boxly width audit 390
+# boxly signature 390
+# boxly cart persistence 390
+# boxly OTP order tracking 390
+# boxly COD, shipping and inventory 390
+# boxly discovery 390
+# boxly collection and category 390
+# boxly product page cart operations 390
+# boxly Builder canvas 390
+# boxly tenant reference rejected
+# boxly customize, save, switch and reload
+# Test browser webkit 26.5
+# chapter seed
+# chapter home 1440
+# chapter width audit 1440
+# chapter signature 1440
+# chapter cart persistence 1440
+# chapter OTP order tracking 1440
+# chapter COD, shipping and inventory 1440
+# chapter discovery 1440
+# chapter collection and category 1440
+# chapter product page cart operations 1440
+# chapter Builder canvas 1440
+# chapter home 390
+# chapter width audit 390
+# chapter signature 390
+# chapter cart persistence 390
+# chapter OTP order tracking 390
+# chapter COD, shipping and inventory 390
+# chapter discovery 390
+# chapter collection and category 390
+# chapter product page cart operations 390
+# chapter Builder canvas 390
+# chapter tenant reference rejected
+# chapter customize, save, switch and reload
+ok 1 - journey / boxly
+ok 2 - journey / chapter
+# tests 2
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# duration_ms 267078.2522
+
+WebKit • FORMA and PITSTOP
+# Test browser webkit 26.5
+# forma seed
+# forma home 1440
+# forma width audit 1440
+# forma signature 1440
+# forma cart persistence 1440
+# forma OTP order tracking 1440
+# forma COD, shipping and inventory 1440
+# forma discovery 1440
+# forma collection and category 1440
+# forma product page cart operations 1440
+# forma Builder canvas 1440
+# forma home 390
+# forma width audit 390
+# forma signature 390
+# forma cart persistence 390
+# forma OTP order tracking 390
+# forma COD, shipping and inventory 390
+# forma discovery 390
+# forma collection and category 390
+# forma product page cart operations 390
+# forma Builder canvas 390
+# forma tenant reference rejected
+# forma customize, save, switch and reload
+# Test browser webkit 26.5
+# pitstop seed
+# pitstop home 1440
+# pitstop width audit 1440
+# pitstop signature 1440
+# pitstop cart persistence 1440
+# pitstop OTP order tracking 1440
+# pitstop COD, shipping and inventory 1440
+# pitstop discovery 1440
+# pitstop collection and category 1440
+# pitstop product page cart operations 1440
+# pitstop Builder canvas 1440
+# pitstop home 390
+# pitstop width audit 390
+# pitstop signature 390
+# pitstop cart persistence 390
+# pitstop OTP order tracking 390
+# pitstop COD, shipping and inventory 390
+# pitstop discovery 390
+# pitstop collection and category 390
+# pitstop product page cart operations 390
+# pitstop Builder canvas 390
+# pitstop tenant reference rejected
+# pitstop customize, save, switch and reload
+ok 1 - journey / forma
+ok 2 - journey / pitstop
+# tests 2
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# duration_ms 222332.8466
+
+
+Firefox • final FORMA upload retest
+# Test browser firefox 153.0
+# forma seed
+# forma home 1440
+# forma width audit 1440
+# forma signature 1440
+# forma cart persistence 1440
+# forma OTP order tracking 1440
+# forma COD, shipping and inventory 1440
+# forma discovery 1440
+# forma collection and category 1440
+# forma product page cart operations 1440
+# forma Builder canvas 1440
+# forma home 390
+# forma width audit 390
+# forma signature 390
+# forma cart persistence 390
+# forma OTP order tracking 390
+# forma COD, shipping and inventory 390
+# forma discovery 390
+# forma collection and category 390
+# forma product page cart operations 390
+# forma Builder canvas 390
+# forma tenant reference rejected
+# forma customize, save, switch and reload
+ok 1 - journey / forma
+# tests 1
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# duration_ms 69495.8239
+Build checks
+▲ Next.js 16.2.10 (webpack)
+✓ Compiled successfully in 15.6s
+  Finished TypeScript in 132ms ...
+Both bundled font files match the locked fixtures.
+▲ Next.js 16.2.10 (Turbopack)
+✓ Compiled successfully in 6.4s
+  Finished TypeScript in 174ms ...
+Both bundled font files match the locked fixtures.
+dist/assets/rasterizeChapterPage-CGHUE0YY.js        445.71 kB │ gzip: 134.21 kB
+[32m✓ built in 3.27s[39m
+
+ScaleUp isolated browser regression outcomes
+Run on a local loopback-only MongoDB 7 replica with sandboxed Chrome.
+All test data, account actions and payment scenarios use the isolated fixture.
+Node v22.23.5 • guard ecommerce-backend/backend/scripts/runIsolatedMongo.cjs --browser • concurrency 1
+Each group lists browser test files under ecommerce-admin/tests. No skips counted as a pass.
+
+admin23 • finished • chromium 159.0.8154.113
+PASS  actor-workspaces.browser.cjs  verified operators select a workspace and explicitly suspend and restore a customer in that shop
+PASS  billing.browser.cjs  billing renewal, cycle selection, history, rejection reason and partial API failure
+PASS  campaign-recovery.browser.cjs  CO-42 lost campaign acknowledgement and reload preserve one shop, author, operation and queued job
+PASS  catalog-workspace.browser.cjs  catalog tabs, collection selection isolation, import preview, dialogs and mobile layout
+PASS  cod-reconciliation.browser.cjs  COD collection requires two finance reviewers, keeps evidence private and holds a payout mismatch
+PASS  custom-domain.browser.cjs  a provisioned owner can save and verify a custom hostname with simulated DNS, but restricted staff cannot see it
+PASS  http-boundary.browser.cjs  cross-origin browser cookies survive an open editor, concurrent CSRF rotation and a rejected foreign origin
+PASS  obligation-review.browser.cjs  Shop recovery pages pending billing and shows interrupted campaigns without order hold controls
+PASS  private-evidence.browser.cjs  support evidence uses authenticated no-store bytes, never a navigation or redirect
+PASS  product-activity.browser.cjs  Product Activity restores scoped unfinished work, reconciles safely, discards locally, synchronizes tabs and manages focus
+PASS  product-draft-photos.browser.cjs  photos upload before save and survive refresh, independent retry, and reordering
+PASS  product-editor.browser.cjs  actual Add/Edit UI saves, reloads and retains input across media/metadata/failure interactions
+PASS  product-publishing.browser.cjs  smart publishing navigates before completion, refreshes filters, restores IndexedDB media, handles concurrent saves and lost responses
+PASS  return-recovery.browser.cjs  return and order UI waits for a matching outcome, survives lost replies and ignores stale detail reads
+PASS  shipment-conflict.browser.cjs  a competing parcel request refreshes the merchant view and an unknown outcome blocks cancellation
+PASS  staff-invitations.browser.cjs  merchant invites, recipient enrolls on mobile and a grant edit invalidates the previous session
+PASS  store-editor.browser.cjs  Starter Store Builder autosaves typography privately and publishes one revision without adding sections
+PASS  subscription.browser.cjs  billing expiry allows a merchant renewal request and only reviewed payment restores the paid tier
+PASS  subscription.browser.cjs  scheduled downgrade keeps the merchant choice and pages through reversible archival
+PASS  subscription.browser.cjs  a full catalog shows the quota refusal and offers no import commit
+PASS  subscription.browser.cjs  an existing accepted order remains cancellable in the merchant workspace after billing expiry
+PASS  super-admin-billing.browser.cjs  platform billing separates order failures from invoices, reviews payments, pages trials and events and saves plan prices
+PASS  super-admin-merchant.browser.cjs  a Super Admin can target a vendor announcement and change shop features with a reason
+PASS  super-admin-operations.browser.cjs  Super Admin operational queues, monitoring and audited decisions
+PASS  super-admin-registration.browser.cjs  a Super Admin creates an invitation and the recipient registers and signs in on mobile
+    PASS  subtest  each sidebar destination loads its workspace and API
+    PASS  subtest  shop details distinguish missing data from an outage and recover without stale controls
+    PASS  subtest  partial failures, older notifications and priority links
+    PASS  subtest  support drafts and messages stay with their ticket
+    PASS  subtest  moderators confirm their identity before a badge decision
+    PASS  subtest  a read-only auditor sees permitted details and cannot modify a shop
+PASS  super-admin-workspaces.browser.cjs  Super Admin workspaces
+Root cases 26 of 26 • failures or skips 0
+TAP totals including nested cases • tests 32 • passed 32 • failed 0 • skipped 0 • cancelled 0 • milliseconds 583961.4588
+
+shipping • finished • chromium 159.0.8154.113
+PASS  reporting-shipping.browser.cjs  report pages reconcile, handle failed requests, save merchant rates and quote actual checkout districts
+Root cases 1 of 1 • failures or skips 0
+TAP totals including nested cases • tests 1 • passed 1 • failed 0 • skipped 0 • cancelled 0 • milliseconds 34934.6263
+
+builder24 • finished • chromium 159.0.8154.113
+PASS  builder-access.browser.cjs  EA-17 builder rejects changed actors and recovers a draft across interrupted navigation
+PASS  builder-analytics.browser.cjs  live section analytics require consent, cover banner clicks and custom pages, and exclude shopper previews
+PASS  builder-automatic.browser.cjs  automatic product rows preview live public cards, retain picks and save a private collection selection
+PASS  builder-beginner.browser.cjs  Beginner direct editor navigation and reload keep the Store Builder locked with no saved changes
+PASS  builder-compare.browser.cjs  published and draft comparison uses read-only synchronized documents, custom pages and a phone switcher
+PASS  builder-content.browser.cjs  plans, edited sections, large catalogs and stale selections survive an autosave and reload
+PASS  builder-design-ai.browser.cjs  assistant reviews AI and local suggestions separately and applies only checked changes to one undoable draft
+PASS  builder-draft-integrity.browser.cjs  undo reconciles drafts, delayed history cannot replace typing, and cancellation stays bound to one schedule
+PASS  builder-history.browser.cjs  EA-17 FE-09 FE-27 FE-28 FE-29 visual reset, immediate history, two editors and interrupted publication
+PASS  builder-inherited-hero.browser.cjs  an inherited banner survives selective assistant edits and an expired balance refreshes on open
+PASS  builder-inline.browser.cjs  inline editing and drag or keyboard section ordering change the draft only
+PASS  builder-links.browser.cjs  Banner essentials, appearance, product and policy destinations save privately and restore trigger focus
+PASS  builder-media-library.browser.cjs  reuse a builder image and crop a separate phone banner without publishing or overwriting the desktop image
+PASS  builder-mobile-touch.browser.cjs  Phone editing keeps the selected title visible, actions tappable and test checkout isolated
+PASS  builder-mobile.browser.cjs  settings search opens the exact field and phone edits keep the preview above a resizable sheet
+PASS  builder-page-mobile.browser.cjs  phone contact starter, saved copy and page search work inside a narrow builder
+PASS  builder-pages.browser.cjs  custom page edits, saved copies, shopper navigation and publishing stay isolated from the homepage
+PASS  builder-public-content.browser.cjs  Public navigation follows plan access and offers remain reachable when the final discount ends
+PASS  builder-publication.browser.cjs  F06 F18 historical preview is private, the dialog discloses restored offers, and cache warnings remain visible
+PASS  builder-recovery.browser.cjs  F01 F02 reload is read-only, older drafts require an explicit decision, discard clears both copies
+PASS  builder-schedule.browser.cjs  schedule saves the latest edit, supports cancellation and detects a superseded draft on a phone
+PASS  builder-setup.browser.cjs  guided setup previews the merchant catalog, cancels safely and applies only one undoable draft
+PASS  builder-shopper.browser.cjs  shopper preview uses the draft, follows links, changes variants and completes a local checkout without writes
+PASS  builder-workflow.browser.cjs  F07 F08 F09 F10 F19 editor typing, close control, zoom, offline copy, retry and modal keyboard focus
+Root cases 24 of 24 • failures or skips 0
+TAP totals including nested cases • tests 24 • passed 24 • failed 0 • skipped 0 • cancelled 0 • milliseconds 636787.9094
+
+storefront4 • finished • chromium 159.0.8154.113
+PASS  storefront-banner.browser.cjs  F05 F11 an open shop follows campaign windows and cycles only visible banner images
+PASS  storefront-mobile-touch.browser.cjs  Phone consent leaves Add accessible and checkout fits at 320px
+PASS  storefront-navigation.browser.cjs  F12–15 real storefront navigation, complete search, reset and pagination
+PASS  storefront-pages.browser.cjs  published custom pages render with shared navigation, canonical URLs, sections and live product links
+Root cases 4 of 4 • failures or skips 0
+TAP totals including nested cases • tests 4 • passed 4 • failed 0 • skipped 0 • cancelled 0 • milliseconds 70588.8967
+
+checkout4 • finished • chromium 159.0.8154.113
+PASS  checkout-coupon.browser.cjs  FE-02 account checkout restores delivery charges when a coupon is retired after review
+PASS  checkout-coupon.browser.cjs  FE-02 guest checkout restores delivery charges when a coupon is retired after review
+PASS  checkout-coupon.browser.cjs  R13 guest checkout retains address and coupon through theme publication and confirms one order
+PASS  checkout-recovery.browser.cjs  guest checkout recovers a lost acknowledgement after reload, despite storage failure, without a second purchase
+PASS  checkout-recovery.browser.cjs  a changed checkout price needs fresh consent before one exact COD commitment
+PASS  keyboard-checkout.browser.cjs  FE-08 search and checkout own keyboard focus across mobile, tablet and desktop
+PASS  storage-disabled-checkout.browser.cjs  checkout without Web Storage recovers a lost order, re-verifies expired guest proof and supports signed-in buyers
+Root cases 7 of 7 • failures or skips 0
+TAP totals including nested cases • tests 7 • passed 7 • failed 0 • skipped 0 • cancelled 0 • milliseconds 106785.8878
+
+Total top-level results 62 • failed or skipped 0
+
+Retest history
+First storefront group (storefront4.log): 3 of 4 passed. storefront-mobile-touch.browser.cjs failed the 320px Add hit-test with analytics consent visible.
+Retained the original assertion, added 44px target and touch checks for both choices, adjusted mobile consent clearance and rebuilt with the guarded build-storefront task.
+The storefront group above reports the rerun of all four files (storefront4-recheck.log). Other groups ran before the isolated consent adjustment.
+

@@ -142,7 +142,7 @@ test('shared renderer consumes Phase 2 controls without preset-ID conditionals',
 test('four diagnostic themes retain distinct resolved non-color design controls', () => {
     const ids = ['modern-general', 'minimal-general', 'luxury-jewellery', 'modern-electronics'];
     const resolved = Object.fromEntries(ids.map((id) => {
-        const preset = getPrebuiltTheme(id);
+        const preset = getPrebuiltTheme(id) || require('./fixtures/atelier-legacy/contracts.json').find(p => p.id === id).definition;
         return [id, normalizeTheme(preset.presentation)];
     }));
 

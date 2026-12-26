@@ -6,7 +6,7 @@ const Collection = require('../models/Collection');
 const mongoose = require('mongoose');
 const cache = require('../services/cacheService');
 const { invalidateTenantCache } = require('../middlewares/tenant');
-const { applyEffectiveStoreTheme } = require('../services/storeBuilder/effectiveThemeService');
+const { applyEffectiveStoreTheme, getChapterVisibility } = require('../services/storeBuilder/effectiveThemeService');
 const { generateStoreSeoSuggestion } = require('../services/storeSeoAiService');
 const { buildPublicProductQuery } = require('../services/products/publicProductQueryService');
 const { getAutomaticSectionProducts } = require('../services/products/automaticSectionProducts');
@@ -792,11 +792,13 @@ exports.getPublicStorefrontSettings = async (req, res) => {
         if (!shop) return res.status(404).json({ success: false, error: 'Shop not found' });
 
         const planAccess = await getShopPlanAccess(req.tenantId);
-        const cacheKey = `storefront:settings:${req.tenantId}:${JSON.stringify({ revision: Number(shop.themeRevision || 0),
+        const chapterVisibility = shop.theme?.presentationVariant === 'chapter'
+            ? await getChapterVisibility(shop, planAccess) : undefined;
+        const cacheKey = `storefront:settings:${req.tenantId}:${JSON.stringify({ chapterVisibility, revision: Number(shop.themeRevision || 0),
             updatedAt: shop.updatedAt, plan: planAccess.planKey, access: planAccess.storeBuilderAccess, features: planAccess.features })}`;
         const cached = await cache.get(cacheKey);
         if (cached) return res.status(200).json(cached);
-        await applyEffectiveStoreTheme(shop, planAccess);
+        await applyEffectiveStoreTheme(shop, planAccess, { chapterVisibility });
 
         const response = { success: true, data: shop };
         await cache.set(cacheKey, response, 60);

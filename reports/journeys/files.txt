@@ -1,0 +1,379 @@
+Source and fixture files for the five shopping journeys. EDIT includes files that had earlier local changes.
+
+Release follow-up
+
+NEW     docs/forma-print-qualification.md
+EDIT    docs/operations/backup-restore.md
+EDIT    docs/operations/development-database-startup.md
+EDIT    docs/operations/production-checklist.md
+EDIT    docs/remediation/batch-08/10-MIGRATION-AND-CUTOVER-RUNBOOK.md
+EDIT    docs/shopping-journeys.md
+EDIT    ecommerce-admin/package-lock.json
+EDIT    ecommerce-admin/package.json
+REMOVE  ecommerce-admin/src/assets/theme-previews/luxury-jewellery.svg
+REMOVE  ecommerce-admin/src/assets/theme-previews/minimal-jewellery.svg
+REMOVE  ecommerce-admin/src/assets/theme-previews/modern-fashion.svg
+NEW     ecommerce-admin/src/pages/dashboard/StoreBuilder/editors/ChapterPages.jsx
+NEW     ecommerce-admin/src/pages/dashboard/StoreBuilder/editors/rasterizeChapterPage.js
+EDIT    ecommerce-admin/src/pages/dashboard/StoreBuilder/editors/RecordManager.jsx
+EDIT    ecommerce-admin/src/pages/dashboard/StoreBuilder/shell/SetupWizard.jsx
+EDIT    ecommerce-admin/src/pages/dashboard/StoreBuilder/StoreBuilderPreviewPanel.jsx
+EDIT    ecommerce-admin/src/pages/dashboard/StoreBuilder/StorefrontPreview.jsx
+EDIT    ecommerce-admin/src/pages/dashboard/StoreBuilder/themes/ThemeGallery.jsx
+EDIT    ecommerce-admin/tests/builder-setup.browser.cjs
+NEW     ecommerce-admin/tests/chapter-pages.browser.cjs
+NEW     ecommerce-admin/tests/forma-upload.test.mjs
+EDIT    ecommerce-admin/tests/helpers/isolatedBrowser.cjs
+EDIT    ecommerce-admin/tests/journey-boxly.browser.cjs
+EDIT    ecommerce-admin/tests/journey-chapter.browser.cjs
+EDIT    ecommerce-admin/tests/journey-forma.browser.cjs
+EDIT    ecommerce-admin/tests/journey-performance.browser.cjs
+EDIT    ecommerce-admin/tests/journey-pitstop.browser.cjs
+EDIT    ecommerce-admin/tests/journeyHarness.cjs
+EDIT    ecommerce-admin/tests/premium-builder.browser.cjs
+EDIT    ecommerce-admin/tests/storefront-mobile-touch.browser.cjs
+EDIT    ecommerce-backend/backend/controllers/productController.js
+EDIT    ecommerce-backend/backend/controllers/storeController.js
+NEW     ecommerce-backend/backend/migrations/012-storefront-journeys.json
+EDIT    ecommerce-backend/backend/migrations/catalog.js
+EDIT    ecommerce-backend/backend/migrations/manifest.js
+NEW     ecommerce-backend/backend/models/ChapterPage.js
+EDIT    ecommerce-backend/backend/models/Order.js
+EDIT    ecommerce-backend/backend/routes/storeBuilderRoutes.js
+EDIT    ecommerce-backend/backend/routes/storefrontRoutes.js
+EDIT    ecommerce-backend/backend/scripts/runIsolatedMongo.cjs
+NEW     ecommerce-backend/backend/services/assets/chapterPages.js
+EDIT    ecommerce-backend/backend/services/assets/forma.js
+EDIT    ecommerce-backend/backend/services/assets/printArtwork.js
+EDIT    ecommerce-backend/backend/services/checkout/agreement.js
+NEW     ecommerce-backend/backend/services/checkout/boxDelivery.js
+EDIT    ecommerce-backend/backend/services/checkout/checkoutExecution.js
+EDIT    ecommerce-backend/backend/services/checkout/selections.js
+EDIT    ecommerce-backend/backend/services/checkout/shopperLibrary.js
+EDIT    ecommerce-backend/backend/services/orderPrivacyService.js
+NEW     ecommerce-backend/backend/services/products/pitstopCatalog.js
+EDIT    ecommerce-backend/backend/services/products/storefrontCatalogService.js
+EDIT    ecommerce-backend/backend/services/storeBuilder/storeBuilderService.js
+NEW     ecommerce-backend/backend/tests/boxly-delivery.test.js
+EDIT    ecommerce-backend/backend/tests/forma-artwork.test.js
+EDIT    ecommerce-backend/backend/tests/helpers/selectionTracking.cjs
+NEW     ecommerce-backend/backend/tests/integration/boxly-delivery.integration.test.js
+NEW     ecommerce-backend/backend/tests/integration/chapter-pages.integration.test.js
+EDIT    ecommerce-backend/backend/tests/integration/forma-private.integration.test.js
+NEW     ecommerce-backend/backend/tests/integration/pitstop-catalog.integration.test.js
+EDIT    ecommerce-backend/backend/tests/integration/schema-preflight.integration.test.js
+EDIT    ecommerce-backend/backend/tests/isolated-mongo-guard.test.js
+EDIT    ecommerce-backend/backend/tests/schema-privileges.test.js
+EDIT    ecommerce-backend/backend/tests/store-builder-prebuilt-themes.test.js
+EDIT    ecommerce-backend/backend/tests/storefront-atelier-builder.test.js
+EDIT    ecommerce-backend/backend/tests/storefront-atelier-commerce.test.js
+EDIT    ecommerce-backend/backend/tests/storefront-atelier-contract.test.js
+EDIT    ecommerce-backend/backend/tests/storefront-atelier-presentation.test.js
+EDIT    ecommerce-backend/backend/tests/storefront-atelier-routes.test.js
+EDIT    ecommerce-backend/backend/tests/storefront-composition.test.js
+EDIT    ecommerce-backend/backend/tests/storefront-presentation.test.js
+EDIT    ecommerce-backend/backend/tests/storefront-studio.test.js
+EDIT    ecommerce-backend/backend/tests/storefront-theme-controls.test.js
+EDIT    ecommerce-storefront/next.config.mjs
+EDIT    ecommerce-storefront/src/app/[subdomain]/checkout/checkoutRecovery.mjs
+EDIT    ecommerce-storefront/src/app/[subdomain]/StorefrontHomeClient.jsx
+EDIT    ecommerce-storefront/src/app/globals.css
+EDIT    ecommerce-storefront/src/components/search/SearchModal.jsx
+EDIT    ecommerce-storefront/src/components/storefront/AnalyticsConsentBanner.jsx
+EDIT    ecommerce-storefront/src/components/storefront/StudioBridge.jsx
+EDIT    ecommerce-storefront/src/context/selectionCart.mjs
+EDIT    ecommerce-storefront/src/hooks/useShopData.js
+EDIT    ecommerce-storefront/src/lib/storefrontProxy.mjs
+EDIT    packages/storefront-renderer/presentation/CheckoutSections.jsx
+NEW     packages/storefront-renderer/presentation/JourneySearch.jsx
+EDIT    packages/storefront-renderer/presentation/SelectionSummary.jsx
+NEW     packages/storefront-renderer/studio/artworkFile.mjs
+EDIT    packages/storefront-renderer/studio/boxly.css
+EDIT    packages/storefront-renderer/studio/Boxly.jsx
+EDIT    packages/storefront-renderer/studio/chapter.css
+EDIT    packages/storefront-renderer/studio/Chapter.jsx
+EDIT    packages/storefront-renderer/studio/context.jsx
+EDIT    packages/storefront-renderer/studio/Footer.jsx
+NEW     packages/storefront-renderer/studio/journeyLinks.js
+NEW     packages/storefront-renderer/studio/journeyRoutes.css
+EDIT    packages/storefront-renderer/studio/pitstop.css
+EDIT    packages/storefront-renderer/studio/Pitstop.jsx
+EDIT    packages/storefront-renderer/studio/PrintEditor.jsx
+EDIT    packages/storefront-renderer/studio/registry.jsx
+EDIT    packages/storefront-renderer/studio/SampleReader.jsx
+EDIT    packages/storefront-renderer/styles.css
+EDIT    packages/storefront-theme/journeys.cjs
+EDIT    packages/storefront-theme/prebuilt.cjs
+EDIT    packages/storefront-theme/README.md
+EDIT    scripts/verification/journeys-gallery.browser.cjs
+EDIT    scripts/verification/journeys-gallery.cjs
+EDIT    scripts/verification/journeys-gallery.html
+NEW     scripts/verification/journeys-report.ps1
+
+Initial implementation
+
+NEW     docs/shopping-journeys.md
+EDIT    ecommerce-admin/src/api/privateEvidence.js
+NEW     ecommerce-admin/src/components/dashboard/DesignFiles.jsx
+EDIT    ecommerce-admin/src/components/dashboard/OrderDetailsModal.jsx
+NEW     ecommerce-admin/src/pages/dashboard/StoreBuilder/editors/RecordManager.jsx
+EDIT    ecommerce-admin/src/pages/dashboard/StoreBuilder/editors/StudioEditor.jsx
+NEW     ecommerce-admin/tests/fixtures/journeys-preview.html
+NEW     ecommerce-admin/tests/fixtures/journeys-preview.jsx
+NEW     ecommerce-admin/tests/fixtures/journeys/boxly/0.webp
+NEW     ecommerce-admin/tests/fixtures/journeys/boxly/1.webp
+NEW     ecommerce-admin/tests/fixtures/journeys/boxly/2.webp
+NEW     ecommerce-admin/tests/fixtures/journeys/boxly/3.webp
+NEW     ecommerce-admin/tests/fixtures/journeys/boxly/4.webp
+NEW     ecommerce-admin/tests/fixtures/journeys/boxly/5.webp
+NEW     ecommerce-admin/tests/fixtures/journeys/boxly/6.webp
+NEW     ecommerce-admin/tests/fixtures/journeys/boxly/7.webp
+NEW     ecommerce-admin/tests/fixtures/journeys/boxly/hero.webp
+NEW     ecommerce-admin/tests/fixtures/journeys/chapter/0.webp
+NEW     ecommerce-admin/tests/fixtures/journeys/chapter/1.webp
+NEW     ecommerce-admin/tests/fixtures/journeys/chapter/2.webp
+NEW     ecommerce-admin/tests/fixtures/journeys/chapter/3.webp
+NEW     ecommerce-admin/tests/fixtures/journeys/chapter/4.webp
+NEW     ecommerce-admin/tests/fixtures/journeys/chapter/5.webp
+NEW     ecommerce-admin/tests/fixtures/journeys/chapter/6.webp
+NEW     ecommerce-admin/tests/fixtures/journeys/chapter/7.webp
+NEW     ecommerce-admin/tests/fixtures/journeys/chapter/hero.webp
+NEW     ecommerce-admin/tests/fixtures/journeys/forma/0.webp
+NEW     ecommerce-admin/tests/fixtures/journeys/forma/1.webp
+NEW     ecommerce-admin/tests/fixtures/journeys/forma/2.webp
+NEW     ecommerce-admin/tests/fixtures/journeys/forma/3.webp
+NEW     ecommerce-admin/tests/fixtures/journeys/forma/4.webp
+NEW     ecommerce-admin/tests/fixtures/journeys/forma/5.webp
+NEW     ecommerce-admin/tests/fixtures/journeys/forma/6.webp
+NEW     ecommerce-admin/tests/fixtures/journeys/forma/7.webp
+NEW     ecommerce-admin/tests/fixtures/journeys/forma/hero.webp
+NEW     ecommerce-admin/tests/fixtures/journeys/jora/0.webp
+NEW     ecommerce-admin/tests/fixtures/journeys/jora/1.webp
+NEW     ecommerce-admin/tests/fixtures/journeys/jora/2.webp
+NEW     ecommerce-admin/tests/fixtures/journeys/jora/3.webp
+NEW     ecommerce-admin/tests/fixtures/journeys/jora/4.webp
+NEW     ecommerce-admin/tests/fixtures/journeys/jora/5.webp
+NEW     ecommerce-admin/tests/fixtures/journeys/jora/6.webp
+NEW     ecommerce-admin/tests/fixtures/journeys/jora/7.webp
+NEW     ecommerce-admin/tests/fixtures/journeys/jora/hero.webp
+NEW     ecommerce-admin/tests/fixtures/journeys/pitstop/0.webp
+NEW     ecommerce-admin/tests/fixtures/journeys/pitstop/1.webp
+NEW     ecommerce-admin/tests/fixtures/journeys/pitstop/2.webp
+NEW     ecommerce-admin/tests/fixtures/journeys/pitstop/3.webp
+NEW     ecommerce-admin/tests/fixtures/journeys/pitstop/4.webp
+NEW     ecommerce-admin/tests/fixtures/journeys/pitstop/5.webp
+NEW     ecommerce-admin/tests/fixtures/journeys/pitstop/6.webp
+NEW     ecommerce-admin/tests/fixtures/journeys/pitstop/7.webp
+NEW     ecommerce-admin/tests/fixtures/journeys/pitstop/hero.webp
+NEW     ecommerce-admin/tests/journey-boxly.browser.cjs
+NEW     ecommerce-admin/tests/journey-chapter.browser.cjs
+NEW     ecommerce-admin/tests/journey-forma.browser.cjs
+NEW     ecommerce-admin/tests/journey-jora.browser.cjs
+NEW     ecommerce-admin/tests/journey-performance.browser.cjs
+NEW     ecommerce-admin/tests/journey-pitstop.browser.cjs
+NEW     ecommerce-admin/tests/journeyHarness.cjs
+EDIT    ecommerce-admin/tests/premium-builder.browser.cjs
+EDIT    ecommerce-admin/tests/premium-resilience.browser.cjs
+NEW     ecommerce-admin/tests/selection-cart.test.mjs
+EDIT    ecommerce-admin/vite.config.js
+EDIT    ecommerce-backend/backend/controllers/orderController.js
+EDIT    ecommerce-backend/backend/controllers/promotionController.js
+EDIT    ecommerce-backend/backend/controllers/publicController.js
+EDIT    ecommerce-backend/backend/controllers/storeBuilderController.js
+EDIT    ecommerce-backend/backend/controllers/storeController.js
+EDIT    ecommerce-backend/backend/models/Order.js
+EDIT    ecommerce-backend/backend/models/PrivateAsset.js
+EDIT    ecommerce-backend/backend/models/User.js
+EDIT    ecommerce-backend/backend/routes/adminRoutes.js
+EDIT    ecommerce-backend/backend/routes/storefrontRoutes.js
+NEW     ecommerce-backend/backend/services/assets/forma.js
+NEW     ecommerce-backend/backend/services/assets/printArtwork.js
+EDIT    ecommerce-backend/backend/services/assets/privateAssets.js
+EDIT    ecommerce-backend/backend/services/billing/orderAccess.js
+EDIT    ecommerce-backend/backend/services/checkout/agreement.js
+EDIT    ecommerce-backend/backend/services/checkout/checkoutExecution.js
+EDIT    ecommerce-backend/backend/services/checkout/checkoutOtpService.js
+EDIT    ecommerce-backend/backend/services/checkout/checkoutShop.js
+NEW     ecommerce-backend/backend/services/checkout/selections.js
+NEW     ecommerce-backend/backend/services/checkout/shopperLibrary.js
+EDIT    ecommerce-backend/backend/services/logger.js
+EDIT    ecommerce-backend/backend/services/orderPrivacyService.js
+EDIT    ecommerce-backend/backend/services/orders/orderPricingService.js
+EDIT    ecommerce-backend/backend/services/orders/orderQueryService.js
+NEW     ecommerce-backend/backend/services/products/publicChapter.js
+EDIT    ecommerce-backend/backend/services/products/storefrontCatalogService.js
+EDIT    ecommerce-backend/backend/services/storeBuilder/effectiveThemeService.js
+EDIT    ecommerce-backend/backend/services/storeBuilder/storeBuilderAssetService.js
+EDIT    ecommerce-backend/backend/services/storeBuilder/storeBuilderService.js
+NEW     ecommerce-backend/backend/tests/checkout-selections.test.js
+NEW     ecommerce-backend/backend/tests/forma-artwork.test.js
+NEW     ecommerce-backend/backend/tests/helpers/selectionTracking.cjs
+NEW     ecommerce-backend/backend/tests/integration/forma-private.integration.test.js
+NEW     ecommerce-backend/backend/tests/integration/storefront-selections.integration.test.js
+EDIT    ecommerce-backend/backend/tests/store-builder-prebuilt-themes.test.js
+EDIT    ecommerce-backend/backend/tests/storefront-atelier-builder.test.js
+EDIT    ecommerce-backend/backend/tests/storefront-atelier-contract.test.js
+EDIT    ecommerce-backend/backend/tests/storefront-atelier-presentation.test.js
+EDIT    ecommerce-backend/backend/tests/storefront-presentation.test.js
+EDIT    ecommerce-backend/backend/tests/storefront-studio.test.js
+EDIT    ecommerce-backend/backend/validations/orderValidation.js
+EDIT    ecommerce-storefront/src/app/[subdomain]/checkout/checkoutRecovery.mjs
+EDIT    ecommerce-storefront/src/app/[subdomain]/checkout/components/CheckoutReview.jsx
+EDIT    ecommerce-storefront/src/app/[subdomain]/checkout/hooks/useCheckoutCartProducts.js
+EDIT    ecommerce-storefront/src/app/[subdomain]/checkout/hooks/useCheckoutCoupon.js
+EDIT    ecommerce-storefront/src/app/[subdomain]/checkout/page.jsx
+EDIT    ecommerce-storefront/src/app/[subdomain]/track/page.jsx
+EDIT    ecommerce-storefront/src/components/account/CustomerTabs.jsx
+EDIT    ecommerce-storefront/src/components/storefront/StudioBridge.jsx
+EDIT    ecommerce-storefront/src/context/CartContext.jsx
+NEW     ecommerce-storefront/src/context/selectionCart.mjs
+EDIT    ecommerce-storefront/src/lib/storefrontProxy.mjs
+EDIT    packages/storefront-renderer/package.json
+EDIT    packages/storefront-renderer/presentation/CartView.jsx
+EDIT    packages/storefront-renderer/presentation/CheckoutSections.jsx
+NEW     packages/storefront-renderer/presentation/SelectionSummary.jsx
+NEW     packages/storefront-renderer/studio/boxly.css
+NEW     packages/storefront-renderer/studio/Boxly.jsx
+NEW     packages/storefront-renderer/studio/chapter.css
+NEW     packages/storefront-renderer/studio/Chapter.jsx
+EDIT    packages/storefront-renderer/studio/context.jsx
+EDIT    packages/storefront-renderer/studio/Details.jsx
+EDIT    packages/storefront-renderer/studio/Footer.jsx
+NEW     packages/storefront-renderer/studio/forma.css
+NEW     packages/storefront-renderer/studio/Forma.jsx
+NEW     packages/storefront-renderer/studio/jora.css
+NEW     packages/storefront-renderer/studio/Jora.jsx
+NEW     packages/storefront-renderer/studio/journey.jsx
+NEW     packages/storefront-renderer/studio/journeys.css
+EDIT    packages/storefront-renderer/studio/modules.browser.js
+EDIT    packages/storefront-renderer/studio/modules.js
+EDIT    packages/storefront-renderer/studio/OrderHeading.jsx
+NEW     packages/storefront-renderer/studio/pitstop.css
+NEW     packages/storefront-renderer/studio/Pitstop.jsx
+NEW     packages/storefront-renderer/studio/PrintEditor.jsx
+EDIT    packages/storefront-renderer/studio/registry.jsx
+NEW     packages/storefront-renderer/studio/SampleReader.jsx
+NEW     packages/storefront-renderer/studio/tools.browser.js
+NEW     packages/storefront-renderer/studio/tools.js
+EDIT    packages/storefront-renderer/styles.css
+NEW     packages/storefront-theme/fonts/NotoSansBengali-OFL.txt
+NEW     packages/storefront-theme/fonts/NotoSansBengali.ttf
+NEW     packages/storefront-theme/fonts/NotoSerifBengali-OFL.txt
+NEW     packages/storefront-theme/fonts/NotoSerifBengali.ttf
+NEW     packages/storefront-theme/fonts/README.md
+EDIT    packages/storefront-theme/index.cjs
+NEW     packages/storefront-theme/journeys.cjs
+EDIT    packages/storefront-theme/package.json
+EDIT    packages/storefront-theme/prebuilt.cjs
+EDIT    packages/storefront-theme/studio.cjs
+NEW     scripts/verification/journeys-gallery.browser.cjs
+NEW     scripts/verification/journeys-gallery.cjs
+NEW     scripts/verification/journeys-gallery.html
+
+Evidence files in reports/journeys
+
+boxly-1440-builder.jpg
+boxly-1440-cart.jpg
+boxly-1440-checkout.jpg
+boxly-1440-collection.jpg
+boxly-1440-home.jpg
+boxly-1440-product.jpg
+boxly-1440-signature.jpg
+boxly-390-builder.jpg
+boxly-390-cart.jpg
+boxly-390-checkout.jpg
+boxly-390-collection.jpg
+boxly-390-home.jpg
+boxly-390-product.jpg
+boxly-390-signature.jpg
+boxly-structure.jpg
+boxly.json
+chapter-1440-builder.jpg
+chapter-1440-cart.jpg
+chapter-1440-checkout.jpg
+chapter-1440-collection.jpg
+chapter-1440-home.jpg
+chapter-1440-product.jpg
+chapter-1440-signature.jpg
+chapter-390-builder.jpg
+chapter-390-cart.jpg
+chapter-390-checkout.jpg
+chapter-390-collection.jpg
+chapter-390-home.jpg
+chapter-390-product.jpg
+chapter-390-signature.jpg
+chapter-structure.jpg
+chapter.json
+control-current.json
+control-previous.json
+control-turbopack.json
+design-and-engineering.md
+engines.json
+files.txt
+firefox\boxly.json
+firefox\chapter.json
+firefox\forma.json
+firefox\jora.json
+firefox\pitstop.json
+forma-1440-builder.jpg
+forma-1440-cart.jpg
+forma-1440-checkout.jpg
+forma-1440-collection.jpg
+forma-1440-home.jpg
+forma-1440-product.jpg
+forma-1440-signature.jpg
+forma-390-builder.jpg
+forma-390-cart.jpg
+forma-390-checkout.jpg
+forma-390-collection.jpg
+forma-390-home.jpg
+forma-390-product.jpg
+forma-390-signature.jpg
+forma-structure.jpg
+forma.json
+index.html
+jora-1440-builder.jpg
+jora-1440-cart.jpg
+jora-1440-checkout.jpg
+jora-1440-collection.jpg
+jora-1440-home.jpg
+jora-1440-product.jpg
+jora-1440-signature.jpg
+jora-390-builder.jpg
+jora-390-cart.jpg
+jora-390-checkout.jpg
+jora-390-collection.jpg
+jora-390-home.jpg
+jora-390-product.jpg
+jora-390-signature.jpg
+jora-structure.jpg
+jora.json
+manifest.json
+orders.json
+pitstop-1440-builder.jpg
+pitstop-1440-cart.jpg
+pitstop-1440-checkout.jpg
+pitstop-1440-collection.jpg
+pitstop-1440-home.jpg
+pitstop-1440-product.jpg
+pitstop-1440-signature.jpg
+pitstop-390-builder.jpg
+pitstop-390-cart.jpg
+pitstop-390-checkout.jpg
+pitstop-390-collection.jpg
+pitstop-390-home.jpg
+pitstop-390-product.jpg
+pitstop-390-signature.jpg
+pitstop-structure.jpg
+pitstop.json
+print-qualification.md
+report.html
+report.md
+reproduce.md
+structure.json
+verification.txt
+webkit\boxly.json
+webkit\chapter.json
+webkit\forma.json
+webkit\jora.json
+webkit\pitstop.json

@@ -28,7 +28,10 @@ export default function SuperAdminInviteForm() {
 
     return <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
         <h2 className="text-lg font-bold">Invite a Super Admin</h2>
-        <p className="max-w-2xl text-sm text-slate-600">The recipient will have full access to every shop. Share the link privately with them. Each link works once, expires in one hour, and replaces any previous link for that email.</p>
+        <p className="max-w-2xl text-sm text-slate-600">The recipient will have full access to every shop. Share the link privately. It works once, expires in one hour, and replaces any previous link for that email.</p>
+        <p className="max-w-2xl rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-950">
+            <strong>Stay signed in until registration is complete.</strong> Signing out invalidates the link. On the same device, open the link in a private window or a different browser.
+        </p>
         {link ? <div className="space-y-3">
             <Input id="registration-link" label={`Registration link for ${email}`} value={link} readOnly onFocus={event => event.target.select()} />
             <div className="flex flex-wrap gap-2">

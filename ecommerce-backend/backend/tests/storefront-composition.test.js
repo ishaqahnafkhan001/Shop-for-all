@@ -18,9 +18,14 @@ const merchant = {
         { id: 'extra', type: 'TextBlock', title: 'Fixture extra', settings: { text: 'Preserve this section' } },
     ],
 };
-const themeFor = id => resolvePrebuiltTheme({ currentTheme: merchant, presetId: id, appliedAt: '2026-10-08T00:00:00Z' });
+const themeFor = id => {
+    if (id !== 'luxury-jewellery') return resolvePrebuiltTheme({ currentTheme: merchant, presetId: id, appliedAt: '2026-10-08T00:00:00Z' });
+    // Existing merchants can still edit and render their saved boutique composition.
+    const saved = require('./fixtures/atelier-legacy/contracts.json').find(row => row.id === id).rawPublishedSnapshot;
+    return normalizeTheme({...saved, ...merchant});
+};
 
-test('all nine presets select a registered composition; three representatives select distinct structures', () => {
+test('all current presets select a registered composition; three representatives select distinct structures', () => {
     for (const preset of PREBUILT_THEMES) {
         assert.ok(HOMEPAGE_COMPOSITIONS[preset.presentation.layout.homepageComposition]);
         assert.equal(themeFor(preset.id).layout.homepageComposition, representatives[preset.id] || 'standard');
@@ -46,8 +51,12 @@ test('composition survives strict persistence and respects existing plan boundar
         const shop = new Shop({ shopName: 'Composition', subdomain: 'composition', theme });
         assert.equal(shop.validateSync(), undefined);
         assert.deepEqual(normalizeTheme(Shop.hydrate(JSON.parse(JSON.stringify(shop.toObject()))).toObject().theme), theme);
-        const limited = resolvePrebuiltTheme({ currentTheme: merchant, presetId: id, planAccess: { storeBuilderAccess: 'limited' } });
-        assert.equal(limited.layout.homepageComposition, 'standard');
+        const limited = id === 'luxury-jewellery'
+            ? resolveEffectiveTheme(theme, {planAccess:{storeBuilderAccess:'limited'}})
+            : resolvePrebuiltTheme({ currentTheme: merchant, presetId: id, planAccess: { storeBuilderAccess: 'limited' } });
+        // Existing architecture is retained on a downgrade. A new preset
+        // application on the limited plan cannot introduce that architecture.
+        assert.equal(limited.layout.homepageComposition, id === 'luxury-jewellery' ? 'boutique' : 'standard');
         assert.equal(resolveEffectiveTheme(theme, { planAccess: { storeBuilderAccess: 'none' } }).layout.homepageComposition, 'standard');
         assert.throws(() => assertStoreBuilderUpdateAllowed({ currentTheme: normalizeTheme(merchant), incomingTheme: theme, planAccess: { storeBuilderAccess: 'limited' } }), { code: 'STORE_BUILDER_CAPABILITY_REQUIRED' });
     }

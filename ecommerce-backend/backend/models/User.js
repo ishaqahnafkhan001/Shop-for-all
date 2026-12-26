@@ -110,6 +110,8 @@ const userSchema = new mongoose.Schema({
     emailVerifiedAt: Date,
     // Guest order owners are isolated per purchase and never login accounts.
     checkoutGuest: { type: Boolean, immutable: true },
+    // Tenant membership-local preferences. Explicit projection through the shopping library only.
+    shopperLibrary: { type: mongoose.Schema.Types.Mixed, select: false, transform: () => undefined },
     // Shop-local annotations are separate from a buyer's verified identity.
     customerLabel: { type: String, trim: true, maxlength: 80, select: false },
     customerLabelRevision: { type: Number, min: 0, select: false },

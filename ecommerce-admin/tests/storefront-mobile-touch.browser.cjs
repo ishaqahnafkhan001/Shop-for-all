@@ -73,6 +73,13 @@ test('Phone consent leaves Add accessible and checkout fits at 320px', { timeout
         page.setDefaultTimeout(15000);
         const add = button(page, 'Add Shop A Product to cart').first();
         assert.ok(await receivesTouch(add), 'Consent must leave Add reachable with storage ' + storage);
+        for (const label of ['Decline', 'Allow analytics']) {
+            const action = button(page, label);
+            const rect = await action.boundingBox();
+            assert.ok(rect?.width >= 44 && rect?.height >= 44,
+                label + ' needs a 44px touch target on ' + page.viewportSize().width + 'px');
+            assert.ok(await receivesTouch(action), label + ' must be reachable with storage ' + storage);
+        }
         await page.getByText('Image unavailable', { exact: true }).first().waitFor();
         assert.equal(await page.getByText(/from the admin catalog/i).count(), 0);
         await choice.tap();

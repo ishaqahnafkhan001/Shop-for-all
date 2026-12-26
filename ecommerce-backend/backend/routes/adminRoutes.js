@@ -1020,6 +1020,9 @@ router.delete(
 // ORDER MANAGEMENT
 // ======================================================
 
+router.get('/orders/:id/forma/:assetId', protect, authorize('VendorAdmin', 'VendorStaff'),
+    requirePermission('orders'), (req, res) => require('../services/assets/forma').grantHandler(req, res));
+
 router.get(
     '/orders',
     protect,

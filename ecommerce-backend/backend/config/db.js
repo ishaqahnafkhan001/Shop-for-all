@@ -1,5 +1,5 @@
 const mongoose = require('mongoose');
-const { migrate, verifyRuntime } = require('../migrations/schema');
+const { migrate, verifyRuntime, verifyDevelopmentRuntime } = require('../migrations/schema');
 const { verifyPrivileges, metadata } = require('../migrations/privileges');
 const { fail, latest } = require('../migrations/manifest');
 
@@ -24,6 +24,19 @@ async function checkInstallAccess(db) {
 const localTest = (db, host) => host === '127.0.0.1' && process.env.NODE_ENV === 'development' &&
     process.env.SFA_ISOLATED_DEV === '1' && db.databaseName === 'test';
 
+// Schema 011 has all the order integrity constraints, but no page expiry
+// index. Never create fixed-layout samples on this connection.
+const withoutChapterStorage = new WeakSet();
+async function verifyLocal(db) {
+    const release = await verifyDevelopmentRuntime(db);
+    if (release === latest) {
+        withoutChapterStorage.delete(db);
+    } else {
+        withoutChapterStorage.add(db);
+        console.warn('Verified development schema 011. CHAPTER page uploads require schema 012. Text excerpts remain available.');
+    }
+}
+
 async function verifyWorker(db, allowSavedLogin) {
     try {
         await verifyPrivileges(db);
@@ -42,7 +55,7 @@ async function verifyWorker(db, allowSavedLogin) {
         console.warn('Local development worker using the saved test login. Its database permissions exceed the restricted worker role.');
     }
     // A worker must never enter the API's empty-database initialization path.
-    return verifyRuntime(db);
+    return allowSavedLogin ? verifyLocal(db) : verifyRuntime(db);
 }
 
 async function verifyDatabase(db, { apiHost, worker }, mongoUri) {
@@ -60,7 +73,7 @@ async function verifyDatabase(db, { apiHost, worker }, mongoUri) {
     }
     console.warn('Local development API using test. MongoDB account permissions may exceed application requirements.');
     try {
-        return await verifyRuntime(db);
+        return await verifyLocal(db);
     } catch (error) {
         if (error.code !== 'SCHEMA_REVIEW_REQUIRED') throw error;
     }
@@ -106,3 +119,4 @@ const connect = async (context, open = mongoose.connect.bind(mongoose),
 module.exports = (open, mongoUri) => connect({}, open, mongoUri);
 module.exports.forApi = (apiHost, open, mongoUri) => connect({ apiHost }, open, mongoUri);
 module.exports.forWorker = (host, savedUri, open, mongoUri) => connect({ worker: { host, savedUri } }, open, mongoUri);
+module.exports.hasChapterStorage = (db = mongoose.connection.db) => !withoutChapterStorage.has(db);

@@ -1,0 +1,22 @@
+@font-face{font-family:'Noto Sans Bengali';font-display:swap;font-weight:100 900;src:url('../../storefront-theme/fonts/NotoSansBengali.ttf') format('truetype')}
+@font-face{font-family:'Noto Serif Bengali';font-display:swap;font-weight:100 900;src:url('../../storefront-theme/fonts/NotoSerifBengali.ttf') format('truetype')}
+:is([data-sf-presentation=jora],[data-sf-presentation=pitstop],[data-sf-presentation=boxly],[data-sf-presentation=chapter],[data-sf-presentation=forma]){
+    & .su-home,& .su-head,& .su-detail {font-family:var(--sf-body-font),'Noto Sans Bengali',sans-serif}
+    & .journey-error {color:#9a1b20;background:#ffeded;padding:10px;font-size:14px}
+    & .journey-saved {color:#104736;background:#ddf8ec;padding:10px;font-size:14px}
+    & .journey-saved a {text-decoration:underline}
+    & #studio {scroll-margin-top:20px}
+    & .su-tile>a {display:grid;gap:10px}
+    & .su-tile h3 {font-size:18px}
+    & .su-cats {padding-bottom:20px}
+    & .su-cats button[aria-pressed=true]{text-decoration:underline;text-underline-offset:5px}
+    & .su-campaign {padding:5vw;display:grid;align-items:center;grid-template-columns:1fr 1fr}
+    & .su-campaign .su-scene>picture {position:relative;inset:auto;z-index:auto}
+    & .su-campaign:has(.su-headline:only-child){grid-template-columns:1fr}
+    & .su-campaign .su-headline {padding:16px}
+    & .su-head .su-search {color:inherit}
+    @media(max-width:767px){
+        & .su-campaign{grid-template-columns:1fr}
+        & .su-head .su-brand {min-width:0;overflow-wrap:anywhere}
+    }
+}

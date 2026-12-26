@@ -53,6 +53,7 @@ export const useShopData = (subdomain, filters, initialData = null) => {
         maxPrice,
         minRating,
         stock,
+        pitstop, vehicleId, assembly, fit,
         search
     } = filters;
     const hasInitialData = Boolean(initialData?.shop);
@@ -123,6 +124,7 @@ export const useShopData = (subdomain, filters, initialData = null) => {
             ...(maxPrice && { maxPrice }),
             ...(minRating && { minRating }),
             ...(stock && { stock }),
+            ...(pitstop && { pitstop: '1', vehicleId, assembly, fit }),
             ...(search && { search }),
         };
 
@@ -181,7 +183,7 @@ export const useShopData = (subdomain, filters, initialData = null) => {
         }
 
         return () => { isMounted = false; };
-    }, [subdomain, page, customPage, sort, category, minPrice, maxPrice, minRating, stock, search, refreshKey]);
+    }, [subdomain, page, customPage, sort, category, minPrice, maxPrice, minRating, stock, search, pitstop, vehicleId, assembly, fit, refreshKey]);
 
     return { ...data, refreshBootstrap };
 };

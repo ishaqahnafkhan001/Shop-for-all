@@ -12,7 +12,7 @@ Recommended minimum:
 Restore drill:
 
 1. Follow the [managed recovery procedure](../remediation/batch-08/11-BACKUP-AND-DISASTER-RECOVERY.md). Restore into an authorized isolated replica with the correct database identity, stopped writers and blocked outbound effects. Never copy a receipt to a renamed database.
-2. Verify the snapshot against its original schema, receipt and indexes. Before starting this release, use the [cutover procedure](../remediation/batch-08/10-MIGRATION-AND-CUTOVER-RUNBOOK.md) to verify `011-store-builder-assets` and its 449 secondary indexes on the restored target. Validate all 64 slots per enrolled plan, historical keys, unresolved jobs and acknowledged obligations against the snapshot. Stop on drift. Never synthesize missing slots or receipts.
+2. Verify the snapshot against its original schema, receipt and indexes. Before starting this release, use the [cutover procedure](../remediation/batch-08/10-MIGRATION-AND-CUTOVER-RUNBOOK.md) to verify `012-storefront-journeys` and its 452 secondary indexes on the restored target. Validate all 64 slots per enrolled plan, historical keys, unresolved jobs and acknowledged obligations against the snapshot. Stop on drift. Never synthesize missing slots or receipts.
 3. Use only a rehearsed compatible API and worker. Reconcile later accepted orders, inventory, financial facts and provider actions before recovery. Test tenant login, products, orders, Store Builder and checkout on a disposable qualification target.
 4. Record actual restore timing and recovery point. Keep secrets and personal data out of staging logs. A synthetic local restore does not qualify the managed service.
 

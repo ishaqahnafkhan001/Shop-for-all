@@ -1,0 +1,493 @@
+{
+  "id": "nordic-living",
+  "views": [
+    "nordic-living-1440-home.jpg",
+    "nordic-living-1440-collection.jpg",
+    "nordic-living-1440-product.jpg",
+    "nordic-living-1440-cart.jpg",
+    "nordic-living-1440-checkout.jpg",
+    "nordic-living-1440-builder.jpg",
+    "nordic-living-390-home.jpg",
+    "nordic-living-390-collection.jpg",
+    "nordic-living-390-product.jpg",
+    "nordic-living-390-cart.jpg",
+    "nordic-living-390-checkout.jpg",
+    "nordic-living-390-builder.jpg"
+  ],
+  "signatureViews": [
+    "nordic-living-1440-signature.jpg",
+    "nordic-living-390-signature.jpg"
+  ],
+  "manifest": [
+    {
+      "file": "nordic-living-1440-home.jpg",
+      "theme": "nordic-living",
+      "view": "home",
+      "width": 1440,
+      "route": "/",
+      "state": "Room for quiet"
+    },
+    {
+      "file": "nordic-living-1440-signature.jpg",
+      "theme": "nordic-living",
+      "view": "signature",
+      "width": 1440,
+      "route": "/",
+      "state": "Living room hotspot · Mora linen sofa"
+    },
+    {
+      "file": "nordic-living-1440-collection.jpg",
+      "theme": "nordic-living",
+      "view": "collection",
+      "width": 1440,
+      "route": "/collections/edit",
+      "state": "Room for quiet / Edit"
+    },
+    {
+      "file": "nordic-living-1440-product.jpg",
+      "theme": "nordic-living",
+      "view": "product",
+      "width": 1440,
+      "route": "/products/item-0",
+      "state": "Mora linen sofa · Walnut"
+    },
+    {
+      "file": "nordic-living-1440-cart.jpg",
+      "theme": "nordic-living",
+      "view": "cart",
+      "width": 1440,
+      "route": "/cart",
+      "state": "Two units · Walnut"
+    },
+    {
+      "file": "nordic-living-1440-checkout.jpg",
+      "theme": "nordic-living",
+      "view": "checkout",
+      "width": 1440,
+      "route": "/checkout",
+      "state": "Dhaka delivery · Walnut"
+    },
+    {
+      "file": "nordic-living-1440-builder.jpg",
+      "theme": "nordic-living",
+      "view": "builder",
+      "width": 1440,
+      "route": "/dashboard/store-builder",
+      "state": "Store Builder canvas · Linden"
+    },
+    {
+      "file": "nordic-living-390-home.jpg",
+      "theme": "nordic-living",
+      "view": "home",
+      "width": 390,
+      "route": "/",
+      "state": "Room for quiet"
+    },
+    {
+      "file": "nordic-living-390-signature.jpg",
+      "theme": "nordic-living",
+      "view": "signature",
+      "width": 390,
+      "route": "/",
+      "state": "Living room hotspot · Mora linen sofa"
+    },
+    {
+      "file": "nordic-living-390-collection.jpg",
+      "theme": "nordic-living",
+      "view": "collection",
+      "width": 390,
+      "route": "/collections/edit",
+      "state": "Room for quiet / Edit"
+    },
+    {
+      "file": "nordic-living-390-product.jpg",
+      "theme": "nordic-living",
+      "view": "product",
+      "width": 390,
+      "route": "/products/item-0",
+      "state": "Mora linen sofa · Walnut"
+    },
+    {
+      "file": "nordic-living-390-cart.jpg",
+      "theme": "nordic-living",
+      "view": "cart",
+      "width": 390,
+      "route": "/cart",
+      "state": "Two units · Walnut"
+    },
+    {
+      "file": "nordic-living-390-checkout.jpg",
+      "theme": "nordic-living",
+      "view": "checkout",
+      "width": 390,
+      "route": "/checkout",
+      "state": "Dhaka delivery · Walnut"
+    },
+    {
+      "file": "nordic-living-390-builder.jpg",
+      "theme": "nordic-living",
+      "view": "builder",
+      "width": 390,
+      "route": "/dashboard/store-builder",
+      "state": "Store Builder canvas · Linden"
+    }
+  ],
+  "checks": [
+    "seed",
+    "home 1440",
+    "width audit 1440",
+    "signature 1440",
+    "discovery 1440",
+    "collection and category 1440",
+    "variant and cart persistence 1440",
+    "COD, shipping and inventory 1440",
+    "Builder canvas 1440",
+    "home 390",
+    "width audit 390",
+    "signature 390",
+    "discovery 390",
+    "collection and category 390",
+    "variant and cart persistence 390",
+    "COD, shipping and inventory 390",
+    "Builder canvas 390",
+    "tenant reference rejected",
+    "customize, save, switch and reload"
+  ],
+  "errors": [],
+  "structure": "nordic-living-structure.jpg",
+  "performance": {
+    "390": {
+      "lcp": 384,
+      "cls": 0,
+      "maxEvent": 16
+    },
+    "1440": {
+      "lcp": 752,
+      "cls": 0.00018781145511831274,
+      "maxEvent": 16
+    }
+  },
+  "axe": {
+    "390": [],
+    "1440": []
+  },
+  "layout": [
+    {
+      "width": 1920,
+      "height": 900,
+      "overflow": 0,
+      "edge": [],
+      "columns": 2
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "overflow": 0,
+      "edge": [],
+      "columns": 2
+    },
+    {
+      "width": 1024,
+      "height": 900,
+      "overflow": 0,
+      "edge": [],
+      "columns": 2
+    },
+    {
+      "width": 768,
+      "height": 900,
+      "overflow": 0,
+      "edge": [],
+      "columns": 1
+    },
+    {
+      "width": 320,
+      "height": 844,
+      "overflow": 0,
+      "edge": [],
+      "columns": 1
+    },
+    {
+      "width": 375,
+      "height": 844,
+      "overflow": 0,
+      "edge": [],
+      "columns": 1
+    },
+    {
+      "width": 430,
+      "height": 844,
+      "overflow": 0,
+      "edge": [],
+      "columns": 1
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "overflow": 0,
+      "edge": [],
+      "columns": 1
+    },
+    {
+      "width": 844,
+      "height": 390,
+      "overflow": 0,
+      "edge": [],
+      "columns": 1
+    }
+  ],
+  "routes": [
+    {
+      "view": "collection",
+      "width": 1920,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "collection",
+      "width": 1440,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "collection",
+      "width": 1024,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "collection",
+      "width": 768,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "product",
+      "width": 1920,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "product",
+      "width": 1440,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "product",
+      "width": 1024,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "product",
+      "width": 768,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "cart",
+      "width": 1920,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "cart",
+      "width": 1440,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "cart",
+      "width": 1024,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "cart",
+      "width": 768,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "checkout",
+      "width": 1920,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "checkout",
+      "width": 1440,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "checkout",
+      "width": 1024,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "checkout",
+      "width": 768,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "collection",
+      "width": 320,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "collection",
+      "width": 375,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "collection",
+      "width": 430,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "collection",
+      "width": 390,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "collection",
+      "width": 844,
+      "height": 390,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "product",
+      "width": 320,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "product",
+      "width": 375,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "product",
+      "width": 430,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "product",
+      "width": 390,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "product",
+      "width": 844,
+      "height": 390,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "cart",
+      "width": 320,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "cart",
+      "width": 375,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "cart",
+      "width": 430,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "cart",
+      "width": 390,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "cart",
+      "width": 844,
+      "height": 390,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "checkout",
+      "width": 320,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "checkout",
+      "width": 375,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "checkout",
+      "width": 430,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "checkout",
+      "width": 390,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "checkout",
+      "width": 844,
+      "height": 390,
+      "overflow": 0,
+      "edge": []
+    }
+  ]
+}
