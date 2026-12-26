@@ -8,7 +8,7 @@ const {
   root
 } = require('./helpers/atelier-routes.cjs');
 const {
-  getPrebuiltThemes,
+  getPrebuiltTheme,
   resolvePrebuiltTheme
 } = require('@scaleup/storefront-theme/prebuilt');
 const baseline = require('./fixtures/atelier-legacy/phase3-markup-sha256.json');
@@ -16,7 +16,10 @@ let harness;
 test.before(async () => {
   harness = await loadRoutes();
 });
-const theme = id => resolvePrebuiltTheme({
+// Retired designs must keep rendering without restoring a selectable preset.
+const snapshots = require('./fixtures/atelier-legacy/contracts.json');
+const theme = id => !getPrebuiltTheme(id) ?
+  structuredClone(snapshots.find(row => row.id === id).rawPublishedSnapshot) : resolvePrebuiltTheme({
   presetId: id,
   appliedAt: '2026-01-01T00:00:00Z'
 });
@@ -25,7 +28,7 @@ const render = (page, id = 'atelier-editorial', extra = {}) => harness.render(ha
   theme: theme(id),
   ...extra
 }));
-for (const preset of getPrebuiltThemes()) for (const page of ['product', 'category', 'collection']) test(preset.id + '/' + page + ': matches the legacy preset markup snapshot', () => {
+for (const preset of snapshots) for (const page of ['product', 'category', 'collection']) test(preset.id + '/' + page + ': matches the legacy preset markup snapshot', () => {
   assert.equal(crypto.createHash('sha256').update(render(page, preset.id)).digest('hex'), baseline[preset.id + '/' + page]);
 });
 test('product uses merchant content, real media, options, identifiers and editorial related cards', () => {

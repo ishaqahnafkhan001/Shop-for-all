@@ -1,0 +1,715 @@
+{
+  "id": "boxly",
+  "engine": "webkit",
+  "views": [
+    "boxly-1440-home.jpg",
+    "boxly-1440-signature.jpg",
+    "boxly-1440-cart.jpg",
+    "boxly-1440-checkout.jpg",
+    "boxly-1440-collection.jpg",
+    "boxly-1440-product.jpg",
+    "boxly-1440-builder.jpg",
+    "boxly-390-home.jpg",
+    "boxly-390-signature.jpg",
+    "boxly-390-cart.jpg",
+    "boxly-390-checkout.jpg",
+    "boxly-390-collection.jpg",
+    "boxly-390-product.jpg",
+    "boxly-390-builder.jpg"
+  ],
+  "checks": [
+    "seed",
+    "home 1440",
+    "width audit 1440",
+    "signature 1440",
+    "cart persistence 1440",
+    "OTP order tracking 1440",
+    "COD, shipping and inventory 1440",
+    "discovery 1440",
+    "collection and category 1440",
+    "product page cart operations 1440",
+    "Builder canvas 1440",
+    "home 390",
+    "width audit 390",
+    "signature 390",
+    "cart persistence 390",
+    "OTP order tracking 390",
+    "COD, shipping and inventory 390",
+    "discovery 390",
+    "collection and category 390",
+    "product page cart operations 390",
+    "Builder canvas 390",
+    "tenant reference rejected",
+    "customize, save, switch and reload"
+  ],
+  "errors": [],
+  "manifest": [
+    {
+      "file": "boxly-1440-home.jpg",
+      "theme": "boxly",
+      "width": 1440,
+      "route": "/",
+      "state": "Who’s it for?",
+      "view": "home"
+    },
+    {
+      "file": "boxly-1440-signature.jpg",
+      "theme": "boxly",
+      "width": 1440,
+      "route": "/",
+      "state": "Three gifts and apricot ribbon",
+      "view": "signature"
+    },
+    {
+      "file": "boxly-1440-cart.jpg",
+      "theme": "boxly",
+      "width": 1440,
+      "route": "/cart",
+      "state": "Selected items and options",
+      "view": "cart"
+    },
+    {
+      "file": "boxly-1440-checkout.jpg",
+      "theme": "boxly",
+      "width": 1440,
+      "route": "/checkout",
+      "state": "Dhaka COD review",
+      "view": "checkout"
+    },
+    {
+      "file": "boxly-1440-collection.jpg",
+      "theme": "boxly",
+      "width": 1440,
+      "route": "/collections/edit",
+      "state": "Curated collection",
+      "view": "collection"
+    },
+    {
+      "file": "boxly-1440-product.jpg",
+      "theme": "boxly",
+      "width": 1440,
+      "route": "/products/item-0",
+      "state": "Family",
+      "view": "product"
+    },
+    {
+      "file": "boxly-1440-builder.jpg",
+      "theme": "boxly",
+      "width": 1440,
+      "route": "/dashboard/store-builder",
+      "state": "Saved shopping settings",
+      "view": "builder"
+    },
+    {
+      "file": "boxly-390-home.jpg",
+      "theme": "boxly",
+      "width": 390,
+      "route": "/",
+      "state": "Who’s it for?",
+      "view": "home"
+    },
+    {
+      "file": "boxly-390-signature.jpg",
+      "theme": "boxly",
+      "width": 390,
+      "route": "/",
+      "state": "Three gifts and apricot ribbon",
+      "view": "signature"
+    },
+    {
+      "file": "boxly-390-cart.jpg",
+      "theme": "boxly",
+      "width": 390,
+      "route": "/cart",
+      "state": "Selected items and options",
+      "view": "cart"
+    },
+    {
+      "file": "boxly-390-checkout.jpg",
+      "theme": "boxly",
+      "width": 390,
+      "route": "/checkout",
+      "state": "Dhaka COD review",
+      "view": "checkout"
+    },
+    {
+      "file": "boxly-390-collection.jpg",
+      "theme": "boxly",
+      "width": 390,
+      "route": "/collections/edit",
+      "state": "Curated collection",
+      "view": "collection"
+    },
+    {
+      "file": "boxly-390-product.jpg",
+      "theme": "boxly",
+      "width": 390,
+      "route": "/products/item-0",
+      "state": "Family",
+      "view": "product"
+    },
+    {
+      "file": "boxly-390-builder.jpg",
+      "theme": "boxly",
+      "width": 390,
+      "route": "/dashboard/store-builder",
+      "state": "Saved shopping settings",
+      "view": "builder"
+    }
+  ],
+  "network": {
+    "390": {
+      "resources": 35,
+      "jsBytes": 869430
+    },
+    "1440": {
+      "resources": 44,
+      "jsBytes": 869430
+    }
+  },
+  "performance": {
+    "390": {
+      "lcp": 840,
+      "cls": 0,
+      "maxEvent": 64
+    },
+    "1440": {
+      "lcp": 1284,
+      "cls": 0,
+      "maxEvent": 16
+    }
+  },
+  "layout": [
+    {
+      "width": 1920,
+      "height": 900,
+      "overflow": 0,
+      "edge": [],
+      "columns": 4
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "overflow": 0,
+      "edge": [],
+      "columns": 4
+    },
+    {
+      "width": 1024,
+      "height": 900,
+      "overflow": 0,
+      "edge": [],
+      "columns": 4
+    },
+    {
+      "width": 768,
+      "height": 900,
+      "overflow": 0,
+      "edge": [],
+      "columns": 3
+    },
+    {
+      "width": 320,
+      "height": 844,
+      "overflow": 0,
+      "edge": [],
+      "columns": 2
+    },
+    {
+      "width": 375,
+      "height": 844,
+      "overflow": 0,
+      "edge": [],
+      "columns": 2
+    },
+    {
+      "width": 430,
+      "height": 844,
+      "overflow": 0,
+      "edge": [],
+      "columns": 2
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "overflow": 0,
+      "edge": [],
+      "columns": 2
+    },
+    {
+      "width": 844,
+      "height": 390,
+      "overflow": 0,
+      "edge": [],
+      "columns": 3
+    }
+  ],
+  "routes": [
+    {
+      "view": "cart",
+      "width": 1920,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "cart",
+      "width": 1440,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "cart",
+      "width": 1024,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "cart",
+      "width": 768,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "checkout",
+      "width": 1920,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "checkout",
+      "width": 1440,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "checkout",
+      "width": 1024,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "checkout",
+      "width": 768,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "collection",
+      "width": 1920,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "collection",
+      "width": 1440,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "collection",
+      "width": 1024,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "collection",
+      "width": 768,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "product",
+      "width": 1920,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "product",
+      "width": 1440,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "product",
+      "width": 1024,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "product",
+      "width": 768,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "cart",
+      "width": 320,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "cart",
+      "width": 375,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "cart",
+      "width": 430,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "cart",
+      "width": 390,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "cart",
+      "width": 844,
+      "height": 390,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "checkout",
+      "width": 320,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "checkout",
+      "width": 375,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "checkout",
+      "width": 430,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "checkout",
+      "width": 390,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "checkout",
+      "width": 844,
+      "height": 390,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "collection",
+      "width": 320,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "collection",
+      "width": 375,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "collection",
+      "width": 430,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "collection",
+      "width": 390,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "collection",
+      "width": 844,
+      "height": 390,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "product",
+      "width": 320,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "product",
+      "width": 375,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "product",
+      "width": 430,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "product",
+      "width": 390,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "product",
+      "width": 844,
+      "height": 390,
+      "overflow": 0,
+      "edge": []
+    }
+  ],
+  "orders": [
+    {
+      "width": 1440,
+      "total": 2820,
+      "delivery": 80,
+      "verifiedStock": true,
+      "merchantView": true,
+      "inventory": [
+        {
+          "sku": "boxly-6-0",
+          "before": 32,
+          "after": 30,
+          "ordered": 2
+        },
+        {
+          "sku": "boxly-4-0",
+          "before": 30,
+          "after": 28,
+          "ordered": 2
+        },
+        {
+          "sku": "boxly-2-0",
+          "before": 28,
+          "after": 26,
+          "ordered": 2
+        },
+        {
+          "sku": "boxly-1-0",
+          "before": 27,
+          "after": 25,
+          "ordered": 2
+        },
+        {
+          "sku": "boxly-0-0",
+          "before": 26,
+          "after": 24,
+          "ordered": 2
+        }
+      ],
+      "storedTotal": 2820,
+      "customerTotal": 2820,
+      "trackingVerified": true,
+      "groupCount": 2,
+      "submitInput": "keyboard",
+      "lines": [
+        {
+          "sku": "boxly-0-0",
+          "role": "box",
+          "price": 250,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-6-0",
+          "role": "wrap",
+          "price": 80,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-1-0",
+          "role": "gift",
+          "price": 360,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-2-0",
+          "role": "gift",
+          "price": 360,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-4-0",
+          "role": "gift",
+          "price": 320,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-0-0",
+          "role": "box",
+          "price": 250,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-6-0",
+          "role": "wrap",
+          "price": 80,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-1-0",
+          "role": "gift",
+          "price": 360,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-2-0",
+          "role": "gift",
+          "price": 360,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-4-0",
+          "role": "gift",
+          "price": 320,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "width": 390,
+      "total": 2820,
+      "delivery": 80,
+      "verifiedStock": true,
+      "merchantView": true,
+      "inventory": [
+        {
+          "sku": "boxly-6-0",
+          "before": 30,
+          "after": 28,
+          "ordered": 2
+        },
+        {
+          "sku": "boxly-4-0",
+          "before": 28,
+          "after": 26,
+          "ordered": 2
+        },
+        {
+          "sku": "boxly-2-0",
+          "before": 26,
+          "after": 24,
+          "ordered": 2
+        },
+        {
+          "sku": "boxly-1-0",
+          "before": 25,
+          "after": 23,
+          "ordered": 2
+        },
+        {
+          "sku": "boxly-0-0",
+          "before": 24,
+          "after": 22,
+          "ordered": 2
+        }
+      ],
+      "storedTotal": 2820,
+      "customerTotal": 2820,
+      "trackingVerified": true,
+      "groupCount": 2,
+      "submitInput": "touch",
+      "lines": [
+        {
+          "sku": "boxly-0-0",
+          "role": "box",
+          "price": 250,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-6-0",
+          "role": "wrap",
+          "price": 80,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-1-0",
+          "role": "gift",
+          "price": 360,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-2-0",
+          "role": "gift",
+          "price": 360,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-4-0",
+          "role": "gift",
+          "price": 320,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-0-0",
+          "role": "box",
+          "price": 250,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-6-0",
+          "role": "wrap",
+          "price": 80,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-1-0",
+          "role": "gift",
+          "price": 360,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-2-0",
+          "role": "gift",
+          "price": 360,
+          "quantity": 1
+        },
+        {
+          "sku": "boxly-4-0",
+          "role": "gift",
+          "price": 320,
+          "quantity": 1
+        }
+      ]
+    }
+  ]
+}

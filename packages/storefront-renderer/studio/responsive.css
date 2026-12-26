@@ -1,0 +1,38 @@
+:where(.sf-presentation[data-sf-presentation]:not([data-sf-presentation="atelier-editorial"])) {
+    & [aria-label="Analytics preferences"] {position:fixed;inset:auto 10px max(10px,env(safe-area-inset-bottom));z-index:65;margin-inline:auto;color:#0f172a;max-height:80dvh;overflow:auto}
+    & .su-home[data-height=Compact] .su-campaign {min-height:0}
+    & .su-home[data-height=Medium] .su-campaign:has(picture) {min-height:36vw}
+    & .su-tile picture img {object-fit:var(--tile-fit,cover)}
+    & [role=dialog][aria-label="Search products"]>div {border-radius:var(--radius,0);background:var(--paper);color:var(--ink);border:var(--line)}
+    & [role=dialog][aria-label="Search products"]>div>div:first-child {background:var(--paper)}
+    & [role=dialog][aria-label="Search products"] input {color:var(--ink)}
+    & [role=dialog][aria-label="Search products"] :is(p,a,button) {color:var(--ink)}
+    & .su-campaign picture img {object-position:var(--scene-x,50%) var(--scene-y,50%)}
+    & .su-campaign .su-scene picture {filter:brightness(var(--scene-light,1))}
+    & .su-bar h2:focus {outline-offset:6px}
+    @media(max-width:767px){
+        & .su-campaign picture img {object-position:var(--phone-x,50%) var(--phone-y,50%)}
+        & .su-home[data-phone=expanded] .su-grid:not(.su-list) {grid-template-columns:minmax(0,1fr)}
+        & .su-home[data-phone=expanded] .su-grid .su-tile:nth-child(n) {grid-column:1/-1}
+        & .su-home[data-phone=expanded] .su-grid .su-tile a {font-size:18px}
+        & .su-home[data-phone=expanded] .su-grid .su-tile h3 {font-size:22px}
+        & .su-home[data-phone=expanded] .su-grid .su-tile button {min-height:50px}
+        & .su-home[data-phone=expanded] .su-grid .su-tile a:has(picture) {display:block}
+        & .su-detail[data-sticky=false] .su-dock {display:none}
+    }
+}
+[data-sf-presentation="express-market"] [role=dialog][aria-label="Search products"] {align-items:start;padding-top:10vh}
+[data-sf-presentation="nordic-living"] [role=dialog][aria-label="Search products"] {justify-content:flex-end;padding:0}
+[data-sf-presentation="nordic-living"] [role=dialog][aria-label="Search products"]>div {height:100%;max-width:560px;margin:0}
+[data-sf-presentation="brutalist-streetwear"] [role=dialog][aria-label="Search products"]>div {width:100%;max-width:none;margin:0;border:3px solid black}
+[data-sf-presentation="brutalist-streetwear"] [role=dialog][aria-label="Search products"] input {font-weight:900;font-size:clamp(20px,4vw,54px);text-transform:uppercase}
+[data-sf-presentation="neon-gaming"] [role=dialog][aria-label="Search products"]>div {border-top:2px solid var(--signal)}
+[data-sf-presentation="neon-gaming"] [role=dialog][aria-label="Search products"] :is([class*=bg-white],[class*=bg-slate]) {background:var(--paper);color:var(--ink)}
+[data-sf-presentation="neon-gaming"] [role=dialog][aria-label="Search products"] [class*=text-slate] {color:#dedced}
+[data-sf-presentation="single-product"] [role=dialog][aria-label="Search products"]>div {max-width:600px}
+@supports(animation-timeline:view()){
+    @media(prefers-reduced-motion:no-preference) {
+        @keyframes single-reveal {from{clip-path:inset(8% 6%)}to{clip-path:inset(0)}}
+        [data-sf-presentation="single-product"] .single-features picture {animation:single-reveal linear both;animation-timeline:view();animation-range:entry 5% cover 40%}
+    }
+}

@@ -1,0 +1,43 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const { browserFixture, openBrowser } = require('./helpers/isolatedBrowser.cjs');
+const { createLaunchSafetyContext, Shop } = require('../../ecommerce-backend/backend/tests/helpers/launchSafetyHarness');
+const { button, setup, waitFor } = require('./helpers/builderWorkflow.cjs');
+
+test('phone contact starter, saved copy and page search work inside a narrow builder', { timeout: 150000 }, async t => {
+    const fixture = await browserFixture(t);
+    const ctx = await createLaunchSafetyContext(fixture);
+    const browser = await openBrowser(fixture, ctx);
+    const { page, draft } = await setup(t, fixture, ctx, browser);
+    await page.setViewportSize({ width: 320, height: 740 });
+    const click = name => button(page, name).click();
+    await click('Store');
+    await click('Add page');
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Start with').selectOption('contact');
+    assert.equal(await dialog.getByLabel('Page address').inputValue(), 'contact-us');
+    assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    await click('Create page');
+    const sheet = page.locator('#builder-workspace-edit');
+    const field = sheet.locator('[data-field-path="homepageSections.0.settings.text"]');
+    await field.fill('Call our team from 9 am to 6 pm.');
+    await click('Save section');
+    await dialog.getByLabel('Section name').fill('Store hours');
+    const [saved] = await Promise.all([waitFor(page, 'PUT'), click('Save copy')]);
+    assert.equal(saved.status(), 200);
+    await page.getByText('Draft saved', { exact: true }).waitFor();
+    assert.equal((await draft()).theme.savedSections[0].section.settings.text, 'Call our team from 9 am to 6 pm.');
+    await click('Done');
+    const preview = page.getByRole('combobox', { name: 'Preview page', exact: true });
+    await preview.selectOption('home');
+    await click('Store');
+    await page.getByRole('searchbox', { name: 'Find Store Builder settings' }).fill('Contact us section text');
+    await page.getByRole('region', { name: 'Matching settings' }).getByRole('button').first().click();
+    await page.waitForFunction(() => document.activeElement?.dataset.fieldPath === 'homepageSections.0.settings.text');
+    assert.equal(await field.inputValue(), 'Call our team from 9 am to 6 pm.');
+    await page.frameLocator('#builder-workspace-preview iframe').getByRole('heading', { name: 'Contact us', level: 1 }).waitFor();
+    assert.ok(await sheet.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    assert.equal((await Shop.findById(ctx.data.shops.shopA._id)).themeRevision, 0);
+});

@@ -1,0 +1,65 @@
+'use strict';
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const { browserFixture, openBrowser } = require('./helpers/isolatedBrowser.cjs');
+const { createLaunchSafetyContext, Shop } = require('../../ecommerce-backend/backend/tests/helpers/launchSafetyHarness');
+const { button, setup, waitFor } = require('./helpers/builderWorkflow.cjs');
+
+test('settings search opens the exact field and phone edits keep the preview above a resizable sheet', { timeout: 160000 }, async t => {
+    const fixture = await browserFixture(t);
+    const ctx = await createLaunchSafetyContext(fixture);
+    const browser = await openBrowser(fixture, ctx);
+    const { page, draft } = await setup(t, fixture, ctx, browser);
+    const search = page.getByRole('searchbox', { name: 'Find Store Builder settings' });
+    const searchFor = async (query, path) => {
+        await search.fill(query);
+        const matches = page.getByRole('region', { name: 'Matching settings' });
+        await matches.getByRole('button').first().click();
+        await page.waitForFunction(expected => document.activeElement?.closest('[data-field-path]')?.dataset.fieldPath === expected, path, { timeout: 9000 });
+    };
+    await searchFor('checkout button background', 'colors.checkout.buttonBackground');
+    await searchFor('body font', 'typography.bodyFont');
+    await searchFor('secondary button text', 'hero.bannerSlides.0.secondaryCtaText');
+    await button(page, 'Close settings panel').click();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await button(page, 'Store').click();
+    await searchFor('headline', 'hero.bannerSlides.0.title');
+    const sheet = page.locator('#builder-workspace-edit');
+    const iframe = page.locator('#builder-workspace-preview iframe');
+    const verifySheet = async () => {
+        await iframe.waitFor({ state: 'visible' });
+        const [settings, preview, toolbar] = await Promise.all([sheet.boundingBox(), iframe.boundingBox(),
+            page.locator('[data-builder-header]').boundingBox()]);
+        assert.ok(settings.y > Math.max(toolbar.y + toolbar.height, preview.y) + 30);
+        assert.ok(settings.y + settings.height <= page.viewportSize().height + 1);
+        assert.ok(await sheet.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    };
+    await verifySheet();
+    assert.equal(await iframe.contentFrame().locator('[data-builder-section="hero"] button[aria-label^="Edit "]').count(), 0);
+    const headline = sheet.locator('[data-field-path="hero.bannerSlides.0.title"]');
+    const [saved] = await Promise.all([waitFor(page, 'PUT'), headline.fill('Spring in bloom')]);
+    assert.equal(saved.status(), 200);
+    assert.equal((await draft()).theme.hero.title, 'Spring in bloom');
+    await iframe.contentFrame().getByText('Spring in bloom', { exact: true }).first().waitFor();
+    const original = await sheet.boundingBox();
+    await button(sheet, 'Expand settings panel').click();
+    assert.ok((await sheet.boundingBox()).height > original.height);
+    await button(sheet, 'Shrink settings panel').click();
+    await button(sheet, 'Done').click();
+    await sheet.waitFor({ state: 'hidden' });
+    await button(page, 'Store').click();
+    await search.fill('');
+    await page.getByRole('button', { name: /^(Dynamic Sections|Homepage sections)/i }).first().click();
+    await button(sheet, 'Add section').click();
+    await sheet.getByRole('button', { name: /^FAQ/ }).click();
+    await sheet.locator('[data-field-path$=".settings.text"]').waitFor();
+    await page.setViewportSize({ width: 320, height: 740 });
+    await verifySheet();
+    await button(sheet, 'Back to Store').click();
+    await page.getByRole('button', { name: /Readiness/ }).first().click();
+    const checklist = page.getByRole('dialog', { name: 'Store readiness' });
+    await checklist.getByRole('button', { name: /Review the example text/ }).click();
+    await page.waitForFunction(() => document.activeElement?.closest('[data-field-path]')?.dataset.fieldPath.endsWith('.settings.text'));
+    assert.ok(await button(page, 'Publish').isEnabled());
+    assert.equal((await Shop.findById(ctx.data.shops.shopA._id)).themeRevision, 0);
+});

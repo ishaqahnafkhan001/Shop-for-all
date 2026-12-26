@@ -28,6 +28,7 @@ const logger = require('../logger');
 const { logAudit } = require('../auditLogService');
 const {
     assertThemeAssetOwnership,
+    ownedBuilderImages,
     attachAssetsToDraft,
     promotePublishedAssets
 } = require('./storeBuilderAssetService');
@@ -47,7 +48,7 @@ const BUILDER_SHOP_FIELDS = [
     'badgeStatus', 'badgeType', 'badgeApprovedAt', 'badgeExpiresAt', 'badgeRevokedAt',
     'verification.status', 'verification.phoneVerified', 'verification.phoneVerifiedAt', 'verification.isVendorVerified', 'verification.verifiedAt'
 ].join(' ');
-const PREVIEW_PRODUCT_FIELDS = '_id title slug category collections tags images imageAltText coverMediaId entitlementMedia pricing.sellingPrice pricing.discount pricing.salePrice pricing.compareAtPrice averageRating numReviews variants._id variants.stock variants.inventory.reservedStock variants.priceOverride variants.pricing.price variants.attributes variants.image variants.isActive variants.status options features specifications comments status isActive';
+const PREVIEW_PRODUCT_FIELDS = '_id title slug category collections tags images imageAltText coverMediaId entitlementMedia pricing.sellingPrice pricing.discount pricing.salePrice pricing.compareAtPrice averageRating numReviews variants._id variants.stock variants.inventory.reservedStock variants.priceOverride variants.pricing.price variants.attributes variants.image variants.isActive variants.status options features specifications comments description videos status isActive';
 
 const getActorId = (req) => req?.user?._id || req?.user?.id || null;
 const getActorName = (req) => String(req?.user?.fullName || req?.user?.email || req?.user?.role || 'Vendor').slice(0, 120);
@@ -83,6 +84,93 @@ const normalizeShopAliases = async ({ aliases, shop }) => {
     return result;
 };
 
+const { studioProductIds,journeyReferences:references } = require('@scaleup/storefront-theme');
+
+function studioMedia(theme) {
+    // Compare stable keys so reordering a saved look or print surface never
+    // forces a merchant to repair an unrelated archived product photograph.
+    const images = new Map();
+    for (const look of theme?.studio?.jora?.records || []) {
+        if (look?.photo) images.set('jora/' + look.id, look.photo);
+    }
+    for (const template of theme?.studio?.forma?.records || []) {
+        for (const surface of template?.surfaces || []) {
+            if (surface?.image) images.set('forma/' + template.id + '/' + surface.id, surface.image);
+        }
+    }
+    return images;
+}
+
+async function checkStudioMedia(shop, theme) {
+    const previous = studioMedia(shop.theme);
+    const changed = new Set();
+    for (const [key, url] of studioMedia(theme)) {
+        if (previous.get(key) !== url) changed.add(url);
+    }
+    if (!changed.size) return;
+
+    const invalid = () => Object.assign(new Error('Choose an available product photograph or uploaded hero image from this store.'), {
+        statusCode: 403, code: 'ASSET_NOT_OWNED'
+    });
+    const { classifyPublicMedia } = require('../assets/publicMedia');
+    if ([...changed].some(url => !classifyPublicMedia(url)?.managed)) throw invalid();
+
+    // A submitted slide URL alone cannot establish ownership. Resolve the
+    // authenticated upload in the same asset registry used at publication.
+    const heroUrls = new Set();
+    for (const hero of [shop.theme?.hero, theme.hero]) {
+        if (hero?.imageUrl) heroUrls.add(hero.imageUrl);
+        for (const slide of hero?.bannerSlides || []) {
+            heroUrls.add(slide?.desktopImage);
+            heroUrls.add(slide?.mobileImage);
+        }
+    }
+    const heroImages = [...changed].filter(url => heroUrls.has(url));
+    if (heroImages.length) {
+        const owned = await ownedBuilderImages(shop._id, heroImages);
+        for (const image of owned) changed.delete(image.url);
+    }
+    if (!changed.size) return;
+
+    const urls = [...changed];
+    const products = await Product.find({
+        ...buildPublicProductQuery(shop._id),
+        $or: [{ images: { $in: urls } }, { 'variants.image': { $in: urls } }]
+    }).select('images entitlementMedia variants.image variants.status variants.isActive').lean();
+    // Use the public media projection so plan-hidden sources stay inaccessible.
+    for (const product of sanitizePublicProducts(products)) {
+        for (const image of product.images) changed.delete(image);
+        for (const variant of product.variants || []) {
+            if (variant.isActive !== false && (variant.status ?? 'active') === 'active') changed.delete(variant.image);
+        }
+    }
+    if (changed.size) throw invalid();
+}
+
+const usesChapterPages = theme => theme?.studio?.chapter?.records?.some(row => row.pages?.length);
+
+async function checkStudioProducts(shop, theme) {
+    await checkStudioMedia(shop, theme);
+    if (usesChapterPages(theme)) await require('../assets/chapterPages').validatePages(shop._id, theme);
+    const previous = new Set(studioProductIds(shop.theme, true));
+    const ids = studioProductIds(theme, true).filter(id => !previous.has(id));
+    const oldRefs = new Set(references(shop.theme,true).map(ref=>JSON.stringify(ref)));
+    const edits = references(theme,true).filter(ref=>!oldRefs.has(JSON.stringify(ref)));
+    const chosen = [...new Set(edits.flatMap(r=>r.products))];
+    if(chosen.length){
+        const rows=await Product.find({...buildPublicProductQuery(shop._id),shop_id:shop._id,_id:{$in:chosen}})
+            .select('_id variants._id variants.isActive variants.status').lean();
+        const available=new Map(rows.map(p=>[String(p._id),p.variants.filter(v=>v.isActive!==false&&v.status!=='archived').map(v=>String(v._id))]));
+        if(rows.length!==chosen.length || edits.some(ref=>ref.variants.some(v=>!ref.products.some(id=>available.get(id)?.includes(v)))))
+            throw Object.assign(new Error('Choose published products and their own available variants from this store.'),{statusCode:400,code:'INVALID_STUDIO_PRODUCT'});
+    }
+    if (!ids.length) return;
+    const count = await Product.countDocuments({ ...buildPublicProductQuery(shop._id), shop_id: shop._id, _id: { $in: ids } });
+    if (count !== ids.length) throw Object.assign(new Error('Select published products from this store.'), {
+        statusCode: 400, code: 'INVALID_STUDIO_PRODUCT'
+    });
+}
+
 const normalizeThemeForShop = async (theme, shop, { readOnly = false, changeScope } = {}) => {
     if (!readOnly) {
         assertSupportedThemeVersion(shop?.theme || {});
@@ -90,6 +178,7 @@ const normalizeThemeForShop = async (theme, shop, { readOnly = false, changeScop
     }
     const sanitizedTheme = preserveThemeExtensions(toJsonSafeTheme(theme), shop?.theme || {});
     const validation = validateTheme({ ...sanitizedTheme,
+        ...(Object.hasOwn(theme || {}, 'studio') ? { studio: theme.studio } : {}),
         ...(Object.hasOwn(theme || {}, 'presentationVariant') ? { presentationVariant: theme.presentationVariant } : {}) });
     if (!validation.valid && !readOnly) {
         const error = new Error(validation.errors[0]?.message || 'The Store Builder theme is invalid.');
@@ -100,6 +189,8 @@ const normalizeThemeForShop = async (theme, shop, { readOnly = false, changeScop
     }
 
     const cleanTheme = normalizeTheme(sanitizedTheme);
+    if (!readOnly) await checkStudioProducts(shop, cleanTheme);
+    if (!readOnly) await assertNewCollectionSources(shop, cleanTheme);
     if (!readOnly) await assertThemeAvailability({ shop, rawTheme: theme, targetTheme: cleanTheme, changeScope });
     const holder = { _id: shop?._id, theme: cleanTheme };
     await ensureThemeSectionArchitecture(holder, { persist: false });
@@ -120,17 +211,74 @@ const safePlanAccess = (access = {}) => ({
     capabilityMetadata: getThemeCapabilityMetadata(access)
 });
 
-const getSelectedProductIds = (theme = {}) => [...new Set((theme.homepageSections || [])
+const builderSections = theme => [
+    ...(theme.homepageSections || []),
+    ...(theme.customPages || []).flatMap(page => page.sections || []),
+    ...(theme.savedSections || []).map(copy => copy.section).filter(Boolean)
+];
+
+// Existing sections can outlive their collection. Those rows stay hidden
+// without preventing an unrelated update, while new selections must be owned.
+const collectionReferences = theme => builderSections(theme || {})
+    .filter(section => section?.type === 'FeaturedProducts' && section.settings?.source?.type === 'collection')
+    .map(section => String(section.settings.source.collectionId).toLowerCase());
+
+async function assertNewCollectionSources(shop, cleanTheme) {
+    const previous = new Set(collectionReferences(shop.theme));
+    const ids = [...new Set(collectionReferences(cleanTheme))].filter(id => !previous.has(id));
+    if (!ids.length) return;
+    const count = await Collection.countDocuments({ shop_id: shop._id, isActive: true, _id: { $in: ids } });
+    if (count !== ids.length) throw Object.assign(new Error('Choose an active collection from this store.'), {
+        statusCode: 400, code: 'INVALID_PRODUCT_SOURCE'
+    });
+}
+
+const getSelectedProductIds = (theme = {}) => [...new Set([...studioProductIds(theme, true), ...builderSections(theme)
     .filter(section => ['FeaturedProducts', 'Collection', 'CollectionShowcase'].includes(section?.type))
     .flatMap(section => section.settings?.productIds || section.settings?.source?.productIds || section.source?.productIds || [])
     .map(String)
-    .filter(id => mongoose.Types.ObjectId.isValid(id)))];
+    .filter(id => mongoose.Types.ObjectId.isValid(id))])];
 
-const getSelectedReviewIds = (theme = {}) => [...new Set((theme.homepageSections || [])
+const getSelectedReviewIds = (theme = {}) => [...new Set(builderSections(theme)
     .filter(section => section?.type === 'Reviews')
     .flatMap(section => section.settings?.reviewIds || [])
     .map(String)
     .filter(id => mongoose.Types.ObjectId.isValid(id)))];
+
+// A saved button can point beyond the nine cards in the opening grid. Load
+// only local product destinations and keep the same public eligibility checks.
+const previewLinks = (theme = {}) => {
+    const links = [
+        theme.hero?.ctaUrl,
+        ...(theme.hero?.bannerSlides || []).flatMap(slide => [slide.primaryCtaLink, slide.secondaryCtaLink]),
+        ...(theme.navigation || []).flatMap(link => [link.url, ...(link.children || []).map(child => child.url)]),
+        ...(theme.footer?.links || []).map(link => link.url),
+        ...builderSections(theme).map(section => section.settings?.buttonLink)
+    ];
+    return links.flatMap(link => {
+        const match = /^\/products\/([^/?#]+)/.exec(String(link || ''));
+        if (!match) return [];
+        try { return [decodeURIComponent(match[1])]; } catch { return []; }
+    });
+};
+
+// Keep at least one representative item for uncovered categories and active
+// collections when possible. Do not fetch an entire catalog or issue one query
+// per link. The storefront uses Product.collections for membership as well.
+const previewSamples = async ({ productBaseQuery, products, collections, categoryCounts }) => {
+    const covered = new Set(products.flatMap(product => (product.collections || []).map(String)));
+    const missing = collections.map(item => item._id).filter(id => !covered.has(String(id))).slice(0, 12);
+    const samples = missing.length ? await Product.aggregate([
+        { $match: { ...productBaseQuery, collections: { $in: missing } } },
+        { $unwind: '$collections' },
+        { $match: { collections: { $in: missing } } },
+        { $group: { _id: '$collections', sampleId: { $first: '$_id' } } }
+    ]) : [];
+    const categories = new Set(products.map(item => item.category));
+    const ids = [...samples, ...categoryCounts.filter(row => !categories.has(row._id)).slice(0, 12)]
+        .map(row => row.sampleId).filter(Boolean);
+    return ids.length ? Product.find({ ...productBaseQuery, _id: { $in: ids } }).select(PREVIEW_PRODUCT_FIELDS).lean() : [];
+};
 
 const getSeoStatistics = async (shopId) => {
     const shopObjectId = new mongoose.Types.ObjectId(shopId);
@@ -189,9 +337,12 @@ const getStoreBuilderBootstrap = async ({ shopId }) => {
         draft.theme.homepageSections = holder.theme.homepageSections;
     }
     const selectedProductIds = [...new Set([...getSelectedProductIds(shop.theme), ...getSelectedProductIds(draft?.theme)])];
+    const productLinks = [...new Set([...previewLinks(shop.theme), ...previewLinks(draft?.theme)])].slice(0, 24);
     const selectedReviewIds = [...new Set([...getSelectedReviewIds(shop.theme), ...getSelectedReviewIds(draft?.theme)])];
+    const selectedCollectionIds = [...new Set([...collectionReferences(shop.theme), ...collectionReferences(draft?.theme)])]
+        .filter(id => mongoose.isObjectIdOrHexString(id));
     const productBaseQuery = buildPublicProductQuery(shop._id);
-    const [initialProducts, selectedProducts, categories, categoryMetadata, categoryCounts, publicCollections, initialReviews, selectedReviews, seoStats, revisions, access] = await Promise.all([
+    const [initialProducts, selectedProducts, linkedProducts, categories, categoryMetadata, categoryCounts, publicCollections, initialReviews, selectedReviews, seoStats, revisions, access] = await Promise.all([
         Product.find(productBaseQuery)
             .select(PREVIEW_PRODUCT_FIELDS)
             .sort({ createdAt: -1, _id: 1 }).limit(9).lean(),
@@ -199,13 +350,17 @@ const getStoreBuilderBootstrap = async ({ shopId }) => {
             ? Product.find({ ...productBaseQuery, _id: { $in: selectedProductIds } })
                 .select(PREVIEW_PRODUCT_FIELDS).lean()
             : [],
+        productLinks.length ? Product.find({ ...productBaseQuery, $or: [
+            { slug: { $in: productLinks } },
+            { _id: { $in: productLinks.filter(id => mongoose.Types.ObjectId.isValid(id)) } }
+        ] }).select(PREVIEW_PRODUCT_FIELDS).limit(24).lean() : [],
         Product.distinct('category', productBaseQuery),
         Category.find({ shop_id: shop._id }).select('name coverImage updatedAt').lean(),
         Product.aggregate([
             { $match: { ...productBaseQuery, category: { $type: 'string', $ne: '' } } },
-            { $group: { _id: '$category', productCount: { $sum: 1 } } }
+            { $group: { _id: '$category', productCount: { $sum: 1 }, sampleId: { $first: '$_id' } } }
         ]),
-        Collection.find({ shop_id: shop._id, isActive: true }).select('_id title slug').sort({ title: 1 }).limit(50).lean(),
+        Collection.find({ shop_id: shop._id, isActive: true }).select('_id title slug').sort({ title: 1, _id: 1 }).limit(50).lean(),
         Review.find({ shop_id: shop._id, rating: 5, ...Review.getEligibilityQuery() }).select('_id product_id name rating comment createdAt').sort({ createdAt: -1 }).limit(10).lean(),
         selectedReviewIds.length
             ? Review.find({ shop_id: shop._id, rating: 5, _id: { $in: selectedReviewIds }, ...Review.getEligibilityQuery() }).select('_id product_id name rating comment createdAt').lean()
@@ -215,7 +370,15 @@ const getStoreBuilderBootstrap = async ({ shopId }) => {
         getShopPlanAccess(shop)
     ]);
 
-    const rawProducts = Array.from(new Map([...initialProducts, ...selectedProducts].map(product => [String(product._id), product])).values());
+    // Keep the opening list bounded but include saved choices beyond its first page.
+    const loadedIds = new Set(publicCollections.map(collection => String(collection._id)));
+    const missingIds = selectedCollectionIds.filter(id => !loadedIds.has(id));
+    if (missingIds.length) publicCollections.push(...await Collection.find({
+        shop_id: shop._id, isActive: true, _id: { $in: missingIds }
+    }).select('_id title slug').sort({ title: 1, _id: 1 }).lean());
+    const loaded = [...initialProducts, ...selectedProducts, ...linkedProducts];
+    const samples = await previewSamples({ productBaseQuery, products: loaded, collections: publicCollections, categoryCounts });
+    const rawProducts = Array.from(new Map([...loaded, ...samples].map(product => [String(product._id), product])).values());
     // Product-detail previews retain variants. Home cards use exactly the public
     // projection and sale preparation, independent of selected-product lookup limits.
     const [pricedDetails, pricedCards, trustedBadge] = await Promise.all([
@@ -373,6 +536,7 @@ const publishStoreBuilder = async ({
     changeScope = 'storefront',
     restoredFromRevision = null,
     draftCleanupScope = 'all',
+    scheduledJob = null,
     audit = null
 }) => {
     const current = await Shop.findById(shopId).select(BUILDER_SHOP_FIELDS).lean();
@@ -410,6 +574,7 @@ const publishStoreBuilder = async ({
     // Rechecks do not advance the theme revision. A theme, SEO or restore operation
     // must leave the live challenge and its verification state untouched.
     const publishFilter = buildRevisionFilter(shopId, expected);
+    if (scheduledJob) publishFilter.storeBuilderScheduleId = scheduledJob._id;
     if (domainChange) {
         publishFilter['customDomain.domain'] = domainChange.previousDomain;
         publishFilter['customDomain.verificationToken'] = domainChange.previousToken;
@@ -423,6 +588,10 @@ const publishStoreBuilder = async ({
         storewideDiscount: Number(storewideDiscount ?? current.storewideDiscount ?? 0),
         'customDomain.domain': publishedDomain?.domain || null
     } : { ...draftWriteFilter(shopId, expectedDraftUpdatedAt), basedOnRevision: expected };
+    if (scheduledJob) {
+        draftFilter._id = scheduledJob.payload.draftId;
+        draftFilter.scheduledPublicationId = scheduledJob._id;
+    }
     let revisionRecord;
     const update = {
         theme: normalizedTheme,
@@ -439,6 +608,14 @@ const publishStoreBuilder = async ({
     };
 
     const execute = async (session = null) => {
+        if (scheduledJob) {
+            // Fence cancellations and lost worker leases in the same transaction
+            // as the shop, audit, revision, media and exact draft deletion.
+            if (!session || String(scheduledJob.shop_id) !== String(shopId)) throw draftConflict();
+            const { completeJob } = require('../jobQueueService');
+            const receipt = await completeJob(scheduledJob, session);
+            if (receipt.modifiedCount !== 1) throw draftConflict();
+        }
         let query = Shop.findOneAndUpdate(
             publishFilter,
             { $set: update },
@@ -456,6 +633,9 @@ const publishStoreBuilder = async ({
             throw error;
         }
         try {
+            if (usesChapterPages(current.theme) || usesChapterPages(normalizedTheme)) {
+                await require('../assets/chapterPages').publishPages(shopId, current.theme, normalizedTheme, session);
+            }
             revisionRecord = await createRevisionRecord({
                 shop: savedShop,
                 revision,
@@ -689,6 +869,7 @@ const restoreStoreBuilderRevision = async ({ shopId, revisionId, expectedRevisio
 
 module.exports = {
     REVISION_RETENTION,
+    PREVIEW_PRODUCT_FIELDS,
     BUILDER_SHOP_FIELDS,
     normalizeShopAliases,
     normalizeThemeForShop,

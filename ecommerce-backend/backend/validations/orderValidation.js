@@ -9,6 +9,8 @@ const objectId = Joi.string().hex().length(24);
  * Single order item
  */
 const orderItemSchema = Joi.object({
+    // Group membership, eligible options and fees are checked against the shop in priceLines.
+    selection: Joi.object().unknown(true).optional(),
     productId: objectId.required().messages({
         'any.required': 'Product ID is required',
         'string.length': 'Product ID must be a valid ObjectId'

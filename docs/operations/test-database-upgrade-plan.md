@@ -2,7 +2,9 @@
 
 **21 December 2026 · Asia/Dhaka · Planning only. Do not apply yet.** Atlas, application data and `.env` remain unchanged. Production and staging remain blocked.
 
-## Why the backend stops
+## Earlier inspection on 21 December
+
+The figures and CSV below describe the comparison with release 010. The current target, `011-store-builder-assets`, adds a non-unique `{ shop_id: 1, _id: -1 }` index on `storebuilderassets`. The earlier comparison did not check this requirement. Refresh the inventory before estimating the remaining work.
 
 The local API authenticated successfully. Its [schema check](../../ecommerce-backend/backend/migrations/schema.js) stopped before opening port 4000 because `_schemaMigrations` had no verified receipt for `010-checkout-fences`. The index catalog also differs from the application requirements. Inserting a receipt or disabling the check would leave checkout, identity and financial operations without required protections against duplicate writes.
 
@@ -50,7 +52,7 @@ Run from `ecommerce-backend/backend`. First verify the local manifest without a 
 node -e "const {latest}=require('./migrations/manifest'); console.log(latest.version,latest.indexCount,latest.checksum)"
 ```
 
-Expected release `010-checkout-fences`, count `448`, cumulative SHA-256 `a9ffe58a4119115e297d99d32fc44ec29c62c5cecc2d2d8abd2610fad50e3cb1`. Stop if the approved source or digest differs.
+Expected release `011-store-builder-assets`, count `449`, cumulative SHA-256 `700c02aeaf928d2c744fc76bb407a3ac70acfdfe8d54934363dff144189110e8`. Stop if the approved source or digest differs.
 
 With the inspector identity, use the following read-only command. It examines application data, so this is a future step beyond the catalog comparison.
 
@@ -58,11 +60,11 @@ With the inspector identity, use the following read-only command. It examines ap
 node scripts/migrate-schema.js --dry-run
 ```
 
-**Write operation, currently on hold.** The separately approved migrator would use `node scripts/migrate-schema.js --apply 010-checkout-fences test`. Even a failed apply can write a lease, a review record or some indexes. Do not use it as a diagnostic.
+**Write operation, currently on hold.** The separately approved migrator would use `node scripts/migrate-schema.js --apply 011-store-builder-assets test`. Even a failed apply can write a lease, a review record or some indexes. Do not use it as a diagnostic.
 
 ## Acceptance and recovery
 
-- Require a fresh inspector dry run with zero missing, blocked and retained entries. Reconcile the 80 collections and 448 secondary definitions, verify the receipt is bound to `test` with the correct version, digest, parent and count, and confirm that no schema-writer lease remains. Require the [plan coverage check](../../ecommerce-backend/backend/migrations/checkoutFenceCoverage.js) to pass.
+- Require a fresh inspector dry run with zero missing, blocked and retained entries. Reconcile the 80 collections and 449 secondary definitions, verify the receipt is bound to `test` with the correct version, digest, parent and count, and confirm that no schema-writer lease remains. Require the [plan coverage check](../../ecommerce-backend/backend/migrations/checkoutFenceCoverage.js) to pass.
 - On the isolated copy, exercise tenant separation, OTP expiry, concurrent checkout replay, stock and coupon rollback, plan edits and recovery of uncertain orders. Compare financial totals and inventory with the pre-change snapshot. A successful health check alone does not establish business correctness.
 - After verification, start only the compatible development API with `npx nodemon`. Require the schema verification log and HTTP 200 from `/api/live`, `/api/ready` and `/api/health` on local port 4000. Re-enable other writers only after their separate role and readiness checks. The current local API role exception does not extend to workers or migrations.
 - On interruption, preserve logs, catalog state and receipts. Keep writers paused. Check for a live lease and later releases. Only an observed `building` or `review` receipt with no later installed release qualifies for the [resume procedure](../remediation/batch-08/10-MIGRATION-AND-CUTOVER-RUNBOOK.md). No such receipt was observed in this inventory. An uncertain outcome requires verification before retrying.

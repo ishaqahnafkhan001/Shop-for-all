@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
-import { toast } from 'react-hot-toast';
+import { useEffect, useState } from 'react';
 import { ClipboardList, Eye, Search, X } from 'lucide-react';
 import API from '../../api/api';
 import { EmptyState, PaginationControls, SectionCard, StatusBadge } from './SuperAdminComponents.jsx';
 
 const AUDIT_METADATA_FIELDS = {
     reason: 'Reason',
+    domain: 'Domain',
     previousStatus: 'Previous status',
     newStatus: 'New status',
     previousPeriodEnd: 'Previous period end',
@@ -54,31 +54,30 @@ const SafeAuditMetadata = ({ metadata = {} }) => {
 };
 
 const PlatformAuditLogs = () => {
-    const [logs, setLogs] = useState([]);
-    const [pagination, setPagination] = useState({ page: 1, limit: 20, total: 0, pages: 1 });
+    const [result, setResult] = useState(null);
     const [filters, setFilters] = useState({ page: 1, search: '', severity: 'all', entityType: 'all', action: '' });
-    const [loading, setLoading] = useState(true);
     const [selected, setSelected] = useState(null);
-
-    const load = useCallback(async () => {
-        setLoading(true);
-        try {
-            const { data } = await API.get('/super-admin/audit-logs', {
-                params: { ...filters, limit: 20, action: filters.action || undefined }
-            });
-            setLogs(data.data || []);
-            setPagination(data.pagination || { page: 1, limit: 20, total: 0, pages: 1 });
-        } catch {
-            toast.error('Failed to load platform audit logs');
-        } finally {
-            setLoading(false);
-        }
-    }, [filters]);
+    const loading = result?.filters !== filters;
+    const logs = result?.response?.data;
 
     useEffect(() => {
-        const timer = window.setTimeout(load, 0);
-        return () => window.clearTimeout(timer);
-    }, [load]);
+        const controller = new AbortController();
+        const timer = window.setTimeout(async () => {
+            try {
+                const { data } = await API.get('/super-admin/audit-logs', {
+                    params: { ...filters, limit: 20, action: filters.action || undefined },
+                    signal: controller.signal
+                });
+                if (!controller.signal.aborted) setResult({ filters, response: data });
+            } catch {
+                if (!controller.signal.aborted) setResult({ filters, response: null });
+            }
+        }, 250);
+        return () => {
+            window.clearTimeout(timer);
+            controller.abort();
+        };
+    }, [filters]);
 
     return (
         <div className="mx-auto max-w-7xl space-y-6 p-4 sm:p-6 lg:p-8">
@@ -131,6 +130,11 @@ const PlatformAuditLogs = () => {
                         <tbody className="divide-y divide-slate-100">
                             {loading ? (
                                 <tr><td colSpan={8} className="px-4 py-10 text-center text-slate-500">Loading audit logs...</td></tr>
+                            ) : !logs ? (
+                                <tr><td colSpan={8} className="p-5 text-center text-rose-700">
+                                    <span role="alert">Audit logs could not be loaded. </span>
+                                    <button className="font-semibold underline" onClick={() => setFilters({ ...filters })}>Retry</button>
+                                </td></tr>
                             ) : logs.length === 0 ? (
                                 <tr><td colSpan={8}><EmptyState message="No audit logs found." /></td></tr>
                             ) : logs.map(log => (
@@ -156,7 +160,7 @@ const PlatformAuditLogs = () => {
                         </tbody>
                     </table>
                 </div>
-                <PaginationControls pagination={pagination} onPageChange={page => setFilters(prev => ({ ...prev, page }))} />
+                {!loading && <PaginationControls pagination={result.response?.pagination} onPageChange={page => setFilters(prev => ({ ...prev, page }))} />}
             </SectionCard>
 
             {selected && (

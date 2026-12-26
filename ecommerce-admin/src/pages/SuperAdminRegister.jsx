@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { ArrowRight, Check, CheckCircle2, Eye, EyeOff, KeyRound, LockKeyhole, ShieldCheck } from 'lucide-react';
 import API from '../api/api';
 import Input from '../components/ui/Input';
@@ -15,9 +15,16 @@ function invitationToken(input) {
 }
 
 export default function SuperAdminRegister() {
+    const { hash } = useLocation();
+    // A replacement link can open in the same tab while the old form is visible.
+    return <RegistrationForm key={hash} initialCode={new URLSearchParams(hash.slice(1)).get('invite') || ''} />;
+}
+
+function RegistrationForm({ initialCode }) {
     const { user, logout } = useAuth();
+    const isSuperAdmin = user?.role === 'SuperAdmin';
     const [step, setStep] = useState(0);
-    const [entry, setEntry] = useState(() => new URLSearchParams(window.location.hash.slice(1)).get('invite') || '');
+    const [entry, setEntry] = useState(initialCode);
     const [recipient, setRecipient] = useState('');
     const [fullName, setFullName] = useState('');
     const [password, setPassword] = useState('');
@@ -30,6 +37,7 @@ export default function SuperAdminRegister() {
 
     async function submit(event) {
         event.preventDefault();
+        if (busy) return;
         setError('');
         const token = invitationToken(entry);
         if (!token) return setError('Paste the full invitation link or the 64-character code.');
@@ -39,6 +47,7 @@ export default function SuperAdminRegister() {
         try {
             if (step === 0) {
                 const { data } = await API.post('/auth/super-admin-registration/verify', { token });
+                setEntry(token);
                 setRecipient(data.email);
                 setStep(1);
             } else {
@@ -49,7 +58,11 @@ export default function SuperAdminRegister() {
             }
         } catch (err) {
             setError(err.response?.data?.error || 'Could not reach registration. Please try again.');
-            if (err.response?.status === 410) { setStep(0); setPassword(''); setConfirmation(''); }
+            if (err.response?.status === 410) {
+                setStep(0); setEntry(''); setRecipient(''); setFullName('');
+                setPassword(''); setConfirmation(''); setShow(false);
+                window.history.replaceState(window.history.state, '', window.location.pathname);
+            }
         } finally { setBusy(false); }
     }
 
@@ -75,10 +88,14 @@ export default function SuperAdminRegister() {
                         'Sign in with your new credentials to open the Super Admin dashboard.'
                     ][step]}</p>
                 </div>
-                {user ? <div className="space-y-4"><p className="text-sm">You are signed in as {user.email}. Sign out to register the invited account.</p><Button onClick={logout}>Sign out to continue</Button></div> :
+                {isSuperAdmin ? <div className="space-y-3 rounded-xl border border-emerald-100 bg-emerald-50 p-4 text-sm">
+                    <p className="font-semibold">Open the invitation in a private window</p>
+                    <p className="break-words">You are signed in as {user.email}. If you issued this link, signing out will invalidate it.</p>
+                    <p>Keep this session signed in. Paste the invitation link into a private window or a different browser to register the new account.</p>
+                </div> : user ? <div className="space-y-4"><p className="text-sm">You are signed in as {user.email}. Sign out to register the invited account.</p><Button onClick={logout}>Sign out to continue</Button></div> :
                     step === 2 ? <div role="status" className="flex items-center gap-2 break-all rounded-xl bg-emerald-50 p-4 text-sm"><CheckCircle2 size={20} />{recipient}</div> :
                     <form onSubmit={submit} className="space-y-5">
-                        {step === 0 ? <Input label="Invitation link or code" id="invite" type="password" autoComplete="off" spellCheck={false} value={entry} onChange={e => setEntry(e.target.value)} required helperText="If you need a link, ask a Super Admin to invite your email from Roles & Permissions." /> : <>
+                        {step === 0 ? <Input label="Invitation link or code" id="invite" type="password" autoComplete="off" spellCheck={false} value={entry} disabled={busy} onChange={e => { setEntry(e.target.value); setError(''); }} required helperText="Ask the Super Admin who invited you to stay signed in until you finish." /> : <>
                             <div className="flex items-center gap-3 rounded-xl border border-emerald-100 bg-emerald-50 p-3 text-sm"><LockKeyhole size={17} /><div className="min-w-0"><p className="text-xs text-slate-600">Invited email</p><p className="break-all font-semibold">{recipient}</p></div></div>
                             <Input id="full-name" label="Full name" autoComplete="name" minLength={3} maxLength={50} value={fullName} onChange={e => setFullName(e.target.value)} required />
                             <Input id="new-password" type={show ? 'text' : 'password'} label="Password" autoComplete="new-password" minLength={12} value={password} onChange={e => setPassword(e.target.value)} required helperText="Use at least 12 characters." />
@@ -88,7 +105,8 @@ export default function SuperAdminRegister() {
                         {error && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
                         <Button type="submit" isLoading={busy} className="w-full">{step === 0 ? <><KeyRound size={16} />Verify invitation</> : <>Create Super Admin account<ArrowRight size={16} /></>}</Button>
                     </form>}
-                <Link to="/login" className={step === 2 ? 'rounded-lg bg-[var(--admin-primary)] px-4 py-3 text-center text-sm font-semibold text-white' : 'text-sm font-semibold underline underline-offset-4'}>{step === 2 ? 'Sign in to Scaleup' : 'Back to sign in'}</Link>
+                {isSuperAdmin ? <Link to="/super-admin/roles" className="text-sm font-semibold underline underline-offset-4">Back to Roles &amp; Permissions</Link> :
+                    <Link to="/login" className={step === 2 ? 'rounded-lg bg-[var(--admin-primary)] px-4 py-3 text-center text-sm font-semibold text-white' : 'text-sm font-semibold underline underline-offset-4'}>{step === 2 ? 'Sign in to Scaleup' : 'Back to sign in'}</Link>}
             </section>
         </div>
     </main>;

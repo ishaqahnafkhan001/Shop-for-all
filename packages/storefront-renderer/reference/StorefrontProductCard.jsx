@@ -4,6 +4,7 @@
 import { memo, useEffect, useState } from "react";
 import { Heart, ShoppingBag, Zap, Star } from "lucide-react";
 import { getCardInventory } from '../normalizeProduct';
+import { studios } from '../studio/registry';
 import { AtelierProductCard } from '../atelier/AtelierProductCard';
 
 import {
@@ -134,6 +135,8 @@ export const ProductCard = memo(function ProductCard({
         onWishlistToggle?.(product);
     };
 
+    const StudioCard = studios[presentationVariant]?.Card;
+    if (StudioCard) return <StudioCard {...{product,index,LinkComponent}}/>;
     if (presentationVariant === 'atelier-editorial') return <AtelierProductCard product={product} index={index} config={productCard} LinkComponent={LinkComponent}
         model={{ price, originalPrice, activeDiscount, hasDiscount, stockText, isOutOfStock, rating, reviewCount, showRating, showReviews, sku, wishlisted,
             imageUrl, imageFailed, onImageError: () => setImageFailed(true), handleAdd, handleBuyNow, handleWishlist, canBuyNow: Boolean(onProductBuyNow),

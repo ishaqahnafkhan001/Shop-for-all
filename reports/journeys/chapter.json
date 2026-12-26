@@ -1,0 +1,577 @@
+{
+  "id": "chapter",
+  "engine": "chromium",
+  "views": [
+    "chapter-1440-home.jpg",
+    "chapter-1440-signature.jpg",
+    "chapter-1440-cart.jpg",
+    "chapter-1440-checkout.jpg",
+    "chapter-1440-collection.jpg",
+    "chapter-1440-product.jpg",
+    "chapter-1440-builder.jpg",
+    "chapter-390-home.jpg",
+    "chapter-390-signature.jpg",
+    "chapter-390-cart.jpg",
+    "chapter-390-checkout.jpg",
+    "chapter-390-collection.jpg",
+    "chapter-390-product.jpg",
+    "chapter-390-builder.jpg"
+  ],
+  "checks": [
+    "seed",
+    "home 1440",
+    "width audit 1440",
+    "signature 1440",
+    "cart persistence 1440",
+    "OTP order tracking 1440",
+    "COD, shipping and inventory 1440",
+    "discovery 1440",
+    "collection and category 1440",
+    "product page cart operations 1440",
+    "Builder canvas 1440",
+    "home 390",
+    "width audit 390",
+    "signature 390",
+    "cart persistence 390",
+    "OTP order tracking 390",
+    "COD, shipping and inventory 390",
+    "discovery 390",
+    "collection and category 390",
+    "product page cart operations 390",
+    "Builder canvas 390",
+    "tenant reference rejected",
+    "customize, save, switch and reload"
+  ],
+  "errors": [],
+  "manifest": [
+    {
+      "file": "chapter-1440-home.jpg",
+      "theme": "chapter",
+      "width": 1440,
+      "route": "/",
+      "state": "নদীর ওপারে",
+      "view": "home"
+    },
+    {
+      "file": "chapter-1440-signature.jpg",
+      "theme": "chapter",
+      "width": 1440,
+      "route": "/",
+      "state": "Bangla sample · page two and bookmark",
+      "view": "signature"
+    },
+    {
+      "file": "chapter-1440-cart.jpg",
+      "theme": "chapter",
+      "width": 1440,
+      "route": "/cart",
+      "state": "Selected items and options",
+      "view": "cart"
+    },
+    {
+      "file": "chapter-1440-checkout.jpg",
+      "theme": "chapter",
+      "width": 1440,
+      "route": "/checkout",
+      "state": "Dhaka COD review",
+      "view": "checkout"
+    },
+    {
+      "file": "chapter-1440-collection.jpg",
+      "theme": "chapter",
+      "width": 1440,
+      "route": "/collections/edit",
+      "state": "Curated collection",
+      "view": "collection"
+    },
+    {
+      "file": "chapter-1440-product.jpg",
+      "theme": "chapter",
+      "width": 1440,
+      "route": "/products/item-0",
+      "state": "Hardcover",
+      "view": "product"
+    },
+    {
+      "file": "chapter-1440-builder.jpg",
+      "theme": "chapter",
+      "width": 1440,
+      "route": "/dashboard/store-builder",
+      "state": "Saved shopping settings",
+      "view": "builder"
+    },
+    {
+      "file": "chapter-390-home.jpg",
+      "theme": "chapter",
+      "width": 390,
+      "route": "/",
+      "state": "নদীর ওপারে",
+      "view": "home"
+    },
+    {
+      "file": "chapter-390-signature.jpg",
+      "theme": "chapter",
+      "width": 390,
+      "route": "/",
+      "state": "Bangla sample · page two and bookmark",
+      "view": "signature"
+    },
+    {
+      "file": "chapter-390-cart.jpg",
+      "theme": "chapter",
+      "width": 390,
+      "route": "/cart",
+      "state": "Selected items and options",
+      "view": "cart"
+    },
+    {
+      "file": "chapter-390-checkout.jpg",
+      "theme": "chapter",
+      "width": 390,
+      "route": "/checkout",
+      "state": "Dhaka COD review",
+      "view": "checkout"
+    },
+    {
+      "file": "chapter-390-collection.jpg",
+      "theme": "chapter",
+      "width": 390,
+      "route": "/collections/edit",
+      "state": "Curated collection",
+      "view": "collection"
+    },
+    {
+      "file": "chapter-390-product.jpg",
+      "theme": "chapter",
+      "width": 390,
+      "route": "/products/item-0",
+      "state": "Hardcover",
+      "view": "product"
+    },
+    {
+      "file": "chapter-390-builder.jpg",
+      "theme": "chapter",
+      "width": 390,
+      "route": "/dashboard/store-builder",
+      "state": "Saved shopping settings",
+      "view": "builder"
+    }
+  ],
+  "audit": {
+    "1440-home": [],
+    "1440-signature": [],
+    "1440-cart": [],
+    "1440-checkout": [],
+    "1440-collection": [],
+    "1440-product": [],
+    "390-home": [],
+    "390-signature": [],
+    "390-cart": [],
+    "390-checkout": [],
+    "390-collection": [],
+    "390-product": []
+  },
+  "axe": {
+    "390": [],
+    "1440": []
+  },
+  "network": {
+    "390": {
+      "resources": 37,
+      "jsBytes": 941706
+    },
+    "1440": {
+      "resources": 37,
+      "jsBytes": 941706
+    }
+  },
+  "performance": {
+    "390": {
+      "lcp": 284,
+      "cls": 0.06279942958260407,
+      "maxEvent": 0
+    },
+    "1440": {
+      "lcp": 1160,
+      "cls": 0.00003420296290937929,
+      "maxEvent": 16
+    }
+  },
+  "layout": [
+    {
+      "width": 1920,
+      "height": 900,
+      "overflow": 0,
+      "edge": [],
+      "columns": 4
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "overflow": 0,
+      "edge": [],
+      "columns": 4
+    },
+    {
+      "width": 1024,
+      "height": 900,
+      "overflow": 0,
+      "edge": [],
+      "columns": 4
+    },
+    {
+      "width": 768,
+      "height": 900,
+      "overflow": 0,
+      "edge": [],
+      "columns": 3
+    },
+    {
+      "width": 320,
+      "height": 844,
+      "overflow": 0,
+      "edge": [],
+      "columns": 2
+    },
+    {
+      "width": 375,
+      "height": 844,
+      "overflow": 0,
+      "edge": [],
+      "columns": 2
+    },
+    {
+      "width": 430,
+      "height": 844,
+      "overflow": 0,
+      "edge": [],
+      "columns": 2
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "overflow": 0,
+      "edge": [],
+      "columns": 2
+    },
+    {
+      "width": 844,
+      "height": 390,
+      "overflow": 0,
+      "edge": [],
+      "columns": 3
+    }
+  ],
+  "routes": [
+    {
+      "view": "cart",
+      "width": 1920,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "cart",
+      "width": 1440,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "cart",
+      "width": 1024,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "cart",
+      "width": 768,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "checkout",
+      "width": 1920,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "checkout",
+      "width": 1440,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "checkout",
+      "width": 1024,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "checkout",
+      "width": 768,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "collection",
+      "width": 1920,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "collection",
+      "width": 1440,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "collection",
+      "width": 1024,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "collection",
+      "width": 768,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "product",
+      "width": 1920,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "product",
+      "width": 1440,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "product",
+      "width": 1024,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "product",
+      "width": 768,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "cart",
+      "width": 320,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "cart",
+      "width": 375,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "cart",
+      "width": 430,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "cart",
+      "width": 390,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "cart",
+      "width": 844,
+      "height": 390,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "checkout",
+      "width": 320,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "checkout",
+      "width": 375,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "checkout",
+      "width": 430,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "checkout",
+      "width": 390,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "checkout",
+      "width": 844,
+      "height": 390,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "collection",
+      "width": 320,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "collection",
+      "width": 375,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "collection",
+      "width": 430,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "collection",
+      "width": 390,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "collection",
+      "width": 844,
+      "height": 390,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "product",
+      "width": 320,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "product",
+      "width": 375,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "product",
+      "width": 430,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "product",
+      "width": 390,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "product",
+      "width": 844,
+      "height": 390,
+      "overflow": 0,
+      "edge": []
+    }
+  ],
+  "orders": [
+    {
+      "width": 1440,
+      "total": 680,
+      "delivery": 80,
+      "verifiedStock": true,
+      "merchantView": true,
+      "inventory": [
+        {
+          "sku": "chapter-0-1",
+          "before": 26,
+          "after": 25,
+          "ordered": 1
+        }
+      ],
+      "storedTotal": 680,
+      "customerTotal": 680,
+      "trackingVerified": true,
+      "groupCount": 1,
+      "submitInput": "keyboard",
+      "lines": [
+        {
+          "sku": "chapter-0-1",
+          "role": "book",
+          "price": 600,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "width": 390,
+      "total": 680,
+      "delivery": 80,
+      "verifiedStock": true,
+      "merchantView": true,
+      "inventory": [
+        {
+          "sku": "chapter-0-1",
+          "before": 25,
+          "after": 24,
+          "ordered": 1
+        }
+      ],
+      "storedTotal": 680,
+      "customerTotal": 680,
+      "trackingVerified": true,
+      "groupCount": 1,
+      "submitInput": "touch",
+      "lines": [
+        {
+          "sku": "chapter-0-1",
+          "role": "book",
+          "price": 600,
+          "quantity": 1
+        }
+      ]
+    }
+  ]
+}

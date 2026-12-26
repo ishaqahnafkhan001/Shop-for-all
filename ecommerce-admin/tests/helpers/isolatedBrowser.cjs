@@ -89,6 +89,8 @@ async function frontend(fixture, kind, origin, api) {
 
 function allowRequest(url, origins) {
     const target = new URL(url);
+    // WebKit routes local object URLs through the request guard when cropping.
+    if (target.protocol === 'blob:') return origins.has(target.origin) && url.startsWith('blob:' + target.origin + '/');
     return target.protocol === 'http:' && origins.has(target.origin) && !target.username && !target.password;
 }
 
@@ -107,8 +109,9 @@ async function openBrowser(fixture, context) {
     const deny = net.createServer(socket => socket.destroy());
     const port = await listen(deny);
     fixture.after(() => new Promise(resolve => deny.close(resolve)));
-    const { chromium } = require(process.env.SFA_TEST_PLAYWRIGHT_MODULE);
-    const browser = await chromium.launch({
+    const engine = process.env.SFA_TEST_ENGINE || 'chromium';
+    const driver = require(process.env.SFA_TEST_PLAYWRIGHT_MODULE)[engine];
+    const browser = await driver.launch(engine === 'chromium' ? {
         executablePath: process.env.SFA_TEST_CHROME, headless: true, chromiumSandbox: true, env: fixture.env,
         args: [
             '--disable-background-networking', '--disable-component-update', '--disable-extensions',
@@ -117,7 +120,15 @@ async function openBrowser(fixture, context) {
             '--proxy-server=http://127.0.0.1:' + port,
             '--proxy-bypass-list=<-loopback>;' + [...origins].map(value => new URL(value).host).join(';')
         ]
+    } : {
+        env: fixture.env, headless: true,
+        proxy: { server: 'http://127.0.0.1:' + port, bypass: 'localhost,127.0.0.1,launchshopa.localhost' },
+        ...(engine === 'firefox' ? {firefoxUserPrefs: {
+            'network.dns.localDomains':'launchshopa.localhost,localhost',
+            'media.peerconnection.enabled':false, 'network.dns.disablePrefetch':true
+        }} : {})
     });
+    console.log('Test browser',engine,browser.version());
     fixture.after(() => browser.close());
     return {
         async newContext(options) {

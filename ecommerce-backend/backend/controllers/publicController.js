@@ -238,6 +238,9 @@ exports.createPublicOrder = async (req, res) => {
             checkoutIdempotencyKey
         }], { session, ordered: true });
 
+        if (orderItems.some(item => item.selection?.kind === 'forma')) {
+            await require('../services/assets/forma').commitDesigns({ shopId, session, items: orderItems, orderId: newOrder._id });
+        }
         await ConsentLog.insertMany([{
             shop_id: shop._id,
             customer_id: orderCustomer._id,

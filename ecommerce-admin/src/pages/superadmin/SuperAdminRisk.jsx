@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { toast } from 'react-hot-toast';
 import { RefreshCw, Search, ShieldAlert } from 'lucide-react';
 import API from '../../api/api';
-import useDebouncedValue from '../../hooks/useDebouncedValue.js';
+import usePlatformQuery, { useStatusFilters } from './usePlatformQuery.js';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { hasPlatformPermission } from '../../utils/platformAccess.js';
 import {
@@ -13,40 +13,16 @@ import {
     StatusBadge
 } from './SuperAdminComponents.jsx';
 
-const defaultPagination = { page: 1, limit: 20, total: 0, pages: 1 };
 const statuses = ['Open', 'Reviewing', 'Resolved', 'Dismissed'];
 
 const SuperAdminRisk = () => {
     const { user } = useAuth();
     const canManage = hasPlatformPermission(user, 'risk.cases.manage');
-    const [rows, setRows] = useState([]);
-    const [filters, setFilters] = useState({ page: 1, search: '', status: 'all' });
-    const [pagination, setPagination] = useState(defaultPagination);
-    const [loading, setLoading] = useState(true);
-    const [refreshVersion, setRefreshVersion] = useState(0);
+    const { filters, setFilters, setStatus } = useStatusFilters(statuses, 20);
+    const { response, loading, refresh } = usePlatformQuery('/super-admin/abuse-reports', filters);
     const [pendingAction, setPendingAction] = useState(null);
     const [reason, setReason] = useState('');
     const [saving, setSaving] = useState(false);
-    const debouncedFilters = useDebouncedValue(filters, 300);
-
-    useEffect(() => {
-        const controller = new AbortController();
-        API.get('/super-admin/abuse-reports', {
-            params: { ...debouncedFilters, limit: 20 },
-            signal: controller.signal
-        })
-            .then(({ data }) => {
-                setRows(data.data || []);
-                setPagination(data.pagination || defaultPagination);
-            })
-            .catch(error => {
-                if (error.code !== 'ERR_CANCELED') toast.error('Risk cases could not be loaded');
-            })
-            .finally(() => {
-                if (!controller.signal.aborted) setLoading(false);
-            });
-        return () => controller.abort();
-    }, [debouncedFilters, refreshVersion]);
 
     const persistStatus = async (report, status, actionReason = '') => {
         await API.patch(`/super-admin/abuse-reports/${report._id}/status`, {
@@ -55,7 +31,7 @@ const SuperAdminRisk = () => {
             expectedVersion: report.version
         });
         toast.success(`Case marked ${status}`);
-        setRefreshVersion(value => value + 1);
+        refresh();
     };
 
     const changeStatus = (report, status) => {
@@ -94,7 +70,7 @@ const SuperAdminRisk = () => {
                 </div>
                 <button
                     type="button"
-                    onClick={() => setRefreshVersion(value => value + 1)}
+                    onClick={refresh}
                     disabled={loading}
                     className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-bold text-slate-700 disabled:opacity-60"
                 >
@@ -125,11 +101,7 @@ const SuperAdminRisk = () => {
                         <select
                             aria-label="Risk case status"
                             value={filters.status}
-                            onChange={event => setFilters(previous => ({
-                                ...previous,
-                                status: event.target.value,
-                                page: 1
-                            }))}
+                            onChange={event => setStatus(event.target.value)}
                             className="min-h-10 rounded-xl border border-slate-200 px-3 text-sm"
                         >
                             <option value="all">All statuses</option>
@@ -139,11 +111,13 @@ const SuperAdminRisk = () => {
                 )}
             >
                 <div className="divide-y divide-slate-100">
-                    {loading && rows.length === 0 ? (
+                    {loading ? (
                         <div className="px-5 py-10 text-center text-sm text-slate-500">Loading risk cases...</div>
-                    ) : rows.length === 0 ? (
+                    ) : !response ? (
+                        <p role="alert" className="p-5 text-sm text-rose-700">Risk cases could not be loaded. Refresh to try again.</p>
+                    ) : response.data.length === 0 ? (
                         <EmptyState message="No risk cases match these filters." />
-                    ) : rows.map(report => (
+                    ) : response.data.map(report => (
                         <article key={report._id} className="grid gap-4 px-5 py-4 lg:grid-cols-[minmax(0,1fr)_12rem]">
                             <div className="min-w-0">
                                 <div className="flex flex-wrap items-center gap-2">
@@ -180,7 +154,7 @@ const SuperAdminRisk = () => {
                     ))}
                 </div>
                 <PaginationControls
-                    pagination={pagination}
+                    pagination={response?.pagination}
                     onPageChange={page => setFilters(previous => ({ ...previous, page }))}
                 />
             </SectionCard>

@@ -11,6 +11,15 @@ const SENSITIVE_KEYS = [
     'api_key',
     'secret',
     'proof',
+    'selection',
+    'recipient',
+    'giftmessage',
+    'artwork',
+    'design',
+    'layers',
+    'previews',
+    'assetid',
+    'sealed',
     'verification',
     'idempotency',
     'fingerprint',
@@ -49,7 +58,8 @@ const redact = (value, depth = 0) => {
     if (Array.isArray(value)) return value.map(item => redact(item, depth + 1));
 
     return Object.entries(value).reduce((acc, [key, item]) => {
-        acc[key] = isSensitiveKey(key) ? '[REDACTED]' : redact(item, depth + 1);
+        const privateText = key === 'message' && (value.kind === 'boxly' || Object.hasOwn(value, 'recipient'));
+        acc[key] = privateText || isSensitiveKey(key) ? '[REDACTED]' : redact(item, depth + 1);
         return acc;
     }, {});
 };

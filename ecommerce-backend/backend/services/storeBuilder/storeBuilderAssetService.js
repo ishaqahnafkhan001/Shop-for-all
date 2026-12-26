@@ -11,6 +11,26 @@ const RETIRED_ASSET_GRACE_MS = 7 * 24 * 60 * 60 * 1000;
 const CLEANUP_RETRY_MS = 60 * 60 * 1000;
 const USABLE_STATUSES = ['temporary', 'active', 'retired'];
 
+// Browsing must not extend the life of an abandoned upload. A draft save
+// rechecks the selected URL and reserves the asset against background cleanup.
+const listBuilderImages = async ({ shopId, before, search }) => {
+    const limit = 24;
+    const items = await StoreBuilderAsset.find({
+        shop_id: shopId, resourceType: 'image', status: { $in: USABLE_STATUSES },
+        ...(before ? { _id: { $lt: before } } : {}),
+        ...(search ? { originalName: { $regex: search, $options: 'i' } } : {})
+    }).select('url originalName target status width height')
+        .sort({ _id: -1 }).limit(limit + 1).lean();
+    return {
+        images: items.slice(0, limit),
+        next: items.length > limit ? String(items[limit - 1]._id) : null
+    };
+};
+
+const ownedBuilderImages = (shopId, urls) => StoreBuilderAsset.find({
+    shop_id: shopId, resourceType: 'image', status: { $in: USABLE_STATUSES }, url: { $in: urls }
+}).select('url').lean();
+
 const unavailableAsset = () => Object.assign(new Error('A storefront image is no longer available. Replace it before saving.'), {
     statusCode: 400, code: 'ASSET_UNAVAILABLE'
 });
@@ -298,6 +318,8 @@ const cleanupExpiredStoreBuilderAssets = async ({ limit = 100 } = {}) => {
 module.exports = {
     TEMPORARY_ASSET_TTL_MS,
     RETIRED_ASSET_GRACE_MS,
+    listBuilderImages,
+    ownedBuilderImages,
     registerTemporaryAsset,
     assertThemeAssetOwnership,
     promotePublishedAssets,

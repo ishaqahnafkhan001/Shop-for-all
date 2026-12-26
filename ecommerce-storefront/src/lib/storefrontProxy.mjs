@@ -3,12 +3,15 @@ import crypto from 'node:crypto';
 import { isIP } from 'node:net';
 
 const storeReads = [
+    'boxly/windows',
+    'library/pitstop', 'library/chapter', 'chapter-pages/:id',
     'privacy/data-requests',
     'shipping/quote', 'shipping/rates', 'bootstrap', 'theme-revision', 'info', 'seo/sitemap',
     'seo/redirect/:type/:slug', 'collections', 'collections/:slug', 'products', 'products/batch',
     'recommendations/cart', 'products/:id', 'products/:id/reviews', 'my-orders', 'my-orders/:id', 'track-order/:id'
 ];
 const storeWrites = [
+    'selections/check', 'forma/proof', 'library/pitstop', 'library/chapter',
     'products/:id/reviews', 'checkout/send-otp', 'checkout/verify-otp', 'checkout/recovery/send-otp',
     'checkout/recovery/verify-otp', 'checkout/recovery', 'checkout/status', 'checkout/quote', 'checkout/quote/account', 'orders',
     'orders/:id/access/send-otp', 'orders/:id/access/verify-otp', 'orders/:id/cancel',
@@ -104,7 +107,7 @@ export function proxyTarget(request, path, base) {
 
 export function projectHeaders(source) {
     const headers = new Headers();
-    for (const key of ['accept', 'content-type', 'x-csrf-token', 'x-order-access-token', 'idempotency-key']) {
+    for (const key of ['accept', 'content-type', 'x-csrf-token', 'x-order-access-token', 'idempotency-key', 'x-section-click']) {
         if (source.has(key)) headers.set(key, source.get(key));
     }
     const cookies = (source.get('cookie') || '').split(/;\s*/).filter(value => credential.test(value));

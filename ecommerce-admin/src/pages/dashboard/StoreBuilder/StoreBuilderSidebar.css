@@ -1,0 +1,162 @@
+.sb-structure {
+    --row-height: 44px;
+    --icon-width: 44px;
+    --gutter: 12px;
+    min-width: 0;
+    min-height: 0;
+    flex-direction: column;
+    align-self: start;
+    background: white;
+    color: var(--sb-ink);
+    height: max(13rem, calc(100dvh - var(--builder-toolbar-bottom, 72px) - var(--sb-dock-height, 72px)));
+}
+
+/* Keep the active drag target and the list's auto-scroll area on the same node. */
+.sb-nav-scroll {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: #cbd7d0 transparent;
+    padding: 0 var(--gutter) 12px;
+    scroll-padding: 6px;
+}
+
+.sb-nav-scroll > * { flex: none; }
+.sb-nav-list { display: grid; gap: 12px; }
+.sb-nav-list section + section { margin-top: 12px; }
+.sb-nav-list section > * + * { margin-top: 3px; }
+
+.sb-nav-search {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 9px;
+    margin: 12px var(--gutter) 10px;
+    padding-left: 11px;
+    min-height: var(--row-height);
+    border-radius: 9px;
+    background: #f4f7f6;
+    color: #566860;
+}
+
+.sb-nav-search input {
+    flex: 1;
+    border: 0;
+    min-width: 0;
+    padding: 0;
+    font-size: 13px;
+    background: transparent;
+    color: var(--sb-ink);
+    height: var(--row-height);
+}
+
+.sb-nav-search input::placeholder { color: #586961; }
+.sb-nav-search input::-webkit-search-cancel-button { display: none; }
+.sb-nav-search input:focus { outline: none; }
+.sb-nav-search:focus-within,
+.sb-structure :is(a, button, select):focus-visible {
+    outline: 2px solid var(--sb-brand);
+    outline-offset: 1px;
+}
+
+.sb-nav-caption {
+    padding: 6px 9px 3px;
+    font-size: 11px;
+    font-weight: 650;
+    letter-spacing: .085em;
+    text-transform: uppercase;
+    color: #596962;
+    overflow-wrap: anywhere;
+}
+
+.sb-nav-link, .sb-nav-item, .sb-nav-target, .sb-nav-icon {
+    border-radius: 9px;
+    min-height: var(--row-height);
+}
+
+.sb-nav-link, .sb-nav-target {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-width: 0;
+    padding: 6px 9px;
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1.35;
+    text-align: left;
+    overflow-wrap: anywhere;
+}
+
+.sb-nav-link { width: 100%; }
+.sb-nav-target { flex: 1; }
+.sb-nav-icon + .sb-nav-target { padding-inline: 0 4px; }
+.sb-structure svg { flex-shrink: 0; }
+
+.sb-nav-icon {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: var(--icon-width);
+    color: #586961;
+}
+
+.sb-nav-item:hover, .sb-nav-link:not(:disabled):hover { background: #f4f7f6; }
+.sb-nav-icon:enabled:hover { background: #10251b0c; color: var(--sb-brand); }
+.sb-structure .sb-nav-item button.sb-nav-grip { touch-action: none; cursor: grab; }
+.sb-structure .sb-nav-item button.sb-nav-grip:active { cursor: grabbing; }
+.sb-structure button:disabled { cursor: not-allowed; opacity: .45; }
+.sb-structure :is(.sb-nav-link[aria-current], .sb-nav-item.is-selected) {
+    color: var(--sb-brand);
+    background: var(--sb-soft);
+}
+.sb-nav-link[aria-current], .sb-nav-item.is-selected .sb-nav-target { font-weight: 650; }
+
+.sb-nav-actions {
+    margin-inline: 6px;
+    padding-block: 2px 6px;
+    display: flex;
+    justify-content: space-around;
+    border-top: 1px solid var(--sb-line);
+}
+
+.sb-nav-actions > button { min-height: var(--icon-width); }
+.sb-nav-add {
+    justify-content: center;
+    margin-block: 8px;
+    border: 1px dashed #83ac9d;
+    color: var(--sb-brand);
+    font-weight: 600;
+}
+
+.sb-nav-tools, .sb-nav-setup {
+    border-top: 1px solid var(--sb-line);
+    padding: 8px var(--gutter);
+}
+
+.sb-nav-setup { margin-top: 12px; padding-inline: 0; }
+.sb-nav-setup:has(p) { order: -1; border: none; margin-top: 0; }
+.sb-nav-setup > div { margin-bottom: 0; }
+.sb-nav-setup div.grid > button:first-child { background: var(--sb-brand); color: white; }
+.sb-nav-setup div.grid > button:first-child:hover { background: #0b503c; }
+.sb-nav-setup button > span { color: var(--sb-brand); }
+
+
+@media (min-width: 1280px) {
+    .sb-structure {
+        --gutter: 10px;
+        position: sticky;
+        top: var(--builder-toolbar-bottom, 72px);
+        height: max(18rem, calc(100dvh - var(--builder-toolbar-bottom, 72px)));
+        border-right: 1px solid var(--sb-line);
+    }
+    .sb-nav-link, .sb-nav-target { font-size: 13px; }
+}
+
+@media (min-width: 1280px) and (pointer: fine) {
+    .sb-structure { --row-height: 38px; --icon-width: 30px; }
+}

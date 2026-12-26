@@ -166,6 +166,6 @@ test('Super Admin badge summary is aggregated across the platform, not the curre
 
     assert.match(controller, /BadgeApplication\.aggregate\(\[/);
     assert.match(controller, /summary:\s*statusCounts\.reduce/);
-    assert.match(superPage, /setOverview\(data\.summary/);
+    assert.match(superPage, /const overview = response\?\.summary/);
     assert.doesNotMatch(superPage, /items\.reduce\(\(acc,\s*item\)/);
 });

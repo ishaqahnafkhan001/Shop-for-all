@@ -1,5 +1,6 @@
 "use client";
 import React, { useState } from 'react';
+import { SelectionLine } from '@scaleup/storefront-renderer/presentation/SelectionSummary';
 import Link from 'next/link';
 import { useAuth } from '@/context/AuthContext';
 import { ChevronDown, ChevronUp, Package, ExternalLink, Lock } from 'lucide-react';
@@ -110,6 +111,7 @@ export function OrderHistoryTab({ orders, subdomain = "", presentationVariant })
                                                                     <ExternalLink size={12} className="text-gray-300 opacity-0 group-hover/link:opacity-100 transition-opacity mb-1" />
                                                                 </Link>
 
+                                                                <SelectionLine item={item} items={order.items}/>
                                                                 {/* Render Variants if they exist */}
                                                                 {(item.attributes ?? item.variant?.attributes)?.length > 0 && (
                                                                     <div className="flex flex-wrap gap-2 mb-2">

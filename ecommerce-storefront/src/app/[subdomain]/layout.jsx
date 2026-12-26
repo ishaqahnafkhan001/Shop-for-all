@@ -9,9 +9,13 @@ import { getPublishedStorefrontSettings } from '@/lib/storefrontPublishedSetting
 import { getStorefrontPlanRedirectUrl } from '@/lib/storefrontServer';
 import StorefrontRevisionWatcher from '@/components/storefront/StorefrontRevisionWatcher';
 // ✨ IMPORT THE CART PROVIDER ✨
+import StudioBridge from '@/components/storefront/StudioBridge';
+import {isStudio} from '@scaleup/storefront-theme';
 import { CartProvider } from '@/context/CartContext';
 // (Make sure to also import your Toaster if you are using react-hot-toast!)
 import { Toaster } from 'react-hot-toast';
+
+function PassThrough({children}) { return children; }
 
 export default async function VendorLayout({ children, params }) {
     const { subdomain } = await params;
@@ -34,6 +38,8 @@ export default async function VendorLayout({ children, params }) {
         );
     }
 
+    const studio = isStudio(settings.theme?.presentationVariant);
+    const Content = studio ? StudioBridge : PassThrough;
     return (
         <StorefrontThemeProvider key={`${host}:${subdomain}`} subdomain={subdomain} settings={settings}>
             <StorefrontRevisionWatcher subdomain={subdomain} shopId={String(settings._id)} revision={Number(settings.themeRevision || 0)} />
@@ -41,6 +47,7 @@ export default async function VendorLayout({ children, params }) {
 
                 {/* Wrap everything in the CartProvider and pass the subdomain */}
                 <CartProvider subdomain={subdomain}>
+                    <Content theme={settings.theme} subdomain={subdomain}>
 
                     {/* For popup notifications */}
                     <Toaster position={getStorefrontPresentationVariant(settings.theme) === 'atelier-editorial' ? 'top-right' : 'bottom-right'} {...(getStorefrontPresentationVariant(settings.theme) === 'atelier-editorial' ? {
@@ -49,13 +56,13 @@ export default async function VendorLayout({ children, params }) {
                     } : {})} />
 
                     <Navbar subdomain={subdomain} />
+                    <AnalyticsConsentBanner />
 
                     <main className="min-w-0 flex-grow">{children}</main>
 
                     <StorefrontFooter subdomain={subdomain} />
 
-                    <AnalyticsConsentBanner />
-
+                    </Content>
                 </CartProvider>
 
             </div>

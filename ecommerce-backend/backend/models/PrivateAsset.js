@@ -11,7 +11,9 @@ const schema = new Schema({
     retention: { ...fixed, default: 'hold-until-approved-disposition' },
     state: { type: String, enum: ['staged', 'committed', 'revoked', 'abandoned'], required: true },
     keyId: fixed, sealed: { type: Buffer, select: false },
-    stagedUntil: { type: Date, immutable: true }, revision: { type: Number, default: 0 }
+    stagedUntil: { type: Date, immutable: true }, revision: { type: Number, default: 0 },
+    // A proof is staged before checkout. Bind it to the order at commit time.
+    fulfillmentOrder: { type: Schema.Types.ObjectId }
 }, { timestamps: true, strict: 'throw' });
 schema.index({ shop_id: 1, resourceId: 1, purpose: 1 });
 schema.index({ state: 1, stagedUntil: 1 });

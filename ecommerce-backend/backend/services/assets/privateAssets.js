@@ -16,7 +16,7 @@ const keys = purpose => material('SFA_ASSET_KEYS', purpose);
 const hexId = value => /^[a-f0-9]{24}$/.test(String(value));
 const scope = ({ shopId, resourceId, purpose }) => {
     if (!hexId(shopId) || !hexId(resourceId) ||
-        !['verification','payment','support','support-internal','return'].includes(purpose)) deny();
+        !['verification','payment','support','support-internal','return','artwork'].includes(purpose)) deny();
     return { shop_id: shopId, resourceId, purpose };
 };
 
@@ -24,7 +24,8 @@ async function validate(file, purpose) {
     const data = file?.buffer;
     const mime = file?.mimetype;
     const video = mime === 'video/mp4';
-    if (!Buffer.isBuffer(data) || !data.length || data.length > (video ? 15 : 5) * 1024 * 1024) invalid();
+    const maxMB = purpose === 'artwork' ? 12 : video ? 15 : 5;
+    if (!Buffer.isBuffer(data) || !data.length || data.length > maxMB * 1024 * 1024) invalid();
     if (video && purpose === 'return') {
         // Only bounded, self-contained MP4 boxes. Serve as an attachment.
         let offset = 0, count = 0;
@@ -94,6 +95,9 @@ async function authorize(req, row, write) {
         case 'return':
             if (vendor('returns')) return;
             break;
+        case 'artwork':
+            if (!write && vendor('orders')) return;
+            break;
         case 'support':
         case 'support-internal': {
             const ticket = await require('../../models/SupportTicket').findOne({ _id: row.resourceId, shop_id: shop })
@@ -114,6 +118,17 @@ async function authorize(req, row, write) {
 async function referenced(row, session = null) {
     const shop_id = row.shop_id, _id = row.resourceId, id = String(row._id);
     let query;
+    if (row.purpose === 'artwork') {
+        if (!row.fulfillmentOrder) return false;
+        return !!await require('../../models/Order').exists({
+            _id: row.fulfillmentOrder, shop_id, isDeleted: { $ne: true },
+            items: { $elemMatch: {
+                'selection.kind': 'forma',
+                'selection.design.resourceId': String(_id),
+                'selection.design.files.assetId': id
+            } }
+        }).session(session);
+    }
     if (row.purpose === 'verification') query = require('../../models/VendorVerification').exists({
         _id, shop_id, $or: [{ 'nidDocuments.front.assetId': id }, { 'nidDocuments.back.assetId': id }]
     });
@@ -138,6 +153,17 @@ async function stage(options) {
     if (!hexId(ownerId)) deny();
     const fields = { ...scope(options), ownerId };
     await authorize(req, fields, true);
+    return persistStaged(fields, file);
+}
+
+// This entry point is internal to the proof generator. Its shop is resolved by
+// tenant middleware and its resource ID is generated on the server. A guest
+// receives a signed manifest, never an asset grant or a read credential.
+async function stageArtwork({ shopId, resourceId, file }) {
+    return persistStaged({ ...scope({ shopId, resourceId, purpose: 'artwork' }), ownerId: resourceId }, file);
+}
+
+async function persistStaged(fields, file) {
     await validate(file, fields.purpose);
     const [{ id, key }] = keys('private-content');
     const row = new Asset({ ...fields, mime:file.mimetype, keyId:id, state:'staged',
@@ -152,9 +178,25 @@ async function commit(options) {
     if (!session?.inTransaction() || !assetIds.length || assetIds.length > 6) deny();
     for (const _id of assetIds) {
         const match = { ...scope(options), _id, state:'staged', stagedUntil: { $gt: new Date() } };
-        const asset = await Asset.findOne(match).session(session);
-        if (!asset || !await referenced(asset,session)) deny();
-        if (!(await Asset.updateOne(match, { $set: { state:'committed' } }, { session })).modifiedCount) deny();
+        const query = Asset.findOne(match).session(session);
+        if (options.purpose === 'artwork') query.select('+sealed');
+        const asset = await query;
+        if (!asset) deny();
+        const update = { state:'committed' };
+        if (asset.purpose === 'artwork') {
+            if (!hexId(options.orderId)) deny();
+            // Verify every staged original and export before accepting the
+            // order. A missing key or corrupt file aborts the same transaction.
+            try {
+                const digest = crypto.createHash('sha256').update(decrypt(asset)).digest('hex');
+                if (digest !== options.artworkHashes?.get(String(_id))) deny();
+            } catch {
+                throw Object.assign(Error('Reopen and review this design.'), { code: 'DESIGN_EXPIRED' });
+            }
+            update.fulfillmentOrder = asset.fulfillmentOrder = options.orderId;
+        }
+        if (!await referenced(asset,session)) deny();
+        if (!(await Asset.updateOne(match, { $set: update }, { session })).modifiedCount) deny();
     }
 }
 
@@ -227,4 +269,4 @@ async function serve(req,res) {
     }
 }
 
-module.exports = { stage, commit, abandon, sweep, revoke, issue, serve };
+module.exports = { stage, stageArtwork, commit, abandon, sweep, revoke, issue, serve };

@@ -63,7 +63,6 @@ const ProductImageGallery = memo(function ProductImageGallery({ images, category
                     <div className="flex h-full w-full flex-col items-center justify-center rounded-[1.5rem] border border-dashed border-slate-200 bg-white/70 text-center text-slate-400">
                         <ImageOff size={48} />
                         <p className="mt-3 text-sm font-bold text-slate-500">Image unavailable</p>
-                        <p className="mt-1 max-w-xs text-xs leading-5 text-slate-400">Add or replace this product image from the admin catalog.</p>
                     </div>
                 )}
 

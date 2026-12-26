@@ -11,4 +11,6 @@ test('plan editor sends the server revision and edited limits without derived pe
         limits: { productCount: null }, features: { sales: false } });
     assert.throws(() => planUpdate({ ...after, version: 1 }, before, registry));
     assert.throws(() => planUpdate({ ...after, slug: 'growth' }, before, registry));
+    assert.equal(planUpdate(before, before, registry), null);
+    assert.equal(planUpdate({ ...before, monthlyPrice: 123.45 }, before, registry).monthlyPrice, 123.45);
 });

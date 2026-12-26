@@ -1,0 +1,151 @@
+.sb-inspector {
+    --inspector-padding: 16px;
+    --toolbar-bottom: var(--builder-toolbar-bottom, 72px);
+    order: 3;
+    align-self: start;
+    min-width: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scroll-padding-top: 72px;
+    background: white;
+    padding: 0 var(--inspector-padding) 24px;
+    color: var(--sb-ink);
+    overflow-wrap: anywhere;
+}
+
+.sb-inspector-body {
+    padding-top: 14px;
+    container: inspector / inline-size;
+}
+
+.sb-banner-tools {
+    display: flex;
+    gap: 4px;
+    border-bottom: 1px solid var(--sb-line);
+    margin-bottom: 16px;
+}
+
+.sb-banner-tools button {
+    min-height: 38px;
+    flex: 1;
+    color: #596962;
+    font-size: 13px;
+    font-weight: 550;
+    border-bottom: 2px solid transparent;
+}
+
+.sb-banner-tools button:hover,
+.sb-banner-tools button[aria-pressed=true] {
+    color: var(--sb-brand);
+}
+
+.sb-banner-tools button[aria-pressed=true] {
+    border-color: currentColor;
+    font-weight: 650;
+}
+
+.sb-inspector textarea[rows="2"] { min-height: 70px; }
+
+/* A narrow inspector needs one column even on a wide desktop. */
+@container inspector (width < 420px) {
+    .sb-inspector-body :is(.sm\:grid-cols-2, .sm\:grid-cols-3):not(dialog *) {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+.sb-inspector .sb-settings-card {
+    border: 0;
+    padding: 0;
+    box-shadow: none;
+}
+
+.sb-inspector .sb-settings-card + .sb-settings-card {
+    border-top: 1px solid var(--sb-line);
+    border-radius: 0;
+    padding-top: 16px;
+}
+
+.sb-inspector .sb-settings-card > :first-child p {
+    font-size: 13px;
+}
+
+/* The sticky title already names a single editor. Keep distinct headings
+   for groups with several cards, such as catalog and product appearance. */
+.sb-inspector-body > .sb-settings-card:only-child > :first-child :is(h2, .sb-settings-icon) {
+    display: none;
+}
+
+.sb-inspector :is(input, textarea, select) {
+    accent-color: var(--sb-brand);
+}
+
+.sb-inspector :is(summary, label:has(input[type=file])) {
+    touch-action: manipulation;
+}
+
+.store-builder-shell .sb-inspector button.touch-none { touch-action: none; }
+.sb-compact-retry { display: none; }
+
+@media (min-width: 1280px) {
+    .sb-inspector {
+        position: sticky;
+        top: var(--toolbar-bottom);
+        height: calc(100dvh - var(--toolbar-bottom));
+        border-left: 1px solid var(--sb-line);
+        scrollbar-width: thin;
+    }
+}
+
+@media (max-width: 1279px) {
+    .sb-inspector {
+        position: fixed;
+        inset-inline: 0;
+        bottom: var(--keyboard-offset, 0px);
+        z-index: 60;
+        height: var(--sb-sheet-height, 48dvh);
+        max-height: calc(var(--visible-height, 100dvh) - var(--toolbar-bottom));
+        border-top: 1px solid var(--sb-line);
+        border-radius: 20px 20px 0 0;
+        box-shadow: 0 -6px 26px rgb(18 48 38 / 13%);
+    }
+
+    /* The dashboard and builder bars can take most of a landscape keyboard's
+       visible area. Temporarily let the sheet cover them, including on tablets. */
+    .sb-workspace-grid .sb-inspector[data-compact-keyboard] {
+        position: fixed;
+        height: var(--visible-height);
+        max-height: var(--visible-height);
+        border-radius: 0;
+        scroll-padding-top: 54px;
+    }
+    .sb-inspector[data-compact-keyboard] > :first-child { padding-block: 0; }
+    .sb-inspector[data-compact-keyboard] .sb-compact-retry { display: block; }
+    .sb-inspector[data-compact-keyboard] button.touch-none { display: none; }
+    /* Reserve the toolbar's measured height while moving Retry into the sheet. */
+    .store-builder-shell:has(.sb-inspector[data-compact-keyboard] .sb-compact-retry) [data-builder-header] [role=alert] button {
+        visibility: hidden;
+    }
+    .sb-inspector[data-compact-keyboard] textarea {
+        max-height: max(44px, calc(var(--visible-height) - 64px));
+    }
+    .sb-inspector-body { padding-top: 10px; }
+    .sb-inspector :is(summary, label:has(input[type=file])) { min-height: 44px; }
+
+    .sb-banner-tools {
+        background: #f1f5f3;
+        border: 0;
+        padding: 3px;
+        border-radius: 11px;
+        margin-bottom: 12px;
+    }
+
+    .sb-banner-tools button { border: none; border-radius: 8px; }
+    .sb-banner-tools button[aria-pressed=true] {
+        background: white;
+        box-shadow: 0 1px 3px rgb(20 48 39 / 12%);
+    }
+}
+
+@media (max-width: 359px) {
+    .sb-inspector { --inspector-padding: 12px; }
+}

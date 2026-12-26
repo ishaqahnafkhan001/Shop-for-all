@@ -4,16 +4,19 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const mongoose = require('mongoose');
 const { connectTestDatabase, closeTestDatabase } = require('../helpers/ownedMongo.cjs');
-const { latest } = require('../../migrations/manifest');
+const { latest, chain } = require('../../migrations/manifest');
 const { migrate, verifyRuntime } = require('../../migrations/schema');
 const connectDB = require('../../config/db');
 
-test('local first start requires an empty catalog, installs once and never repairs drift', async t => {
+async function developmentFixture(t, previous = false) {
     mongoose.set('autoCreate', false);
     mongoose.set('autoIndex', false);
     await connectTestDatabase();
     t.after(closeTestDatabase);
-    const { db } = mongoose.connection;
+    // The runner reuses its database across tests. Keep the historical
+    // catalog separate from the interrupted first-start case.
+    const db = previous ? mongoose.connection.getClient().db(mongoose.connection.name + '_previous')
+        : mongoose.connection.db;
     // All operations stay on the owned, randomly named fixture. Only the name
     // reported to startup and the authenticated grants are simulated.
     const actions = ['find', 'listIndexes', 'createCollection', 'insert', 'update', 'remove'];
@@ -38,7 +41,11 @@ test('local first start requires an empty catalog, installs once and never repai
     });
     process.env.NODE_ENV = 'development';
     process.env.SFA_ISOLATED_DEV = '1';
+    return { db, local, actions, open, start, worker, review };
+}
 
+test('local first start requires an empty catalog, installs once and never repairs drift', async t => {
+    const { db, local, actions, start, worker, review } = await developmentFixture(t);
     await assert.rejects(start(), { code: 'DATABASE_ROLE_REVIEW_REQUIRED' });
     assert.deepEqual(await db.listCollections().toArray(), []);
     actions.push('createIndex');
@@ -70,6 +77,65 @@ test('local first start requires an empty catalog, installs once and never repai
     await assert.rejects(worker(), review);
     await assert.rejects(start(), review);
     assert.equal((await records.findOne({ _id: latest.version })).state, 'building');
+});
+
+test('only an intact 011 development catalog can start without upgrading to 012', async t => {
+    const { db, local, open, start, worker, review } = await developmentFixture(t, true);
+    const records = db.collection('_schemaMigrations');
+    const previous = chain.find(row => row.version === '011-store-builder-assets');
+    const building = release => ({
+        _id: release.version, checksum: release.checksum, database: local.databaseName,
+        indexCount: release.indexCount, parent: release.parent, state: 'building', owner: 'fixture'
+    });
+    // Install the actual historical catalog through the guarded fixture migrator.
+    await records.insertOne(building(previous));
+    await migrate(local, { apply: true, resume: previous.version });
+    const original = await records.find().toArray();
+    const before = await db.listCollections().toArray();
+    const check = () => verifyRuntime(local);
+    await assert.rejects(check(), review);
+    await assert.rejects(connectDB.forApi('0.0.0.0', open, 'fixture'), { code: 'DATABASE_ROLE_REVIEW_REQUIRED' });
+    await start();
+    await worker();
+    assert.equal(connectDB.hasChapterStorage(local), false);
+    const pages = require('../../services/assets/chapterPages');
+    const res = { set() {}, status(code) { this.code = code; return this; }, json(body) { return body; } };
+    const input = { tenantId: 'fixture', planAccess: { storeBuilderAccess: 'full' } };
+    const theme = { studio: { chapter: { records: [{ pages: [{ id: 'page' }] }] } } };
+    const saved = mongoose.connection.db;
+    try {
+        mongoose.connection.db = local;
+        const response = await pages.upload(input, res);
+        assert.equal(res.code, 503);
+        assert.equal(response.code, 'CHAPTER_STORAGE_UNAVAILABLE');
+        await assert.rejects(pages.validatePages('fixture', theme), { code: 'INVALID_CHAPTER_PAGE' });
+        await assert.rejects(pages.publishPages('fixture', {}, theme, {}), { code: 'INVALID_CHAPTER_PAGE' });
+        await pages.validatePages('fixture', { studio: { chapter: { records: [{ sample: 'Text excerpt' }] } } });
+    } finally { mongoose.connection.db = saved; }
+    assert.deepEqual(await records.find().toArray(), original);
+    assert.deepEqual(await db.listCollections().toArray(), before);
+
+    await records.insertOne({ _id: 'schema-writer', owner: 'other', expires: new Date(Date.now() + 60000) });
+    await assert.rejects(start(), review);
+    await records.deleteOne({ _id: 'schema-writer' });
+    await records.insertOne(building(latest));
+    await assert.rejects(start(), review);
+    await assert.rejects(worker(), review);
+    await records.deleteOne({ _id: latest.version });
+
+    // A missing original index or an unrecorded partial upgrade both fail closed.
+    const collection = local.collection;
+    local.collection = (name, ...args) => name === 'storebuilderassets'
+        ? { listIndexes: () => ({ toArray: async () => [] }) } : collection(name, ...args);
+    await assert.rejects(start(), review);
+    local.collection = collection;
+    await db.createCollection('chapterpages');
+    await assert.rejects(start(), review);
+    assert.deepEqual(await records.find().toArray(), original);
+    await migrate(local, { apply: true });
+    await start();
+    assert.equal(connectDB.hasChapterStorage(local), true);
+    assert.equal((await check()).missing.length, 0);
 });
 
 test('a collection appearing during the locked preflight prevents automatic index creation', async t => {

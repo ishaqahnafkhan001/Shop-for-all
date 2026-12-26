@@ -1,0 +1,64 @@
+[data-sf-presentation=boxly]{
+    --radius:12px;
+    & .su-head {padding-block:12px;background:#f7d7c6;gap:3vw}
+    & .su-head .su-brand {font-size:32px;color:var(--shop);font-weight:900}
+    & .bx-build {display:grid;grid-template-columns:1fr 1fr;padding:3vw 5vw 5vw;gap:5vw;align-items:start}
+    & .bx-scene {background:#eee4f7;padding:2vw;position:sticky;top:18px;transform:rotate(-1.5deg)}
+    & .bx-scene>picture {aspect-ratio:1.5}
+    & .bx-mini {display:none}
+    & .bx-package {aspect-ratio:1.35;position:relative;background:#fddfc6;outline:2px solid #bd835d;outline-offset:-9px;border:20px solid #f2be92;display:grid;grid-template-columns:repeat(3,1fr);padding:16px;gap:10px;align-content:center}
+    & .bx-package[data-ribbon=true]::before {content:'✳';position:absolute;top:-40px;left:42%;font-size:80px;color:#96597c;line-height:1}
+    & .bx-package>span {grid-column:1/-1;font-weight:bold;text-align:center}
+    & .bx-package picture {min-height:0;aspect-ratio:1}
+    & .bx-tally {background:#fff3c1;padding:22px}
+    & .bx-tally :is(p,strong),& .bx-list>div {display:flex;align-items:center;justify-content:space-between;padding-block:3px}
+    & .bx-list button {min-width:44px;border:1px solid}
+    & .bx-tally strong {font-size:23px;margin-top:8px;border-top:1px dashed}
+    & .bx-tools {display:grid;gap:18px}
+    & .bx-tools h1 {font-size:clamp(36px,4.7vw,82px);max-width:16ch;letter-spacing:-.065em;color:var(--shop)}
+    & .bx-tools nav {display:flex;align-items:center;gap:16px;overflow:auto;scrollbar-width:thin}
+    & .bx-tools nav button {font-size:14px;font-weight:600;flex:none}
+    & .bx-tools nav button[aria-current] {border-bottom:3px solid var(--shop)}
+    & .bx-tools label {display:grid;gap:5px;font-weight:600}
+    & .bx-delivery {display:grid;min-width:0;gap:6px;padding-top:16px;border-top:1px dashed #967c81}
+    & .bx-delivery :is(label,select){min-width:0;max-width:100%}
+    & .bx-delivery p {font-size:14px;line-height:1.5}
+    & .bx-delivery button {justify-self:start;text-decoration:underline;min-height:44px}
+    & .bx-tools :is(input,textarea,select){border-radius:8px;min-height:48px;background:white;border:1px solid #967c81;font-weight:400;padding:10px;width:100%}
+    & .bx-action {display:flex;gap:14px;align-items:center;font-weight:bold}
+    & .bx-action .su-buy {flex:1;min-height:54px;border-radius:9px;font-size:19px}
+    & .bx-tools a {text-decoration:underline}
+    & .bx-shelf,& .bx-wrap {display:grid;grid-template-columns:1fr 1fr;gap:15px}
+    & .bx-shelf article {display:flex;flex-direction:column;gap:6px}
+    & .bx-shelf button,& .bx-wrap button {border:1px solid var(--shop);border-radius:8px;font-weight:bold;color:var(--shop);margin-top:auto;padding:8px}
+    & .bx-wrap button[aria-pressed=true] {background:#ffe1ca;border-width:3px}
+    & :is(.bx-shelf,.bx-wrap) picture {aspect-ratio:1.35}
+    & .su-tile h3 {font-size:20px;font-weight:800}
+    & .su-tile {text-align:center}
+    & .su-tile picture {border-radius:50% 50% 8px 8px;overflow:hidden}
+    & .su-footer {grid-template-columns:1fr 1fr 1fr;border-top:14px solid #f7d7c6}
+    & .su-detail-layout {gap:3vw}
+    & .su-order {background:#fff1c4;padding:24px;border-bottom:1px dashed}
+    & [data-su-cart]>div:nth-child(2) {background:#f5eafa}
+    @media(max-width:850px){
+        & .su-head .su-brand {font-size:22px}
+        & .su-head>a[href="/#studio"]{font-size:12px}
+        & .bx-build {grid-template-columns:1fr;padding:0;gap:0}
+        & .bx-scene {top:0;z-index:8;transform:none;padding:0;background:#eee4f7;display:flex;align-items:center}
+        & .bx-scene:has(>picture){position:static;display:block}
+        & .bx-scene>picture {aspect-ratio:2.4}
+        & .bx-tally {display:none}
+        & .bx-mini {display:block;padding:10px;font-weight:bold;width:100%;font-size:14px}
+        & .bx-package {max-width:95px;max-height:84px;overflow:hidden;gap:1px;flex:none;border-width:5px;outline:0;padding:2px}
+        & .bx-package::before{display:none}
+        & .bx-package>span {font-size:12px}
+        & .bx-tools {gap:12px;padding:14px var(--edge) max(50px,env(safe-area-inset-bottom))}
+        & .bx-tools nav{gap:10px;flex-wrap:wrap;row-gap:0}
+        & .bx-tools nav button{font-size:13px}
+        & .bx-tools input {font-size:16px}
+        & .bx-shelf {font-size:14px}
+        & .bx-action {position:sticky;bottom:0;background:var(--paper);padding-block:10px}
+        & .bx-tools textarea {font-size:16px;scroll-margin-bottom:100px}
+        & .su-footer {grid-template-columns:1fr 1fr}
+    }
+}

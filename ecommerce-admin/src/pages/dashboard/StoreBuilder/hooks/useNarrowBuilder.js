@@ -1,0 +1,11 @@
+import { useSyncExternalStore } from 'react';
+
+const query = '(max-width: 1279px)';
+const isNarrow = () => window.matchMedia(query).matches;
+const subscribe = notify => {
+    const media = window.matchMedia(query);
+    media.addEventListener('change', notify);
+    return () => media.removeEventListener('change', notify);
+};
+
+export const useNarrowBuilder = () => useSyncExternalStore(subscribe, isNarrow, () => false);

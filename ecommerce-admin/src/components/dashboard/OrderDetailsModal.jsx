@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
+import { SelectionGroups } from '@scaleup/storefront-renderer/presentation/SelectionSummary';
 import {
     X, MapPin, User, Package, Calendar,
     CreditCard, FileText, Truck, Tag, Receipt, CheckCircle,
@@ -6,6 +7,8 @@ import {
 } from 'lucide-react';
 import API from '../../api/api.js';
 import { shipmentControls, shipmentReviewNotice } from '../../utils/shipmentControls';
+
+const DesignFiles = lazy(() => import('./DesignFiles.jsx'));
 
 const formatMoney = (value) => `৳ ${Number(value || 0).toLocaleString('en-BD')}`;
 const formatDateTime = (value) => (
@@ -276,6 +279,11 @@ const OrderDetailsModal = ({ order, onClose, onCancelOrder, cancelling }) => {
                             </form>
                         </details>
                     )}
+
+                    <SelectionGroups items={order.items} merchant renderDesign={item =>
+                        <Suspense fallback={<p role="status">Loading design files…</p>}>
+                            <DesignFiles orderId={order._id} item={item}/>
+                        </Suspense>}/>
 
                     {/* Order Items & Financials Layout */}
                     <div className="bg-white border border-gray-100 rounded-2xl shadow-sm overflow-hidden">

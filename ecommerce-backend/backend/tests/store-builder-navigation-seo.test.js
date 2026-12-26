@@ -34,12 +34,14 @@ test('store builder shell separates navigation, preview, inspector, issues, and 
     const header = readRepo('ecommerce-admin/src/pages/dashboard/StoreBuilder/StoreBuilderHeader.jsx');
     const drawer = readRepo('ecommerce-admin/src/pages/dashboard/StoreBuilder/shell/BuilderDrawer.jsx');
     const inspector = readRepo('ecommerce-admin/src/pages/dashboard/StoreBuilder/StoreBuilderEditorPanel.jsx');
+    const dock = readRepo('ecommerce-admin/src/pages/dashboard/StoreBuilder/shell/BuilderDock.jsx');
+    const canvas = readRepo('ecommerce-admin/src/pages/dashboard/StoreBuilder/StoreBuilderPreviewPanel.jsx');
 
     assert.match(page, /StoreBuilderShell/);
-    assert.match(sidebar, /Store layout/);
+    assert.match(sidebar, /Store structure and theme settings/);
     assert.match(sidebar, /Brand & design/);
     assert.match(sidebar, /Store experience/);
-    assert.match(sidebar, /More tools/);
+    assert.match(header, /aria-label="More Store Builder actions"/);
     assert.doesNotMatch(sidebar, /Theme settings/);
     assert.match(sidebar, /getSectionSelectionId/);
     assert.match(sidebar, /Move section up/);
@@ -47,12 +49,13 @@ test('store builder shell separates navigation, preview, inspector, issues, and 
     assert.match(page, /onSelectElement=\{selectEditorTarget\}|selectEditorTarget=\{selectEditorTarget\}/);
     assert.match(header, /Issues \{validationCount \|\| 0\}/);
     assert.match(header, /Version history/);
-    assert.match(header, /\['structure', 'Store'\]/);
-    assert.match(header, /\['preview', 'Preview'\]/);
-    assert.match(header, /\['edit', 'Settings'\]/);
-    assert.match(inspector, /2xl:static/);
-    assert.match(inspector, /xl:top-16/);
-    assert.doesNotMatch(inspector, /xl:inset-y-0/);
+    for (const [workspace, panel] of Object.entries({structure: sidebar, preview: canvas, edit: inspector})) {
+        const id = 'builder-workspace-' + workspace;
+        assert.ok(dock.includes('aria-controls="' + id + '"'));
+        assert.ok(panel.includes('id="' + id + '"'));
+        assert.ok(dock.includes("onWorkspaceChange('" + workspace + "')"));
+    }
+    assert.match(inspector, /aria-label="Storefront settings inspector"/);
     assert.match(drawer, /aria-modal="true"/);
     assert.match(drawer, /event\.key === 'Escape'/);
     assert.match(drawer, /returnFocusRef\.current/);
@@ -107,14 +110,16 @@ test('store builder polish keeps editing contextual and preview controls focused
     assert.match(frame, /zoom === 'fit'/);
     assert.match(preview, /data-preview-device=\{device\}/);
     assert.match(frame, /data-preview-viewport/);
-    assert.match(page, /xl:pr-\[396px\] 2xl:pr-4/);
+    assert.match(page, /data-inspector=/);
+    assert.match(page, /data-shopper=/);
     assert.match(storefrontHero, /previewHeight/);
     assert.match(storefrontHero, /HeroButtons/);
     assert.doesNotMatch(colorEditor, /sm:grid-cols-2/);
     assert.match(page, /setMainBrandColor[\s\S]*buildBrandColorSet\(value\)/);
     assert.match(heroEditor, /selectedSlideId/);
     assert.match(heroEditor, /Advanced image positioning/);
-    assert.match(sectionsEditor, /Section library/);
+    assert.match(sectionsEditor, /aria-label="Close section library"/);
+    assert.match(sectionsEditor, /onClick=\{onSavedSections\}/);
     assert.match(sectionsEditor, /getSectionIndexFromSelection/);
     assert.doesNotMatch(page, /builderNavigationMode/);
 });

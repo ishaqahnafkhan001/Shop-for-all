@@ -24,7 +24,9 @@ const releases = [
     ['007-private-assets', require('./007-private-assets.json'), '441a9563eb6ded63b1806c78c0ea8af506239401ce8eab63150cf8bd78140909'],
     ['008-capacity', require('./008-capacity.json'), '7d9ceaf8b161bd23ed4e936d0a297704a622fae9958fb86b036f3e5c533603e3'],
     ['009-commerce', require('./009-commerce.json'), 'd00213a9ad94b3df7b9fd4ef30592977e4a9bc02ea399418393dda5be123c66e'],
-    ['010-checkout-fences', require('./010-checkout-fences.json'), 'a9ffe58a4119115e297d99d32fc44ec29c62c5cecc2d2d8abd2610fad50e3cb1']
+    ['010-checkout-fences', require('./010-checkout-fences.json'), 'a9ffe58a4119115e297d99d32fc44ec29c62c5cecc2d2d8abd2610fad50e3cb1'],
+    ['011-store-builder-assets', require('./011-store-builder-assets.json'), '700c02aeaf928d2c744fc76bb407a3ac70acfdfe8d54934363dff144189110e8'],
+    ['012-storefront-journeys', require('./012-storefront-journeys.json'), '49394057a1421a110d6b1adcc780dfa137f98f832569a1abcce247dd6f9663df']
 ];
 
 function compile(entries) {

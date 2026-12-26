@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
 import {
@@ -12,15 +12,21 @@ import {
     X
 } from 'lucide-react';
 import API from '../../api/api';
+import { useAuth } from '../../context/AuthContext.jsx';
+import { hasPlatformPermission } from '../../utils/platformAccess.js';
 import { EmptyState, PaginationControls, ReasonModal, SectionCard, StatusBadge } from './SuperAdminComponents.jsx';
+import usePlatformQuery from './usePlatformQuery.js';
 
 const statuses = [
     'all',
+    'draft',
     'pending_analysis',
     'analyzing',
+    'analysis_completed',
     'pending_super_admin_review',
     'approved',
     'rejected',
+    'expired',
     'revoked'
 ];
 
@@ -99,7 +105,7 @@ const DetailModal = ({ application, onClose, onApprove, onReject, onRevoke, onRe
                             {shop.subdomain || 'No subdomain'} · requested {formatDate(application.createdAt)}
                         </p>
                     </div>
-                    <button onClick={onClose} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="Close badge detail">
+                    <button disabled={actionLoading} onClick={onClose} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="Close badge detail">
                         <X className="h-5 w-5" />
                     </button>
                 </div>
@@ -115,7 +121,7 @@ const DetailModal = ({ application, onClose, onApprove, onReject, onRevoke, onRe
                         <Metric label="Average rating" value={ratingDisplay.format(snapshot.averageRating || 0)} />
                         <Metric label="Review count" value={snapshot.reviewCount || 0} />
                         <Metric label="Abuse reports" value={snapshot.unresolvedAbuseReports || 0} />
-                        <Metric label="Refund rate" value={rateDisplay.format(snapshot.refundRate || 0)} />
+                        <Metric label="Refund rate" value={snapshot.refundRate == null ? 'Unavailable' : rateDisplay.format(snapshot.refundRate)} />
                     </div>
 
                     <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -195,48 +201,31 @@ const DetailModal = ({ application, onClose, onApprove, onReject, onRevoke, onRe
 };
 
 const SuperAdminBadges = () => {
-    const [items, setItems] = useState([]);
-    const [overview, setOverview] = useState({ total: 0, ready: 0, approved: 0, rejected: 0 });
+    const { user } = useAuth();
     const [selected, setSelected] = useState(null);
     const [filters, setFilters] = useState({ page: 1, status: 'all', recommendation: 'all' });
-    const [pagination, setPagination] = useState({ page: 1, limit: 20, total: 0, pages: 1 });
-    const [loading, setLoading] = useState(true);
+    const params = useMemo(() => ({
+        page: filters.page, limit: 20,
+        status: filters.status === 'all' ? undefined : filters.status,
+        recommendation: filters.recommendation === 'all' ? undefined : filters.recommendation
+    }), [filters]);
+    const { loading, response, refresh } = usePlatformQuery('/super-admin/badges', params);
+    const overview = response?.summary;
+    const [opening, setOpening] = useState(null);
     const [actionLoading, setActionLoading] = useState(false);
     const [reasonModal, setReasonModal] = useState(null);
     const [reason, setReason] = useState('');
 
-    const load = useCallback(async () => {
-        setLoading(true);
-        try {
-            const { data } = await API.get('/super-admin/badges', {
-                params: {
-                    page: filters.page,
-                    limit: 20,
-                    status: filters.status === 'all' ? undefined : filters.status,
-                    recommendation: filters.recommendation === 'all' ? undefined : filters.recommendation
-                }
-            });
-            setItems(data.data || []);
-            setOverview(data.summary || { total: 0, ready: 0, approved: 0, rejected: 0 });
-            setPagination(data.pagination || { page: 1, limit: 20, total: 0, pages: 1 });
-        } catch (err) {
-            toast.error(err.response?.data?.error || 'Failed to load badge applications');
-        } finally {
-            setLoading(false);
-        }
-    }, [filters]);
-
-    useEffect(() => {
-        const timer = window.setTimeout(load, 0);
-        return () => window.clearTimeout(timer);
-    }, [load]);
-
     const openDetail = async (item) => {
+        setOpening(item.id);
         try {
             const { data } = await API.get(`/super-admin/badges/${item.id}`);
-            setSelected(data.data || item);
+            if (data.data?.id !== item.id) throw new Error('Unexpected badge application');
+            setSelected(data.data);
         } catch (err) {
             toast.error(err.response?.data?.error || 'Failed to load badge detail');
+        } finally {
+            setOpening(null);
         }
     };
 
@@ -248,7 +237,7 @@ const SuperAdminBadges = () => {
             setSelected(null);
             setReasonModal(null);
             setReason('');
-            await load();
+            refresh();
         } catch (err) {
             toast.error(err.response?.data?.error || 'Action failed');
         } finally {
@@ -305,17 +294,24 @@ const SuperAdminBadges = () => {
                         Review store quality analysis before approving or revoking public trust badges. Paid plans never approve badges automatically.
                     </p>
                 </div>
-                <Link to="/super-admin" className="inline-flex items-center gap-2 text-sm font-bold text-indigo-700 hover:text-indigo-900">
-                    Back to overview <ArrowRight className="h-4 w-4" />
-                </Link>
+                <div className="flex gap-4">
+                    {hasPlatformPermission(user, 'platform.overview.read') && (
+                        <Link to="/super-admin" className="inline-flex items-center gap-2 text-sm font-bold text-indigo-700 hover:text-indigo-900">
+                            Back to overview <ArrowRight className="h-4 w-4" />
+                        </Link>
+                    )}
+                    <button type="button" onClick={refresh} disabled={loading || !!opening} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-bold">
+                        <RefreshCcw className="h-4 w-4" /> Refresh
+                    </button>
+                </div>
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                <Metric label="Loaded applications" value={overview.total} />
+            {overview && <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <Metric label="Total applications" value={overview.total} />
                 <Metric label="Ready for review" value={overview.ready} />
                 <Metric label="Approved" value={overview.approved} />
                 <Metric label="Rejected" value={overview.rejected} />
-            </div>
+            </div>}
 
             <SectionCard
                 title="Badge application queue"
@@ -325,6 +321,8 @@ const SuperAdminBadges = () => {
                         <label className="relative block">
                             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                             <select
+                                aria-label="Badge status"
+                                disabled={!!opening}
                                 value={filters.status}
                                 onChange={event => setFilters(prev => ({ ...prev, page: 1, status: event.target.value }))}
                                 className="h-10 rounded-xl border border-slate-200 bg-white pl-9 pr-8 text-sm font-semibold text-slate-700 outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100"
@@ -333,6 +331,8 @@ const SuperAdminBadges = () => {
                             </select>
                         </label>
                         <select
+                            aria-label="Badge recommendation"
+                            disabled={!!opening}
                             value={filters.recommendation}
                             onChange={event => setFilters(prev => ({ ...prev, page: 1, recommendation: event.target.value }))}
                             className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100"
@@ -347,7 +347,9 @@ const SuperAdminBadges = () => {
                         <RefreshCcw className="h-4 w-4 animate-spin" />
                         Loading badge applications...
                     </div>
-                ) : items.length === 0 ? (
+                ) : !response ? (
+                    <p role="alert" className="p-5 text-sm text-rose-700">Badge applications could not be loaded. Refresh to try again.</p>
+                ) : response.data.length === 0 ? (
                     <EmptyState message="No badge applications match these filters." />
                 ) : (
                     <div className="overflow-x-auto">
@@ -363,7 +365,7 @@ const SuperAdminBadges = () => {
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100 bg-white">
-                                {items.map(item => {
+                                {response.data.map(item => {
                                     const snapshot = item.eligibilitySnapshot || {};
                                     return (
                                         <tr key={item.id} className="hover:bg-slate-50">
@@ -386,10 +388,11 @@ const SuperAdminBadges = () => {
                                             <td className="px-5 py-4 text-right">
                                                 <button
                                                     onClick={() => openDetail(item)}
+                                                    disabled={!!opening}
                                                     className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-xs font-black text-slate-700 hover:bg-slate-50"
                                                 >
                                                     <Eye className="h-4 w-4" />
-                                                    Review
+                                                    {opening === item.id ? 'Opening…' : 'Review'}
                                                 </button>
                                             </td>
                                         </tr>
@@ -400,7 +403,7 @@ const SuperAdminBadges = () => {
                     </div>
                 )}
                 <PaginationControls
-                    pagination={pagination}
+                    pagination={response?.pagination}
                     onPageChange={page => setFilters(prev => ({ ...prev, page }))}
                 />
             </SectionCard>
@@ -416,7 +419,7 @@ const SuperAdminBadges = () => {
             </div>
 
             <DetailModal
-                application={selected}
+                application={reasonModal ? null : selected}
                 onClose={() => setSelected(null)}
                 onApprove={() => openReasonAction('approve')}
                 onReject={() => openReasonAction('reject')}

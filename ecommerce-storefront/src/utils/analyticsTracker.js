@@ -26,8 +26,12 @@ const getSessionId = () => {
 
 export const getAnalyticsSessionId = getSessionId;
 
+// Storage may be read-only or unavailable. Dismiss the prompt for this tab
+// in either case, but never enable tracking without a persisted opt-in.
+let dismissedWithoutStorage = false;
 export const getAnalyticsConsent = () => {
     if (typeof window === 'undefined') return 'unknown';
+    if (dismissedWithoutStorage) return 'declined';
     try {
         return window.localStorage.getItem(ANALYTICS_CONSENT_KEY) || 'unknown';
     } catch {
@@ -42,10 +46,11 @@ export const setAnalyticsConsent = (value) => {
             ANALYTICS_CONSENT_KEY,
             value === 'accepted' ? 'accepted' : 'declined'
         );
-        window.dispatchEvent(new CustomEvent('scaleup-analytics-consent-changed'));
+        dismissedWithoutStorage = false;
     } catch {
-        // Consent storage must never block storefront usage.
+        dismissedWithoutStorage = true;
     }
+    window.dispatchEvent(new CustomEvent('scaleup-analytics-consent-changed'));
 };
 
 export const canTrackAnalytics = () => getAnalyticsConsent() === 'accepted';

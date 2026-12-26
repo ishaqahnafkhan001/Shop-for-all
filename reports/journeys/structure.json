@@ -1,0 +1,178 @@
+[
+  {
+    "file": "modern-general-structure.jpg",
+    "theme": "modern-general",
+    "width": 1440,
+    "view": "structure",
+    "route": "/",
+    "state": "Grayscale with merchant branding hidden",
+    "imageWidth": 1440,
+    "imageHeight": 900,
+    "sha256": "6929aba610c1923aecff3ca686790927f283ecd61188f8a51c3d7402113890f1"
+  },
+  {
+    "file": "minimal-general-structure.jpg",
+    "theme": "minimal-general",
+    "width": 1440,
+    "view": "structure",
+    "route": "/",
+    "state": "Grayscale with merchant branding hidden",
+    "imageWidth": 1440,
+    "imageHeight": 900,
+    "sha256": "554c8d016c21aa28fdb2777f320866d9e80d1b20aee10084ddd214e056b0cd7b"
+  },
+  {
+    "file": "editorial-fashion-structure.jpg",
+    "theme": "editorial-fashion",
+    "width": 1440,
+    "view": "structure",
+    "route": "/",
+    "state": "Grayscale with merchant branding hidden",
+    "imageWidth": 1440,
+    "imageHeight": 900,
+    "sha256": "3e93e41b4af365af31c0081e362349c971f1d0a2365c105d07377e128cce71c6"
+  },
+  {
+    "file": "soft-beauty-structure.jpg",
+    "theme": "soft-beauty",
+    "width": 1440,
+    "view": "structure",
+    "route": "/",
+    "state": "Grayscale with merchant branding hidden",
+    "imageWidth": 1440,
+    "imageHeight": 900,
+    "sha256": "99271d073768fdf60b89cb37238c40b6198a63cc012ce0b8e7a6394a80a76cb5"
+  },
+  {
+    "file": "modern-electronics-structure.jpg",
+    "theme": "modern-electronics",
+    "width": 1440,
+    "view": "structure",
+    "route": "/",
+    "state": "Grayscale with merchant branding hidden",
+    "imageWidth": 1440,
+    "imageHeight": 900,
+    "sha256": "4b47ee28d2fdec09fb7ac39de102d82be4264fe86a1c3839c3547bd8683b0c4b"
+  },
+  {
+    "file": "fresh-grocery-structure.jpg",
+    "theme": "fresh-grocery",
+    "width": 1440,
+    "view": "structure",
+    "route": "/",
+    "state": "Grayscale with merchant branding hidden",
+    "imageWidth": 1440,
+    "imageHeight": 900,
+    "sha256": "11b7d277acaf58ec2e5631bcf1fa6d615e591cf598a65ed2304d7c0259a1a190"
+  },
+  {
+    "file": "forma-structure.jpg",
+    "theme": "forma",
+    "width": 1440,
+    "view": "structure",
+    "route": "/",
+    "state": "Grayscale with merchant branding hidden",
+    "imageWidth": 1440,
+    "imageHeight": 900,
+    "sha256": "e366d63e7e23b38e78a2955e870309811cbdff1706f68144b6f05b3157e0f3f4"
+  },
+  {
+    "file": "chapter-structure.jpg",
+    "theme": "chapter",
+    "width": 1440,
+    "view": "structure",
+    "route": "/",
+    "state": "Grayscale with merchant branding hidden",
+    "imageWidth": 1440,
+    "imageHeight": 900,
+    "sha256": "e42c920e8fc40b24e6b9526cf3f33cf618fa95b96dbbca9688593b657fa67fb3"
+  },
+  {
+    "file": "boxly-structure.jpg",
+    "theme": "boxly",
+    "width": 1440,
+    "view": "structure",
+    "route": "/",
+    "state": "Grayscale with merchant branding hidden",
+    "imageWidth": 1440,
+    "imageHeight": 900,
+    "sha256": "b4680aff86f8630d6538b24ed13588d88cfc418f6c34b828968d661bfb71f821"
+  },
+  {
+    "file": "pitstop-structure.jpg",
+    "theme": "pitstop",
+    "width": 1440,
+    "view": "structure",
+    "route": "/",
+    "state": "Grayscale with merchant branding hidden",
+    "imageWidth": 1440,
+    "imageHeight": 900,
+    "sha256": "43a99f80f1b720477a3ffdc0a2289a25c5ed45d42b661eda83dbce47015325d5"
+  },
+  {
+    "file": "jora-structure.jpg",
+    "theme": "jora",
+    "width": 1440,
+    "view": "structure",
+    "route": "/",
+    "state": "Grayscale with merchant branding hidden",
+    "imageWidth": 1440,
+    "imageHeight": 900,
+    "sha256": "d37910e07695856cec6789f490a26c2f461653ca4cd6a75beb5b8ed889b2ef65"
+  },
+  {
+    "file": "express-market-structure.jpg",
+    "theme": "express-market",
+    "width": 1440,
+    "view": "structure",
+    "route": "/",
+    "state": "Grayscale with merchant branding hidden",
+    "imageWidth": 1440,
+    "imageHeight": 900,
+    "sha256": "1709dbc15bea74112235a3b12f4160a6669c06332b2f5730676db02597f6c067"
+  },
+  {
+    "file": "nordic-living-structure.jpg",
+    "theme": "nordic-living",
+    "width": 1440,
+    "view": "structure",
+    "route": "/",
+    "state": "Grayscale with merchant branding hidden",
+    "imageWidth": 1440,
+    "imageHeight": 900,
+    "sha256": "69835ae5c5b5704deef3b779960332da02117cb88ac63e8c581727e3c6ed4749"
+  },
+  {
+    "file": "brutalist-streetwear-structure.jpg",
+    "theme": "brutalist-streetwear",
+    "width": 1440,
+    "view": "structure",
+    "route": "/",
+    "state": "Grayscale with merchant branding hidden",
+    "imageWidth": 1440,
+    "imageHeight": 900,
+    "sha256": "d9eb1624a099cfec26ed389c6b47ae1a5d3f2aa600c5c265d8e1402303200439"
+  },
+  {
+    "file": "neon-gaming-structure.jpg",
+    "theme": "neon-gaming",
+    "width": 1440,
+    "view": "structure",
+    "route": "/",
+    "state": "Grayscale with merchant branding hidden",
+    "imageWidth": 1440,
+    "imageHeight": 900,
+    "sha256": "462b8d15ec84fbadcf419c158f29d072f92a5612263694fa33e3abb1a4409c47"
+  },
+  {
+    "file": "single-product-structure.jpg",
+    "theme": "single-product",
+    "width": 1440,
+    "view": "structure",
+    "route": "/",
+    "state": "Grayscale with merchant branding hidden",
+    "imageWidth": 1440,
+    "imageHeight": 900,
+    "sha256": "deb98656d599a3ea56336063d973f5b128fe65777f6b48be791bbd474a4b83ad"
+  }
+]

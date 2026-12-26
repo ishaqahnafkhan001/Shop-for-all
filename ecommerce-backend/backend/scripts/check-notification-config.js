@@ -1,15 +1,14 @@
 'use strict';
 
+const { adminEmailConfiguration, registrationAlertRecipientConfigured, resendWebhookKeys } = require('../services/mail/adminEmailConfiguration');
+
 function notificationConfiguration() {
     const production = process.env.NODE_ENV === 'production';
-    const issues = [];
+    const { provider, issues } = adminEmailConfiguration();
     const warnings = [];
-    const provider = String(process.env.EMAIL_PROVIDER || 'smtp').toLowerCase();
-    if (!['resend', 'smtp'].includes(provider)) issues.push('EMAIL_PROVIDER must be resend or smtp');
     const required = (key) => { if (!process.env[key]) issues.push(`${key} is missing`); };
 
     if (provider === 'resend') {
-        required('RESEND_API_KEY');
         const welcomeSender = process.env.EMAIL_USER || process.env.RESEND_FROM || process.env.ADMIN_EMAIL_USER;
         if (!welcomeSender) issues.push('Welcome email sender address is missing');
         else if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(welcomeSender)) {
@@ -17,16 +16,16 @@ function notificationConfiguration() {
         }
         if (!process.env.RESEND_WEBHOOK_SECRET) {
             (production ? issues : warnings).push('RESEND_WEBHOOK_SECRET is missing; signed webhook tracking is unavailable');
-        } else if (!process.env.RESEND_WEBHOOK_SECRET.startsWith('whsec_') ||
-            Buffer.from(process.env.RESEND_WEBHOOK_SECRET.slice(6), 'base64').length < 16) {
-            issues.push('RESEND_WEBHOOK_SECRET must be the Resend webhook signing secret');
+        } else if (!resendWebhookKeys()) {
+            issues.push('Check RESEND_WEBHOOK_SECRET and any RESEND_WEBHOOK_PREVIOUS_SECRET for valid Resend signing secrets');
         }
-    } else {
-        required('ADMIN_EMAIL_USER');
-        required('ADMIN_EMAIL_PASS');
+    } else if (provider === 'smtp') {
         warnings.push('SMTP has no provider idempotency; interrupted submissions require manual reconciliation');
     }
 
+    if (!registrationAlertRecipientConfigured()) {
+        (production ? issues : warnings).push('Set a registration recipient in SUPER_ADMIN_EMAIL or PLATFORM_OWNER_EMAIL');
+    }
     required('PUBLIC_API_URL');
     if (production) {
         required('ADMIN_APP_URL');
@@ -72,7 +71,7 @@ if (require.main === module) {
     const { issues, warnings, provider, production } = notificationConfiguration();
     for (const issue of issues) console.error(`ERROR: ${issue}`);
     for (const warning of warnings) console.warn(`WARN: ${warning}`);
-    console.log(`Notification configuration: ${issues.length ? 'incomplete' : 'ready'} (${['smtp','resend'].includes(provider) ? provider : 'invalid'}, ${production ? 'production' : 'non-production'})`);
+    console.log(`Notification configuration: ${issues.length ? 'incomplete' : 'required settings present'} (${provider}, ${production ? 'production' : 'non-production'}). Delivery was not tested.`);
     process.exitCode = issues.length ? 1 : 0;
 }
 module.exports = { notificationConfiguration };

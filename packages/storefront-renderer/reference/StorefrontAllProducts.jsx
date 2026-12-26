@@ -209,8 +209,8 @@ export function StorefrontAllProducts({
                         <div className={`${catalogSectionWidthClass} min-w-0`}>
                         <div className={allProductsHeaderClass}>
                             <div>
-                                <h2 tabIndex={-1} className="scroll-mt-32 text-2xl font-black tracking-tight sm:text-3xl" style={{ ...headingStyle, color: "var(--sf-all-products-title)" }}>{allProducts.title || "All Products"}</h2>
-                                <p className="mt-1 text-xs font-semibold sm:text-sm" style={{ color: "var(--sf-all-products-subtitle)" }}>{allProducts.subtitle || "Browse this shop's latest catalog"}</p>
+                                <h2 tabIndex={-1} className="scroll-mt-32 text-2xl font-black tracking-tight sm:text-3xl" style={{ ...headingStyle, color: "var(--sf-all-products-title)" }}>{editor?.catalogText?.(allProducts, "title") || allProducts.title || "All Products"}</h2>
+                                <p className="mt-1 text-xs font-semibold sm:text-sm" style={{ color: "var(--sf-all-products-subtitle)" }}>{editor?.catalogText?.(allProducts, "subtitle") || allProducts.subtitle || "Browse this shop's latest catalog"}</p>
                             </div>
                             <div className={catalogControlsClass}>
                                 <label className={catalogSearchClass}>

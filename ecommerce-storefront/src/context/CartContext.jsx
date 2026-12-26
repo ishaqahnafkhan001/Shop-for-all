@@ -1,6 +1,8 @@
 "use client";
-import React, { createContext, useContext, useState, useEffect, useMemo } from 'react';
+import React, { createContext, useContext, useState, useEffect, useMemo, useRef } from 'react';
 import { toast } from 'react-hot-toast';
+import { validateEdit, withoutCartEntry } from './selectionCart.mjs';
+import API from '@/api/api';
 import { getCartSubtotal } from '@scaleup/storefront-renderer/product-data';
 
 const CartContext = createContext();
@@ -12,6 +14,13 @@ export const CartProvider = ({ children, subdomain }) => {
     const [cartState, setCartState] = useState({ key: storageKey, items: [] });
     const [loadedKey, setLoadedKey] = useState("");
     const cartItems = useMemo(() => cartState.key === storageKey ? cartState.items : [], [cartState, storageKey]);
+    const latest = useRef(null);
+    const checking = useRef(false);
+    useEffect(() => {
+        latest.current = cartItems;
+        return () => { latest.current = null; };
+    }, [cartItems]);
+
     const setCartItems = next => setCartState(previous => ({
         key: storageKey,
         items: typeof next === 'function' ? next(previous.key === storageKey ? previous.items : []) : next,
@@ -85,9 +94,36 @@ export const CartProvider = ({ children, subdomain }) => {
         });
     };
 
+    // Validate the complete proposed basket, including previously added copies of a
+    // variant. A rejected edit leaves both the saved group and other lines intact.
+    const addSelection = async lines => {
+        if (checking.current || loadedKey !== storageKey) {
+            throw new Error("Please wait for your cart to finish updating.");
+        }
+        checking.current = true;
+        try {
+            const revision = globalThis.crypto?.randomUUID?.() || Date.now().toString(36);
+            const {next, warning} = await validateEdit(API, subdomain, cartItems, lines, revision);
+            if (latest.current !== cartItems) throw new Error("Your cart changed. Check your selection and try again.");
+            try {
+                // If a proof no longer fits, retain the old cart and the editable draft.
+                localStorage.setItem(storageKey, JSON.stringify(next));
+            } catch {
+                throw new Error("Could not save your cart on this device. Check browser storage and try again.");
+            }
+            setCartItems(next);
+            if (warning) toast("Saved this edit. Another selection needs review. " + warning);
+            else toast.success("Cart updated");
+            return true;
+        } finally {
+            checking.current = false;
+        }
+    };
+
     const removeFromCart = (cartItemId) => {
-        toast.success("Item removed from cart");
-        setCartItems((prev) => prev.filter((item) => item.cartItemId !== cartItemId && item._id !== cartItemId));
+        const group = cartItems.find(item => item.cartItemId === cartItemId)?.selection;
+        toast.success(group ? "Selection removed from cart" : "Item removed from cart");
+        setCartItems(prev => withoutCartEntry(prev, cartItemId));
     };
 
     const updateQuantity = (cartItemId, newQuantity) => {
@@ -95,7 +131,8 @@ export const CartProvider = ({ children, subdomain }) => {
 
         setCartItems((prev) =>
             prev.map((item) =>
-                item.cartItemId === cartItemId || item._id === cartItemId ? { ...item, quantity: newQuantity } : item
+                (item.cartItemId === cartItemId || (!item.selection && item._id === cartItemId))
+                    && !['jora', 'boxly'].includes(item.selection?.kind) ? { ...item, quantity: newQuantity } : item
             )
         );
     };
@@ -116,6 +153,7 @@ export const CartProvider = ({ children, subdomain }) => {
             value={{
                 cartItems,
                 addToCart,
+                addSelection,
                 removeFromCart,
                 updateQuantity,
                 clearCart,

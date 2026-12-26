@@ -91,7 +91,7 @@ test('EA-17 FE-09 FE-27 FE-28 FE-29 visual reset, immediate history, two editors
     const left = await open(context, fixture.origin);
     const right = await open(context, fixture.origin);
     for (const page of [left, right]) {
-        await page.getByRole('button', { name: /^Typography/ }).click();
+        await page.getByRole('button', { name: /^Fonts & text/ }).click();
         assert.equal(await heading(page).inputValue(), 'Inter');
     }
     const [newDraft] = await Promise.all([request(right, 'PUT', '/draft'), heading(right).selectOption({ label: 'Arial' })]);

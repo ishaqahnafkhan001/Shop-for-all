@@ -1,4 +1,6 @@
 "use client";
+import { StudioDetails } from '../studio/Details';
+import { isStudio } from '@scaleup/storefront-theme';
 import { ArrowLeft, Minus, Plus, ShoppingCart } from 'lucide-react';
 import { Link } from './Runtime.jsx';
 import ProductImageGallery from './ProductImageGallery.jsx';
@@ -6,9 +8,10 @@ import ProductInfo from './ProductInfo.jsx';
 import VariantSelector from './VariantSelector.jsx';
 import ActionButtons from './ActionButtons.jsx';
 import { ProductInformationTabs } from './ProductExtras.jsx';
-export function ProductDetailsView({ product, currentVariant, displayStock, baseOriginalPrice,
+export function ProductDetailsView(props) {
+    const { product, currentVariant, displayStock, baseOriginalPrice,
     displayDiscount, displayFinalPrice, availableAttributes, selectedAttributes, handleVariantSelect,
-    quantity, setQuantity, handleAddToCart, handleBuyNow, relatedContent, reviewContent, presentationVariant }) {
+    quantity, setQuantity, handleAddToCart, handleBuyNow, relatedContent, reviewContent, presentationVariant } = props;
     const atelier = presentationVariant === 'atelier-editorial';
     const maxQuantity = Math.max(Number(displayStock) || 0, 1);
     const decreaseQuantity = () => setQuantity(prev => Math.max(1, prev - 1));
@@ -18,6 +21,7 @@ export function ProductDetailsView({ product, currentVariant, displayStock, base
         ? [currentVariant.image, ...productImages.filter(image => image !== currentVariant.image)]
         : productImages;
 
+    if (isStudio(presentationVariant)) return <StudioDetails {...props} galleryImages={galleryImages}/>;
     return (
         <div className={atelier ? "sf-page sf-mobile-action-page atelier-product" : "sf-page sf-mobile-action-page"}>
             <div className="sf-shell-wide py-5 sm:py-8 lg:py-10">

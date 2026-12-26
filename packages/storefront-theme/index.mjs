@@ -6,6 +6,7 @@ import * as contractNamespace from './index.cjs';
 const contract = contractNamespace.default || contractNamespace;
 
 export const {
+    STUDIO_IDS, isStudio, studioOptions, studioProductIds,
     getStorefrontPresentationVariant,
     HOMEPAGE_COMPOSITIONS,
     getHomepageComposition,
@@ -31,10 +32,14 @@ export const {
     cloneTheme,
     normalizeTheme,
     mergeThemePatch,
+    HERO_TEXT_LIMITS,
     resolveHeroSlideFields,
+    getSectionDisplayTitles,
     PRODUCT_CARD_STYLE_FIELDS,
     updateProductCardSetting,
     createDefaultSection,
+    AUTOMATIC_PRODUCT_SOURCES,
+    MANUAL_PRODUCT_LIMIT,
     normalizeHomepageSections,
     normalizeThemeColors,
     sanitizeThemePayload,

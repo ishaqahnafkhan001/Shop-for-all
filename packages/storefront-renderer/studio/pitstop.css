@@ -1,0 +1,65 @@
+[data-sf-presentation=pitstop]{
+    --edge:clamp(14px,4vw,72px);
+    & .su-head {background:#191c21;color:white;border-top:5px solid var(--shop);padding-block:8px}
+    & .su-brand {text-transform:uppercase;font-style:italic}
+    & .su-head .su-search {background:#32373f;padding:0 10px;min-width:44px;margin-right:auto}
+    & .ps-intro {display:flex;flex-direction:column;padding:2vw var(--edge) 16px;gap:22px}
+    & .ps-intro[data-above=false] .ps-assembly{order:-1}
+    & .ps-select {display:flex;align-items:center;gap:30px;flex-wrap:wrap}
+    & .ps-select>div {margin-right:auto}
+    & .ps-select h1 {font-size:clamp(32px,4vw,82px);letter-spacing:-.055em;text-transform:uppercase;font-stretch:condensed;font-weight:900}
+    & .ps-intro small,& .ps-row small,& .ps-assembly strong {font:600 13px monospace;letter-spacing:.09em;color:var(--shop)}
+    & .ps-assembly {display:grid;grid-template-columns:minmax(0,1fr) minmax(240px,24%);background:white}
+    & .ps-diagram {position:relative;align-self:center}
+    & .ps-diagram picture img {height:auto}
+    & .ps-diagram button {border-radius:50%;border:2px solid white;width:44px;background:#13181b;color:white;position:absolute;transform:translate(-50%,-50%);font-weight:700}
+    & .ps-assembly nav {display:grid;align-content:start}
+    & .ps-assembly nav:only-child {grid-column:1/-1}
+    & .ps-assembly nav>* {display:flex;align-items:center;gap:12px;min-height:54px;padding:0 18px;border-bottom:var(--line);font-weight:700}
+    & .ps-assembly nav span {margin-left:auto}
+    & .ps-assembly [aria-pressed=true],& .ps-assembly [aria-pressed=true] small{background:var(--shop);color:white}
+    & .ps-garage {display:grid;gap:20px}
+    & .ps-garage input {display:block;margin-top:8px;width:100%}
+    & .ps-garage button {border:var(--line);padding:10px;text-align:left}
+    & .ps-garage>div {display:flex;justify-content:space-between}
+    & .ps-garage [aria-pressed=true],& .ps-refine [aria-pressed=true]{background:#191c21;color:white}
+    & .ps-refine {display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin:0 var(--edge);padding:14px 0;border-block:var(--line)}
+    & .ps-refine button {padding:0 12px;white-space:nowrap}
+    & .ps-refine .ps-reset {border:var(--line);white-space:normal;overflow-wrap:anywhere}
+    & .ps-alert {margin:12px var(--edge)}
+    & .su-controls input {min-width:min(240px,100%)}
+    & .su-grid,& .sf-page div.grid:has(>.ps-row){grid-template-columns:1fr;gap:2px}
+    & .su-tile.ps-row {display:grid;align-items:center;grid-template-columns:3fr 1fr 1fr 1fr;gap:18px;padding:24px;background:white;border-bottom:var(--line);font-size:14px}
+    & .ps-row[data-compact=true] {padding:10px 2vw}
+    & .ps-row>a {display:flex;align-items:center;gap:20px}
+    & .ps-row>a picture {width:105px;flex:none}
+    & .ps-row h3 {font-size:22px;margin:4px 0}
+    & [data-fit="Confirmed fit"]{color:#106341}
+    & [data-fit=Incompatible]{color:var(--shop)}
+    & .su-detail-layout {grid-template-columns:4fr 6fr}
+    & .su-gallery picture {aspect-ratio:4/3}
+    & :is(.su-order,.su-footer) {border-top:5px solid var(--shop);text-transform:uppercase}
+    & .sf-checkout-page .sf-heading {font-style:italic}
+    @media(max-width:850px){
+        & .su-head :is(.su-cart,.su-search) span{display:none}
+        & .su-head .ps-chip {font-size:12px;line-height:1.2;max-width:30%;overflow-wrap:anywhere}
+        & .ps-select {gap:12px;margin-top:16px}
+        & .ps-diagram button {min-height:28px;width:28px;font-size:13px;border-width:1px}
+        & .ps-diagram button::after {content:'';position:absolute;inset:-5px}
+        & .ps-diagram {margin-block:6px}
+        & .su-head .su-brand{font-size:18px}
+        & .su-head .su-menu {width:34px}
+        & .su-head .su-search {padding:0 5px;min-width:36px}
+        & .su-controls input{font-size:16px}
+        & .ps-select>div {width:100%}
+        & .ps-assembly,& .su-detail-layout {grid-template-columns:1fr}
+        & .ps-assembly nav {grid-template-columns:1fr 1fr}
+        & .ps-assembly nav>* {font-size:14px;padding:6px;gap:5px;text-align:left}
+        & .ps-assembly nav strong {grid-column:1/-1}
+        & .su-tile.ps-row {grid-template-columns:1fr 1fr;gap:10px;padding:15px}
+        & .ps-row>a,& .ps-row>div:last-child {grid-column:1/-1}
+        & .ps-row .su-buy {width:100%}
+        & .ps-refine button {font-size:13px;padding:0 8px}
+        & dialog:has(.ps-garage){height:100dvh;max-height:100dvh}
+    }
+}

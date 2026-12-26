@@ -44,11 +44,12 @@ test.before(async () => {
     } finally { await bundle.close(); }
 });
 
-test('Gallery cards render all nine real compositions with merchant hero content and catalog', () => {
+test('Gallery cards render all sixteen real compositions with merchant hero content and catalog', () => {
     const html = render(React.createElement(ui.Gallery, { open: true, currentTheme, planAccess: full, products: [product], categories: ['Merchant category'], reviews: [], shopName: 'Merchant shop' }));
-    assert.equal((html.match(/data-homepage-composition=/g) || []).length, 9);
-    assert.equal((html.match(/>Merchant hero<\/h1>/g) || []).length, 9);
-    for (const composition of ['standard', 'discovery', 'editorial', 'boutique']) assert.match(html, new RegExp(`data-homepage-composition="${composition}"`));
+    assert.equal((html.match(/data-homepage-composition=/g) || []).length, 16);
+    assert.equal((html.match(/>Merchant hero<\/h1>/g) || []).length, 16);
+    for (const composition of ['standard', 'discovery', 'editorial', 'jora', 'pitstop', 'boxly', 'chapter', 'forma']) assert.match(html, new RegExp(`data-homepage-composition="${composition}"`));
+    assert.doesNotMatch(html, /Modern Fashion|Luxury Jewellery|Minimal Jewellery|data-homepage-composition="boutique"/);
     assert.match(html, /Merchant product/);
     assert.doesNotMatch(html, /theme-previews\/|data-preview-banner-source/);
 });
@@ -68,6 +69,31 @@ test('all five Builder pages use live presentation for every preset, including e
     const emptyCheckout = render(React.createElement(ui.StorefrontPreviewContent, { theme: {}, previewPage: 'checkout' }));
     assert.match(emptyCheckout, /Add some products first/);
 });
+
+// A removed preset cannot be applied again. Its persisted storefront remains
+// editable and renders all pages without reviving the card in the picker.
+for (const {id,rawPublishedSnapshot} of require('./fixtures/atelier-legacy/contracts.json').filter(row=>
+    ['modern-fashion','luxury-jewellery','minimal-jewellery'].includes(row.id))) {
+    for (const access of ['full','limited']) {
+        test(id+' saved storefront retains all Builder pages on '+access+' access',()=>{
+            const planAccess = {storeBuilderAccess:access};
+            const labels={home:/data-homepage-composition=/,product:/Merchant product/,cart:/Your Cart/,checkout:/Customer Information/,policy:/Refund Policy/};
+            for (const [page,label] of Object.entries(labels)) {
+                const markup=render(React.createElement(ui.StorefrontPreviewContent, {
+                    theme:rawPublishedSnapshot,planAccess,previewPage:page,shopName:'Saved store',
+                    availableProducts:[product],availableCategories:['Merchant category']
+                }));
+                assert.match(markup,label);
+            }
+        });
+    }
+    test(id+' saved merchant can switch to a supported theme without losing hero or footer copy',()=>{
+        const next=resolvePrebuiltTheme({presetId:'jora',currentTheme:rawPublishedSnapshot,planAccess:full});
+        assert.equal(next.preset.id,'jora');
+        assert.equal(next.hero.title,rawPublishedSnapshot.hero.title);
+        assert.equal(next.footer.text,rawPublishedSnapshot.footer.text);
+    });
+}
 
 test('preview product selection includes collections and products beyond the old ten-item truncation', () => {
     const products = Array.from({ length: 12 }, (_, index) => ({ ...product, _id: `product-${index}`, title: `Product ${index}` }));

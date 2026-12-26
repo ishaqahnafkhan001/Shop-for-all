@@ -3,7 +3,8 @@ export function planUpdate(form, initial, registry) {
         throw new Error('Refresh the current plan before editing it.');
     }
     const changes = { slug: form.slug, expectedVersion: form.version };
-    for (const key of ['monthlyPrice', 'yearlyPrice', 'storeBuilderAccess']) {
+    const fields = ['monthlyPrice', 'yearlyPrice', 'storeBuilderAccess'];
+    for (const key of fields) {
         if (form[key] !== initial[key]) changes[key] = form[key];
     }
     changes.limits = Object.fromEntries(Object.entries(form.limits)
@@ -12,5 +13,8 @@ export function planUpdate(form, initial, registry) {
         .filter(({ key, editableCommercially }) => editableCommercially === true &&
             typeof form.features[key] === 'boolean' && form.features[key] !== initial.features?.[key])
         .map(({ key }) => [key, form.features[key]]));
+    // Every accepted save queues reconciliation for all subscribers.
+    if (!Object.keys(changes.limits).length && !Object.keys(changes.features).length &&
+        !fields.some(key => key in changes)) return null;
     return changes;
 }

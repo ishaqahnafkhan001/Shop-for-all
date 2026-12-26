@@ -11,6 +11,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
 import { useStorefrontTheme } from "@/components/storefront/StorefrontThemeProvider";
 import { trackStorefrontEvent } from "@/utils/analyticsTracker";
+import { recentSectionClick } from "@/utils/sectionAttribution";
 
 import {
     CheckoutDetailsColumn,
@@ -91,9 +92,16 @@ export default function CheckoutPage({ params }) {
     const productsDetails = availability.products;
     const [review, setReview] = useState(null);
     const [quoteError, setQuoteError] = useState("");
-    const cartItems = useMemo(() => storedCartItems.map(item => (
-        refreshCartItemPrice(item, productsDetails[item._id])
-    )), [storedCartItems, productsDetails]);
+    const cartItems = useMemo(() => storedCartItems.map((item, i) => {
+        const refreshed = refreshCartItemPrice(item, productsDetails[item._id]);
+        if (!item.selection) return refreshed;
+        const checked = availability.checked?.[i];
+        // A custom line price includes any service fee. Never substitute the
+        // undecorated product price before the server check has completed.
+        return checked ? { ...refreshed, ...checked } : item;
+    }), [storedCartItems, productsDetails, availability.checked]);
+    const changedPrice = cartItems.some((item, i) =>
+        item.selection && getCartItemPrice(item) !== getCartItemPrice(storedCartItems[i]));
     const cartKey = useMemo(() => checkoutCartKey(storedCartItems), [storedCartItems]);
     const pending = recovery?.subdomain === subdomain ? recovery : null;
     useEffect(() => {
@@ -174,6 +182,7 @@ export default function CheckoutPage({ params }) {
             productId: item._id,
             variantId: selectedVariantId,
             quantity: item.quantity,
+            ...(item.selection ? { selection: item.selection } : {}),
         };
     });
 
@@ -278,7 +287,7 @@ export default function CheckoutPage({ params }) {
         if (otpModalOpen) setOtpModalState("placing_order");
 
         try {
-            const result = await requestCheckout(API, subdomain, attempt, checkingStatus);
+            const result = await requestCheckout(API, subdomain, attempt, checkingStatus, recentSectionClick(subdomain));
             const latest = latestCheckout.current;
             if (latest?.subdomain !== subdomain) return;
             setOtpModalOpen(false);
@@ -313,7 +322,8 @@ export default function CheckoutPage({ params }) {
 
             // Record success first. Cleanup and telemetry are independent of
             // the API outcome and cannot send the customer down a retry path.
-            setReceipt({ subdomain, customerId, orderId: result.orderId });
+            setReceipt({ subdomain, customerId, orderId: result.orderId,
+                items: latest.cartKey === attempt.cartKey ? cartItems.filter(item => item.selection) : [] });
             setRecovery(null);
             forgetAttempt(subdomain);
             if (latest.cartKey === attempt.cartKey) {
@@ -374,6 +384,7 @@ export default function CheckoutPage({ params }) {
                         product: item._id,
                         variantId: secureItems[index].variantId,
                         quantity: item.quantity,
+                        ...(item.selection ? { selection: item.selection } : {}),
                         price: getCartItemPrice(item),
                     })),
                     shippingCost,
@@ -385,15 +396,17 @@ export default function CheckoutPage({ params }) {
                 payload, { timeout: 12000 });
             if (!data?.quote?.token || !Number.isSafeInteger(data.quote.totalPaisa)) throw new Error();
             setReview({ key: reviewKey, quote: data.quote, url, payload,
-                changed: data.quote.totalPaisa !== Math.round(totalAmount * 100) });
+                changed: changedPrice || data.quote.totalPaisa !== Math.round(totalAmount * 100) });
         } catch (error) {
             const code = error.response?.data?.code;
+            const affected = cartItems[error.response?.data?.index];
             if (code === 'SHIPPING_REVIEW_REQUIRED') delivery.refresh();
             if (code === 'INVALID_OTP' || code === 'PHONE_OTP_REQUIRED') resetAttempt();
             if (code === 'INVALID_PROMOTION') clearPromotionEstimate();
             setReview(null);
             availability.refresh();
-            setQuoteError(error.response?.data?.error || "Could not refresh prices. Review the cart and try again.");
+            const reason = error.response?.data?.error || "Could not refresh prices. Review the cart and try again.";
+            setQuoteError(affected?.title ? affected.title + ' — ' + reason : reason);
         } finally {
             placingOrderRef.current = false;
             setOtpModalOpen(false);
@@ -460,7 +473,7 @@ export default function CheckoutPage({ params }) {
     };
 
     if (receipt?.subdomain === subdomain && receipt.customerId === customerId) {
-        return <CheckoutSuccessState orderId={receipt.orderId} />;
+        return <CheckoutSuccessState orderId={receipt.orderId} items={receipt.items} />;
     }
 
     if (lookup?.subdomain === subdomain && lookup.customerId === customerId) {
@@ -497,9 +510,9 @@ export default function CheckoutPage({ params }) {
     }
 
     const recoveryLink = (
-        <div className="px-4 py-3 text-center text-sm text-slate-700">
-            Waiting for an order confirmation?{" "}
-            <button type="button" className="font-semibold underline" disabled={loading || authLoading} onClick={findOrder}>
+        <div className="px-4 text-center text-sm text-slate-700 sm:py-3">
+            <span className="hidden sm:inline">Waiting for an order confirmation? </span>
+            <button type="button" className="min-h-11 font-semibold underline sm:min-h-0" disabled={loading || authLoading} onClick={findOrder}>
                 Find a recent order
             </button>
         </div>
@@ -513,13 +526,16 @@ export default function CheckoutPage({ params }) {
     return (
         <>
             {recoveryLink}
+            {changedPrice && <p role="alert" className="mx-auto max-w-3xl bg-amber-50 p-3 text-center text-amber-950">
+                A selection price changed. Review the new breakdown before ordering.
+            </p>}
             {(availability.pending || availability.error || quoteError || loading) && (
                 <div className="mx-auto max-w-3xl rounded-lg bg-amber-50 px-4 py-3 text-center text-sm text-slate-900" role="status">
                     {availability.pending || loading ? 'Checking prices and availability…' : availability.error || quoteError}
                     {availability.error && <button type="button" className="ml-3 font-bold underline" onClick={availability.refresh}>Retry</button>}
                 </div>
             )}
-            <CheckoutPageShell
+            <CheckoutPageShell presentationVariant={presentationVariant} cartItems={cartItems}
                 checkoutBranding={checkoutBranding}
                 onSubmit={handlePlaceOrder}
                 mobileStickyBar={(

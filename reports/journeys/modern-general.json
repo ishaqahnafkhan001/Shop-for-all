@@ -1,0 +1,144 @@
+{
+  "id": "modern-general",
+  "views": [
+    "modern-general-1440-home.jpg",
+    "modern-general-1440-signature.jpg",
+    "modern-general-1440-collection.jpg",
+    "modern-general-1440-product.jpg",
+    "modern-general-1440-cart.jpg",
+    "modern-general-1440-checkout.jpg",
+    "modern-general-1440-builder.jpg",
+    "modern-general-390-home.jpg",
+    "modern-general-390-signature.jpg",
+    "modern-general-390-collection.jpg",
+    "modern-general-390-product.jpg",
+    "modern-general-390-cart.jpg",
+    "modern-general-390-checkout.jpg",
+    "modern-general-390-builder.jpg"
+  ],
+  "checks": [
+    "discovery 1440",
+    "variant and cart persistence 1440",
+    "checkout review 1440",
+    "Builder canvas 1440",
+    "discovery 390",
+    "variant and cart persistence 390",
+    "checkout review 390",
+    "Builder canvas 390"
+  ],
+  "errors": [],
+  "manifest": [
+    {
+      "file": "modern-general-1440-home.jpg",
+      "theme": "modern-general",
+      "width": 1440,
+      "route": "/",
+      "view": "home",
+      "state": "Sound for the road"
+    },
+    {
+      "file": "modern-general-1440-signature.jpg",
+      "theme": "modern-general",
+      "width": 1440,
+      "route": "/",
+      "view": "signature",
+      "state": "Search results for “speaker”"
+    },
+    {
+      "file": "modern-general-1440-collection.jpg",
+      "theme": "modern-general",
+      "width": 1440,
+      "route": "/collections/edit",
+      "view": "collection",
+      "state": "Portable sound"
+    },
+    {
+      "file": "modern-general-1440-product.jpg",
+      "theme": "modern-general",
+      "width": 1440,
+      "route": "/products/item-0",
+      "view": "product",
+      "state": "Loop speaker in poppy · Plus"
+    },
+    {
+      "file": "modern-general-1440-cart.jpg",
+      "theme": "modern-general",
+      "width": 1440,
+      "route": "/cart",
+      "view": "cart",
+      "state": "Loop speaker in poppy · Plus"
+    },
+    {
+      "file": "modern-general-1440-checkout.jpg",
+      "theme": "modern-general",
+      "width": 1440,
+      "route": "/checkout",
+      "view": "checkout",
+      "state": "Dhaka · cash on delivery review"
+    },
+    {
+      "file": "modern-general-1440-builder.jpg",
+      "theme": "modern-general",
+      "width": 1440,
+      "route": "/dashboard/store-builder",
+      "view": "builder",
+      "state": "Store Builder · 1440 px preview"
+    },
+    {
+      "file": "modern-general-390-home.jpg",
+      "theme": "modern-general",
+      "width": 390,
+      "route": "/",
+      "view": "home",
+      "state": "Sound for the road"
+    },
+    {
+      "file": "modern-general-390-signature.jpg",
+      "theme": "modern-general",
+      "width": 390,
+      "route": "/",
+      "view": "signature",
+      "state": "Search results for “speaker”"
+    },
+    {
+      "file": "modern-general-390-collection.jpg",
+      "theme": "modern-general",
+      "width": 390,
+      "route": "/collections/edit",
+      "view": "collection",
+      "state": "Portable sound"
+    },
+    {
+      "file": "modern-general-390-product.jpg",
+      "theme": "modern-general",
+      "width": 390,
+      "route": "/products/item-0",
+      "view": "product",
+      "state": "Loop speaker in poppy · Plus"
+    },
+    {
+      "file": "modern-general-390-cart.jpg",
+      "theme": "modern-general",
+      "width": 390,
+      "route": "/cart",
+      "view": "cart",
+      "state": "Loop speaker in poppy · Plus"
+    },
+    {
+      "file": "modern-general-390-checkout.jpg",
+      "theme": "modern-general",
+      "width": 390,
+      "route": "/checkout",
+      "view": "checkout",
+      "state": "Dhaka · cash on delivery review"
+    },
+    {
+      "file": "modern-general-390-builder.jpg",
+      "theme": "modern-general",
+      "width": 390,
+      "route": "/dashboard/store-builder",
+      "view": "builder",
+      "state": "Store Builder · 390 px preview"
+    }
+  ]
+}

@@ -1,14 +1,19 @@
 import { downloadPrivateEvidence } from '../../api/privateEvidence';
-import { useCallback, useEffect, useState } from 'react';
+import { useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
 import { BadgeCheck, Clock, Eye, Search, ShieldAlert, X } from 'lucide-react';
 import API from '../../api/api';
+import { useAuth } from '../../context/AuthContext.jsx';
+import usePlatformQuery from './usePlatformQuery.js';
+import { hasPlatformPermission } from '../../utils/platformAccess.js';
 import { PaginationControls } from './SuperAdminComponents.jsx';
 
 const statusTone = {
     approved: 'bg-emerald-50 text-emerald-700 ring-emerald-100',
     pending: 'bg-amber-50 text-amber-700 ring-amber-100',
     rejected: 'bg-rose-50 text-rose-700 ring-rose-100',
+    expired: 'bg-rose-50 text-rose-700 ring-rose-100',
     suspended: 'bg-rose-50 text-rose-700 ring-rose-100',
     not_submitted: 'bg-slate-100 text-slate-600 ring-slate-200'
 };
@@ -39,7 +44,11 @@ const DocumentAccess = ({ label, document, onOpen }) => (
 );
 
 const DetailModal = ({ item, onClose, onApprove, onReject, onOpenDocument, rejectReason, setRejectReason, actionLoading }) => {
+    const { user } = useAuth();
     if (!item) return null;
+    const canReview = hasPlatformPermission(user, 'compliance.verification.review');
+    const canApprove = canReview && ['pending', 'rejected'].includes(item.status);
+    const canReject = canReview && ['pending', 'approved'].includes(item.status);
 
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm">
@@ -111,7 +120,7 @@ const DetailModal = ({ item, onClose, onApprove, onReject, onOpenDocument, rejec
                         </div>
                     )}
 
-                    <div className="grid gap-4 md:grid-cols-2">
+                    {hasPlatformPermission(user, 'compliance.documents.view') && <div className="grid gap-4 md:grid-cols-2">
                         <DocumentAccess
                             label="NID front"
                             document={item.documents?.front}
@@ -122,9 +131,9 @@ const DetailModal = ({ item, onClose, onApprove, onReject, onOpenDocument, rejec
                             document={item.documents?.back}
                             onOpen={() => onOpenDocument(item, 'back')}
                         />
-                    </div>
+                    </div>}
 
-                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                    {canReject && <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
                         <label className="text-sm font-bold text-slate-950" htmlFor="rejectionReason">Reject reason</label>
                         <textarea
                             id="rejectionReason"
@@ -134,24 +143,24 @@ const DetailModal = ({ item, onClose, onApprove, onReject, onOpenDocument, rejec
                             className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100"
                             placeholder="Explain what the vendor must fix before resubmitting."
                         />
-                    </div>
+                    </div>}
 
-                    <div className="flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:justify-end">
-                        <button
+                    {(canApprove || canReject) && <div className="flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:justify-end">
+                        {canReject && <button
                             onClick={onReject}
                             disabled={actionLoading}
                             className="rounded-xl border border-rose-200 bg-white px-4 py-2.5 text-sm font-bold text-rose-700 transition hover:bg-rose-50 disabled:opacity-50"
                         >
                             Reject
-                        </button>
-                        <button
+                        </button>}
+                        {canApprove && <button
                             onClick={onApprove}
                             disabled={actionLoading}
                             className="rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-emerald-700 disabled:opacity-50"
                         >
                             Approve verification
-                        </button>
-                    </div>
+                        </button>}
+                    </div>}
                 </div>
             </div>
         </div>
@@ -159,43 +168,31 @@ const DetailModal = ({ item, onClose, onApprove, onReject, onOpenDocument, rejec
 };
 
 const VendorVerifications = () => {
-    const [items, setItems] = useState([]);
-    const [filters, setFilters] = useState({ page: 1, status: 'all', search: '', expired: false, suspended: false, deadlineSoon: false });
+    const [params, setParams] = useSearchParams();
+    const [query, setFilters] = useState({ page: 1, limit: 10, search: '' });
+    const filters = useMemo(() => ({
+        ...query,
+        expired: params.get('expired') === 'true',
+        suspended: params.get('suspended') === 'true',
+        deadlineSoon: params.get('deadlineSoon') === 'true',
+        status: Object.hasOwn(statusTone, params.get('status')) ? params.get('status') : 'all'
+    }), [query, params]);
+    const { response, loading, refresh } = usePlatformQuery('/super-admin/vendor-verifications', filters);
+    const summary = response?.summary || {};
     const [selected, setSelected] = useState(null);
     const [rejectReason, setRejectReason] = useState('');
-    const [loading, setLoading] = useState(true);
     const [actionLoading, setActionLoading] = useState(false);
-    const [summary, setSummary] = useState({});
-    const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, pages: 1 });
 
-    const load = useCallback(async () => {
-        setLoading(true);
-        try {
-            const { data } = await API.get('/super-admin/vendor-verifications', {
-                params: {
-                    page: filters.page,
-                    limit: 10,
-                    status: filters.status,
-                    search: filters.search || undefined,
-                    expired: filters.expired ? 'true' : undefined,
-                    suspended: filters.suspended ? 'true' : undefined,
-                    deadlineSoon: filters.deadlineSoon ? 'true' : undefined
-                }
-            });
-            setItems(data.data || []);
-            setSummary(data.summary || {});
-            setPagination(data.pagination || { page: 1, limit: 10, total: 0, pages: 1 });
-        } catch {
-            toast.error('Failed to load vendor verifications');
-        } finally {
-            setLoading(false);
-        }
-    }, [filters]);
-
-    useEffect(() => {
-        const timer = window.setTimeout(load, 0);
-        return () => window.clearTimeout(timer);
-    }, [load]);
+    const updateFilters = (changes) => {
+        const next = { ...filters, ...changes };
+        setFilters(previous => ({ ...previous, page: 1 }));
+        setParams({
+            ...(next.status !== 'all' && { status: next.status }),
+            ...(next.suspended && { suspended: 'true' }),
+            ...(next.deadlineSoon && { deadlineSoon: 'true' }),
+            ...(next.expired && { expired: 'true' })
+        }, { replace: true });
+    };
 
     const openDetail = async (item) => {
         setRejectReason('');
@@ -214,7 +211,7 @@ const VendorVerifications = () => {
             await API.patch(`/super-admin/vendor-verifications/${selected._id}/approve`);
             toast.success('Verification approved');
             setSelected(null);
-            await load();
+            refresh();
         } catch (err) {
             toast.error(err.response?.data?.error || 'Failed to approve verification');
         } finally {
@@ -233,7 +230,7 @@ const VendorVerifications = () => {
             await API.patch(`/super-admin/vendor-verifications/${selected._id}/reject`, { rejectionReason: rejectReason.trim() });
             toast.success('Verification rejected');
             setSelected(null);
-            await load();
+            refresh();
         } catch (err) {
             toast.error(err.response?.data?.error || 'Failed to reject verification');
         } finally {
@@ -271,7 +268,7 @@ const VendorVerifications = () => {
                 ].map(([label, value]) => (
                     <div key={label} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
                         <p className="text-xs font-bold uppercase tracking-wide text-slate-400">{label}</p>
-                        <p className="mt-2 text-2xl font-black text-slate-950">{value || 0}</p>
+                        <p className="mt-2 text-2xl font-black text-slate-950">{value ?? '—'}</p>
                     </div>
                 ))}
             </div>
@@ -289,26 +286,27 @@ const VendorVerifications = () => {
                     </label>
                     <select
                         value={filters.status}
-                        onChange={event => setFilters(prev => ({ ...prev, status: event.target.value, page: 1 }))}
+                        onChange={event => updateFilters({ status: event.target.value })}
                         className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100"
                     >
                         <option value="all">All statuses</option>
                         <option value="pending">Pending</option>
                         <option value="approved">Approved</option>
                         <option value="rejected">Rejected</option>
+                        <option value="expired">Expired</option>
                         <option value="suspended">Suspended</option>
                         <option value="not_submitted">Not submitted</option>
                     </select>
                     <label className="flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-semibold text-slate-700">
-                        <input type="checkbox" checked={filters.expired} onChange={event => setFilters(prev => ({ ...prev, expired: event.target.checked, page: 1 }))} />
+                        <input type="checkbox" checked={filters.expired} onChange={event => updateFilters({ expired: event.target.checked, deadlineSoon: false })} />
                         Expired
                     </label>
                     <label className="flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-semibold text-slate-700">
-                        <input type="checkbox" checked={filters.suspended} onChange={event => setFilters(prev => ({ ...prev, suspended: event.target.checked, page: 1 }))} />
+                        <input type="checkbox" checked={filters.suspended} onChange={event => updateFilters({ suspended: event.target.checked })} />
                         Suspended
                     </label>
                     <label className="flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-semibold text-slate-700">
-                        <input type="checkbox" checked={filters.deadlineSoon} onChange={event => setFilters(prev => ({ ...prev, deadlineSoon: event.target.checked, page: 1 }))} />
+                        <input type="checkbox" checked={filters.deadlineSoon} onChange={event => updateFilters({ deadlineSoon: event.target.checked, expired: false })} />
                         <Clock className="h-4 w-4" />
                         Due soon
                     </label>
@@ -337,9 +335,14 @@ const VendorVerifications = () => {
                         <tbody className="divide-y divide-slate-100">
                             {loading ? (
                                 <tr><td colSpan={6} className="px-4 py-10 text-center text-slate-500">Loading verifications...</td></tr>
-                            ) : items.length === 0 ? (
+                            ) : !response ? (
+                                <tr><td colSpan={6} role="alert" className="p-5 text-center text-sm text-rose-700">
+                                    Vendor verifications could not be loaded.{' '}
+                                    <button type="button" className="font-bold underline" onClick={refresh}>Try again</button>
+                                </td></tr>
+                            ) : response.data.length === 0 ? (
                                 <tr><td colSpan={6} className="px-4 py-10 text-center text-slate-500">No verification records found.</td></tr>
-                            ) : items.map(item => (
+                            ) : response.data.map(item => (
                                 <tr key={item._id} className="hover:bg-slate-50">
                                     <td className="px-4 py-3">
                                         <p className="font-bold text-slate-950">{item.shop?.shopName || '-'}</p>
@@ -363,7 +366,7 @@ const VendorVerifications = () => {
                         </tbody>
                     </table>
                 </div>
-                <PaginationControls pagination={pagination} onPageChange={page => setFilters(prev => ({ ...prev, page }))} />
+                <PaginationControls pagination={response?.pagination} onPageChange={page => setFilters(prev => ({ ...prev, page }))} />
             </section>
 
             <div className="rounded-2xl border border-emerald-100 bg-emerald-50 p-4 text-sm text-emerald-900">

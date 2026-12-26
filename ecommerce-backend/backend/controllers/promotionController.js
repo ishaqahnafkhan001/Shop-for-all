@@ -110,7 +110,8 @@ exports.validatePromotion = async (req, res) => {
         });
     } catch (err) {
         const expected = ['COLLECTION_HOLD', 'INVALID_CHECKOUT', 'INVENTORY_REVIEW_REQUIRED',
-            'OUT_OF_STOCK', 'PRODUCT_UNAVAILABLE', 'SUBSCRIPTION_INACTIVE', 'CHECKOUT_LIMIT'].includes(err.code);
+            'OUT_OF_STOCK', 'PRODUCT_UNAVAILABLE', 'SUBSCRIPTION_INACTIVE', 'CHECKOUT_LIMIT',
+            'DESIGN_REQUIRED', 'DESIGN_EXPIRED', 'SELECTION_UNAVAILABLE', 'SELECTION_RESTRICTED', 'BOX_LIMIT', 'BOX_CAPACITY', 'FIT_INCOMPATIBLE'].includes(err.code);
         return res.status(expected ? 400 : 503).json({ success: false,
             error: expected ? 'Check product availability, quantities and selected options.' : 'Coupon preview unavailable. Try again.' });
     }

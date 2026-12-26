@@ -33,6 +33,7 @@ const storeBuilderAssetSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 storeBuilderAssetSchema.index({ shop_id: 1, url: 1 });
+storeBuilderAssetSchema.index({ shop_id: 1, _id: -1 });
 storeBuilderAssetSchema.index({ shop_id: 1, status: 1, createdAt: -1 });
 storeBuilderAssetSchema.index({ publicId: 1 }, { unique: true });
 

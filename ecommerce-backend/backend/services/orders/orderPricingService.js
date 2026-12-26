@@ -2,12 +2,14 @@ const { parseTaka, toTaka, multiply, add, percentage } = require('../finance/mon
 const { evaluatePromotion } = require('../promotionService');
 
 
-const buildOrderLineItem = ({ product, variant, item, unitPriceOverride = null, scheduledSale = null }) => {
+const buildOrderLineItem = ({ product, variant, item, unitPriceOverride = null, scheduledSale = null, customizationFee = 0 }) => {
     const basePrice = variant.pricing?.price ?? variant.priceOverride ?? product.pricing.sellingPrice;
     const base = parseTaka(basePrice);
-    const unit = unitPriceOverride == null
+    const baseUnit = unitPriceOverride == null
         ? base - percentage(base, product.pricing.discount ?? 0)
         : parseTaka(unitPriceOverride);
+    // Scheduled markdowns apply to the base SKU. Coupons see the priced complete line.
+    const unit = customizationFee ? add(baseUnit, parseTaka(customizationFee)) : baseUnit;
     const unitPrice = toTaka(unit);
     const subtotalPaisa = multiply(unit, item.quantity);
     const totalItemPrice = toTaka(subtotalPaisa);

@@ -78,7 +78,7 @@ const HeroButtons = ({ model, LinkComponent, onDark = false, align = "start" }) 
                     className="inline-flex min-h-11 items-center justify-center rounded-full px-5 py-2.5 text-sm font-black shadow-lg shadow-slate-950/15 transition hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:min-h-12 sm:px-6 sm:py-3"
                     style={{ backgroundColor: onDark ? "var(--sf-hero-primary-button-bg)" : "var(--sf-primary-button-bg)", color: onDark ? "var(--sf-hero-primary-button-text)" : "var(--sf-primary-button-text)" }}
                 >
-                    {activeHeroSlide.primaryCtaText}<ChevronRight size={16} className="ml-1" />
+                    {model.heroText("primaryCtaText")}<ChevronRight size={16} className="ml-1" />
                 </LinkSlot>
             )}
             {activeHeroSlide.secondaryCtaText && activeHeroSlide.secondaryCtaLink && (
@@ -89,7 +89,7 @@ const HeroButtons = ({ model, LinkComponent, onDark = false, align = "start" }) 
                     className={`inline-flex min-h-11 items-center justify-center rounded-full border px-5 py-2.5 text-sm font-black shadow-lg shadow-slate-950/10 transition hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:min-h-12 sm:px-6 sm:py-3 ${onDark ? "border-white/45 backdrop-blur" : "border-slate-300 bg-white"}`}
                     style={{ backgroundColor: onDark ? "var(--sf-hero-secondary-button-bg)" : undefined, color: onDark ? "var(--sf-hero-secondary-button-text)" : "var(--sf-foreground)" }}
                 >
-                    {activeHeroSlide.secondaryCtaText}<ChevronRight size={16} className="ml-1" />
+                    {model.heroText("secondaryCtaText")}<ChevronRight size={16} className="ml-1" />
                 </LinkSlot>
             )}
         </div>
@@ -114,7 +114,7 @@ const HeroCopy = ({ model, align = "left", onDark = false, compact = false }) =>
         <div className={`${centered ? "mx-auto text-center" : ""} min-w-0 max-w-4xl`}>
             {activeHeroSlide.badgeText && (
                 <p className={`inline-flex max-w-full rounded-full border px-3.5 py-2 text-[10px] font-black uppercase shadow-sm ${onDark ? "border-white/45 bg-slate-950/55 text-white backdrop-blur" : "border-slate-200 bg-white text-[var(--sf-accent)]"}`}>
-                    {activeHeroSlide.badgeText}
+                    {model.heroText("badgeText")}
                 </p>
             )}
             {activeHeroSlide.title ? <h1
@@ -125,11 +125,11 @@ const HeroCopy = ({ model, align = "left", onDark = false, compact = false }) =>
                     textShadow: onDark ? "0 2px 20px rgba(2, 6, 23, 0.35)" : undefined,
                 }}
             >
-                {activeHeroSlide.title}
+                {model.heroText("title")}
             </h1> : <h1 className="sr-only">{shopName || "Online store"}</h1>}
             {heroOfferText && (
                 <p className={`mt-4 inline-flex w-fit rounded-full px-3 py-2 text-[11px] font-black uppercase ${onDark ? "border border-white/30 bg-slate-950/55 text-white backdrop-blur" : "bg-[var(--sf-accent-bg)] text-[var(--sf-accent)]"}`}>
-                    {heroOfferText}
+                    {model.heroText("discountText")}
                 </p>
             )}
             {activeHeroSlide.subtitle && (
@@ -140,7 +140,7 @@ const HeroCopy = ({ model, align = "left", onDark = false, compact = false }) =>
                         textShadow: onDark ? "0 1px 14px rgba(2, 6, 23, 0.4)" : undefined,
                     }}
                 >
-                    {activeHeroSlide.subtitle}
+                    {model.heroText("subtitle")}
                 </p>
             )}
         </div>
@@ -150,15 +150,19 @@ const HeroCopy = ({ model, align = "left", onDark = false, compact = false }) =>
 const HeroDots = ({ model, onSelect, align = "start", onDark = false }) => {
     if (!model.hasMultipleHeroSlides) return null;
     return (
-        <div className={`flex gap-2 ${align === "center" ? "justify-center" : ""}`} aria-label="Banner slides">
+        <div className={`flex flex-wrap ${align === "center" ? "justify-center" : ""}`} aria-label="Banner slides">
             {model.heroSlides.map((slide, index) => (
                 <button
                     key={slide.id || index}
                     type="button"
-                    onClick={() => onSelect(index)}
-                    className={`h-2 rounded-full transition ${index === model.activeHeroIndex % model.heroSlides.length ? `w-9 ${onDark ? "bg-white" : "bg-[var(--sf-accent)]"}` : `w-2.5 ${onDark ? "bg-white/45 hover:bg-white/70" : "bg-slate-300 hover:bg-slate-400"}`}`}
+                    onClick={event => { event.stopPropagation(); onSelect(index); }}
+                    className="grid place-items-center rounded-full"
+                    style={{ width: "44px", height: "44px" }}
+                    aria-pressed={index === model.activeHeroIndex % model.heroSlides.length}
                     aria-label={`Show banner slide ${index + 1}`}
-                />
+                >
+                    <span className={`h-2 rounded-full transition ${index === model.activeHeroIndex % model.heroSlides.length ? `w-9 ${onDark ? "bg-white" : "bg-[var(--sf-accent)]"}` : `w-2.5 ${onDark ? "bg-white/45 hover:bg-white/70" : "bg-slate-300 hover:bg-slate-400"}`}`} />
+                </button>
             ))}
         </div>
     );
@@ -169,8 +173,8 @@ const HeroArrows = ({ model, onPrevious, onNext, onDark = false }) => {
     const buttonClass = `absolute top-1/2 z-20 hidden h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border shadow-lg transition md:flex ${onDark ? "border-white/20 bg-white/15 text-white backdrop-blur hover:bg-white/25" : "border-slate-200 bg-white/95 text-slate-800 hover:bg-white"}`;
     return (
         <>
-            <button type="button" onClick={onPrevious} className={`${buttonClass} left-3`} aria-label="Previous banner slide"><ChevronLeft size={19} /></button>
-            <button type="button" onClick={onNext} className={`${buttonClass} right-3`} aria-label="Next banner slide"><ChevronRight size={19} /></button>
+            <button type="button" onClick={event => { event.stopPropagation(); onPrevious(); }} className={`${buttonClass} left-3`} aria-label="Previous banner slide"><ChevronLeft size={19} /></button>
+            <button type="button" onClick={event => { event.stopPropagation(); onNext(); }} className={`${buttonClass} right-3`} aria-label="Next banner slide"><ChevronRight size={19} /></button>
         </>
     );
 };
@@ -260,11 +264,18 @@ const PanelHero = ({ model, LinkComponent, variant }) => {
     );
 };
 
-export function StorefrontHero({ theme, shopName, storewideDiscount = 0, LinkComponent, previewDevice, editor }) {
+export function StorefrontHero({ theme, shopName, storewideDiscount = 0, LinkComponent, previewDevice, editor, identifySlides }) {
     const hero = theme.hero || {};
     const heroSlides = getHeroSlides(hero);
-    const [activeHeroIndex, setActiveHeroIndex] = useState(0);
+    const [carouselIndex, setCarouselIndex] = useState(0);
+    // The editing canvas follows the inspector even when slides are reordered
+    // or disabled. Shopper mode and the public storefront own their own timer.
+    const selection = editor?.heroSelection;
+    const activeHeroIndex = selection
+        ? Math.max(0, heroSlides.findIndex(item => item.id === selection.id))
+        : carouselIndex;
     const [heroPaused, setHeroPaused] = useState(false);
+    const [editingText, setEditingText] = useState(false);
     const [manuallyPaused, setManuallyPaused] = useState(false);
     const atelier = getStorefrontPresentationVariant(theme) === 'atelier-editorial';
     const slide = heroSlides[activeHeroIndex % heroSlides.length] || normalizeHeroSlide({}, 0, hero);
@@ -285,21 +296,26 @@ export function StorefrontHero({ theme, shopName, storewideDiscount = 0, LinkCom
     const liveHeight = hero.height === "Compact" ? "min-h-[318px] sm:min-h-[460px] lg:min-h-[500px]" : hero.height === "Tall" ? "min-h-[370px] sm:min-h-[600px] lg:min-h-[680px]" : "min-h-[338px] sm:min-h-[520px] lg:min-h-[580px]";
     const previewHeight = hero.height === "Compact" ? (forcedMobilePreview ? "min-h-[318px]" : "min-h-[500px]") : hero.height === "Tall" ? (forcedMobilePreview ? "min-h-[370px]" : "min-h-[680px]") : (forcedMobilePreview ? "min-h-[338px]" : "min-h-[580px]");
     const heroHeightClass = activeHeroImage ? (previewDevice ? previewHeight : liveHeight) : "min-h-[210px] sm:min-h-[260px]";
-    const previous = () => setActiveHeroIndex((current) => (current - 1 + heroSlides.length) % heroSlides.length);
-    const next = () => setActiveHeroIndex((current) => (current + 1) % heroSlides.length);
+    const select = index => {
+        if (selection) selection.select(heroSlides[index].id);
+        else setCarouselIndex(index);
+    };
+    const previous = () => select((activeHeroIndex - 1 + heroSlides.length) % heroSlides.length);
+    const next = () => select((activeHeroIndex + 1) % heroSlides.length);
 
     useEffect(() => {
-        if (activeHeroIndex < heroSlides.length) return;
-        setActiveHeroIndex(0);
-    }, [activeHeroIndex, heroSlides.length]);
+        if (carouselIndex < heroSlides.length) return;
+        setCarouselIndex(0);
+    }, [carouselIndex, heroSlides.length]);
 
     useEffect(() => {
-        if (!hasMultipleHeroSlides || heroPaused || (atelier && (manuallyPaused || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches))) return undefined;
-        const timer = window.setInterval(() => setActiveHeroIndex((current) => (current + 1) % heroSlides.length), 5000);
+        if (selection || !hasMultipleHeroSlides || heroPaused || editingText || (atelier && (manuallyPaused || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches))) return undefined;
+        const timer = window.setInterval(() => setCarouselIndex((current) => (current + 1) % heroSlides.length), 5000);
         return () => window.clearInterval(timer);
-    }, [hasMultipleHeroSlides, heroPaused, heroSlides.length, atelier, manuallyPaused]);
+    }, [selection, hasMultipleHeroSlides, heroPaused, editingText, heroSlides.length, atelier, manuallyPaused]);
 
     const model = {
+        heroText: field => editor?.heroText?.(activeHeroSlide, field) ?? activeHeroSlide[field],
         activeHeroImage,
         activeHeroIndex,
         activeHeroSlide,
@@ -318,7 +334,7 @@ export function StorefrontHero({ theme, shopName, storewideDiscount = 0, LinkCom
         mobileComposition: theme.mobile?.heroComposition || 'Theme',
         onNext: next,
         onPrevious: previous,
-        onSelect: setActiveHeroIndex,
+        onSelect: select,
         previewDevice,
         shopName,
     };
@@ -327,15 +343,22 @@ export function StorefrontHero({ theme, shopName, storewideDiscount = 0, LinkCom
     if (hero.hidden || !heroSlides.length || (atelier && Array.isArray(hero.bannerSlides) && hero.bannerSlides.length === 0)) return <h1 className="sr-only">{shopName || activeHeroSlide.title || hero.title || "Online store"}</h1>;
 
     return (
-        <EditorSelectionFrame editor={editor} id="hero" label="Hero Banner" locked>
+        <EditorSelectionFrame editor={editor} id="hero" label="Hero Banner" slideId={activeHeroSlide.id} locked>
             <div
                 data-structural-variant={variant}
+                ref={identifySlides ? node => {
+                    // Instrument after hydration only. Server markup stays
+                    // identical across the published store and its previews.
+                    if (node && node.dataset.storeSlide !== activeHeroSlide.id) {
+                        node.dataset.storeSlide = activeHeroSlide.id;
+                    }
+                } : undefined}
                 onMouseEnter={() => setHeroPaused(true)}
                 onMouseLeave={() => setHeroPaused(false)}
-                onFocusCapture={() => setHeroPaused(true)}
-                onBlurCapture={() => setHeroPaused(false)}
+                onFocusCapture={() => setEditingText(true)}
+                onBlurCapture={() => setEditingText(false)}
             >
-                {atelier ? <AtelierHero model={model} media={<HeroMedia model={model} cover={false} className="atelier-hero-picture" />} LinkComponent={LinkComponent} paused={manuallyPaused} onPause={() => setManuallyPaused(value => !value)} />
+                {atelier ? <AtelierHero model={model} media={<HeroMedia model={model} cover={false} className="atelier-hero-picture" />} LinkComponent={LinkComponent} paused={manuallyPaused} onPause={selection ? undefined : () => setManuallyPaused(value => !value)} />
                     : variant === "centered" ? <FullBleedHero model={model} LinkComponent={LinkComponent} centered />
                     : variant === "fullBleed" ? <FullBleedHero model={model} LinkComponent={LinkComponent} />
                         : <PanelHero model={model} LinkComponent={LinkComponent} variant={variant} />}

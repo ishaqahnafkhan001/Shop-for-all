@@ -139,6 +139,10 @@ dist
 # Vite logs files
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
+
+/output/
+/commercial/
+
 /reports/sky-merchant/20261222-022342/browser-traces/baseline.json
 /reports/sky-merchant/20261222-022342/browser-traces/before.json
 /reports/sky-merchant/20261222-022342/browser-traces/builder-banner.jsonl

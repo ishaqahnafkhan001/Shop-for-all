@@ -25,9 +25,9 @@ test('EA-17 builder rejects changed actors and recovers a draft across interrupt
         const page = await context.newPage();
         page.on('dialog', dialog => dialog.accept());
         await page.goto(fixture.origin + '/dashboard/store-builder');
-        await page.getByRole('button', { name: /^Typography/ }).waitFor();
+        await page.getByRole('button', { name: /^Fonts & text/ }).waitFor();
         const edit = async () => {
-            await page.getByRole('button', { name: /^Typography/ }).click();
+            await page.getByRole('button', { name: /^Fonts & text/ }).click();
             await page.getByRole('combobox', { name: /^Heading font/ }).selectOption({ label: 'Arial' });
         };
         return { context, page, edit, activate };
@@ -53,7 +53,9 @@ test('EA-17 builder rejects changed actors and recovers a draft across interrupt
         status: 503, json: { error: 'Logo upload unavailable' },
         headers: { 'Access-Control-Allow-Origin': fixture.origin, 'Access-Control-Allow-Credentials': 'true' }
     }));
-    await page.locator('[data-store-builder-editor] input[type=file]').first().setInputFiles({
+    // The editor opens on the banner. Select the logo field explicitly.
+    await page.getByRole('button', { name: 'Brand', exact: true }).click();
+    await page.getByLabel('Upload storefront logo').setInputFiles({
         name: 'logo.png', mimeType: 'image/png', buffer: Buffer.from('synthetic-media')
     });
     await page.getByText('Logo upload unavailable', { exact: true }).waitFor();
@@ -80,7 +82,7 @@ test('EA-17 builder rejects changed actors and recovers a draft across interrupt
     }
     await page.getByText('Unpublished draft found', { exact: true }).waitFor();
     await page.getByRole('button', { name: 'Restore draft', exact: true }).click();
-    await page.getByRole('button', { name: /^Typography/ }).click();
+    await page.getByRole('button', { name: /^Fonts & text/ }).click();
     assert.equal(await page.getByRole('combobox', { name: /^Heading font/ }).inputValue(), 'Arial');
     assert.equal(await Draft.countDocuments(scope), 1);
     assert.equal((await Draft.findOne({ shop_id: shopA._id })).theme.typography.headingFont, 'Arial');

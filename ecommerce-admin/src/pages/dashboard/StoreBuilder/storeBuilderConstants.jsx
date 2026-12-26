@@ -11,7 +11,6 @@ import {
 import { SECTION_REGISTRY, STRUCTURAL_VARIANTS } from '@scaleup/storefront-theme';
 
 export const HISTORY_LIMIT = 30;
-export const HERO_SLIDE_LIMIT = 5;
 
 const VARIANT_LABELS = Object.freeze({
     standard: 'Standard', minimal: 'Minimal', centered: 'Centered',
@@ -37,8 +36,8 @@ export const inlineSectionPresets = [
         label: 'Featured Products',
         type: 'FeaturedProducts',
         title: 'Featured products',
-        description: 'Show a handpicked row of products.',
-        useCase: 'Best for best sellers, launches, and seasonal picks.',
+        description: 'Choose products manually or update the row automatically.',
+        useCase: 'Show new arrivals, best sellers, discounts or a collection.',
         thumbnail: 'grid',
         settings: { visualLabel: 'Featured Products', productIds: [], source: { type: 'manual', productIds: [] } },
         source: { type: 'manual', productIds: [] },
@@ -165,9 +164,9 @@ export const getSectionDisplayLabel = (section) => section?.settings?.visualLabe
 export const settingsGroups = [
     { id: 'brand', label: 'Brand', icon: Palette, description: 'Logo and store identity' },
     { id: 'colors', label: 'Colors', icon: Palette, description: 'Brand colors and page surfaces' },
-    { id: 'typography', label: 'Typography', icon: LayoutTemplate, description: 'Fonts and heading weight' },
+    { id: 'typography', label: 'Fonts & text', icon: LayoutTemplate, description: 'Fonts and heading weight' },
     { id: 'layout', label: 'Layout', icon: LayoutTemplate, description: 'Width, spacing, and product grid' },
-    { id: 'products', label: 'Product cards', icon: ShoppingBag, description: 'Product grid appearance' },
+    { id: 'products', label: 'Product appearance', icon: ShoppingBag, description: 'Product grid appearance' },
     { id: 'checkout', label: 'Checkout', icon: CreditCard, description: 'Checkout trust and branding' },
     { id: 'mobile', label: 'Mobile', icon: Smartphone, description: 'Small-screen controls' },
     { id: 'policies', label: 'Policies', icon: FileText, description: 'Refund, shipping, privacy, terms' }
@@ -176,7 +175,7 @@ export const settingsGroups = [
 export const structureTree = [
     {
         id: 'header',
-        label: 'Navbar',
+        label: 'Header & menu',
         group: 'navigation',
         children: [
             { id: 'logo', label: 'Logo', group: 'brand' },
@@ -188,7 +187,7 @@ export const structureTree = [
         label: 'Homepage',
         group: 'sections',
         children: [
-            { id: 'hero', label: 'Hero / Banner', group: 'hero' },
+            { id: 'hero', label: 'Main banner', group: 'hero' },
             { id: 'sections', label: 'Dynamic sections', group: 'sections' },
             { id: 'allProducts', label: 'All products', group: 'products' }
         ]
@@ -233,7 +232,7 @@ export const groupElementMap = {
 export const storeLayoutItems = [
     {
         id: 'navbar',
-        label: 'Navbar',
+        label: 'Header & menu',
         description: 'Logo and top menu',
         target: 'header',
         group: 'navigation',
@@ -243,7 +242,7 @@ export const storeLayoutItems = [
     },
     {
         id: 'hero',
-        label: 'Hero / Banner',
+        label: 'Main banner',
         description: 'Homepage opening banner',
         target: 'hero',
         group: 'hero',
@@ -253,7 +252,7 @@ export const storeLayoutItems = [
     },
     {
         id: 'sections',
-        label: 'Dynamic Sections',
+        label: 'Homepage sections',
         description: 'Add, reorder, duplicate, or remove sections',
         target: 'sections',
         group: 'sections',
@@ -357,13 +356,13 @@ export const structureComponentRegistry = structureTree.reduce((registry, item) 
 export const editorComponentRegistry = {
     ...structureComponentRegistry,
     themeColors: { label: 'Colors', group: 'colors' },
-    typography: { label: 'Typography', group: 'typography' },
+    typography: { label: 'Fonts & text', group: 'typography' },
     layout: { label: 'Layout', group: 'layout' },
     mobile: { label: 'Mobile', group: 'mobile' },
     homepageSeo: { label: 'Homepage SEO', group: 'seo' },
     heroTitle: { label: 'Hero title', group: 'hero' },
     heroSubtitle: { label: 'Hero subtitle', group: 'hero' },
-    heroButton: { label: 'Hero / Banner', group: 'hero' }
+    heroButton: { label: 'Main banner', group: 'hero' }
 };
 
 export const getSectionSelectionId = (section, fallbackIndex = null) => {

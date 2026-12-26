@@ -1,8 +1,42 @@
 // Pure resolution stages. Environment/tenant loading belongs in server adapters.
+const { isStudio, studioOptions } = require('./studio.cjs');
+function publicStudio(theme) {
+    const id = theme.presentationVariant;
+    if (isStudio(id)) theme.studio = { [id]: studioOptions(id, theme.studio?.[id]) };
+    else delete theme.studio;
+}
 const { fillMissingPolicyDefaults } = require('./policies.cjs');
+
+// Only project links out of the public copy. A subsequent upgrade must restore
+// the original destinations, including nested menus and both slide buttons.
+const pageLink = value => /^\/pages(?:[/?#]|$)/i.test(String(value || '').trim());
+const withoutPageLinks = links => links.flatMap(link => {
+    const children = Array.isArray(link?.children) ? withoutPageLinks(link.children) : undefined;
+    const url = pageLink(link?.url) ? '#' : link?.url;
+    if (url === '#' && !children?.length) return [];
+    return [{ ...link, url, ...(children ? { children } : {}) }];
+});
+const withoutPageButtons = hero => ({
+    ...hero,
+    ...(pageLink(hero.ctaUrl) ? { ctaUrl: '' } : {}),
+    ...(Array.isArray(hero.bannerSlides) ? { bannerSlides: hero.bannerSlides.map(slide => ({
+        ...slide,
+        ...(pageLink(slide?.primaryCtaLink) ? { primaryCtaLink: '' } : {}),
+        ...(pageLink(slide?.secondaryCtaLink) ? { secondaryCtaLink: '' } : {}),
+    })) } : {}),
+});
+
 module.exports = ({ normalizeTheme, mergeThemePatch, FALLBACK_THEME, cloneTheme, THEME_SCHEMA_VERSION }) => {
     const getPublicThemeForPlan = (theme = {}, planAccess = {}) => {
-        if (planAccess?.storeBuilderAccess === 'full') return theme;
+        const publicTheme = { ...theme };
+        delete publicTheme.savedSections;
+        publicStudio(publicTheme);
+        if (isStudio(theme.presentationVariant) && planAccess?.storeBuilderAccess !== 'full') {
+            delete publicTheme.presentationVariant;
+            delete publicTheme.studio;
+        }
+        if (planAccess?.storeBuilderAccess === 'full') return publicTheme;
+        delete publicTheme.customPages;
 
         if (planAccess?.storeBuilderAccess === 'none') {
             const normalized = normalizeTheme(theme);
@@ -34,7 +68,10 @@ module.exports = ({ normalizeTheme, mergeThemePatch, FALLBACK_THEME, cloneTheme,
         }
 
         return {
-            ...theme,
+            ...publicTheme,
+            ...(Array.isArray(theme.navigation) ? { navigation: withoutPageLinks(theme.navigation) } : {}),
+            ...(Array.isArray(theme.footer?.links) ? { footer: { ...theme.footer, links: withoutPageLinks(theme.footer.links) } } : {}),
+            ...(theme.hero ? { hero: withoutPageButtons(theme.hero) } : {}),
             homepageSections: (Array.isArray(theme.homepageSections) ? theme.homepageSections : [])
                 .filter(section => section?.type === 'FeaturedProducts')
         };
@@ -63,7 +100,7 @@ module.exports = ({ normalizeTheme, mergeThemePatch, FALLBACK_THEME, cloneTheme,
                     imageUrl: branding.heroImageUrl,
                     ctaLabel: branding.heroCta?.label || '',
                     ctaUrl: branding.heroCta?.url || '',
-                    hidden: branding.heroHidden
+                    hidden: hero.hidden ?? branding.heroHidden
                 }
             };
         }
@@ -132,12 +169,17 @@ module.exports = ({ normalizeTheme, mergeThemePatch, FALLBACK_THEME, cloneTheme,
             storeBuilderEnabled: context.planAccess?.features?.storeBuilder
                 ?? (context.planAccess?.storeBuilderAccess !== 'none'),
         });
+        if (context.branding && context.planAccess && context.planAccess.storeBuilderAccess !== 'full') {
+            theme.hero = withoutPageButtons(theme.hero);
+        }
         theme.policies = fillMissingPolicyDefaults(theme.policies, { storeName: context.shopName }).policies;
         // The canonical output carries desktop/tablet/mobile values simultaneously.
         // CSS and shared components select the viewport; resolution never reads window.
         theme = normalizeTheme(theme);
         // Opaque compatibility data is saved by editors, never exposed to public UI.
+        publicStudio(theme);
         delete theme.extensions;
+        delete theme.savedSections;
         return theme;
     };
     return { createThemeInput, assertSupportedThemeVersion, resolveEffectiveTheme, getPublicThemeForPlan, applyBrandingToPublicTheme };

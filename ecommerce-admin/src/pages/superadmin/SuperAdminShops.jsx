@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
 import { Building2, ExternalLink, RefreshCw, Search } from 'lucide-react';
 import API from '../../api/api';
-import useDebouncedValue from '../../hooks/useDebouncedValue.js';
+import usePlatformQuery, { useStatusFilters } from './usePlatformQuery.js';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { hasPlatformPermission } from '../../utils/platformAccess.js';
 import {
@@ -14,7 +14,7 @@ import {
     StatusBadge
 } from './SuperAdminComponents.jsx';
 
-const defaultPagination = { page: 1, limit: 20, total: 0, pages: 1 };
+const statuses = ['Pending', 'Approved', 'Suspended'];
 const planLabel = value => String(value || 'beginner')
     .replace(/_/g, ' ')
     .replace(/\b\w/g, character => character.toUpperCase());
@@ -22,34 +22,14 @@ const planLabel = value => String(value || 'beginner')
 const SuperAdminShops = () => {
     const { user } = useAuth();
     const canChangeStatus = hasPlatformPermission(user, 'platform.shops.suspend');
-    const [rows, setRows] = useState([]);
-    const [filters, setFilters] = useState({ page: 1, search: '', status: 'all' });
-    const [pagination, setPagination] = useState(defaultPagination);
-    const [loading, setLoading] = useState(true);
-    const [refreshVersion, setRefreshVersion] = useState(0);
+    const canSeeOwner = hasPlatformPermission(user, 'platform.shops.manage');
+    const canSeeBilling = hasPlatformPermission(user, 'billing.read');
+    const columns = 3 + Number(canSeeOwner) + (canSeeBilling ? 3 : 0);
+    const { filters, setFilters, setStatus } = useStatusFilters(statuses, 20);
+    const { response, loading, refresh } = usePlatformQuery('/super-admin/shops', filters);
     const [pendingAction, setPendingAction] = useState(null);
     const [reason, setReason] = useState('');
     const [saving, setSaving] = useState(false);
-    const debouncedFilters = useDebouncedValue(filters, 300);
-
-    useEffect(() => {
-        const controller = new AbortController();
-        API.get('/super-admin/shops', {
-            params: { ...debouncedFilters, limit: 20 },
-            signal: controller.signal
-        })
-            .then(({ data }) => {
-                setRows(data.data || []);
-                setPagination(data.pagination || defaultPagination);
-            })
-            .catch(error => {
-                if (error.code !== 'ERR_CANCELED') toast.error('Shops could not be loaded');
-            })
-            .finally(() => {
-                if (!controller.signal.aborted) setLoading(false);
-            });
-        return () => controller.abort();
-    }, [debouncedFilters, refreshVersion]);
 
     const updateStatus = async (shop, status, actionReason = '') => {
         await API.patch(`/super-admin/shops/${shop._id}/status`, {
@@ -57,7 +37,7 @@ const SuperAdminShops = () => {
             reason: actionReason
         });
         toast.success(`Shop marked ${status}`);
-        setRefreshVersion(value => value + 1);
+        refresh();
     };
 
     const requestStatus = (shop, status) => {
@@ -96,7 +76,7 @@ const SuperAdminShops = () => {
                 </div>
                 <button
                     type="button"
-                    onClick={() => setRefreshVersion(value => value + 1)}
+                    onClick={refresh}
                     disabled={loading}
                     className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-bold text-slate-700 disabled:opacity-60"
                 >
@@ -121,17 +101,13 @@ const SuperAdminShops = () => {
                                     page: 1
                                 }))}
                                 className="w-full rounded-xl border border-slate-200 py-2 pl-9 pr-3 text-sm outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100"
-                                placeholder="Name, subdomain, or owner"
+                                placeholder={canSeeOwner ? 'Name, subdomain, or owner' : 'Name or subdomain'}
                             />
                         </label>
                         <select
                             aria-label="Shop status"
                             value={filters.status}
-                            onChange={event => setFilters(previous => ({
-                                ...previous,
-                                status: event.target.value,
-                                page: 1
-                            }))}
+                            onChange={event => setStatus(event.target.value)}
                             className="min-h-10 rounded-xl border border-slate-200 px-3 text-sm"
                         >
                             <option value="all">All statuses</option>
@@ -147,20 +123,22 @@ const SuperAdminShops = () => {
                         <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
                             <tr>
                                 <th className="px-4 py-3">Shop</th>
-                                <th className="px-4 py-3">Owner</th>
+                                {canSeeOwner && <th className="px-4 py-3">Owner</th>}
                                 <th className="px-4 py-3">Status</th>
-                                <th className="px-4 py-3">Subscription</th>
-                                <th className="px-4 py-3">Trial</th>
-                                <th className="px-4 py-3">Access summary</th>
+                                {canSeeBilling && <th className="px-4 py-3">Subscription</th>}
+                                {canSeeBilling && <th className="px-4 py-3">Trial</th>}
+                                {canSeeBilling && <th className="px-4 py-3">Access summary</th>}
                                 <th className="px-4 py-3 text-right">Action</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">
-                            {loading && rows.length === 0 ? (
-                                <tr><td colSpan={7} className="px-4 py-10 text-center text-slate-500">Loading shops...</td></tr>
-                            ) : rows.length === 0 ? (
-                                <tr><td colSpan={7}><EmptyState message="No shops match these filters." /></td></tr>
-                            ) : rows.map(shop => {
+                            {loading ? (
+                                <tr><td colSpan={columns} className="px-4 py-10 text-center text-slate-500">Loading shops...</td></tr>
+                            ) : !response ? (
+                                <tr><td colSpan={columns} role="alert" className="p-5 text-rose-700">Shops could not be loaded. Refresh to try again.</td></tr>
+                            ) : response.data.length === 0 ? (
+                                <tr><td colSpan={columns}><EmptyState message="No shops match these filters." /></td></tr>
+                            ) : response.data.map(shop => {
                                 const enabledCount = Object.values(shop.effectiveFeatures || {}).filter(Boolean).length;
                                 const effectivePlan = shop.billing?.effectivePlan ||
                                     shop.subscription?.activePlanSlug ||
@@ -171,10 +149,10 @@ const SuperAdminShops = () => {
                                             <p className="font-bold text-slate-950">{shop.shopName}</p>
                                             <p className="text-xs text-slate-500">{shop.subdomain}</p>
                                         </td>
-                                        <td className="px-4 py-3">
+                                        {canSeeOwner && <td className="px-4 py-3">
                                             <p className="text-slate-700">{shop.owner?.fullName || '-'}</p>
                                             <p className="text-xs text-slate-500">{shop.owner?.email || ''}</p>
-                                        </td>
+                                        </td>}
                                         <td className="px-4 py-3">
                                             {canChangeStatus ? (
                                                 <select
@@ -192,27 +170,27 @@ const SuperAdminShops = () => {
                                                 <p className="mt-1 max-w-xs text-xs text-rose-600">{shop.suspensionReason}</p>
                                             )}
                                         </td>
-                                        <td className="px-4 py-3">
+                                        {canSeeBilling && <td className="px-4 py-3">
                                             <p className="font-bold text-slate-900">{planLabel(effectivePlan)}</p>
                                             <StatusBadge value={shop.billing?.status || shop.subscription?.status || 'trialing'} />
                                             {shop.billing?.pendingPlan && (
                                                 <p className="mt-1 text-xs text-indigo-600">Pending: {shop.billing.pendingPlan}</p>
                                             )}
-                                        </td>
-                                        <td className="px-4 py-3 text-slate-600">
+                                        </td>}
+                                        {canSeeBilling && <td className="px-4 py-3 text-slate-600">
                                             {shop.billing?.trialDaysLeft === null ||
                                             shop.billing?.trialDaysLeft === undefined
                                                 ? '-'
                                                 : `${Math.max(0, shop.billing.trialDaysLeft)} days`}
-                                        </td>
-                                        <td className="px-4 py-3">
+                                        </td>}
+                                        {canSeeBilling && <td className="px-4 py-3">
                                             <p className="font-semibold text-slate-700">
                                                 {enabledCount} optional {enabledCount === 1 ? 'capability' : 'capabilities'}
                                             </p>
                                             <p className="mt-1 text-xs text-slate-500">
                                                 Resolved from the effective {planLabel(effectivePlan)} plan
                                             </p>
-                                        </td>
+                                        </td>}
                                         <td className="px-4 py-3 text-right">
                                             <Link
                                                 to={`/super-admin/shops/${shop._id}`}
@@ -228,7 +206,7 @@ const SuperAdminShops = () => {
                     </table>
                 </div>
                 <PaginationControls
-                    pagination={pagination}
+                    pagination={response?.pagination}
                     onPageChange={page => setFilters(previous => ({ ...previous, page }))}
                 />
             </SectionCard>

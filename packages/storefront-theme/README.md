@@ -4,6 +4,22 @@ This package owns theme defaults, normalization, patch semantics, policy fallbac
 and effective theme resolution. CJS and ESM entry points expose the same functions.
 The existing persisted format is a flat `Shop.theme` document with `version: 4`.
 
+## Current inventory
+
+The registry has 16 public presets and one internal Atelier Editorial candidate.
+The six original public designs are Modern General, Minimal General, Editorial
+Fashion, Soft Beauty, Modern Electronics and Fresh Grocery. They are joined by
+Express Market, Nordic Living, Brutalist Streetwear, Neon Gaming, Single Product,
+JORA, PITSTOP, BOXLY, CHAPTER and FORMA. Plan access still determines which
+features can be applied to a store.
+
+Three retired preset definitions are absent from selection and lookup. Existing
+merchant documents resolve from their saved settings. Keep the earlier layout
+and presentation formats readable, including the boutique composition. The
+phase records below describe earlier inventories at their original test dates.
+See [the current report](../../reports/journeys/report.md) for the active matrix
+and [the release notes](../../docs/shopping-journeys.md) for schema dependencies.
+
 ## Canonical input and inheritance
 
 `createThemeInput(storedTheme, { defaults, overrides })` represents the input layers.

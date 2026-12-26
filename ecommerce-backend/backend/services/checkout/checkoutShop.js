@@ -10,7 +10,7 @@ const { Types } = require('mongoose');
 // A checkout reads one shop for route, delivery and sale in the same
 // snapshot. Only these database reads issue handles. Neither an input object
 // nor a serialized rate can carry shop authority into another transaction.
-const fields = '_id subdomain deliveryRates isActive approvalStatus restrictions verification featureFlags +closureReview.held';
+const fields = '_id subdomain deliveryRates isActive approvalStatus restrictions verification featureFlags theme.presentationVariant +closureReview.held';
 const routes = new WeakMap();
 const rates = new WeakMap();
 const joinedTerms = new WeakMap();
@@ -27,6 +27,7 @@ function termStages(checkSales = false) {
             entitlementVersion: 1, paymentReviewStatus: 1, activatedAt: 1, trialStartedAt: 1, trialEndsAt: 1,
             currentPeriodStart: 1, currentPeriodEnd: 1, graceEndsAt: 1, cancelEffectiveAt: 1,
             'definition._id': 1, 'definition.slug': 1, 'definition.name': 1, 'definition.features': 1,
+            'definition.storeBuilderAccess': 1, 'definition.storeBuilderCapabilities': 1,
             'definition.configRevision': 1, 'definition.checkoutFenceVersion': 1
         } }
     ];

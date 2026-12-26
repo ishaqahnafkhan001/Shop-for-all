@@ -882,7 +882,7 @@ test('store builder UX pass keeps preview and live renderer aligned', () => {
     const storeBuilderPage = readRepo('ecommerce-admin/src/pages/dashboard/StoreBuilder/StoreBuilderPage.jsx');
     const storeBuilderSidebar = readRepo('ecommerce-admin/src/pages/dashboard/StoreBuilder/StoreBuilderSidebar.jsx');
     const storeBuilderConstants = readRepo('ecommerce-admin/src/pages/dashboard/StoreBuilder/storeBuilderConstants.jsx');
-    const storeBuilderHeader = readRepo('ecommerce-admin/src/pages/dashboard/StoreBuilder/StoreBuilderHeader.jsx');
+    const builderDock = readRepo('ecommerce-admin/src/pages/dashboard/StoreBuilder/shell/BuilderDock.jsx');
     const storeBuilderColorConfig = readRepo('ecommerce-admin/src/pages/dashboard/StoreBuilder/storeBuilderColorConfig.js');
     const colorEditor = readRepo('ecommerce-admin/src/pages/dashboard/StoreBuilder/editors/ColorEditor.jsx');
     const storefrontHeader = readRepo('packages/storefront-renderer/reference/StorefrontHeader.jsx');
@@ -902,14 +902,14 @@ test('store builder UX pass keeps preview and live renderer aligned', () => {
     assert.match(storefrontHero, /setInterval\(\(\)\s*=>[\s\S]*5000/);
     assert.match(storefrontHero, /heroPaused/);
 
-    assert.match(storeBuilderSidebar, /Store layout/);
+    assert.match(storeBuilderSidebar, /pageTitle \|\| 'Page layout'/);
     assert.match(storeBuilderSidebar, /Brand & design/);
     assert.match(storeBuilderSidebar, /Find Store Builder settings/);
     assert.doesNotMatch(storeBuilderSidebar, /Customize your store/);
     assert.doesNotMatch(storeBuilderSidebar, /Theme settings/);
     assert.doesNotMatch(storeBuilderConstants, /label:\s*'Hero button'/);
     assert.match(storeBuilderConstants, /storeLayoutItems/);
-    assert.match(storeBuilderHeader, /\['structure', 'Store'\]/);
+    assert.match(builderDock, /aria-controls="builder-workspace-structure"\s+onClick=.*onWorkspaceChange\('structure'\)[\s\S]*?\/>Store/);
 
     assert.match(colorEditor, /colorPalettePresets/);
     assert.match(colorEditor, /Quick Setup/);

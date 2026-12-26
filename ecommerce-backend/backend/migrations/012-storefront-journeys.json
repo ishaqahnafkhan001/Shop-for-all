@@ -1,0 +1,18 @@
+{
+  "orders": [
+    [
+      { "shop_id": 1, "items.selection.deliveryDate": 1 },
+      { "partialFilterExpression": { "items.selection.deliveryDate": { "$exists": true } } }
+    ]
+  ],
+  "chapterpages": [
+    [
+      { "shop_id": 1, "productId": 1, "recordId": 1 },
+      {}
+    ],
+    [
+      { "expiresAt": 1 },
+      { "expireAfterSeconds": 0 }
+    ]
+  ]
+}

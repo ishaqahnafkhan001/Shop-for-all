@@ -1,0 +1,538 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ScaleUp · Storefront gallery</title>
+<style>
+:root{--paper:#f5f6f2;--ink:#142e29;--muted:#53645e;--line:#d2dbd4;--forest:#0f342d;--leaf:#d2f48a;--pad:clamp(14px,3.4vw,72px)}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,sans-serif}
+button,select,a{font:inherit;color:inherit;cursor:pointer}
+a{font-weight:600;text-underline-offset:3px}
+button,select{background:none;border:0;padding:8px 12px;min-height:44px;max-width:100%;font-size:14px;font-weight:600;border-radius:5px}
+button{display:inline-flex;align-items:center;justify-content:center;gap:8px}
+button:hover,select:hover,summary:hover{background:#e2ebe3}
+button:disabled{opacity:.5;cursor:default}
+button:focus-visible,select:focus-visible,a:focus-visible,summary:focus-visible,[tabindex]:focus-visible{outline:3px solid #1679ca;outline-offset:2px}
+svg{display:block;width:18px;height:18px;flex:none}
+.row{display:flex;align-items:center;gap:12px}
+.wrap{margin:auto;width:100%;max-width:2200px;padding-inline:var(--pad)}
+header{background:var(--forest);color:white}
+header .wrap{min-height:74px;justify-content:space-between}
+.brand{font-weight:700;font-size:24px;letter-spacing:-1px;gap:8px}
+.brand svg{width:31px;height:32px;color:var(--leaf)}
+header h1{font-size:16px;color:#e2ece8;font-weight:500;border-left:1px solid #55736a;margin:0 0 0 10px;padding-left:22px}
+#devices{display:flex;gap:3px}
+#devices button{color:#eaf2ec;padding:8px 16px}
+#devices button span{font-size:12px;font-weight:500;opacity:.85}
+#devices button[aria-pressed=true]{background:var(--leaf);color:var(--ink)}
+#devices button:not([aria-pressed=true]):hover{background:#245145}
+#bar{background:var(--paper);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:4}
+.toolbar{padding-block:18px 10px;justify-content:space-between;flex-wrap:wrap;gap:10px}
+#modes{gap:3px}
+#modes button[aria-pressed=true]{background:var(--ink);color:white}
+#count{font-variant-numeric:tabular-nums;font-size:12px;color:inherit}
+#sync{font-weight:500;font-size:13px}
+#sync::after{content:'';width:32px;height:19px;border-radius:20px;background:radial-gradient(circle at 10px center,#fff 6px,transparent 7px),#6f7e79}
+#sync[aria-pressed=true]::after{background:radial-gradient(circle at 22px center,#fff 6px,transparent 7px),#226350}
+#pages{display:flex;overflow-x:auto;gap:clamp(12px,2.2vw,40px);scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+#pages button{padding:7px 0 12px;color:var(--muted);font-weight:500;flex:none;border-radius:0;position:relative}
+#pages button[aria-pressed=true],#pages button:hover{color:var(--ink);background:none}
+#pages button[aria-pressed=true]{font-weight:700}
+#pages button[aria-pressed=true]::after{content:'';height:3px;position:absolute;inset:auto 0 0;background:#286750}
+#pages button:focus-visible{outline-offset:-3px}
+#pages button:last-child{margin-left:auto}
+#options{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:14px 0 0}
+#options p{font-size:14px;color:var(--muted);margin:0;padding:6px 0}
+#options .row{gap:4px;flex-wrap:wrap}
+#options select{border:1px solid var(--line);background:white;min-width:140px}
+#clear{text-decoration:underline;text-underline-offset:3px}
+#panels{display:grid;grid-template-columns:repeat(var(--columns,4),minmax(0,1fr));align-items:start;column-gap:clamp(12px,1.75vw,36px);row-gap:18px;margin:12px 0 36px}
+#panels[data-mode=single]{max-width:1440px;margin-inline:auto}
+#panels[data-width="390"]:not([data-view=builder]):not([data-mode=all]){max-width:calc(420px * var(--columns));margin-inline:auto}
+#panels[data-mode=single][data-width="390"][data-view=builder]{max-width:770px}
+article{min-width:0}
+.head{min-height:58px;justify-content:space-between;gap:5px;padding-bottom:10px}
+h2{font-size:clamp(16px,1.4vw,22px);font-weight:640;letter-spacing:-.035em;line-height:1.15;margin:0}
+.head small{font-size:12px;color:var(--muted);display:block;margin-top:3px}
+.choice{display:flex;align-items:center;justify-content:space-between;gap:6px;position:relative;min-height:44px;font-weight:600;font-size:clamp(16px,1.4vw,22px);letter-spacing:-.035em;min-width:0;width:100%;line-height:1.2;padding:5px 9px;border:1px solid var(--line);border-radius:5px;background:white}
+.choice:focus-within{outline:3px solid #1679ca;outline-offset:2px}
+.choice:hover{border-color:var(--forest)}
+.choice select{position:absolute;inset:0;opacity:0;width:100%;height:100%;font-size:16px}
+.choice span{overflow-wrap:anywhere}
+.pick,.remove,.expand{padding:0;width:44px;height:44px;flex:none}
+.pick{border:1px solid var(--line);border-radius:50%;width:38px;height:38px;min-height:38px}
+.pick[aria-pressed=true]{background:var(--leaf);border-color:#9cb767}
+.screen{background:#e8ece6;border:1px solid #c8d2ca;overflow:auto;height:clamp(230px,23vw,490px);scrollbar-width:thin;scrollbar-color:#a7b6ac transparent;position:relative;scroll-margin-top:150px}
+img{display:block;width:100%;height:auto;margin:auto}
+.screen img{cursor:zoom-in}
+article:has(.pick[aria-pressed=true]) .screen{box-shadow:0 0 0 2px #41805a}
+#panels[data-width="390"] .screen{height:clamp(310px,34vw,630px)}
+#panels:not([data-mode=all]) .screen{height:clamp(330px,66vh,1020px)}
+#panels[data-view=structure] .screen{height:auto;aspect-ratio:1.6;width:100%;min-width:0}
+#panels:not([data-mode=all]) .head{gap:8px}
+#panels:not([data-mode=all]) .choice{width:min(100%,420px)}
+#panels:not([data-mode=all]) .head small{font-size:13px;white-space:nowrap}
+.caption{display:flex;align-items:flex-start;gap:5px;justify-content:space-between}
+details{flex:1;min-width:0;font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+summary{display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;list-style:none;min-height:44px;color:var(--ink);font-weight:600}
+summary::-webkit-details-marker{display:none}
+summary svg{width:16px}
+details[open] summary svg{transform:rotate(180deg)}
+details a{display:inline-block;color:#235a42;margin:7px 12px 0 0}
+details p{margin:7px 0}
+details strong{font-weight:650;color:var(--ink)}
+details .status{font-size:12px;display:inline-block;color:#15503f;background:#e0ecdf;padding:3px 6px;margin:4px 5px 0 0;font-weight:600}
+.note{margin:0;color:var(--muted);font-size:13px;line-height:1.4;overflow-wrap:anywhere}
+#panels[data-mode=all] .note{display:none}
+footer{border-top:1px solid var(--line);color:var(--muted);font-size:13px;padding:18px 0 40px;display:flex;justify-content:space-between;gap:18px;flex-wrap:wrap}
+footer a{margin-right:16px}
+#zoom{border:0;padding:0;width:100vw;height:100dvh;max-width:100vw;max-height:100dvh;color:white;background:#101f1b}
+#zoom[open]{display:flex;flex-direction:column}
+#zoom .row{background:var(--forest);padding:10px var(--pad);gap:6px;flex-wrap:wrap}
+#zoom button{color:white;min-width:40px}
+#zoom button:hover{background:#42645b}
+#zoom a{color:var(--leaf);padding:8px}
+#zoom a:focus-visible,#zoom button:focus-visible,#devices button:focus-visible{outline-color:#93e7ff}
+#level{width:4em;text-align:center;font-variant-numeric:tabular-nums}
+#caption{margin-right:auto;font-size:14px;padding-inline:8px}
+#viewer{flex:1;overflow:auto;min-height:0}
+#viewer img{max-width:none}
+body:has(dialog[open]){overflow:hidden}
+@media(min-width:1200px){
+ #panels[data-mode=single] .screen{height:75vh}
+ .expand{width:auto;font-size:13px;padding:0 6px}
+}
+@media(max-width:1100px){
+ #panels{grid-template-columns:repeat(min(var(--columns),3),minmax(0,1fr))}
+ .screen{height:27vw}
+ .expand span{display:none}
+ .choice{font-size:16px}
+}
+@media(max-width:820px){
+ #panels{grid-template-columns:repeat(min(var(--columns),2),minmax(0,1fr))}
+ .screen{height:39vw}
+ #panels[data-width="390"] .screen{height:67vw}
+ #panels:not([data-mode=all]) .screen{height:58vh}
+ #panels:not([data-mode=all]) .head small{display:none}
+ #pages{gap:24px}
+ header .wrap{min-height:62px}
+ header h1{display:none}
+ #caption{width:100%;order:2;margin:0;padding:0}
+}
+@media(max-width:600px){
+ body{font-size:14px}
+ .brand{font-size:20px;gap:4px}
+ .brand svg{width:24px}
+ .wrap{padding-inline:12px}
+ #devices button{padding:6px 10px;gap:5px;font-size:13px}
+ #devices button span{display:none}
+ #modes button{font-size:13px;gap:5px;padding:6px 9px}
+ #modes svg{width:15px}
+ #sync{padding:3px 1px}
+ #sync span{display:none}
+ .toolbar{gap:4px;padding-block:9px 4px}
+ #pages{gap:19px}
+ #pages button{font-size:13px}
+ #options{margin-top:7px;gap:4px}
+ #options p{font-size:12px}
+ #options .row{gap:0}
+ #options select{max-width:154px;font-size:14px}
+ #options button{padding-inline:7px}
+ #panels{column-gap:10px;row-gap:9px;margin-top:8px}
+ h2{font-size:15px}
+ .head{padding-bottom:5px;min-height:56px;align-items:center;gap:2px}
+ .head small{display:none}
+ .pick,.remove,.expand{min-height:38px;width:36px;height:38px}
+ .pick{border:0}
+ .pick,.remove,.expand{min-height:44px}
+ .pick{border-radius:5px}
+ #panels[data-mode=all] .head{min-height:62px}
+ #panels:not([data-mode=all]) .head{gap:2px}
+ .choice{font-size:14px;padding:3px 5px;gap:2px}
+ .choice svg{width:14px}
+ .remove{width:28px}
+ #panels[data-mode=compare] .choice{min-height:50px}
+ #panels[data-mode=compare] .head{min-height:56px}
+ .screen{height:46vw;min-height:135px}
+ #panels[data-width="390"] .screen{height:78vw}
+ #panels[data-mode=compare] .screen{height:50vw}
+ #panels[data-mode=compare][data-width="390"] .screen{height:85vw}
+ #panels[data-mode=single] .screen{height:65vh}
+ #panels[data-view=structure] .screen{height:auto;min-height:0}
+ .note,details,summary{font-size:12px}
+ #zoom .row{gap:1px;padding:6px}
+ #zoom button{padding:5px;min-width:36px}
+ #zoom a{font-size:12px;padding:6px}
+ footer{font-size:12px}
+}
+@media(max-width:400px){
+ #modes svg{display:none}
+ #sync{font-size:12px;gap:4px}
+ #modes button{padding-inline:7px}
+ #devices button{padding-inline:7px}
+ #level{width:3.5em;font-size:12px}
+ #zoom button{min-width:31px}
+}
+@media(max-height:580px){#bar{position:static}}
+</style>
+</head>
+<body>
+<header>
+ <div class="wrap row">
+  <div class="brand row"><svg viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" d="M1 28V18h7v10zm11 0V11h7v17zm11 0V4h7v24z"/></svg>ScaleUp<h1>Storefront gallery</h1></div>
+  <div id="devices" role="group" aria-label="Preview size"></div>
+ </div>
+</header>
+<div id="bar"><div class="wrap">
+ <div class="toolbar row">
+  <div id="modes" class="row" role="group" aria-label="Compare layouts"></div>
+  <button id="sync" aria-pressed="true" aria-label="Sync scrolling">Sync<span>scrolling</span></button>
+ </div>
+ <nav id="pages" aria-label="Storefront page"></nav>
+</div></div>
+<main class="wrap">
+ <section id="options" aria-label="Theme selection">
+  <p id="hint" aria-live="polite"></p>
+  <div class="row">
+   <select id="add" aria-label="Add theme to comparison"></select>
+   <button id="swap">Swap</button>
+   <button id="clear">Clear</button>
+  </div>
+ </section>
+ <section id="panels" aria-label="Storefront captures"></section>
+ <footer><span id="totals"></span><div><a href="manifest.json">Screenshot manifest</a><a href="structure.json">Structure details</a></div></footer>
+</main>
+<dialog id="zoom" aria-label="Full-resolution screenshot">
+ <div class="row">
+  <button id="close" aria-label="Close viewer"></button>
+  <span id="caption"></span>
+  <button id="prev" aria-label="Previous theme"></button><button id="next" aria-label="Next theme"></button>
+  <button id="minus" aria-label="Zoom out">−</button><output id="level"></output><button id="plus" aria-label="Zoom in">+</button>
+  <button id="actual">100%</button><button id="fit">Fit width</button>
+  <a id="original" target="_blank" rel="noopener">Original ↗</a>
+ </div>
+ <div id="viewer" tabindex="0"><img id="photo" alt=""></div>
+</dialog>
+<script>
+const data=[{"id":"boxly","name":"BOXLY","category":"Gifting","summary":"Pack two independent gifts and select a delivery window for just one of them.","files":{"1440home":{"file":"boxly-1440-home.jpg","theme":"boxly","view":"home","width":1440,"route":"/","state":"Who’s it for?","imageWidth":1440,"imageHeight":2273,"sha256":"980005460f1818cdef21c6805f1a007a6e9aed27eb0d1f5add6e36e26e47b979"},"1440collection":{"file":"boxly-1440-collection.jpg","theme":"boxly","view":"collection","width":1440,"route":"/collections/edit","state":"Curated collection","imageWidth":1440,"imageHeight":1635,"sha256":"6e91851f0e2a3e424398985849254bb46d5a618362f7dd7307700c625f531450"},"1440product":{"file":"boxly-1440-product.jpg","theme":"boxly","view":"product","width":1440,"route":"/products/item-0","state":"Family","imageWidth":1440,"imageHeight":1927,"sha256":"d2f6ee8018b8bdd5f66e017735cfb03d91865317527370e384720b50a404df9a"},"1440signature":{"file":"boxly-1440-signature.jpg","theme":"boxly","view":"signature","width":1440,"route":"/","state":"Three gifts and apricot ribbon","imageWidth":1440,"imageHeight":2425,"sha256":"ea6630930556f33f5a26df48d11ecf6df5a02a91b8017e8970f87ec4bc8ecb03"},"1440cart":{"file":"boxly-1440-cart.jpg","theme":"boxly","view":"cart","width":1440,"route":"/cart","state":"Selected items and options","imageWidth":1440,"imageHeight":3734,"sha256":"3c7adb20f94528375fcbbb292b75e4d0cc02c3d2d5d1589dd0ff8cc6a7c08eaa"},"1440checkout":{"file":"boxly-1440-checkout.jpg","theme":"boxly","view":"checkout","width":1440,"route":"/checkout","state":"Dhaka COD review","imageWidth":1440,"imageHeight":2400,"sha256":"b317ea785d8d5e9f47ab370e1c1a96a7fd77a35f0b1cd0a193c5d55ca9536d1c"},"1440builder":{"file":"boxly-1440-builder.jpg","theme":"boxly","view":"builder","width":1440,"route":"/dashboard/store-builder","state":"Saved shopping settings","imageWidth":1820,"imageHeight":1010,"sha256":"ce2bff4f818ac06797ae5847d43603be2f004231ef825074226fb572d95ce132"},"390home":{"file":"boxly-390-home.jpg","theme":"boxly","view":"home","width":390,"route":"/","state":"Who’s it for?","imageWidth":390,"imageHeight":2709,"sha256":"64f486fdfce5bdf07aae4ff15208c23369107d514e37e4fc0ef729b556b359c4"},"390collection":{"file":"boxly-390-collection.jpg","theme":"boxly","view":"collection","width":390,"route":"/collections/edit","state":"Curated collection","imageWidth":390,"imageHeight":2037,"sha256":"40dc6f93bf284ea0dcc90c3876c5fe5e6d8ba690309deae9d0da840dbc6ed2d5"},"390product":{"file":"boxly-390-product.jpg","theme":"boxly","view":"product","width":390,"route":"/products/item-0","state":"Family","imageWidth":390,"imageHeight":2644,"sha256":"d450c4ce928debcafbd283d182bdc885a5ca33e3364217ea8472dedaf994424a"},"390signature":{"file":"boxly-390-signature.jpg","theme":"boxly","view":"signature","width":390,"route":"/","state":"Three gifts and apricot ribbon","imageWidth":390,"imageHeight":2625,"sha256":"a793a3763516b7c261d68364d2037096fcd45ff5fc86b1e3fdd75b0638f60461"},"390cart":{"file":"boxly-390-cart.jpg","theme":"boxly","view":"cart","width":390,"route":"/cart","state":"Selected items and options","imageWidth":390,"imageHeight":5496,"sha256":"ba0680e60750f15d564d74fbd34540bb32b988144126af7188f39096acd96c27"},"390checkout":{"file":"boxly-390-checkout.jpg","theme":"boxly","view":"checkout","width":390,"route":"/checkout","state":"Dhaka COD review","imageWidth":390,"imageHeight":4068,"sha256":"9968dc108fb63c31da59dd01e0e7bf9fc5ec3cec01bf7d6438d836b62ac57af8"},"390builder":{"file":"boxly-390-builder.jpg","theme":"boxly","view":"builder","width":390,"route":"/dashboard/store-builder","state":"Saved shopping settings","imageWidth":770,"imageHeight":938,"sha256":"c7ddbf901d3372c75758b12a82e46971fcf4683fd67ad8414ba21873b28467d1"}},"results":{"390":{"signature":"PASS","checkout":"PASS","fulfillment":"PASS","preview":"PASS","switching":"PASS","engines":["chromium","firefox","webkit"],"audit":{"home":0,"collection":0,"product":0,"signature":0,"cart":0,"checkout":0},"total":2820,"delivery":80,"units":10,"groups":2,"metrics":{"lcp":544,"cls":0.00017634243405157695,"maxEvent":16}},"1440":{"signature":"PASS","checkout":"PASS","fulfillment":"PASS","preview":"PASS","switching":"PASS","engines":["chromium","firefox","webkit"],"audit":{"home":0,"collection":0,"product":0,"signature":0,"cart":0,"checkout":0},"total":2820,"delivery":80,"units":10,"groups":2,"metrics":{"lcp":1012,"cls":0.00022219676997599453,"maxEvent":128}}},"structure":{"file":"boxly-structure.jpg","theme":"boxly","width":1440,"view":"structure","route":"/","state":"Grayscale with merchant branding hidden","imageWidth":1440,"imageHeight":900,"sha256":"b4680aff86f8630d6538b24ed13588d88cfc418f6c34b828968d661bfb71f821"}},{"id":"brutalist-streetwear","name":"Brutalist Streetwear","category":"Streetwear","summary":"Browse a drop through mixed-size tiles and choose a size directly from the campaign.","files":{"1440home":{"file":"brutalist-streetwear-1440-home.jpg","theme":"brutalist-streetwear","view":"home","width":1440,"route":"/","state":"Off grid","imageWidth":1440,"imageHeight":3817,"sha256":"a82cb0fb0eb5b18d9f3aa614183726d3bde807e5ce4cfbfde819e111647124fc"},"1440collection":{"file":"brutalist-streetwear-1440-collection.jpg","theme":"brutalist-streetwear","view":"collection","width":1440,"route":"/collections/edit","state":"Off grid / Edit","imageWidth":1440,"imageHeight":2931,"sha256":"d737ff45dbd6d8c8a00e92c98ed291acbbfd9704f1442c09faf0ff9f0e558197"},"1440product":{"file":"brutalist-streetwear-1440-product.jpg","theme":"brutalist-streetwear","view":"product","width":1440,"route":"/products/item-0","state":"Heavy hood 01 · L","imageWidth":1440,"imageHeight":2718,"sha256":"f1b82d17ba98e97dca5633ad9b077cf4495a98e50caedf72e8353e8929ae247b"},"1440signature":{"file":"brutalist-streetwear-1440-signature.jpg","theme":"brutalist-streetwear","view":"signature","width":1440,"route":"/","state":"Heavy hood 01 · Size L selected","imageWidth":1440,"imageHeight":900,"sha256":"f66c4984497baed238872926cf7e565086ea6e2fc4b9d4cf410acbc23f191f62"},"1440cart":{"file":"brutalist-streetwear-1440-cart.jpg","theme":"brutalist-streetwear","view":"cart","width":1440,"route":"/cart","state":"Two units · L","imageWidth":1440,"imageHeight":2742,"sha256":"50549afba6a2e830020eeec348b5da900c6eb4d9866dc15e6bdcd8304c237c82"},"1440checkout":{"file":"brutalist-streetwear-1440-checkout.jpg","theme":"brutalist-streetwear","view":"checkout","width":1440,"route":"/checkout","state":"Dhaka delivery · L","imageWidth":1440,"imageHeight":2243,"sha256":"7046506b4201b3bdc6deb2f59e158bc2adba7774376d4287fee04df61bf13be2"},"1440builder":{"file":"brutalist-streetwear-1440-builder.jpg","theme":"brutalist-streetwear","view":"builder","width":1440,"route":"/dashboard/store-builder","state":"Store Builder canvas · SPLICE","imageWidth":1516,"imageHeight":1011,"sha256":"8d9ea9a6adada73b8c82d3b1d4cd655f99d791c04629ec3fbb5d7199f756fdf9"},"390home":{"file":"brutalist-streetwear-390-home.jpg","theme":"brutalist-streetwear","view":"home","width":390,"route":"/","state":"Off grid","imageWidth":390,"imageHeight":4018,"sha256":"94dcc46accf96cb91fc30c60259e71979d9e7b934a3afdfe168daae3850caff1"},"390collection":{"file":"brutalist-streetwear-390-collection.jpg","theme":"brutalist-streetwear","view":"collection","width":390,"route":"/collections/edit","state":"Off grid / Edit","imageWidth":390,"imageHeight":2240,"sha256":"cccc39fb726957124872d326f65351b000cccc0ce3d3e180d30a44d6139d253e"},"390product":{"file":"brutalist-streetwear-390-product.jpg","theme":"brutalist-streetwear","view":"product","width":390,"route":"/products/item-0","state":"Heavy hood 01 · L","imageWidth":390,"imageHeight":3222,"sha256":"08464aa071450e055ab12636ffe5898bc69b2af52a09a3b72175b4feb1e1c689"},"390signature":{"file":"brutalist-streetwear-390-signature.jpg","theme":"brutalist-streetwear","view":"signature","width":390,"route":"/","state":"Heavy hood 01 · Size L selected","imageWidth":390,"imageHeight":844,"sha256":"8ec09240b8b71013946b1822c80564b3083308daa166679faf1c55bffb583d07"},"390cart":{"file":"brutalist-streetwear-390-cart.jpg","theme":"brutalist-streetwear","view":"cart","width":390,"route":"/cart","state":"Two units · L","imageWidth":390,"imageHeight":3181,"sha256":"90a22e1ab27afbd71a20522bdbec9d942853d346f25155648780844b6097a336"},"390checkout":{"file":"brutalist-streetwear-390-checkout.jpg","theme":"brutalist-streetwear","view":"checkout","width":390,"route":"/checkout","state":"Dhaka delivery · L","imageWidth":390,"imageHeight":3803,"sha256":"e86478981254e2dec7aec9e5968262ce90cd845c3b2349d57eaed8993eff6a13"},"390builder":{"file":"brutalist-streetwear-390-builder.jpg","theme":"brutalist-streetwear","view":"builder","width":390,"route":"/dashboard/store-builder","state":"Store Builder canvas · SPLICE","imageWidth":466,"imageHeight":955,"sha256":"7c4667cc493de294898c91c7e7582a7d438ae56462bbc84834a5d848db703a50"}},"results":{"390":{"preview":"PASS","signature":"PASS","checkout":"PASS","switching":"PASS","metrics":{"lcp":576,"cls":0,"maxEvent":32}},"1440":{"preview":"PASS","signature":"PASS","checkout":"PASS","switching":"PASS","metrics":{"lcp":1612,"cls":0,"maxEvent":24}}},"structure":{"file":"brutalist-streetwear-structure.jpg","theme":"brutalist-streetwear","width":1440,"view":"structure","route":"/","state":"Grayscale with merchant branding hidden","imageWidth":1440,"imageHeight":900,"sha256":"d9eb1624a099cfec26ed389c6b47ae1a5d3f2aa600c5c265d8e1402303200439"}},{"id":"chapter","name":"CHAPTER","category":"Books","summary":"Find a book by author or ISBN. Read an approved sample and pick the edition.","files":{"1440home":{"file":"chapter-1440-home.jpg","theme":"chapter","view":"home","width":1440,"route":"/","state":"নদীর ওপারে","imageWidth":1440,"imageHeight":2969,"sha256":"8f4199b9bb67621db00cc234ad04ff98239c3cf9131818a5b12d162cbdbfee3a"},"1440collection":{"file":"chapter-1440-collection.jpg","theme":"chapter","view":"collection","width":1440,"route":"/collections/edit","state":"Curated collection","imageWidth":1440,"imageHeight":2405,"sha256":"361a38ea89a6dd44c3dc07eb36d76911fee75658635563458cd06b87baa9a47a"},"1440product":{"file":"chapter-1440-product.jpg","theme":"chapter","view":"product","width":1440,"route":"/products/item-0","state":"Hardcover","imageWidth":1440,"imageHeight":2774,"sha256":"db8f875182217f49ac3bebbe9948d3c08dd158ae5db9d01809c4b148285278b3"},"1440signature":{"file":"chapter-1440-signature.jpg","theme":"chapter","view":"signature","width":1440,"route":"/","state":"Bangla sample · page two and bookmark","imageWidth":1440,"imageHeight":900,"sha256":"21eb1c731a748bafb3850add851c16a2277c739193146e72acf41d5bc1f9777e"},"1440cart":{"file":"chapter-1440-cart.jpg","theme":"chapter","view":"cart","width":1440,"route":"/cart","state":"Selected items and options","imageWidth":1440,"imageHeight":2106,"sha256":"8ae8a0fd004cb915e6ce3582f7c9b6f291f2ce23a53be91b7a2ebfdc8020118c"},"1440checkout":{"file":"chapter-1440-checkout.jpg","theme":"chapter","view":"checkout","width":1440,"route":"/checkout","state":"Dhaka COD review","imageWidth":1440,"imageHeight":2225,"sha256":"a11eeb95214eb9846095337296dc46984f4e89b9e675a7f1fbed7fc38e5bde4a"},"1440builder":{"file":"chapter-1440-builder.jpg","theme":"chapter","view":"builder","width":1440,"route":"/dashboard/store-builder","state":"Saved shopping settings","imageWidth":1820,"imageHeight":1010,"sha256":"74bc099741d321b1e33d310155a69d20da5d8ccb71312c7c777238d40fbbc4df"},"390home":{"file":"chapter-390-home.jpg","theme":"chapter","view":"home","width":390,"route":"/","state":"নদীর ওপারে","imageWidth":390,"imageHeight":3456,"sha256":"3b1f58d7a3011f4cf448e1460857728da094015998576c93a9e5938f8345b3fb"},"390collection":{"file":"chapter-390-collection.jpg","theme":"chapter","view":"collection","width":390,"route":"/collections/edit","state":"Curated collection","imageWidth":390,"imageHeight":2417,"sha256":"16e6cba9db860fae5c5bc6c29b2880ece4b1ccf48eae7684c3a399bf103b8472"},"390product":{"file":"chapter-390-product.jpg","theme":"chapter","view":"product","width":390,"route":"/products/item-0","state":"Hardcover","imageWidth":390,"imageHeight":3589,"sha256":"46dce32725acceedbd6be3fb7ddde8cba1247474a98dd6fb968744907ee4896f"},"390signature":{"file":"chapter-390-signature.jpg","theme":"chapter","view":"signature","width":390,"route":"/","state":"Bangla sample · page two and bookmark","imageWidth":390,"imageHeight":844,"sha256":"81ede19e8dd6570b3dfbd2d349d7dd4816800da80767e3ca76f2e8762338016f"},"390cart":{"file":"chapter-390-cart.jpg","theme":"chapter","view":"cart","width":390,"route":"/cart","state":"Selected items and options","imageWidth":390,"imageHeight":3324,"sha256":"974e47a8c532e5c63f4dd6bb0103a44e65d1696f722cbbc1722e8958a8bf3c75"},"390checkout":{"file":"chapter-390-checkout.jpg","theme":"chapter","view":"checkout","width":390,"route":"/checkout","state":"Dhaka COD review","imageWidth":390,"imageHeight":4019,"sha256":"b1ae955b88ef74b5f3cc9cb91250615fa12e5c6f9a805be755173f250acfba56"},"390builder":{"file":"chapter-390-builder.jpg","theme":"chapter","view":"builder","width":390,"route":"/dashboard/store-builder","state":"Saved shopping settings","imageWidth":770,"imageHeight":938,"sha256":"0605c4c310b2f8d42dff380a15368883e88456c7d940f215e4dee577de5502e7"}},"results":{"390":{"signature":"PASS","checkout":"PASS","fulfillment":"PASS","preview":"PASS","switching":"PASS","engines":["chromium","firefox","webkit"],"audit":{"home":0,"collection":0,"product":0,"signature":0,"cart":0,"checkout":0},"total":680,"delivery":80,"units":1,"groups":1,"metrics":{"lcp":284,"cls":0.06279942958260407,"maxEvent":0}},"1440":{"signature":"PASS","checkout":"PASS","fulfillment":"PASS","preview":"PASS","switching":"PASS","engines":["chromium","firefox","webkit"],"audit":{"home":0,"collection":0,"product":0,"signature":0,"cart":0,"checkout":0},"total":680,"delivery":80,"units":1,"groups":1,"metrics":{"lcp":1160,"cls":0.00003420296290937929,"maxEvent":16}}},"structure":{"file":"chapter-structure.jpg","theme":"chapter","width":1440,"view":"structure","route":"/","state":"Grayscale with merchant branding hidden","imageWidth":1440,"imageHeight":900,"sha256":"e42c920e8fc40b24e6b9526cf3f33cf618fa95b96dbbca9688593b657fa67fb3"}},{"id":"editorial-fashion","name":"Editorial Fashion","category":"Fashion","summary":"Asymmetric collection photography and serif headlines set up a lookbook-style shopping flow.","files":{"1440home":{"file":"editorial-fashion-1440-home.jpg","theme":"editorial-fashion","view":"home","width":1440,"route":"/","state":"Woven in gold","imageWidth":1440,"imageHeight":4037,"sha256":"98da5a18135f084d87d89fd10bc17b1d604659ea84a4c4f9f8b0a771e2b3095c"},"1440collection":{"file":"editorial-fashion-1440-collection.jpg","theme":"editorial-fashion","view":"collection","width":1440,"route":"/collections/edit","state":"The wedding edit","imageWidth":1440,"imageHeight":2849,"sha256":"b61d059717e854f6b990de6615459ecc2bbe73aa30f56f121e78eef69b93a817"},"1440product":{"file":"editorial-fashion-1440-product.jpg","theme":"editorial-fashion","view":"product","width":1440,"route":"/products/item-0","state":"Marigold silk saree · 6 m","imageWidth":1440,"imageHeight":3082,"sha256":"fac323f43a7097c3e3908a7d840269be6be7be3c08f304e61a687fe78bb72794"},"1440signature":{"file":"editorial-fashion-1440-signature.jpg","theme":"editorial-fashion","view":"signature","width":1440,"route":"/","state":"Search results for “saree”","imageWidth":1440,"imageHeight":900,"sha256":"841f5594039756273e1634e0d26c4ba9270fb2600b29aeb9bc19d6bfa4c31f6d"},"1440cart":{"file":"editorial-fashion-1440-cart.jpg","theme":"editorial-fashion","view":"cart","width":1440,"route":"/cart","state":"Marigold silk saree · 6 m","imageWidth":1440,"imageHeight":2041,"sha256":"8212b5765609ae2ed91d677ee53f723bd631061b0aae0237f43997006092287b"},"1440checkout":{"file":"editorial-fashion-1440-checkout.jpg","theme":"editorial-fashion","view":"checkout","width":1440,"route":"/checkout","state":"Dhaka · cash on delivery review","imageWidth":1440,"imageHeight":3035,"sha256":"5d92267b33c4f66825241b5484abb4349644adde0e76c0a5974539eb402d030f"},"1440builder":{"file":"editorial-fashion-1440-builder.jpg","theme":"editorial-fashion","view":"builder","width":1440,"route":"/dashboard/store-builder","state":"Store Builder · 1440 px preview","imageWidth":1516,"imageHeight":1011,"sha256":"2e75039cfe049c8a884e9279255609f3326fd903e1ff925c04184708660db8ca"},"390home":{"file":"editorial-fashion-390-home.jpg","theme":"editorial-fashion","view":"home","width":390,"route":"/","state":"Woven in gold","imageWidth":390,"imageHeight":3738,"sha256":"28080f9e1d8d550f3bc441befc1e02e75c2c9d1b03f4a70acf155af128ab9d56"},"390collection":{"file":"editorial-fashion-390-collection.jpg","theme":"editorial-fashion","view":"collection","width":390,"route":"/collections/edit","state":"The wedding edit","imageWidth":390,"imageHeight":2514,"sha256":"230be2c92e89f1d0df34338ee4f70a5b385b6f60b4a20f785b07df7599924787"},"390product":{"file":"editorial-fashion-390-product.jpg","theme":"editorial-fashion","view":"product","width":390,"route":"/products/item-0","state":"Marigold silk saree · 6 m","imageWidth":390,"imageHeight":4386,"sha256":"a4bf109fdb5eeb60a30a9b72c50e904ed53cb02f180f384a8b79a5be210d890c"},"390signature":{"file":"editorial-fashion-390-signature.jpg","theme":"editorial-fashion","view":"signature","width":390,"route":"/","state":"Search results for “saree”","imageWidth":390,"imageHeight":844,"sha256":"93aa049355398697b4e575597d897541ab94b5dcf1080095eca46634ad8b2d24"},"390cart":{"file":"editorial-fashion-390-cart.jpg","theme":"editorial-fashion","view":"cart","width":390,"route":"/cart","state":"Marigold silk saree · 6 m","imageWidth":390,"imageHeight":3388,"sha256":"1a9cc4005a497fabdf6d578041942587b0969fb88352c5a06eacd3efad4eb165"},"390checkout":{"file":"editorial-fashion-390-checkout.jpg","theme":"editorial-fashion","view":"checkout","width":390,"route":"/checkout","state":"Dhaka · cash on delivery review","imageWidth":390,"imageHeight":3462,"sha256":"c444b1e6e7cadafabe7982305fe5e80fca2f63abcf27802420d2598554959102"},"390builder":{"file":"editorial-fashion-390-builder.jpg","theme":"editorial-fashion","view":"builder","width":390,"route":"/dashboard/store-builder","state":"Store Builder · 390 px preview","imageWidth":466,"imageHeight":955,"sha256":"1ebf7f3b8dab15edf00a7385f37f117afa10e1c01e1e033b4aef723199055d62"}},"results":{"390":{"preview":"PASS"},"1440":{"preview":"PASS"}},"structure":{"file":"editorial-fashion-structure.jpg","theme":"editorial-fashion","width":1440,"view":"structure","route":"/","state":"Grayscale with merchant branding hidden","imageWidth":1440,"imageHeight":900,"sha256":"3e93e41b4af365af31c0081e362349c971f1d0a2365c105d07377e128cce71c6"}},{"id":"express-market","name":"Express Market","category":"Grocery","summary":"Build a basket across aisles, switch between rows and shelves and adjust quantities in place.","files":{"1440home":{"file":"express-market-1440-home.jpg","theme":"express-market","view":"home","width":1440,"route":"/","state":"Fresh from the market","imageWidth":1440,"imageHeight":1406,"sha256":"a21e40320cf5c5d16adf9d5e19367e16d3849aec8117ec06de3dbd7daf3acfae"},"1440collection":{"file":"express-market-1440-collection.jpg","theme":"express-market","view":"collection","width":1440,"route":"/collections/edit","state":"Fresh from the market / Edit","imageWidth":1440,"imageHeight":1529,"sha256":"e96454a72638353820404963263476c3a3bc931f639ca5ac95d759bb3578b535"},"1440product":{"file":"express-market-1440-product.jpg","theme":"express-market","view":"product","width":1440,"route":"/products/item-0","state":"Vine tomatoes · Family","imageWidth":1440,"imageHeight":2309,"sha256":"275a3cf2d4bc3e368f39236e0c0e21ff1c93fa4a367e7fdb367ad3e4b555331c"},"1440signature":{"file":"express-market-1440-signature.jpg","theme":"express-market","view":"signature","width":1440,"route":"/","state":"Three groceries, two of each · ৳558 basket","imageWidth":1440,"imageHeight":900,"sha256":"205c37f9180b1a26e97984754ca15f882eb2f849921e342598e690670e86994f"},"1440cart":{"file":"express-market-1440-cart.jpg","theme":"express-market","view":"cart","width":1440,"route":"/cart","state":"Two units · Family","imageWidth":1440,"imageHeight":1772,"sha256":"6f62aa7d7546938947514feede24329da891b0cbcd2c6931a87f9f476c6b33b9"},"1440checkout":{"file":"express-market-1440-checkout.jpg","theme":"express-market","view":"checkout","width":1440,"route":"/checkout","state":"Dhaka delivery · Family","imageWidth":1440,"imageHeight":1867,"sha256":"a8eca18dd1cf61bcc85f3b41b8f5d6adf8b7687c387db07c908a13d0454f00af"},"1440builder":{"file":"express-market-1440-builder.jpg","theme":"express-market","view":"builder","width":1440,"route":"/dashboard/store-builder","state":"Store Builder canvas · Greenbasket","imageWidth":1516,"imageHeight":1011,"sha256":"f0d32f8c0c125aababb8c576651b6d97d7836617b6f55ce207901999df5acd4e"},"390home":{"file":"express-market-390-home.jpg","theme":"express-market","view":"home","width":390,"route":"/","state":"Fresh from the market","imageWidth":390,"imageHeight":2345,"sha256":"79ae0ef51c8ccf4abb96aab73d2670061dd300ed75e8e292b3c2f573c8621807"},"390collection":{"file":"express-market-390-collection.jpg","theme":"express-market","view":"collection","width":390,"route":"/collections/edit","state":"Fresh from the market / Edit","imageWidth":390,"imageHeight":2204,"sha256":"fb4fa180dc7775c01dd1a36162997ce324827bcf65c5eacfd913e7ec1a5b5626"},"390product":{"file":"express-market-390-product.jpg","theme":"express-market","view":"product","width":390,"route":"/products/item-0","state":"Vine tomatoes · Family","imageWidth":390,"imageHeight":3077,"sha256":"9c4caa8690ee1326e31f358175e1c59c7a8721523ecbef5c511538257622b116"},"390signature":{"file":"express-market-390-signature.jpg","theme":"express-market","view":"signature","width":390,"route":"/","state":"Three groceries, two of each · ৳558 basket","imageWidth":390,"imageHeight":844,"sha256":"5a7cd233be0221d7356b91e53a0dbec7d81e90da0958d85129a5d5fd9875de4f"},"390cart":{"file":"express-market-390-cart.jpg","theme":"express-market","view":"cart","width":390,"route":"/cart","state":"Two units · Family","imageWidth":390,"imageHeight":3127,"sha256":"cf7386e188e05a8d32f40eff2ebd136e40a11ef66615cb329c0aabc3a28a5421"},"390checkout":{"file":"express-market-390-checkout.jpg","theme":"express-market","view":"checkout","width":390,"route":"/checkout","state":"Dhaka delivery · Family","imageWidth":390,"imageHeight":3793,"sha256":"a4357a1dd76a65288e2ae3071c2030bcbfbae5ee4004c427783a6beef0df90db"},"390builder":{"file":"express-market-390-builder.jpg","theme":"express-market","view":"builder","width":390,"route":"/dashboard/store-builder","state":"Store Builder canvas · Greenbasket","imageWidth":466,"imageHeight":955,"sha256":"61f0cb03e0bb73ccfa0859389a04c099fdfbdedbf57814d93ae058efb36cacc9"}},"results":{"390":{"preview":"PASS","signature":"PASS","checkout":"PASS","switching":"PASS","metrics":{"lcp":332,"cls":0.024997111683358587,"maxEvent":72}},"1440":{"preview":"PASS","signature":"PASS","checkout":"PASS","switching":"PASS","metrics":{"lcp":884,"cls":0.0007780335058727709,"maxEvent":0}}},"structure":{"file":"express-market-structure.jpg","theme":"express-market","width":1440,"view":"structure","route":"/","state":"Grayscale with merchant branding hidden","imageWidth":1440,"imageHeight":900,"sha256":"1709dbc15bea74112235a3b12f4160a6669c06332b2f5730676db02597f6c067"}},{"id":"forma","name":"FORMA","category":"Custom print","summary":"Position artwork on both sides of a product and approve a proof before ordering.","files":{"1440home":{"file":"forma-1440-home.jpg","theme":"forma","view":"home","width":1440,"route":"/","state":"Make your mark.","imageWidth":1440,"imageHeight":2485,"sha256":"61afa92eeca9f8c27615a31a189d1ce4ccb1323ac607431435643b6383090917"},"1440collection":{"file":"forma-1440-collection.jpg","theme":"forma","view":"collection","width":1440,"route":"/collections/edit","state":"Curated collection","imageWidth":1440,"imageHeight":2517,"sha256":"ef871aa470ad30fa73a436fa88dc78ae228b7de1a8aebc6b5db4432fec8ec939"},"1440product":{"file":"forma-1440-product.jpg","theme":"forma","view":"product","width":1440,"route":"/products/item-0","state":"L","imageWidth":1440,"imageHeight":2725,"sha256":"05776f0fbba3f052f28e2cb62218cee2b8bb19cd7833c824a1facefadce90590"},"1440signature":{"file":"forma-1440-signature.jpg","theme":"forma","view":"signature","width":1440,"route":"/","state":"Bengali lettering on the front and an uploaded image on the back","imageWidth":1440,"imageHeight":2534,"sha256":"1754775c405a32d2c03f28f4f749cba75b95fd36e541534b34effe1f2028b78d"},"1440cart":{"file":"forma-1440-cart.jpg","theme":"forma","view":"cart","width":1440,"route":"/cart","state":"Selected items and options","imageWidth":1440,"imageHeight":2090,"sha256":"901c3fd9e5bcb7348aa571ed865a1c79c4b3b81ac093c3697a29ed61f3f4e2dc"},"1440checkout":{"file":"forma-1440-checkout.jpg","theme":"forma","view":"checkout","width":1440,"route":"/checkout","state":"Dhaka COD review","imageWidth":1440,"imageHeight":2277,"sha256":"33728b154ba29ce1ff30e8c390a49129704f030aa379e6d11dbe88fd7b7ac1cd"},"1440builder":{"file":"forma-1440-builder.jpg","theme":"forma","view":"builder","width":1440,"route":"/dashboard/store-builder","state":"Saved shopping settings","imageWidth":1820,"imageHeight":1010,"sha256":"52bee403f9d31350ee0f12b9f46e6a7c63a29bbd38f4bb0bc05ceb39d37181c0"},"390home":{"file":"forma-390-home.jpg","theme":"forma","view":"home","width":390,"route":"/","state":"Make your mark.","imageWidth":390,"imageHeight":3285,"sha256":"f6bff9d65ff24ce0ae4046aaa1cada68df1a9798250c63a7e362d56281961e5b"},"390collection":{"file":"forma-390-collection.jpg","theme":"forma","view":"collection","width":390,"route":"/collections/edit","state":"Curated collection","imageWidth":390,"imageHeight":2385,"sha256":"2b5ff9e3bd1b01b58a9defbe76b132178253b3ab72408eb14f0ab034ec42e552"},"390product":{"file":"forma-390-product.jpg","theme":"forma","view":"product","width":390,"route":"/products/item-0","state":"L","imageWidth":390,"imageHeight":3302,"sha256":"64d53e016fae5a146723f655706e179f56bb7a71fe5e17436d5392b88f0fe57c"},"390signature":{"file":"forma-390-signature.jpg","theme":"forma","view":"signature","width":390,"route":"/","state":"Bengali lettering on the front and an uploaded image on the back","imageWidth":390,"imageHeight":3561,"sha256":"f44ba9135b7b1ad37395a27be43ce97acfd38d30ccc887951870d816b180564d"},"390cart":{"file":"forma-390-cart.jpg","theme":"forma","view":"cart","width":390,"route":"/cart","state":"Selected items and options","imageWidth":390,"imageHeight":3949,"sha256":"a07a93d0cebdaf0dab4ff979d58acb9dc7759dfd8f4193d83c506016d396d9b1"},"390checkout":{"file":"forma-390-checkout.jpg","theme":"forma","view":"checkout","width":390,"route":"/checkout","state":"Dhaka COD review","imageWidth":390,"imageHeight":4069,"sha256":"4b8a48fa074e507c12ca58db2d561f5c6fbdc513b062d72a0905633515bdddba"},"390builder":{"file":"forma-390-builder.jpg","theme":"forma","view":"builder","width":390,"route":"/dashboard/store-builder","state":"Saved shopping settings","imageWidth":770,"imageHeight":952,"sha256":"8b7472a22e23d00067b8655d127e221128de0e906d8664b192b3587213501f81"}},"results":{"390":{"signature":"PASS","checkout":"PASS","fulfillment":"PASS","preview":"PASS","switching":"PASS","engines":["chromium","firefox","webkit"],"audit":{"home":0,"collection":0,"product":0,"signature":0,"cart":0,"checkout":0},"total":2760,"delivery":80,"units":2,"groups":2,"metrics":{"lcp":548,"cls":0.000049966741782472004,"maxEvent":24}},"1440":{"signature":"PASS","checkout":"PASS","fulfillment":"PASS","preview":"PASS","switching":"PASS","engines":["chromium","firefox","webkit"],"audit":{"home":0,"collection":0,"product":0,"signature":0,"cart":0,"checkout":0},"total":2760,"delivery":80,"units":2,"groups":2,"metrics":{"lcp":1748,"cls":0.015203504774305555,"maxEvent":0}}},"structure":{"file":"forma-structure.jpg","theme":"forma","width":1440,"view":"structure","route":"/","state":"Grayscale with merchant branding hidden","imageWidth":1440,"imageHeight":900,"sha256":"e366d63e7e23b38e78a2955e870309811cbdff1706f68144b6f05b3157e0f3f4"}},{"id":"fresh-grocery","name":"Fresh Grocery","category":"Grocery","summary":"Browse familiar aisles from a centered promotion, with stock and prices on compact cards.","files":{"1440home":{"file":"fresh-grocery-1440-home.jpg","theme":"fresh-grocery","view":"home","width":1440,"route":"/","state":"Fresh picks today","imageWidth":1440,"imageHeight":2518,"sha256":"b2a7ea014c511a5a6cabec5e406dec62044046231963bd2642d705847a403a31"},"1440collection":{"file":"fresh-grocery-1440-collection.jpg","theme":"fresh-grocery","view":"collection","width":1440,"route":"/collections/edit","state":"Market basket","imageWidth":1440,"imageHeight":1825,"sha256":"ebe7aea73d9daecba207685bfa3b2cfb235e4f3e7cdb212021d4fda550242ffd"},"1440product":{"file":"fresh-grocery-1440-product.jpg","theme":"fresh-grocery","view":"product","width":1440,"route":"/products/item-0","state":"Garden tomatoes · 1 kg","imageWidth":1440,"imageHeight":3074,"sha256":"1f0aac8c6b5955ad632fd1a70da3a1d24a2cca0cc9ef17a3611cf0604a2447bb"},"1440signature":{"file":"fresh-grocery-1440-signature.jpg","theme":"fresh-grocery","view":"signature","width":1440,"route":"/","state":"Search results for “garden”","imageWidth":1440,"imageHeight":900,"sha256":"12dc2eccf6763062d0107cb9a7a069fe97c537d38c7e71fca2bb3810870a49a6"},"1440cart":{"file":"fresh-grocery-1440-cart.jpg","theme":"fresh-grocery","view":"cart","width":1440,"route":"/cart","state":"Garden tomatoes · 1 kg","imageWidth":1440,"imageHeight":1949,"sha256":"c70d5054d2523d563f2d186901901f9eb9693a84edfd033b9a739bacb16fbe70"},"1440checkout":{"file":"fresh-grocery-1440-checkout.jpg","theme":"fresh-grocery","view":"checkout","width":1440,"route":"/checkout","state":"Dhaka · cash on delivery review","imageWidth":1440,"imageHeight":3010,"sha256":"dd23bb2203fe641cef4ec5f05d12a9cf4dc7f8cade38e8e2972bec6101be2798"},"1440builder":{"file":"fresh-grocery-1440-builder.jpg","theme":"fresh-grocery","view":"builder","width":1440,"route":"/dashboard/store-builder","state":"Store Builder · 1440 px preview","imageWidth":1516,"imageHeight":1011,"sha256":"3ed847885dac4a81c32b46147415ce1a6ed84d53f9f43992fd4e29e1b93868fe"},"390home":{"file":"fresh-grocery-390-home.jpg","theme":"fresh-grocery","view":"home","width":390,"route":"/","state":"Fresh picks today","imageWidth":390,"imageHeight":3145,"sha256":"84601d851d66a787772a0a9ef1125fca5fa36ba410383c4560367170cded53cb"},"390collection":{"file":"fresh-grocery-390-collection.jpg","theme":"fresh-grocery","view":"collection","width":390,"route":"/collections/edit","state":"Market basket","imageWidth":390,"imageHeight":2406,"sha256":"90023e7915c2217b547cf94cbd855a35f9d1ab45c28eff82b60b34173a18ac84"},"390product":{"file":"fresh-grocery-390-product.jpg","theme":"fresh-grocery","view":"product","width":390,"route":"/products/item-0","state":"Garden tomatoes · 1 kg","imageWidth":390,"imageHeight":4445,"sha256":"7c3e6d03c4f76f78b731c577d4c61c632a703bdb36b8ca74d54a72650968ecdf"},"390signature":{"file":"fresh-grocery-390-signature.jpg","theme":"fresh-grocery","view":"signature","width":390,"route":"/","state":"Search results for “garden”","imageWidth":390,"imageHeight":844,"sha256":"f0152a695a9a96841b20a9a126977420af19b34ae2dff023b6b01ddfc8b4634a"},"390cart":{"file":"fresh-grocery-390-cart.jpg","theme":"fresh-grocery","view":"cart","width":390,"route":"/cart","state":"Garden tomatoes · 1 kg","imageWidth":390,"imageHeight":3342,"sha256":"f747ac38890179dae16357091094a7f8f4b92998d473c6f35616a70ccc649e3e"},"390checkout":{"file":"fresh-grocery-390-checkout.jpg","theme":"fresh-grocery","view":"checkout","width":390,"route":"/checkout","state":"Dhaka · cash on delivery review","imageWidth":390,"imageHeight":3536,"sha256":"b8d756f79c2e396a516fb8610347632a68f47daa20b9e557c87d68342cb16a69"},"390builder":{"file":"fresh-grocery-390-builder.jpg","theme":"fresh-grocery","view":"builder","width":390,"route":"/dashboard/store-builder","state":"Store Builder · 390 px preview","imageWidth":466,"imageHeight":955,"sha256":"409a2efa00cd386493e4b64b66a729cdddc06c4768be32fc8df629d481477869"}},"results":{"390":{"preview":"PASS"},"1440":{"preview":"PASS"}},"structure":{"file":"fresh-grocery-structure.jpg","theme":"fresh-grocery","width":1440,"view":"structure","route":"/","state":"Grayscale with merchant branding hidden","imageWidth":1440,"imageHeight":900,"sha256":"11b7d277acaf58ec2e5631bcf1fa6d615e591cf598a65ed2304d7c0259a1a190"}},{"id":"jora","name":"JORA","category":"Fashion","summary":"Build a coordinated look. Swap accessories, compare pieces and order the chosen sizes.","files":{"1440home":{"file":"jora-1440-home.jpg","theme":"jora","view":"home","width":1440,"route":"/","state":"Marigold silk","imageWidth":1440,"imageHeight":3690,"sha256":"c50b759fa61e882dacd3371654aa1520a644140c9a600656c9f6bfb1d2f4491a"},"1440collection":{"file":"jora-1440-collection.jpg","theme":"jora","view":"collection","width":1440,"route":"/collections/edit","state":"Curated collection","imageWidth":1440,"imageHeight":4133,"sha256":"7fbf0ab2ff18045ff5d5b619f7ef248f938c300eb506615db1cc3cc8afefb8ff"},"1440product":{"file":"jora-1440-product.jpg","theme":"jora","view":"product","width":1440,"route":"/products/item-0","state":"6 m","imageWidth":1440,"imageHeight":2617,"sha256":"716294d7db5e97dd67f3dc638ea38b904e155f4fa148dc798b7f6d28382aa929"},"1440signature":{"file":"jora-1440-signature.jpg","theme":"jora","view":"signature","width":1440,"route":"/","state":"Saree and selected bangle, earrings removed","imageWidth":1440,"imageHeight":3733,"sha256":"08eee336e57872de36afa5cccaf044110430a0d7aa23b36ab41f4d69cb909054"},"1440cart":{"file":"jora-1440-cart.jpg","theme":"jora","view":"cart","width":1440,"route":"/cart","state":"Selected items and options","imageWidth":1440,"imageHeight":2057,"sha256":"afc995d279840d95e30a72020a6dfb4496efd29407a3351d27475bb6413a29e1"},"1440checkout":{"file":"jora-1440-checkout.jpg","theme":"jora","view":"checkout","width":1440,"route":"/checkout","state":"Dhaka COD review","imageWidth":1440,"imageHeight":2340,"sha256":"f6b4e1292f9c2ec4e8d76ffbe50499511b0d2a7d35b2998152c78449f1dd3f08"},"1440builder":{"file":"jora-1440-builder.jpg","theme":"jora","view":"builder","width":1440,"route":"/dashboard/store-builder","state":"Saved shopping settings","imageWidth":1820,"imageHeight":1010,"sha256":"7668e2b3e2356240e73cdff1ec494fa6087be4ac34f4ce7f4c9c324209a72f6f"},"390home":{"file":"jora-390-home.jpg","theme":"jora","view":"home","width":390,"route":"/","state":"Marigold silk","imageWidth":390,"imageHeight":3386,"sha256":"49f5660282f02e0f289a66da666916e869d183dfae8bfe9d51021cfb33452568"},"390collection":{"file":"jora-390-collection.jpg","theme":"jora","view":"collection","width":390,"route":"/collections/edit","state":"Curated collection","imageWidth":390,"imageHeight":2343,"sha256":"7b9494eee0bd5dcdfc0c7fc2a176e7ea130f93201dd535be904754fb3353dec3"},"390product":{"file":"jora-390-product.jpg","theme":"jora","view":"product","width":390,"route":"/products/item-0","state":"6 m","imageWidth":390,"imageHeight":3181,"sha256":"4c8f45d658bfe5b3a15cc6cb48948e516ff4a0525f769539ce0d94e48aaa3457"},"390signature":{"file":"jora-390-signature.jpg","theme":"jora","view":"signature","width":390,"route":"/","state":"Saree and selected bangle, earrings removed","imageWidth":390,"imageHeight":844,"sha256":"3278417d28e66002b93d1838bd9ca88ac24ba5debd6d193bd3a581350fc6319e"},"390cart":{"file":"jora-390-cart.jpg","theme":"jora","view":"cart","width":390,"route":"/cart","state":"Selected items and options","imageWidth":390,"imageHeight":3582,"sha256":"ffe3e72667d747d8fa0a9cacc07b36b679b9aafb307d2725d750c043d3d8cbe0"},"390checkout":{"file":"jora-390-checkout.jpg","theme":"jora","view":"checkout","width":390,"route":"/checkout","state":"Dhaka COD review","imageWidth":390,"imageHeight":4021,"sha256":"7ff7292852dee17b47308c92bdb03238def2f81d1218ed9092338be3a7eea455"},"390builder":{"file":"jora-390-builder.jpg","theme":"jora","view":"builder","width":390,"route":"/dashboard/store-builder","state":"Saved shopping settings","imageWidth":770,"imageHeight":938,"sha256":"813ec6d8fb2f9620efb7bf56c16a73e84d43bd016c936fdfcdb9081a59e4ce80"}},"results":{"390":{"signature":"PASS","checkout":"PASS","fulfillment":"PASS","preview":"PASS","switching":"PASS","engines":["chromium","firefox","webkit"],"audit":{"home":0,"collection":0,"product":0,"signature":0,"cart":0,"checkout":0},"total":6905,"delivery":80,"units":2,"groups":1,"metrics":{"lcp":452,"cls":0.05882789971197688,"maxEvent":16}},"1440":{"signature":"PASS","checkout":"PASS","fulfillment":"PASS","preview":"PASS","switching":"PASS","engines":["chromium","firefox","webkit"],"audit":{"home":0,"collection":0,"product":0,"signature":0,"cart":0,"checkout":0},"total":6905,"delivery":80,"units":2,"groups":1,"metrics":{"lcp":1296,"cls":0.00009652128075703018,"maxEvent":16}}},"structure":{"file":"jora-structure.jpg","theme":"jora","width":1440,"view":"structure","route":"/","state":"Grayscale with merchant branding hidden","imageWidth":1440,"imageHeight":900,"sha256":"d37910e07695856cec6789f490a26c2f461653ca4cd6a75beb5b8ed889b2ef65"}},{"id":"minimal-general","name":"Minimal General","category":"General","summary":"A quiet header and generous spacing give the three-column catalog room to breathe.","files":{"1440home":{"file":"minimal-general-1440-home.jpg","theme":"minimal-general","view":"home","width":1440,"route":"/","state":"Forms for home","imageWidth":1440,"imageHeight":3162,"sha256":"f290c58573b3b29a59a7124cbf5f3ded74b76f6b64a163293b329adf17e601ca"},"1440collection":{"file":"minimal-general-1440-collection.jpg","theme":"minimal-general","view":"collection","width":1440,"route":"/collections/edit","state":"The living room","imageWidth":1440,"imageHeight":2574,"sha256":"43e4155509f1b72f1c90dd3bc7f6526bd2e48a5f6587befec4546b900ff2ca5b"},"1440product":{"file":"minimal-general-1440-product.jpg","theme":"minimal-general","view":"product","width":1440,"route":"/products/item-0","state":"Linen sofa · 210 cm","imageWidth":1440,"imageHeight":3074,"sha256":"f5bed3230a3e4f048ed8564810ab2c2e4768c8958212798293ec4dabf502d8d1"},"1440signature":{"file":"minimal-general-1440-signature.jpg","theme":"minimal-general","view":"signature","width":1440,"route":"/","state":"Search results for “chair”","imageWidth":1440,"imageHeight":900,"sha256":"3a4e49ec01ec04cf5b92bb3a9c71654f2f8311aad4c976f0df65d47a14eeb833"},"1440cart":{"file":"minimal-general-1440-cart.jpg","theme":"minimal-general","view":"cart","width":1440,"route":"/cart","state":"Linen sofa · 210 cm","imageWidth":1440,"imageHeight":1985,"sha256":"47b1e3c1df876b16d5ab4fbf35905edb4ea28c70ff4d3f6167a3988949caeacf"},"1440checkout":{"file":"minimal-general-1440-checkout.jpg","theme":"minimal-general","view":"checkout","width":1440,"route":"/checkout","state":"Dhaka · cash on delivery review","imageWidth":1440,"imageHeight":3009,"sha256":"1677c16d983e8375806376969d7face91a0de8f6e9d7a7b574168f62898dfbf6"},"1440builder":{"file":"minimal-general-1440-builder.jpg","theme":"minimal-general","view":"builder","width":1440,"route":"/dashboard/store-builder","state":"Store Builder · 1440 px preview","imageWidth":1516,"imageHeight":1011,"sha256":"663de409d942d74383237db374ed2b07e0083ec9f0531a4e7a74f2a3069601d3"},"390home":{"file":"minimal-general-390-home.jpg","theme":"minimal-general","view":"home","width":390,"route":"/","state":"Forms for home","imageWidth":390,"imageHeight":3240,"sha256":"4cc53169d18f8fb33413715b0b6e863a3ce562a21b4f59d231e305a52ee99379"},"390collection":{"file":"minimal-general-390-collection.jpg","theme":"minimal-general","view":"collection","width":390,"route":"/collections/edit","state":"The living room","imageWidth":390,"imageHeight":2364,"sha256":"940cb11f96618e1603475db5d6786567937971fa7fd72f36b74a8f6c68e25ceb"},"390product":{"file":"minimal-general-390-product.jpg","theme":"minimal-general","view":"product","width":390,"route":"/products/item-0","state":"Linen sofa · 210 cm","imageWidth":390,"imageHeight":4439,"sha256":"04f89949b8026bd3bbcaaa25aedcb7026bdced3b718bd5027d761537452d6f79"},"390signature":{"file":"minimal-general-390-signature.jpg","theme":"minimal-general","view":"signature","width":390,"route":"/","state":"Search results for “chair”","imageWidth":390,"imageHeight":844,"sha256":"0c9b61609d3f82d463e42a99ad1c66a4a629cd4e0b5093fb49d0ee8e159d1179"},"390cart":{"file":"minimal-general-390-cart.jpg","theme":"minimal-general","view":"cart","width":390,"route":"/cart","state":"Linen sofa · 210 cm","imageWidth":390,"imageHeight":3280,"sha256":"3a2252bb3dbc2863562134e89f3ce47ed2ca10d232d30a3afc9c9ea09deba19d"},"390checkout":{"file":"minimal-general-390-checkout.jpg","theme":"minimal-general","view":"checkout","width":390,"route":"/checkout","state":"Dhaka · cash on delivery review","imageWidth":390,"imageHeight":3421,"sha256":"50952bfd139da2dbb78534b1c3ec37c9b8b74c1dde55c3c65282b51c17805212"},"390builder":{"file":"minimal-general-390-builder.jpg","theme":"minimal-general","view":"builder","width":390,"route":"/dashboard/store-builder","state":"Store Builder · 390 px preview","imageWidth":466,"imageHeight":955,"sha256":"179abde27a2a1f6fbc3f18542456668e0cfce7b6c47e6909974f99f277f5ff2a"}},"results":{"390":{"preview":"PASS"},"1440":{"preview":"PASS"}},"structure":{"file":"minimal-general-structure.jpg","theme":"minimal-general","width":1440,"view":"structure","route":"/","state":"Grayscale with merchant branding hidden","imageWidth":1440,"imageHeight":900,"sha256":"554c8d016c21aa28fdb2777f320866d9e80d1b20aee10084ddd214e056b0cd7b"}},{"id":"modern-electronics","name":"Modern Electronics","category":"Electronics","summary":"A compact campaign and dense catalog place more models and prices within view.","files":{"1440home":{"file":"modern-electronics-1440-home.jpg","theme":"modern-electronics","view":"home","width":1440,"route":"/","state":"Upgrade your setup","imageWidth":1440,"imageHeight":2142,"sha256":"93f8a5294871692a01aeca529267e36f7d96fee496eea46745c331bff7ebcb05"},"1440collection":{"file":"modern-electronics-1440-collection.jpg","theme":"modern-electronics","view":"collection","width":1440,"route":"/collections/edit","state":"Desk essentials","imageWidth":1440,"imageHeight":1808,"sha256":"5d08a7ff70408cc9bfa3184acc105ff1226a96fa8cb240bcd62477f4c0c58868"},"1440product":{"file":"modern-electronics-1440-product.jpg","theme":"modern-electronics","view":"product","width":1440,"route":"/products/item-0","state":"Arc studio headset · Wireless","imageWidth":1440,"imageHeight":3067,"sha256":"f4c6de3c2732409912d784edbfd9a9cce69d21e87228a9b2adb29691316e9c11"},"1440signature":{"file":"modern-electronics-1440-signature.jpg","theme":"modern-electronics","view":"signature","width":1440,"route":"/","state":"Search results for “studio”","imageWidth":1440,"imageHeight":900,"sha256":"d02fb015bd7c6af4964e3c88cd89d2e51c87a7164a800e1a0cfbbffb85b15d69"},"1440cart":{"file":"modern-electronics-1440-cart.jpg","theme":"modern-electronics","view":"cart","width":1440,"route":"/cart","state":"Arc studio headset · Wireless","imageWidth":1440,"imageHeight":1938,"sha256":"b96ad03d165c724a14682930be7d7d59bc8b13de8c30f17bd33b4b72c371ca02"},"1440checkout":{"file":"modern-electronics-1440-checkout.jpg","theme":"modern-electronics","view":"checkout","width":1440,"route":"/checkout","state":"Dhaka · cash on delivery review","imageWidth":1440,"imageHeight":2989,"sha256":"cc366829c6402aa385c15f32e75c1b346ad509cae026c9fd2071ad030f90696e"},"1440builder":{"file":"modern-electronics-1440-builder.jpg","theme":"modern-electronics","view":"builder","width":1440,"route":"/dashboard/store-builder","state":"Store Builder · 1440 px preview","imageWidth":1516,"imageHeight":1011,"sha256":"d9c0cd146ef868862bec7df08895f4120b101a788fd26152d3608143bb8292f0"},"390home":{"file":"modern-electronics-390-home.jpg","theme":"modern-electronics","view":"home","width":390,"route":"/","state":"Upgrade your setup","imageWidth":390,"imageHeight":3126,"sha256":"6b1f35158410d4c71a18c1f393c02bb47bacecfd1caea13bc9c7fc6778773730"},"390collection":{"file":"modern-electronics-390-collection.jpg","theme":"modern-electronics","view":"collection","width":390,"route":"/collections/edit","state":"Desk essentials","imageWidth":390,"imageHeight":2372,"sha256":"c69134c7905ca48f1974e9da1eaacca48e2773b47e47939579117eae0e2c48c5"},"390product":{"file":"modern-electronics-390-product.jpg","theme":"modern-electronics","view":"product","width":390,"route":"/products/item-0","state":"Arc studio headset · Wireless","imageWidth":390,"imageHeight":4435,"sha256":"2d3b9cb33ec5c072656a412ce69ed37fb4ed618c7e90b836cbf3695cc43223f1"},"390signature":{"file":"modern-electronics-390-signature.jpg","theme":"modern-electronics","view":"signature","width":390,"route":"/","state":"Search results for “studio”","imageWidth":390,"imageHeight":844,"sha256":"eb517e6d5f450364d586dcb9c866b7f102a0ffb306b7844a602f978773c14911"},"390cart":{"file":"modern-electronics-390-cart.jpg","theme":"modern-electronics","view":"cart","width":390,"route":"/cart","state":"Arc studio headset · Wireless","imageWidth":390,"imageHeight":3366,"sha256":"4ad394918559f37e6e21a996b864051d742ea29ab2f0f236a2c59087827f2639"},"390checkout":{"file":"modern-electronics-390-checkout.jpg","theme":"modern-electronics","view":"checkout","width":390,"route":"/checkout","state":"Dhaka · cash on delivery review","imageWidth":390,"imageHeight":3493,"sha256":"0a15f7acfd9abdd1f6fd87f06c453743e34109a0af7832e21df3b66272a81e4c"},"390builder":{"file":"modern-electronics-390-builder.jpg","theme":"modern-electronics","view":"builder","width":390,"route":"/dashboard/store-builder","state":"Store Builder · 390 px preview","imageWidth":466,"imageHeight":955,"sha256":"22afa8e79363219196452285dec6a549001b89b8205f07ed7b87989d6af35995"}},"results":{"390":{"preview":"PASS"},"1440":{"preview":"PASS"}},"structure":{"file":"modern-electronics-structure.jpg","theme":"modern-electronics","width":1440,"view":"structure","route":"/","state":"Grayscale with merchant branding hidden","imageWidth":1440,"imageHeight":900,"sha256":"4b47ee28d2fdec09fb7ac39de102d82be4264fe86a1c3839c3547bd8683b0c4b"}},{"id":"modern-general","name":"Modern General","category":"General","summary":"A split campaign leads into collections and a balanced everyday catalog.","files":{"1440home":{"file":"modern-general-1440-home.jpg","theme":"modern-general","view":"home","width":1440,"route":"/","state":"Sound for the road","imageWidth":1440,"imageHeight":2493,"sha256":"8365b337287cadcfe406d4761a3b6b231fefd215084a0fbe6b4304e2c15a2e42"},"1440collection":{"file":"modern-general-1440-collection.jpg","theme":"modern-general","view":"collection","width":1440,"route":"/collections/edit","state":"Portable sound","imageWidth":1440,"imageHeight":1823,"sha256":"35839b5cbb8bf2e9f71ac5aed09821d14cf4d00b783e8ddca4e35df5926a42e9"},"1440product":{"file":"modern-general-1440-product.jpg","theme":"modern-general","view":"product","width":1440,"route":"/products/item-0","state":"Loop speaker in poppy · Plus","imageWidth":1440,"imageHeight":3046,"sha256":"cfd145e74c36cad358ace8490c9dade7488ee35ee985558b17732df4d737ebdc"},"1440signature":{"file":"modern-general-1440-signature.jpg","theme":"modern-general","view":"signature","width":1440,"route":"/","state":"Search results for “speaker”","imageWidth":1440,"imageHeight":900,"sha256":"07f0987d181f965565435b99cb6a806b6bd3eb3b0bfd30f2bd56c63b9c70612a"},"1440cart":{"file":"modern-general-1440-cart.jpg","theme":"modern-general","view":"cart","width":1440,"route":"/cart","state":"Loop speaker in poppy · Plus","imageWidth":1440,"imageHeight":1949,"sha256":"1720c7e7c0aabb5b4a13532f8c44ff6b66e6daa6d39b1133573adf73a27082cf"},"1440checkout":{"file":"modern-general-1440-checkout.jpg","theme":"modern-general","view":"checkout","width":1440,"route":"/checkout","state":"Dhaka · cash on delivery review","imageWidth":1440,"imageHeight":3010,"sha256":"09159ca78cf1bcc8c76f13dde32dcc7db1d033d818aecfd2f6a843db6d0342a9"},"1440builder":{"file":"modern-general-1440-builder.jpg","theme":"modern-general","view":"builder","width":1440,"route":"/dashboard/store-builder","state":"Store Builder · 1440 px preview","imageWidth":1516,"imageHeight":1011,"sha256":"377903d6bd6163a79390299a2ac66846dece6c61e8f7b8cebaf7af850d1d9d01"},"390home":{"file":"modern-general-390-home.jpg","theme":"modern-general","view":"home","width":390,"route":"/","state":"Sound for the road","imageWidth":390,"imageHeight":2780,"sha256":"288d3802f0c1698fcad6c8db1d8361e45930ab3491acf894c44ea3bdebb6bcf5"},"390collection":{"file":"modern-general-390-collection.jpg","theme":"modern-general","view":"collection","width":390,"route":"/collections/edit","state":"Portable sound","imageWidth":390,"imageHeight":2046,"sha256":"36c5aaa23acee6768f8692ece72f9f312bcacb8abf35e2a5e58be36a4dc8cd6c"},"390product":{"file":"modern-general-390-product.jpg","theme":"modern-general","view":"product","width":390,"route":"/products/item-0","state":"Loop speaker in poppy · Plus","imageWidth":390,"imageHeight":4445,"sha256":"48f2defbec26091090f09867639bdc3040994bb55a9ae3a3bc5ad390f2cf310e"},"390signature":{"file":"modern-general-390-signature.jpg","theme":"modern-general","view":"signature","width":390,"route":"/","state":"Search results for “speaker”","imageWidth":390,"imageHeight":844,"sha256":"f7befaa169e3271ef806fc3f45a62f1026047f66366aa28c3aed17eb9e9a5ffd"},"390cart":{"file":"modern-general-390-cart.jpg","theme":"modern-general","view":"cart","width":390,"route":"/cart","state":"Loop speaker in poppy · Plus","imageWidth":390,"imageHeight":3408,"sha256":"3656e4f1f90a436e8285c80d3ae4e7a5e210ce30e04ed396bd78130a3b8d4e38"},"390checkout":{"file":"modern-general-390-checkout.jpg","theme":"modern-general","view":"checkout","width":390,"route":"/checkout","state":"Dhaka · cash on delivery review","imageWidth":390,"imageHeight":3536,"sha256":"ca5bf26675e00be40ecc33579db745ba45876fbbc23d35f37116f4e9dd5525a7"},"390builder":{"file":"modern-general-390-builder.jpg","theme":"modern-general","view":"builder","width":390,"route":"/dashboard/store-builder","state":"Store Builder · 390 px preview","imageWidth":466,"imageHeight":955,"sha256":"651d2ea21e078aa7912b7cdca1a75a6a0430f680235b1764de3bffa4960e3320"}},"results":{"390":{"preview":"PASS"},"1440":{"preview":"PASS"}},"structure":{"file":"modern-general-structure.jpg","theme":"modern-general","width":1440,"view":"structure","route":"/","state":"Grayscale with merchant branding hidden","imageWidth":1440,"imageHeight":900,"sha256":"6929aba610c1923aecff3ca686790927f283ecd61188f8a51c3d7402113890f1"}},{"id":"neon-gaming","name":"Neon Gaming","category":"Gaming","summary":"Compare hardware side by side with specification differences highlighted.","files":{"1440home":{"file":"neon-gaming-1440-home.jpg","theme":"neon-gaming","view":"home","width":1440,"route":"/","state":"Signal series","imageWidth":1440,"imageHeight":2711,"sha256":"f55c93ddcd40f1fe640fc3da486ef656f922b14b2d6337b00023d0152704913d"},"1440collection":{"file":"neon-gaming-1440-collection.jpg","theme":"neon-gaming","view":"collection","width":1440,"route":"/collections/edit","state":"Signal series / Edit","imageWidth":1440,"imageHeight":1983,"sha256":"56492d688fb39876008a3e70038fd905f953f7889961c8740bead702c48b8686"},"1440product":{"file":"neon-gaming-1440-product.jpg","theme":"neon-gaming","view":"product","width":1440,"route":"/products/item-0","state":"Arc headset · Pro","imageWidth":1440,"imageHeight":2717,"sha256":"0812533f91bcbfb57f17cc50e053f83f3c2cf2caea666d9baff3ab7af51f4972"},"1440signature":{"file":"neon-gaming-1440-signature.jpg","theme":"neon-gaming","view":"signature","width":1440,"route":"/","state":"Three devices · specification differences highlighted","imageWidth":1440,"imageHeight":900,"sha256":"fd612b93c03e0dce793428a994e1c745a698d7478343400ab6bc108d706121df"},"1440cart":{"file":"neon-gaming-1440-cart.jpg","theme":"neon-gaming","view":"cart","width":1440,"route":"/cart","state":"Two units · Pro","imageWidth":1440,"imageHeight":2120,"sha256":"863428a63151a4d82dd1d2ddcbfef2e42b30f47ca113e46020aebe2640736127"},"1440checkout":{"file":"neon-gaming-1440-checkout.jpg","theme":"neon-gaming","view":"checkout","width":1440,"route":"/checkout","state":"Dhaka delivery · Pro","imageWidth":1440,"imageHeight":2103,"sha256":"31a501ec7cd4beaae3832e6cd737e80731d22c136037578c03624858a4d0ef16"},"1440builder":{"file":"neon-gaming-1440-builder.jpg","theme":"neon-gaming","view":"builder","width":1440,"route":"/dashboard/store-builder","state":"Store Builder canvas · VECTOR","imageWidth":1516,"imageHeight":1011,"sha256":"7b3fe1150a58448e074ba50146bb56f7ff98f167a3e402dd85e53ffe4b3fd4e6"},"390home":{"file":"neon-gaming-390-home.jpg","theme":"neon-gaming","view":"home","width":390,"route":"/","state":"Signal series","imageWidth":390,"imageHeight":3215,"sha256":"37aec69a7c2c7d21ecbe9609b6ac032e2e3b7b27f80183f160498e70781b1bd1"},"390collection":{"file":"neon-gaming-390-collection.jpg","theme":"neon-gaming","view":"collection","width":390,"route":"/collections/edit","state":"Signal series / Edit","imageWidth":390,"imageHeight":2641,"sha256":"9e9bf2ee5ced478af7cc9a2d9fcd1739a89af331f5c35551dc3019b00c30ba1c"},"390product":{"file":"neon-gaming-390-product.jpg","theme":"neon-gaming","view":"product","width":390,"route":"/products/item-0","state":"Arc headset · Pro","imageWidth":390,"imageHeight":3350,"sha256":"7127589a0882113a5307bfd75fd25f383e2fdf9c00e47e1d8b1ba849ce62acaa"},"390signature":{"file":"neon-gaming-390-signature.jpg","theme":"neon-gaming","view":"signature","width":390,"route":"/","state":"Three devices · specification differences highlighted","imageWidth":390,"imageHeight":844,"sha256":"3c63bdf8a94780803aad48267e48c50195e8e1a40c213aaad1e30a851d35700b"},"390cart":{"file":"neon-gaming-390-cart.jpg","theme":"neon-gaming","view":"cart","width":390,"route":"/cart","state":"Two units · Pro","imageWidth":390,"imageHeight":3437,"sha256":"c13320a187fce587459e7aa779cb6835c2b862e4f280c26a0085aec64862c090"},"390checkout":{"file":"neon-gaming-390-checkout.jpg","theme":"neon-gaming","view":"checkout","width":390,"route":"/checkout","state":"Dhaka delivery · Pro","imageWidth":390,"imageHeight":3770,"sha256":"42282d6476f08f83d2f80c820a4e1625cb1cf20a77a0f1da056e722b8e95555d"},"390builder":{"file":"neon-gaming-390-builder.jpg","theme":"neon-gaming","view":"builder","width":390,"route":"/dashboard/store-builder","state":"Store Builder canvas · VECTOR","imageWidth":466,"imageHeight":955,"sha256":"46b50f0bca87d739ec48f6cc949fef586b597b5f478e4740ded7eb41f9a4c4b1"}},"results":{"390":{"preview":"PASS","signature":"PASS","checkout":"PASS","switching":"PASS","metrics":{"lcp":252,"cls":0,"maxEvent":16}},"1440":{"preview":"PASS","signature":"PASS","checkout":"PASS","switching":"PASS","metrics":{"lcp":1100,"cls":0,"maxEvent":16}}},"structure":{"file":"neon-gaming-structure.jpg","theme":"neon-gaming","width":1440,"view":"structure","route":"/","state":"Grayscale with merchant branding hidden","imageWidth":1440,"imageHeight":900,"sha256":"462b8d15ec84fbadcf419c158f29d072f92a5612263694fa33e3abb1a4409c47"}},{"id":"nordic-living","name":"Nordic Living","category":"Interiors","summary":"Explore a room, inspect the furnishings and return to the same scene.","files":{"1440home":{"file":"nordic-living-1440-home.jpg","theme":"nordic-living","view":"home","width":1440,"route":"/","state":"Room for quiet","imageWidth":1440,"imageHeight":4947,"sha256":"f6535853505c089dc48f23dc16e6dbe0e5399cfb5016434e12dd90ca156c2b47"},"1440collection":{"file":"nordic-living-1440-collection.jpg","theme":"nordic-living","view":"collection","width":1440,"route":"/collections/edit","state":"Room for quiet / Edit","imageWidth":1440,"imageHeight":4254,"sha256":"9791c26684c6d4f4bb4adb1de685a53ca6299917af4d8cc7ef103cee7b9aad43"},"1440product":{"file":"nordic-living-1440-product.jpg","theme":"nordic-living","view":"product","width":1440,"route":"/products/item-0","state":"Mora linen sofa · Walnut","imageWidth":1440,"imageHeight":2571,"sha256":"13e6182d0f416363146208d25ac84f872d372b375e150c898cd6e86937cec9ef"},"1440signature":{"file":"nordic-living-1440-signature.jpg","theme":"nordic-living","view":"signature","width":1440,"route":"/","state":"Living room hotspot · Mora linen sofa","imageWidth":1440,"imageHeight":900,"sha256":"4e18b45a1d5bb6aa95feb5dee7811ff86650b8a3a56d8382311b9d31c437b901"},"1440cart":{"file":"nordic-living-1440-cart.jpg","theme":"nordic-living","view":"cart","width":1440,"route":"/cart","state":"Two units · Walnut","imageWidth":1440,"imageHeight":3704,"sha256":"2d4a40af187ea2b1471c0ed54ad66efc62a99886c8d28afd4f80f4a81072ad91"},"1440checkout":{"file":"nordic-living-1440-checkout.jpg","theme":"nordic-living","view":"checkout","width":1440,"route":"/checkout","state":"Dhaka delivery · Walnut","imageWidth":1440,"imageHeight":2218,"sha256":"9eea20595b9e937196bcc9b0b1de8d696900910213ebb5e1455d4d884e551888"},"1440builder":{"file":"nordic-living-1440-builder.jpg","theme":"nordic-living","view":"builder","width":1440,"route":"/dashboard/store-builder","state":"Store Builder canvas · Linden","imageWidth":1516,"imageHeight":1011,"sha256":"49e3d0bc182587750bf5a55df2d2a0a325f1af4e614a17ba11f2fcdb04713b2b"},"390home":{"file":"nordic-living-390-home.jpg","theme":"nordic-living","view":"home","width":390,"route":"/","state":"Room for quiet","imageWidth":390,"imageHeight":4813,"sha256":"3eda5292889141086d41b3f67a95ec46ab88b01717fd8ed749f45083102400e7"},"390collection":{"file":"nordic-living-390-collection.jpg","theme":"nordic-living","view":"collection","width":390,"route":"/collections/edit","state":"Room for quiet / Edit","imageWidth":390,"imageHeight":4252,"sha256":"8ccee1e3d5fe1afb4ee5d47589ce939765ca34add947efa6b1a95bf00a1e9312"},"390product":{"file":"nordic-living-390-product.jpg","theme":"nordic-living","view":"product","width":390,"route":"/products/item-0","state":"Mora linen sofa · Walnut","imageWidth":390,"imageHeight":3184,"sha256":"8533d64411a52f6ba4d86215b7e8efcdf4765e853f04a859d709ed29084d191b"},"390signature":{"file":"nordic-living-390-signature.jpg","theme":"nordic-living","view":"signature","width":390,"route":"/","state":"Living room hotspot · Mora linen sofa","imageWidth":390,"imageHeight":844,"sha256":"8767ea148a69a2e955019711d1a5e57659c488d6cbfa91ab5adc3df387999bbe"},"390cart":{"file":"nordic-living-390-cart.jpg","theme":"nordic-living","view":"cart","width":390,"route":"/cart","state":"Two units · Walnut","imageWidth":390,"imageHeight":4367,"sha256":"7bd2ace60a783b0b6f4c83b2ddc556e724e57dc8855c182b3a486da217805d31"},"390checkout":{"file":"nordic-living-390-checkout.jpg","theme":"nordic-living","view":"checkout","width":390,"route":"/checkout","state":"Dhaka delivery · Walnut","imageWidth":390,"imageHeight":3895,"sha256":"d9455d3f2fac408808ea6779a54c001f13cdbf5538c6cb37fe121b367a205e9d"},"390builder":{"file":"nordic-living-390-builder.jpg","theme":"nordic-living","view":"builder","width":390,"route":"/dashboard/store-builder","state":"Store Builder canvas · Linden","imageWidth":466,"imageHeight":955,"sha256":"1939bf0f3c4d706814cc444eb8391efcb510d22103585ec7462437764e27d574"}},"results":{"390":{"preview":"PASS","signature":"PASS","checkout":"PASS","switching":"PASS","metrics":{"lcp":384,"cls":0,"maxEvent":16}},"1440":{"preview":"PASS","signature":"PASS","checkout":"PASS","switching":"PASS","metrics":{"lcp":752,"cls":0.00018781145511831274,"maxEvent":16}}},"structure":{"file":"nordic-living-structure.jpg","theme":"nordic-living","width":1440,"view":"structure","route":"/","state":"Grayscale with merchant branding hidden","imageWidth":1440,"imageHeight":900,"sha256":"69835ae5c5b5704deef3b779960332da02117cb88ac63e8c581727e3c6ed4749"}},{"id":"pitstop","name":"PITSTOP","category":"Automotive","summary":"Select a vehicle and filter the parts catalog by fit and assembly.","files":{"1440home":{"file":"pitstop-1440-home.jpg","theme":"pitstop","view":"home","width":1440,"route":"/","state":"Find your parts","imageWidth":1440,"imageHeight":2234,"sha256":"ea92f703453fb36bd777faa70709c7e3b34c942ce18b6fefbeb7eff862dad49d"},"1440collection":{"file":"pitstop-1440-collection.jpg","theme":"pitstop","view":"collection","width":1440,"route":"/collections/edit","state":"Curated collection","imageWidth":1440,"imageHeight":1877,"sha256":"9dab3fa35e3aa67a0c66c2b330ddecec096c34f5094370d0fb734d951e1d98d9"},"1440product":{"file":"pitstop-1440-product.jpg","theme":"pitstop","view":"product","width":1440,"route":"/products/item-0","state":"Silver","imageWidth":1440,"imageHeight":2550,"sha256":"8d726d609694ff3d3f18fb1b5c309d569aeb1f50e4431a2ee38664137666af84"},"1440signature":{"file":"pitstop-1440-signature.jpg","theme":"pitstop","view":"signature","width":1440,"route":"/","state":"2024 300NK · Brakes assembly","imageWidth":1440,"imageHeight":1338,"sha256":"ab7d5a189aba88daa9504ca928ee7f6fec1462d552dd9ca36f03e4d70dff2031"},"1440cart":{"file":"pitstop-1440-cart.jpg","theme":"pitstop","view":"cart","width":1440,"route":"/cart","state":"Selected items and options","imageWidth":1440,"imageHeight":2259,"sha256":"a02fc71b2d3277b49d39eba5dc22aa0f133e8fd8ac55bc8ceec8a60b1218b890"},"1440checkout":{"file":"pitstop-1440-checkout.jpg","theme":"pitstop","view":"checkout","width":1440,"route":"/checkout","state":"Dhaka COD review","imageWidth":1440,"imageHeight":2002,"sha256":"dc09be0e674f0f015198321fae757e3b3381c89374599b728b2c79c558946556"},"1440builder":{"file":"pitstop-1440-builder.jpg","theme":"pitstop","view":"builder","width":1440,"route":"/dashboard/store-builder","state":"Saved shopping settings","imageWidth":1820,"imageHeight":1010,"sha256":"dd2b078106210cfe6e6f3fde6911a4beb9b2d391f48572212bbc3c635a45cfe4"},"390home":{"file":"pitstop-390-home.jpg","theme":"pitstop","view":"home","width":390,"route":"/","state":"Find your parts","imageWidth":390,"imageHeight":3422,"sha256":"701523a28e248708766b1b98d5d9d69daf4173953303dc56af1f8bcf6fa5ae62"},"390collection":{"file":"pitstop-390-collection.jpg","theme":"pitstop","view":"collection","width":390,"route":"/collections/edit","state":"Curated collection","imageWidth":390,"imageHeight":2815,"sha256":"12059c4297f760ae3a39904d0b7c9aeb14997c7361e9581a22533e43577f5c02"},"390product":{"file":"pitstop-390-product.jpg","theme":"pitstop","view":"product","width":390,"route":"/products/item-0","state":"Silver","imageWidth":390,"imageHeight":3263,"sha256":"0bc0c5753adfbfdf4e40c70addb7f2187cffb300878235fa1b02dbf409c75df4"},"390signature":{"file":"pitstop-390-signature.jpg","theme":"pitstop","view":"signature","width":390,"route":"/","state":"2024 300NK · Brakes assembly","imageWidth":390,"imageHeight":1774,"sha256":"220e19628fa8ed51991a4abfd41b50046289cceab5b9497fd9bce91762f01597"},"390cart":{"file":"pitstop-390-cart.jpg","theme":"pitstop","view":"cart","width":390,"route":"/cart","state":"Selected items and options","imageWidth":390,"imageHeight":3688,"sha256":"24a63934cf7f9775b833fbdfb41f69702cc338729e492374b82fb61b899af8be"},"390checkout":{"file":"pitstop-390-checkout.jpg","theme":"pitstop","view":"checkout","width":390,"route":"/checkout","state":"Dhaka COD review","imageWidth":390,"imageHeight":3961,"sha256":"26fb57418b535345dee523ed6dbb16c60b6ae857a0499084ada9afe442398116"},"390builder":{"file":"pitstop-390-builder.jpg","theme":"pitstop","view":"builder","width":390,"route":"/dashboard/store-builder","state":"Saved shopping settings","imageWidth":770,"imageHeight":938,"sha256":"16335befc95c9538e934f8923ce33a779a813e1ac82b2a1d18fd8974a460b0b9"}},"results":{"390":{"signature":"PASS","checkout":"PASS","fulfillment":"PASS","preview":"PASS","switching":"PASS","engines":["chromium","firefox","webkit"],"audit":{"home":0,"collection":0,"product":0,"signature":0,"cart":0,"checkout":0},"total":4080,"delivery":80,"units":1,"groups":1,"metrics":{"lcp":424,"cls":0,"maxEvent":16}},"1440":{"signature":"PASS","checkout":"PASS","fulfillment":"PASS","preview":"PASS","switching":"PASS","engines":["chromium","firefox","webkit"],"audit":{"home":0,"collection":0,"product":0,"signature":0,"cart":0,"checkout":0},"total":4080,"delivery":80,"units":1,"groups":1,"metrics":{"lcp":844,"cls":0,"maxEvent":16}}},"structure":{"file":"pitstop-structure.jpg","theme":"pitstop","width":1440,"view":"structure","route":"/","state":"Grayscale with merchant branding hidden","imageWidth":1440,"imageHeight":900,"sha256":"43a99f80f1b720477a3ffdc0a2289a25c5ed45d42b661eda83dbce47015325d5"}},{"id":"single-product","name":"Single Product","category":"Product story","summary":"Explore a single product story while keeping the selected variant and quantity in reach.","files":{"1440home":{"file":"single-product-1440-home.jpg","theme":"single-product","view":"home","width":1440,"route":"/","state":"Sound to go.","imageWidth":1440,"imageHeight":2895,"sha256":"702872237617a82597a0547cce5c8d7305f99e0086f2e01a5d1d27aad6c014ea"},"1440collection":{"file":"single-product-1440-collection.jpg","theme":"single-product","view":"collection","width":1440,"route":"/collections/edit","state":"Sound to go. / Edit","imageWidth":1440,"imageHeight":1895,"sha256":"c0db5bc929b9aaddbe98b0e17241b3ec4cd54860bc7a3fc2f19162cd5f474cdc"},"1440product":{"file":"single-product-1440-product.jpg","theme":"single-product","view":"product","width":1440,"route":"/products/item-0","state":"Loop Mini · Graphite","imageWidth":1440,"imageHeight":2388,"sha256":"b7e14f595f252b1dc262c4bcc52ae5f48ecb732c0f6c55d5b6d9abfa4f1659a2"},"1440signature":{"file":"single-product-1440-signature.jpg","theme":"single-product","view":"signature","width":1440,"route":"/","state":"Exploring speaker features · Graphite × 2","imageWidth":1440,"imageHeight":900,"sha256":"d5a8a51d8b1ec908a5c891cbd1cd3d9e20b0946058043f230c271dd6f85fff40"},"1440cart":{"file":"single-product-1440-cart.jpg","theme":"single-product","view":"cart","width":1440,"route":"/cart","state":"Two units · Graphite","imageWidth":1440,"imageHeight":2413,"sha256":"f332e93d33cad38fa29ead1d38e1d5db05787f57c404cdd3e9c6a8350bcf376b"},"1440checkout":{"file":"single-product-1440-checkout.jpg","theme":"single-product","view":"checkout","width":1440,"route":"/checkout","state":"Dhaka delivery · Graphite","imageWidth":1440,"imageHeight":3126,"sha256":"733dc59d03dda4d12981cdc37a76bbee2dd2058718285bd3588079156d3807a9"},"1440builder":{"file":"single-product-1440-builder.jpg","theme":"single-product","view":"builder","width":1440,"route":"/dashboard/store-builder","state":"Store Builder canvas · Sonora","imageWidth":1516,"imageHeight":1011,"sha256":"9c5c6950c4b1f3ee4be4f26d26224a2107c167cca8b9baaddf1c3d396aa35944"},"390home":{"file":"single-product-390-home.jpg","theme":"single-product","view":"home","width":390,"route":"/","state":"Sound to go.","imageWidth":390,"imageHeight":3227,"sha256":"42452d9e82cda7752e111df3ca0f51f4d4917bc7c35af4bf9025376535b7baf1"},"390collection":{"file":"single-product-390-collection.jpg","theme":"single-product","view":"collection","width":390,"route":"/collections/edit","state":"Sound to go. / Edit","imageWidth":390,"imageHeight":1499,"sha256":"ab93452672b2061cd3e3547c39598901937ed4710daea5c8830489247ce8a346"},"390product":{"file":"single-product-390-product.jpg","theme":"single-product","view":"product","width":390,"route":"/products/item-0","state":"Loop Mini · Graphite","imageWidth":390,"imageHeight":3074,"sha256":"cb1036e328d32cdf53babf2f50d2ae1f4e38a8f4884897d53dacccbc8ff8ec0f"},"390signature":{"file":"single-product-390-signature.jpg","theme":"single-product","view":"signature","width":390,"route":"/","state":"Exploring speaker features · Graphite × 2","imageWidth":390,"imageHeight":844,"sha256":"3f0efdf766d322b6e3f40fdf7876883f190ab68329c4b6eeacd5c0a2753be249"},"390cart":{"file":"single-product-390-cart.jpg","theme":"single-product","view":"cart","width":390,"route":"/cart","state":"Two units · Graphite","imageWidth":390,"imageHeight":2544,"sha256":"346849233a85fcd7778b185bc0cd2a4df32f03338b20053e7a73b0637cfe50ba"},"390checkout":{"file":"single-product-390-checkout.jpg","theme":"single-product","view":"checkout","width":390,"route":"/checkout","state":"Dhaka delivery · Graphite","imageWidth":390,"imageHeight":3656,"sha256":"edfbacff6bd8bd07d9c44e1208f2a1128bab4bfc06dbe0775e529d5cbd48401e"},"390builder":{"file":"single-product-390-builder.jpg","theme":"single-product","view":"builder","width":390,"route":"/dashboard/store-builder","state":"Store Builder canvas · Sonora","imageWidth":466,"imageHeight":955,"sha256":"107c18aae0e12f4c1948419a151fa30ef8ee9c214377c19915157be7b3dbf6ed"}},"results":{"390":{"preview":"PASS","signature":"PASS","checkout":"PASS","switching":"PASS","metrics":{"lcp":404,"cls":0.02412771510088296,"maxEvent":16}},"1440":{"preview":"PASS","signature":"PASS","checkout":"PASS","switching":"PASS","metrics":{"lcp":1284,"cls":0.00008108914850180041,"maxEvent":24}}},"structure":{"file":"single-product-structure.jpg","theme":"single-product","width":1440,"view":"structure","route":"/","state":"Grayscale with merchant branding hidden","imageWidth":1440,"imageHeight":900,"sha256":"deb98656d599a3ea56336063d973f5b128fe65777f6b48be791bbd474a4b83ad"}},{"id":"soft-beauty","name":"Soft Beauty","category":"Beauty","summary":"Circular category shortcuts and tall product photographs lead shoppers through a beauty routine.","files":{"1440home":{"file":"soft-beauty-1440-home.jpg","theme":"soft-beauty","view":"home","width":1440,"route":"/","state":"A moment of calm","imageWidth":1440,"imageHeight":3607,"sha256":"1a1f6d4574cffde8888ba4b72ff5953de3f6c7997c6e2f79a673f4ac1d9e8fb9"},"1440collection":{"file":"soft-beauty-1440-collection.jpg","theme":"soft-beauty","view":"collection","width":1440,"route":"/collections/edit","state":"The gifting edit","imageWidth":1440,"imageHeight":2966,"sha256":"71dbd2a1eb240f63ce342cc445db8ec771637b4596c5c3701b2f07097d842611"},"1440product":{"file":"soft-beauty-1440-product.jpg","theme":"soft-beauty","view":"product","width":1440,"route":"/products/item-0","state":"Lavender candle · 160 g","imageWidth":1440,"imageHeight":2614,"sha256":"c80ceb2f81163780566d0bf3810653db759edc188a8ef137258f443b9abeed82"},"1440signature":{"file":"soft-beauty-1440-signature.jpg","theme":"soft-beauty","view":"signature","width":1440,"route":"/","state":"Search results for “gift”","imageWidth":1440,"imageHeight":900,"sha256":"402da5aa5f3d8b7a683b18a7071125d0e656d32adac52280e296423fc9f5983a"},"1440cart":{"file":"soft-beauty-1440-cart.jpg","theme":"soft-beauty","view":"cart","width":1440,"route":"/cart","state":"Lavender candle · 160 g","imageWidth":1440,"imageHeight":2084,"sha256":"4f8e0f5e31e26acabc10a4077fa466f87004d7a98511ba0c0e07739f4b06ff84"},"1440checkout":{"file":"soft-beauty-1440-checkout.jpg","theme":"soft-beauty","view":"checkout","width":1440,"route":"/checkout","state":"Dhaka · cash on delivery review","imageWidth":1440,"imageHeight":3082,"sha256":"bd5e8cc8df6ed485ea102a4641d7e5780f7e414e905a3fbcf0a72fbe43c01da5"},"1440builder":{"file":"soft-beauty-1440-builder.jpg","theme":"soft-beauty","view":"builder","width":1440,"route":"/dashboard/store-builder","state":"Store Builder · 1440 px preview","imageWidth":1516,"imageHeight":1011,"sha256":"ec385dece591a85b4fab5ac0854090da63f283c3dbe8371a434a4f906d029549"},"390home":{"file":"soft-beauty-390-home.jpg","theme":"soft-beauty","view":"home","width":390,"route":"/","state":"A moment of calm","imageWidth":390,"imageHeight":3683,"sha256":"0e2534b4f5c5b686c39e1c19c6469466a7aee4fff1a850710d0ae1c0ea137d7b"},"390collection":{"file":"soft-beauty-390-collection.jpg","theme":"soft-beauty","view":"collection","width":390,"route":"/collections/edit","state":"The gifting edit","imageWidth":390,"imageHeight":2606,"sha256":"14c9de51a9330686591cbf9b2198d5bde8f70b6f90bafe8e77d324a638eee189"},"390product":{"file":"soft-beauty-390-product.jpg","theme":"soft-beauty","view":"product","width":390,"route":"/products/item-0","state":"Lavender candle · 160 g","imageWidth":390,"imageHeight":3915,"sha256":"f0c83d30dc7a9ec82488304cffc3829b9843da8b3fdf186664d0c601c1c62d5e"},"390signature":{"file":"soft-beauty-390-signature.jpg","theme":"soft-beauty","view":"signature","width":390,"route":"/","state":"Search results for “gift”","imageWidth":390,"imageHeight":844,"sha256":"583acfc78bfa7ce54f97f3a4ecdf041882b8cb9a47070efe35339dc633ba3b7d"},"390cart":{"file":"soft-beauty-390-cart.jpg","theme":"soft-beauty","view":"cart","width":390,"route":"/cart","state":"Lavender candle · 160 g","imageWidth":390,"imageHeight":3531,"sha256":"8f80342a144a8bb924c1c06ff2384b72cf73221a3fae6d8d5970ece571a70f9f"},"390checkout":{"file":"soft-beauty-390-checkout.jpg","theme":"soft-beauty","view":"checkout","width":390,"route":"/checkout","state":"Dhaka · cash on delivery review","imageWidth":390,"imageHeight":3535,"sha256":"0fcfc7d53fe4068db211b6ad8493537ea36292d4b2948a56adac1eebeba427fb"},"390builder":{"file":"soft-beauty-390-builder.jpg","theme":"soft-beauty","view":"builder","width":390,"route":"/dashboard/store-builder","state":"Store Builder · 390 px preview","imageWidth":466,"imageHeight":955,"sha256":"87834313efe314ce952a5c761846f1b48a11a497c7369b17cd843e22983befb1"}},"results":{"390":{"preview":"PASS"},"1440":{"preview":"PASS"}},"structure":{"file":"soft-beauty-structure.jpg","theme":"soft-beauty","width":1440,"view":"structure","route":"/","state":"Grayscale with merchant branding hidden","imageWidth":1440,"imageHeight":900,"sha256":"99271d073768fdf60b89cb37238c40b6198a63cc012ce0b8e7a6394a80a76cb5"}}];
+const pages={home:'Homepage',collection:'Collection',product:'Product',signature:'Signature',cart:'Cart',checkout:'Checkout',builder:'Store Builder',structure:'Structure review'};
+const all=data.map(t=>t.id);
+const themes=new Map(data.map(t=>[t.id,t]));
+const el=id=>document.getElementById(id);
+const node=(tag,text,cls)=>{
+    const n=document.createElement(tag);
+    if(text!==undefined)n.textContent=text;
+    if(cls)n.className=cls;
+    return n;
+};
+const icons={
+    all:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
+    compare:'M2 4h8v16H2z M14 4h8v16h-8z',
+    single:'M3 4h18v16H3z',
+    desktop:'M2 3h20v14H2z M12 17v4 M7 21h10',
+    mobile:'M7 2h10a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z M11 19h2',
+    plus:'M5 12h14 M12 5v14',check:'M4 12l5 5L20 6',down:'M5 9l7 7 7-7',
+    expand:'M4 10V4h6 M14 4h6v6 M20 14v6h-6 M10 20H4v-6',
+    close:'M5 5l14 14 M5 19L19 5',prev:'M15 5l-7 7 7 7',next:'M9 5l7 7-7 7',
+    structure:'M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20M12 2v20 M15 6v12 M18 8v8'
+};
+function icon(key){
+    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+    svg.setAttribute('viewBox','0 0 24 24');
+    svg.setAttribute('aria-hidden','true');
+    const path=document.createElementNS(svg.namespaceURI,'path');
+    for(const [attr,value] of Object.entries({d:icons[key],stroke:'currentColor','stroke-width':1.8,
+        'stroke-linecap':'round','stroke-linejoin':'round',fill:'none'}))path.setAttribute(attr,value);
+    svg.append(path);
+    return svg;
+}
+function button(text,action,cls){
+    const b=node('button',text,cls);
+    b.type='button';
+    b.onclick=action;
+    return b;
+}
+const pressed=(n,active)=>n.setAttribute('aria-pressed',String(active));
+const params=new URLSearchParams(location.hash.slice(1));
+let mode=['compare','single'].includes(params.get('mode'))?params.get('mode'):'all';
+let width=Number(params.get('width'))===390?390:1440;
+let view=Object.hasOwn(pages,params.get('view'))?params.get('view'):'home';
+let selected=[...new Set((params.get('themes')||'').split(',').filter(id=>themes.has(id)))];
+let single=themes.has(params.get('focus'))?params.get('focus'):selected[0]||all[0];
+let sync=params.get('sync')!=='off',lastView='home',ratio=0;
+const visibleIds=()=>mode==='all'?all:mode==='single'?[single]:selected;
+const capture=t=>view==='structure'?t.structure:t.files[width+view];
+const scrollRange=n=>Math.max(0,n.scrollHeight-n.clientHeight);
+function remember(){
+    const value=new URLSearchParams({mode,view,width});
+    if(selected.length)value.set('themes',selected.join(','));
+    if(mode==='single')value.set('focus',single);
+    if(!sync)value.set('sync','off');
+    // Some local file viewers disallow history changes. The controls still work.
+    try{history.replaceState(null,'','#'+value);}catch{}
+}
+function setMode(next){
+    if(next==='single' && mode!=='single')single=selected[0]||all[0];
+    mode=next;
+    draw();
+    window.scrollTo(0,0);
+}
+for(const [key,title] of Object.entries({all:'All '+all.length,compare:'Compare',single:'Single'})){
+    const b=button(title,()=>setMode(key));
+    b.dataset.mode=key;
+    b.prepend(icon(key));
+    if(key==='compare'){
+        b.append(node('span',''));
+        b.lastChild.id='count';
+        b.setAttribute('aria-label','Compare');
+    }
+    el('modes').append(b);
+}
+for(const [key,value] of [['Desktop',1440],['Mobile',390]]){
+    const b=button(key,()=>{
+        width=value;
+        if(view==='structure')view=lastView;
+        ratio=0;draw();
+    });
+    b.dataset.width=value;
+    b.setAttribute('aria-label',key+' · '+value);
+    b.prepend(icon(key.toLowerCase()));
+    b.append(node('span',value+' px'));
+    el('devices').append(b);
+}
+for(const [key,label] of Object.entries(pages)){
+    const b=button(label,()=>{
+        if(view!=='structure')lastView=view;
+        view=key;ratio=0;draw();
+        b.scrollIntoView({inline:'nearest',block:'nearest'});
+    });
+    b.dataset.view=key;
+    if(key==='structure')b.prepend(icon('structure'));
+    el('pages').append(b);
+}
+function switchTheme(id,index){
+    if(mode==='single')single=id;
+    else{
+        const old=selected.indexOf(id);
+        if(old!==-1)selected[old]=selected[index];
+        selected[index]=id;
+    }
+    draw();
+    el('panels').querySelectorAll('select')[index].focus({preventScroll:true});
+}
+function updatePick(b,id){
+    const picked=selected.includes(id);
+    b.replaceChildren(icon(picked?'check':'plus'));
+    pressed(b,picked);
+    b.title=(picked?'Remove ':'Select ')+themes.get(id).name+(picked?' from comparison':' for comparison');
+    b.setAttribute('aria-label',b.title);
+}
+function heading(t,index){
+    const head=node('div',undefined,'row head');
+    if(mode==='all'){
+        const title=node('div');
+        title.append(node('h2',t.name),node('small',t.category));
+        const b=button('',()=>{
+            if(selected.includes(t.id))selected=selected.filter(id=>id!==t.id);
+            else selected.push(t.id);
+            updatePick(b,t.id);
+            controls();remember();
+        },'pick');
+        updatePick(b,t.id);
+        head.append(title,b);
+    }else{
+        const select=node('select');
+        const slot=['Left theme','Right theme'][index]||'Theme '+(index+1);
+        select.setAttribute('aria-label',mode==='single'?'Theme':slot);
+        for(const other of data)select.add(new Option(other.name,other.id,false,other===t));
+        select.onchange=()=>switchTheme(select.value,index);
+        const choice=node('div',undefined,'choice');
+        const name=node('span',t.name);
+        name.setAttribute('aria-hidden','true');
+        choice.append(name,icon('down'),select);
+        head.append(choice,node('small',t.category));
+        if(mode==='compare' && selected.length>2){
+            const remove=button('',()=>{
+                selected.splice(index,1);
+                draw();
+                el('panels').querySelectorAll('select')[Math.min(index,selected.length-1)].focus({preventScroll:true});
+            },'remove');
+            remove.setAttribute('aria-label','Remove '+t.name+' from comparison');
+            remove.append(icon('close'));head.append(remove);
+        }
+    }
+    return head;
+}
+function details(t,item){
+    const d=node('details');
+    const title=node('summary','Details');
+    title.prepend(icon('down'));d.append(title);
+    d.append(node('p',t.summary));
+    d.append(node('strong',item.state),node('p',item.route+' · '+item.imageWidth+' × '+item.imageHeight+' px'));
+    d.append(node('span','Capture verified','status'));
+    if(view==='structure')return d;
+    const result=t.results[width];
+    for(const [key,label] of Object.entries({preview:'Builder',signature:'Signature',checkout:'COD',fulfillment:'Merchant',switching:'Switching'})){
+        if(result[key]==='PASS')d.append(node('span',label+' · PASS','status'));
+    }
+    if(view==='builder')d.append(node('p','Measured preview canvas · '+width+' px'));
+    if(result.total!=null){
+        d.append(node('p',result.units+' units · ৳'+result.total.toLocaleString('en-US')+' including ৳'+result.delivery+' delivery · COD'));
+        const engines={chromium:'Chrome',firefox:'Firefox',webkit:'WebKit'};
+        const proof=node('a','Order verified in '+result.engines.map(e=>engines[e]).join(', '));
+        proof.href='engines.json';d.append(proof);
+    }
+    if(result.audit?.[view]!=null)d.append(node('p','Automated accessibility findings · '+result.audit[view]));
+    const m=result.metrics;
+    if(m?.lcp&&Number.isFinite(m.cls))d.append(node('p','Homepage lab sample · LCP '+m.lcp+' ms · Shift sum '+m.cls.toFixed(5)));
+    const record=node('a','Open verification record');
+    record.href=t.id+'.json';d.append(record);
+    return d;
+}
+function panel(id,index){
+    const t=themes.get(id);
+    const item=capture(t);
+    const article=node('article');
+    article.dataset.theme=id;
+    const label=t.name+' · '+pages[view];
+    article.setAttribute('aria-label',label);
+    const stage=node('div',undefined,'screen');
+    stage.tabIndex=0;stage.setAttribute('role','region');
+    stage.setAttribute('aria-label',label+' screenshot');
+    const img=node('img');
+    img.width=item.imageWidth;img.height=item.imageHeight;
+    img.style.maxWidth=item.imageWidth+'px';
+    img.alt=label+' — '+item.state;
+    img.decoding='async';
+    if(index>=4)img.loading='lazy';
+    img.src=item.file;
+    stage.append(img);
+    const open=button('',()=>openViewer(id),'expand');
+    open.setAttribute('aria-label','View full size · '+t.name);
+    open.append(icon('expand'),node('span','Full size'));
+    img.onclick=()=>{open.focus({preventScroll:true});openViewer(id);};
+    const caption=node('div',undefined,'caption');
+    caption.append(details(t,item),open);
+    article.append(heading(t,index),stage,caption,node('p',item.state,'note'));
+    return article;
+}
+function linkScrolling(){
+    const frames=[...el('panels').querySelectorAll('.screen')];
+    const ignore=new WeakMap();
+    function move(frame){
+        frame.scrollTop=scrollRange(frame)*ratio;
+        ignore.set(frame,frame.scrollTop);
+    }
+    for(const frame of frames){
+        if(sync)move(frame);
+        frame.addEventListener('scroll',()=>{
+            if(!sync||ignore.get(frame)===frame.scrollTop)return;
+            const height=scrollRange(frame);
+            if(!height)return;
+            ratio=frame.scrollTop/height;
+            for(const other of frames)if(other!==frame)move(other);
+        },{passive:true});
+    }
+}
+function controls(){
+    const n=selected.length;
+    const structure=view==='structure';
+    el('devices').title=structure?'Structure is available at desktop width. Select a size to return to the previous view.':'';
+    el('count').textContent=n?'('+n+')':'';
+    el('count').hidden=!n;
+    el('sync').hidden=mode==='single'||structure;
+    pressed(el('sync'),sync);
+    for(const b of el('modes').children)pressed(b,mode===b.dataset.mode);
+    for(const b of el('devices').children)pressed(b,structure?b.dataset.width==='1440':+b.dataset.width===width);
+    for(const b of el('pages').children)pressed(b,b.dataset.view===view);
+    const tabs=el('pages');
+    const active=tabs.querySelector('[aria-pressed=true]');
+    const start=active.getBoundingClientRect().left-tabs.getBoundingClientRect().left;
+    if(start<0||start+active.offsetWidth>tabs.clientWidth)tabs.scrollLeft+=start-(tabs.clientWidth-active.offsetWidth)/2;
+    el('add').hidden=mode!=='compare'||n===all.length;
+    el('add').replaceChildren(new Option('Add theme…',''));
+    el('add').firstChild.disabled=true;
+    for(const t of data)if(!selected.includes(t.id))el('add').add(new Option(t.name,t.id));
+    el('add').value='';
+    el('swap').hidden=mode!=='compare'||n!==2;
+    el('clear').hidden=mode==='single'||!n;
+    el('hint').textContent=structure?'Desktop · 1440 px · Grayscale with merchant branding hidden.':
+        mode==='all'?(n?n+' selected. Choose Compare to view them together.':'Select themes with + or choose Compare to start with a pair.'):
+        mode==='single'?'Choose a theme from the list.':n+' themes · '+width+' px'+(view==='builder'?' preview canvas':'');
+}
+function draw(){
+    if(mode==='compare')for(const id of all){
+        if(selected.length>=2)break;
+        if(!selected.includes(id))selected.push(id);
+    }
+    controls();
+    const ids=visibleIds();
+    const panels=el('panels');
+    panels.dataset.mode=mode;
+    panels.dataset.width=view==='structure'?1440:width;
+    panels.dataset.view=view;
+    panels.style.setProperty('--columns',Math.min(4,ids.length));
+    panels.replaceChildren(...ids.map(panel));
+    linkScrolling();
+    remember();
+}
+el('sync').onclick=()=>{
+    sync=!sync;pressed(el('sync'),sync);
+    if(sync){
+        const first=document.querySelector('.screen');
+        ratio=first.scrollTop/(scrollRange(first)||1);
+        draw();
+    }else remember();
+};
+el('add').onchange=()=>{
+    if(!themes.has(el('add').value))return;
+    selected.push(el('add').value);
+    draw();
+};
+el('swap').onclick=()=>{selected.reverse();draw();};
+el('clear').onclick=()=>{selected=[];ratio=0;setMode('all');};
+let current,scale=1;
+function magnify(value){
+    scale=Math.max(.05,Math.min(4,value));
+    el('photo').style.width=(capture(themes.get(current)).imageWidth*scale)+'px';
+    el('level').value=Math.round(scale*100)+'%';
+}
+function showPhoto(){
+    const t=themes.get(current),item=capture(t);
+    el('photo').src=item.file;
+    el('photo').alt=t.name+' · '+item.state;
+    el('original').href=item.file;
+    el('caption').textContent=t.name+' · '+pages[view]+' · '+item.imageWidth+' × '+item.imageHeight;
+    magnify(1);
+    el('viewer').scrollTo(0,0);
+}
+function openViewer(id){
+    current=id;el('zoom').showModal();showPhoto();
+}
+function cycle(step){
+    const ids=mode==='compare'?selected:all;
+    current=ids[(ids.indexOf(current)+ids.length+step)%ids.length];
+    showPhoto();
+}
+for(const key of ['prev','next','close'])el(key).append(icon(key));
+el('zoom').onkeydown=e=>{
+    if(!e.altKey)return;
+    if(e.key==='ArrowRight'||e.key==='ArrowLeft'){
+        e.preventDefault();cycle(e.key==='ArrowRight'?1:-1);
+    }
+};
+el('prev').onclick=()=>cycle(-1);
+el('next').onclick=()=>cycle(1);
+el('close').onclick=()=>el('zoom').close();
+el('plus').onclick=()=>magnify(scale*1.25);
+el('minus').onclick=()=>magnify(scale/1.25);
+el('actual').onclick=()=>magnify(1);
+el('fit').onclick=()=>magnify(el('viewer').clientWidth/capture(themes.get(current)).imageWidth);
+el('totals').textContent=all.length+' themes · '+all.length*14+' desktop and mobile captures · '+all.length+' grayscale studies';
+draw();
+</script>
+</body>
+</html>

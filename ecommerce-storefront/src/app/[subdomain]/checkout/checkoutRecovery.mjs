@@ -6,6 +6,9 @@ const identifier = value => typeof value === "string" && /^[a-zA-Z0-9_-]{1,128}$
 export function checkoutCartKey(items) {
     return JSON.stringify(items.map(item => [
         item._id, item.variantId || item.selectedVariant?._id || "", item.quantity,
+        // Replacing a personalized item changes retry identity even at the
+        // same quantity. The recovery marker never contains artwork or text.
+        ...(item.selection ? [item.selection.groupId, item.selection.role, item.selectionRevision] : []),
     ]).sort());
 }
 
@@ -77,6 +80,10 @@ export function checkoutOutcome(response, checkingStatus) {
         return { state: "confirmed", orderId: data.orderId, replay: checkingStatus || data.idempotent === true };
     }
     if (status === 401) return { state: "signIn" };
+    if (!checkingStatus && ((status === 403 && data?.code === "SELECTION_RESTRICTED") ||
+        (status === 409 && ["SELECTION_UNAVAILABLE", "BOX_CAPACITY", "BOX_LIMIT", "BOX_WINDOW", "FIT_INCOMPATIBLE", "DESIGN_EXPIRED", "DESIGN_REQUIRED"].includes(data?.code)))) {
+        return { state: "review", message: data.error || "Review your selection before ordering." };
+    }
     if (status === 403 || data?.code === "CHECKOUT_AUTH_EXPIRED") return { state: "expired" };
     if (status === 409 && data?.code === "CHECKOUT_KEY_CONFLICT") return { state: "conflict" };
     if (status === 409 && data?.code === "CHECKOUT_NOT_PLACED") return { state: "notPlaced" };
@@ -102,13 +109,16 @@ export function checkoutOutcome(response, checkingStatus) {
     return { state: "pending" };
 }
 
-export async function requestCheckout(api, subdomain, attempt, checkingStatus) {
+export async function requestCheckout(api, subdomain, attempt, checkingStatus, clickToken) {
     const { idempotencyKey, checkoutSessionId, original } = attempt;
     let response;
     try {
         response = checkingStatus
             ? await api.post(`/storefront/${subdomain}/checkout/status`, { idempotencyKey, checkoutSessionId }, { timeout: 15000 })
-            : await api.post(original.url, JSON.parse(original.body), { timeout: 30000 });
+            : await api.post(original.url, JSON.parse(original.body), {
+                timeout: 30000,
+                ...(clickToken ? { headers: { 'X-Section-Click': clickToken } } : {})
+            });
     } catch (error) {
         response = error?.response;
     }

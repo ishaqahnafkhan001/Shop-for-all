@@ -163,7 +163,8 @@ test.before(async () => {
     const editorRoot = path.join(root, 'ecommerce-admin/src/pages/dashboard/StoreBuilder').replaceAll('\\', '/');
     const bundle = await rolldown({ input: 'virtual:capabilities-editors', platform: 'node', external: ['react', 'react/jsx-runtime', 'lucide-react'],
         resolve: { alias: { '@scaleup/storefront-theme': path.join(root, 'packages/storefront-theme/index.mjs') } },
-        plugins: [{ name: 'editors', resolveId: id => id === 'virtual:capabilities-editors' ? id : null,
+        plugins: [{ name: 'omit-styles', load: id => id.endsWith('.css') ? { code: '', moduleType: 'js' } : null },
+            { name: 'editors', resolveId: id => id === 'virtual:capabilities-editors' ? id : null,
             load: id => id === 'virtual:capabilities-editors' ? [
                 "export * from '" + editorRoot + "/editors/HeroEditor.jsx';",
                 "export * from '" + editorRoot + "/editors/NavigationEditor.jsx';",
@@ -221,8 +222,8 @@ test('actual limited-plan section editor and sidebar disable structural mutation
     assert.match(html, /<select[^>]*disabled=""/);
     assert.match(html, /value="Featured Products"/);
     const sidebar = render(React.createElement(components.StoreBuilderSidebar, { theme, planAccess: limited, activeElement: 'section:featured', validation: [] }));
-    for (const label of ['Move section up', 'Move section down', 'Duplicate section', 'Delete section']) {
-        assert.match(sidebar, new RegExp(`<button[^>]*aria-label="${label}"[^>]*disabled=""`));
+    for (const label of ['Move section up', 'Move section down', 'Duplicate section', 'Delete section', 'More actions for', 'Add section to this page']) {
+        assert.doesNotMatch(sidebar, new RegExp(`<button[^>]*aria-label="${label}`));
     }
     assert.match(sidebar, /aria-label="Hide section"/);
 });

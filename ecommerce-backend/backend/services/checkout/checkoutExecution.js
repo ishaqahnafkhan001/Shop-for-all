@@ -14,6 +14,15 @@ const { enqueueCheckoutNotifications } = require('./checkoutNotifications');
 const { checkAuthenticatedBuyer } = require('./checkoutIdentity');
 const logger = require('../logger');
 
+// Telemetry is outside the purchase transaction and cannot change the order,
+// its receipt, replay identity, recovery or the response returned to the buyer.
+function attributePlacement(req, shopId, order) {
+    const token = req.headers?.['x-section-click'];
+    if (typeof token !== 'string' || !/^[a-f0-9]{32}$/.test(token)) return;
+    Promise.resolve().then(() => require('../storeBuilder/sectionAnalyticsService')
+        .recordSectionOrder(shopId, order._id, token)).catch(() => {});
+}
+
 const VERSION = 1;
 const MAX_LINES = 50;
 const MAX_UNITS = 500;
@@ -38,6 +47,14 @@ const issueRecoveryCookie = (req, res, proof, expiresAt) => {
 };
 const fault = code => Object.assign(new Error(code), { code });
 const errors = {
+    SELECTION_UNAVAILABLE: [409, 'A selection changed or is missing. Please review the group.'],
+    SELECTION_RESTRICTED: [403, 'This store cannot currently accept this type of selection.'],
+    BOX_CAPACITY: [409, 'This box is full. Remove an item or choose a larger box.'],
+    BOX_LIMIT: [409, 'Review the allowed quantities or gift message length.'],
+    BOX_WINDOW: [409, 'This delivery window is full or unavailable. Edit the box to choose another window or standard delivery.'],
+    FIT_INCOMPATIBLE: [409, 'This part is marked incompatible with that vehicle.'],
+    DESIGN_REQUIRED: [409, 'This option needs a print design. Open the studio and approve your proof.'],
+    DESIGN_EXPIRED: [409, 'Your design proof expired. Open the design and review it again.'],
     QUOTE_CHANGED: [409, 'Prices or terms changed. Review the updated total and confirm again.'],
     QUOTE_EXPIRED: [409, 'This quote expired. Refresh and confirm the latest total.'],
     QUANTITY_CONFLICT: [409, 'Choose a valid quantity for the selected option.'],
@@ -66,7 +83,8 @@ function rejectCheckout(req, res, err) {
     if (key === 'PLAN_REVIEW_REQUIRED') logger.warn('checkout_plan_review_required', { requestId: req.id });
     const [status, error] = errors[key];
     return res.status(status).json({ success: false, code: key === 'OUT_OF_STOCK' ? 'INSUFFICIENT_STOCK' : key,
-        requestId: req.id, error, ...(['QUOTE_CHANGED', 'QUOTE_EXPIRED'].includes(key) && err.quote ? { quote: err.quote } : {}) });
+        requestId: req.id, error,
+        ...(Number.isInteger(err?.selectionIndex) ? { index: err.selectionIndex } : {}), ...(['QUOTE_CHANGED', 'QUOTE_EXPIRED'].includes(key) && err.quote ? { quote: err.quote } : {}) });
 }
 const pending = (req, res) => res.status(202).json({
     success: false, code: 'CHECKOUT_PENDING', requestId: req.id, message: 'Checking the original order. Do not place another order.'
@@ -198,6 +216,7 @@ function execution(store) {
         if (!recovery.matchesOrder(attempt, order)) throw fault('CHECKOUT_AUTH_EXPIRED');
         if (!id.guest && String(order.customer) !== String(req.user._id)) throw fault('CHECKOUT_AUTH_EXPIRED');
         if (attempt.state !== 'confirmed') await store.confirm(id, order).catch(() => {});
+        if (phase === 'commit') attributePlacement(req, id.shopId, order);
         receipt(res, attempt.receipt, true);
         return true;
     }
@@ -269,6 +288,7 @@ function execution(store) {
                         }
                     }
                     await (store.confirmCommitted || store.confirm)(id, order).catch(() => {});
+                    attributePlacement(req, shopId, order);
                     for (const effect of result.afterCommit || []) {
                         Promise.resolve().then(effect).catch(() => logger.warn('checkout_followup_failed', { requestId: req.id }));
                     }

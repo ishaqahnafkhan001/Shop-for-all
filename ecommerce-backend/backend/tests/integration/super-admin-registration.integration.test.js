@@ -47,6 +47,7 @@ test('Super Admin registration enforces a current single-use invitation for a ne
     assert.equal(first.status, 201, JSON.stringify(first.body));
     const renewed = await admin.unsafePost(issue, { email });
     assert.equal(renewed.status, 201);
+    assert.equal((await guest.unsafePost(register + '/verify', { token: first.body.token })).status, 410);
     assert.equal((await guest.unsafePost(register, { ...identity, token: first.body.token })).status, 410);
     const token = renewed.body.token;
     assert.equal((await guest.unsafePost(register + '/verify', { token })).body.email, email);
@@ -59,7 +60,42 @@ test('Super Admin registration enforces a current single-use invitation for a ne
     assert.equal(login.body.user.role, 'SuperAdmin');
     assert.equal((await guest.get('/api/super-admin/overview')).status, 200);
     assert.equal(await Account.countDocuments({ email }), 1);
+    assert.equal((await guest.unsafePost(register + '/verify', { token })).status, 410);
     const expiring = await admin.unsafePost(issue, { email: 'expired@launch.example.com' });
     await Invitation.updateOne({ _id: 'expired@launch.example.com' }, { expiresAt: new Date(0) });
+    assert.equal((await guest.unsafePost(register + '/verify', { token: expiring.body.token })).status, 410);
     assert.equal((await guest.unsafePost(register, { ...identity, token: expiring.body.token })).status, 410);
+});
+
+test('inviter logout blocks preview and redemption until a fresh link is issued', async t => {
+    const ctx = await createLaunchSafetyContext(t);
+    const owner = ctx.data.identities.superAdmin;
+    const admin = ctx.superAdminClient();
+    const recipient = ctx.client();
+    const email = 'private-window@launch.example.com';
+    const issue = '/api/super-admin/registration-invitations';
+    const register = '/api/auth/super-admin-registration';
+    const details = { fullName: 'Second Admin', password: 'Private browser test 112' };
+    const invite = async () => {
+        assert.equal((await admin.unsafePost('/api/auth/step-up', { password: owner.password })).status, 200);
+        const result = await admin.unsafePost(issue, { email });
+        assert.equal(result.status, 201);
+        return result.body.token;
+    };
+    const token = await invite();
+    const inviterBefore = await User.findById(owner.user._id).lean();
+    assert.equal((await recipient.unsafePost(register + '/verify', { token })).body.email, email);
+    assert.deepEqual(await User.findById(owner.user._id).lean(), inviterBefore);
+    assert.equal((await admin.unsafePost('/api/auth/logout', {})).status, 200);
+    const stale = await recipient.unsafePost(register + '/verify', { token });
+    assert.equal(stale.status, 410);
+    assert.equal(stale.body.email, undefined);
+    assert.equal((await recipient.unsafePost(register, { ...details, token })).status, 410);
+    assert.equal(await Account.countDocuments({ email }), 0);
+    assert.equal((await admin.post('/api/auth/login', { email: owner.account.email, password: owner.password })).status, 200);
+    assert.equal((await recipient.unsafePost(register + '/verify', { token })).status, 410);
+    const replacement = await invite();
+    assert.equal((await recipient.unsafePost(register + '/verify', { token: replacement })).body.email, email);
+    assert.equal((await recipient.unsafePost(register, { ...details, token: replacement })).status, 201);
+    assert.equal((await admin.get('/api/super-admin/overview')).status, 200);
 });

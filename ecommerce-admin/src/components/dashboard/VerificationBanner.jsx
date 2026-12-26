@@ -48,7 +48,7 @@ const statusCopy = {
 statusCopy.nidOnly = { ...statusCopy.default, body: 'Owner phone verified. Submit your NID before the deadline to keep the store active.' };
 statusCopy.approvedPhoneVerified = { ...statusCopy.approved, body: 'Your NID is approved and your owner phone is verified. Check the latest verification status.' };
 
-const VerificationBanner = () => {
+const VerificationBanner = ({ compact = false }) => {
     const { user } = useAuth();
     const [status, setStatus] = useState(null);
     const verifiedToastShownRef = useRef(false);
@@ -97,8 +97,16 @@ const VerificationBanner = () => {
     const Icon = config.icon;
     const deadline = status.deadline ? new Date(status.deadline).toLocaleDateString() : 'not set';
 
-    return (
-        <div className={`mt-3 flex flex-col gap-3 rounded-xl border px-4 py-3 text-sm shadow-sm sm:flex-row sm:items-center sm:justify-between ${config.tone}`}>
+    const compactLabel = <>
+        <Icon size={15} className="shrink-0" />
+        <span>{config === statusCopy.approved ? 'Verify phone' : config.title} · {status.daysLeft > 0 ? status.daysLeft + ' days left' : deadline}</span>
+    </>;
+    const compactClass = `my-1 inline-flex min-h-11 min-w-0 items-center gap-1 rounded-lg border px-2 text-xs font-semibold ${config.tone}`;
+    if (compact) return user.role === 'VendorAdmin'
+            ? <Link to="/dashboard/verification" aria-label={`Open verification · ${config.title} · ${deadline}`} className={compactClass}>{compactLabel}</Link>
+            : <span className={compactClass}>{compactLabel}</span>;
+    return <>
+        <div className={`flex mt-3 flex-col gap-3 rounded-xl border px-4 py-3 text-sm shadow-sm sm:flex-row sm:items-center sm:justify-between ${config.tone}`}>
             <div className="flex gap-3">
                 <Icon className="mt-0.5 h-5 w-5 shrink-0" />
                 <div>
@@ -120,7 +128,7 @@ const VerificationBanner = () => {
                 Open verification
             </Link>}
         </div>
-    );
+    </>;
 };
 
 export default VerificationBanner;

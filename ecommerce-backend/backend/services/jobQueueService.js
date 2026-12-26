@@ -168,7 +168,7 @@ const claimNextJob = async ({ queues = [], lockMs = DEFAULT_LOCK_MS, verifiedOnl
     return next || claim(query, tenantOrder);
 };
 
-const completeJob = async (job) => (
+const completeJob = async (job, session = null) => (
     Job.updateOne(
         owned(job),
         {
@@ -178,7 +178,7 @@ const completeJob = async (job) => (
                 lockId: '',
                 lastError: ''
             }
-        }, durable
+        }, session ? { session } : durable
     )
 );
 

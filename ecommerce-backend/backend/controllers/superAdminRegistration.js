@@ -2,8 +2,10 @@ const { randomBytes } = require('node:crypto');
 const bcrypt = require('bcryptjs');
 const Joi = require('joi');
 const mongoose = require('mongoose');
+const Account = require('../models/Account');
 const Invitation = require('../models/SuperAdminInvitation');
 const { currentInviter, authenticatedInviter, InvitationError } = require('../services/staff/invitations');
+const { platformIdentity } = require('../services/identity/session');
 const { mac, candidates } = require('../services/identity/keys');
 const PlatformAuditLog = require('../models/PlatformAuditLog');
 
@@ -16,7 +18,7 @@ const credentials = Joi.object({
     password: identityFields.password
 }).required();
 const digest = token => mac('platform-registration', token);
-const invalid = 'This invitation is invalid or expired. Ask a Super Admin for a new link.';
+const invalid = 'This invitation is no longer valid. Ask a Super Admin for a new link and use it while they stay signed in.';
 const fail = (status, message) => Object.assign(new Error(message), { status });
 
 function respondError(res, error) {
@@ -48,12 +50,28 @@ exports.issue = async (req, res) => {
 
 const activeToken = token => ({ tokenHash: { $in: candidates('platform-registration', token) }, expiresAt: { $gt: new Date() } });
 
+// Signing out revokes links created under that session version. Check before
+// revealing the recipient or asking for a password. Redemption still takes
+// the transactional inviter guards in case authority changes after preview.
+async function previewInvitation(token) {
+    const invitation = await Invitation.findOne(activeToken(token)).lean();
+    if (!invitation?.inviterAccount || !invitation.issuedBy) return null;
+    const account = await Account.findOne({ _id: invitation.inviterAccount, status: 'Active', platformRole: 'SuperAdmin' })
+        .select('email status platformRole authRevision').lean();
+    if (!account || (account.authRevision ?? 0) !== invitation.accountRevision) return null;
+    const inviter = await platformIdentity(account);
+    if (!inviter || !invitation.issuedBy.equals(inviter._id) ||
+        (inviter.sessionVersion ?? 0) !== invitation.inviterVersion) return null;
+    return invitation;
+}
+
 exports.inspect = async (req, res) => {
+    res.set('Cache-Control', 'no-store');
     if (tokenSchema.validate(req.body?.token).error) return res.status(400).json({ error: invalid });
     try {
-        const invitation = await Invitation.findOne(activeToken(req.body.token)).lean();
+        const invitation = await previewInvitation(req.body.token);
         if (!invitation) return res.status(410).json({ error: invalid });
-        return res.set('Cache-Control', 'no-store').json({ email: invitation._id, expiresAt: invitation.expiresAt });
+        return res.json({ email: invitation._id, expiresAt: invitation.expiresAt });
     } catch (err) { return respondError(res, err); }
 };
 
@@ -61,7 +79,7 @@ exports.register = async (req, res) => {
     const { value, error } = credentials.validate(req.body);
     if (error) return res.status(400).json({ error: error.details[0].message });
     try {
-        if (!await Invitation.exists(activeToken(value.token))) throw fail(410, invalid);
+        if (!await previewInvitation(value.token)) throw fail(410, invalid);
         const passwordHash = await bcrypt.hash(value.password, 12);
         await mongoose.connection.transaction(async session => {
             const invitation = await Invitation.findOneAndDelete(activeToken(value.token), { session });

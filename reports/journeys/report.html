@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ScaleUp · Storefront verification</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f7f7f1;color:#132f27;font:16px/1.55 system-ui,sans-serif}
+header{background:#132f27;color:white;display:flex;justify-content:space-between;align-items:center;padding:15px 5vw;gap:30px}
+header strong{font-size:23px}header a{color:#d5fa7a}
+main{margin:auto;max-width:1310px;padding:28px 5vw 80px}
+h1{font-size:clamp(32px,5vw,64px);line-height:1.05;letter-spacing:-.04em;margin:14px 0 24px}
+h2{margin:42px 0 12px;letter-spacing:-.02em}
+p,li{max-width:91ch;overflow-wrap:anywhere}
+li{margin:9px 0}
+a{color:#145535;text-underline-offset:3px}
+:focus-visible{outline:3px solid #2285c5;outline-offset:3px}
+.matrix{overflow:auto;margin:22px 0}
+table{width:100%;border-collapse:collapse;background:white;font-size:14px;line-height:1.4;font-variant-numeric:tabular-nums}
+th,td{text-align:left;vertical-align:top;padding:13px 10px;border-bottom:1px solid #d2d9d1}
+th{background:#132f27;color:white;white-space:nowrap}
+td:first-child{font-weight:650;min-width:112px}
+tr:nth-child(2n){background:#eff4ec}
+td{min-width:75px}
+td:last-child{min-width:170px}
+@media print{header{display:none}main{padding:0}h1{font-size:34px}body{font-size:12px}.matrix{overflow:visible}table{font-size:10px}td,th{min-width:0!important;padding:5px;white-space:normal;color:black}tr,h2{break-inside:avoid}h2{break-after:avoid}}
+</style></head>
+<body><header><strong>ScaleUp</strong><a href="index.html">Open comparison gallery ↗</a></header>
+<main><h1 id="scaleup-shopping-journeys">ScaleUp shopping journeys</h1>
+<p><strong>25 December 2026 · Local release verification</strong></p>
+<p>All five stores passed the local ordering and fulfillment checks in Chrome, Firefox and WebKit at both requested widths. Publication to a live shop remains outside this work. Production qualification is <strong>PARTIAL</strong> pending environment checks and a physical FORMA print.</p>
+<p><a href="index.html">Compare all 16 public themes</a> · <a href="manifest.json">224 captures</a> · <a href="structure.json">16 grayscale studies</a> · <a href="orders.json">10 Chrome orders</a> · <a href="engines.json">30 browser cases</a> · <a href="verification.txt">Test record</a></p>
+<h2 id="what-changed">What changed</h2>
+<p>The follow-up started with 20 definitions, including hidden Atelier Editorial. <strong>17 remain, of which 16 are selectable.</strong> Modern Fashion, Luxury Jewellery and Minimal Jewellery were removed from the registry, picker, recommendations and preview assets. Their saved configurations remain readable. No store was reassigned. Atelier is still hidden. The full list and design notes are in <a href="design-and-engineering.md">Design and engineering</a>.</p>
+<div class="matrix" tabindex="0"><table>
+<thead>
+<tr>
+<th>Store</th>
+<th>Signature</th>
+<th>390 px COD</th>
+<th>1440 px COD</th>
+<th>Merchant</th>
+<th>Preview</th>
+<th>Switch</th>
+<th>Regression</th>
+<th>Release decision</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="jora.json">JORA</a></td>
+<td>PASS · sized look</td>
+<td>PASS ৳6,905</td>
+<td>PASS ৳6,905</td>
+<td>PASS</td>
+<td>PASS</td>
+<td>PASS</td>
+<td>PASS</td>
+<td>Ready for staging with merchant sizes</td>
+</tr>
+<tr>
+<td><a href="pitstop.json">PITSTOP</a></td>
+<td>PASS · fitment</td>
+<td>PASS ৳4,080</td>
+<td>PASS ৳4,080</td>
+<td>PASS</td>
+<td>PASS</td>
+<td>PASS</td>
+<td>PASS</td>
+<td>Ready for staging with verified vehicle records</td>
+</tr>
+<tr>
+<td><a href="boxly.json">BOXLY</a></td>
+<td>PASS · two gifts</td>
+<td>PASS ৳2,820</td>
+<td>PASS ৳2,820</td>
+<td>PASS</td>
+<td>PASS</td>
+<td>PASS</td>
+<td>PASS</td>
+<td>Stage with the merchant’s available capacity</td>
+</tr>
+<tr>
+<td><a href="chapter.json">CHAPTER</a></td>
+<td>PASS · sample and format</td>
+<td>PASS ৳680</td>
+<td>PASS ৳680</td>
+<td>PASS</td>
+<td>PASS</td>
+<td>PASS</td>
+<td>PASS</td>
+<td>Stage with authorized samples</td>
+</tr>
+<tr>
+<td><a href="forma.json">FORMA</a></td>
+<td>PASS · two designs</td>
+<td>PASS ৳2,760</td>
+<td>PASS ৳2,760</td>
+<td>PASS</td>
+<td>PASS</td>
+<td>PASS</td>
+<td>PASS</td>
+<td>Hold physical fulfillment for printer sign-off</td>
+</tr>
+</tbody>
+</table></div>
+<p>Each amount includes ৳80 delivery. Ten cases per browser engine were compared by store and width. For all 30, the quote, shopper receipt, persisted order, variant quantities, stock deductions, merchant summaries and protected tracking agreed. Touch submission was used at 390px and keyboard activation at 1440px. The orders used synthetic identities, isolated shops and simulated OTP delivery. No real payments, messages, shipments, deployments or pushes occurred.</p>
+<h2 id="verified-behavior">Verified behavior</h2>
+<ul>
+<li><strong>JORA</strong> retained the chosen saree and bangle size through a swap, removed earrings and a failed availability check. The boutique search and collection pages now surface the occasion and give more room to photography.</li>
+<li><strong>PITSTOP</strong> applies fitment and assembly filters across the matching catalog before pagination. A separate 16-product test covers page boundaries, SKU lookup, sales, stock and unknown parts. Changing the garage never rewrites a cart item's original vehicle.</li>
+<li><strong>BOXLY</strong> supports optional delivery windows in Dhaka time. Two transactions competing for the final opening produced one accepted order and one conflict. Cancellation released the place. The test order carried a scheduled box and a standard one. Only the agreed window label is exposed to the verified shopper.</li>
+<li><strong>CHAPTER</strong> supports authorized text or merchant-approved fixed pages. In a separate PDF test only the chosen second page left the browser. Preview, zoom, publication and withdrawal worked. The public page returned 404 after withdrawal.</li>
+<li><strong>FORMA</strong> accepts valid local images with an empty browser file type after checking the bytes. Server-side validation and final raster checks remain mandatory. A 1200 × 960 front PNG at 240 dpi matched the archived file hash after a template change. A second merchant was denied access. Two personalized copies of one SKU retained separate files.</li>
+</ul>
+<h2 id="test-record">Test record</h2>
+<div class="matrix" tabindex="0"><table>
+<thead>
+<tr>
+<th>Check</th>
+<th>Status</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Units</td>
+<td>PASS</td>
+<td>1,100 backend and 117 admin. Previous delivery had 1,102 and 115. Coverage changed with the inventory. All 48 historical route snapshots for the retired designs still run.</td>
+</tr>
+<tr>
+<td>Database</td>
+<td>PASS</td>
+<td>499 integration tests in 100 files and 81 model index checks. Includes tenant boundaries, storefront entitlements, replay, price changes, interrupted writes, scheduling, cancellations, older configuration and private assets.</td>
+</tr>
+<tr>
+<td>Builds</td>
+<td>PASS</td>
+<td>Both application lint checks, Vite admin production build, Next 16.2.10 webpack and default Turbopack builds, framework TypeScript step and font verification. No separate type-check command in these JavaScript apps.</td>
+</tr>
+<tr>
+<td>Chrome</td>
+<td>PASS</td>
+<td>82 cases across 66 browser files after retests. All 17 active or internal definitions received a storefront smoke test. The internal theme used an allowlisted local tenant. Ordinary carts, coupon recovery, restricted users, empty data and failed search were included.</td>
+</tr>
+<tr>
+<td>Builder</td>
+<td>PASS</td>
+<td>All 24 dedicated Builder suites plus advanced preset editing and PDF approval. Local apply, reset, save, publish, reload, preview without purchases and switching through Minimal General were verified. Saved themes retained their own records.</td>
+</tr>
+<tr>
+<td>Preview</td>
+<td>PASS</td>
+<td>Actual Builder component canvas measured 390 and 1440 CSS px inside a page 380px wider. Compared hero, typography, links and layout with the storefront. At 768px the fallback fixture compared heading, grid and links. No pixel-equality claim.</td>
+</tr>
+<tr>
+<td>Responsive</td>
+<td>PASS</td>
+<td>225 geometry samples per engine across home, collection, product, cart and checkout. Widths 320, 375, 390, 430, 768, 1024, 1440 and 1920 plus 844 × 390 landscape. No page overflow or tested edge collision. Fixtures exercised Bangla, English, large prices, missing photos and reduced motion.</td>
+</tr>
+<tr>
+<td>Accessibility</td>
+<td>PARTIAL</td>
+<td>No axe findings on 60 Chrome shopper states using the selected WCAG A and AA tags. Keyboard, Escape, focus return, zoom, tap reachability and mobile checkout were checked. A separate scan inside the scriptless reader frame timed out. Direct keyboard checks passed. Screen readers and physical phones remain unverified.</td>
+</tr>
+<tr>
+<td>Gallery</td>
+<td>PASS</td>
+<td>All 16 visible themes have seven views each at 1440px and 390px, plus a grayscale homepage study. The offline browser test verified 240 distinct images, side-by-side layouts at eight widths, selection, synchronized scrolling, zoom and reload. The order and fulfillment results in this report cover the five stores above.</td>
+</tr>
+</tbody>
+</table></div>
+<p>All totals exclude repeated passes of the same case. The <a href="verification.txt">run record</a> identifies the reruns. Browser engine versions were Chrome 159, Firefox 153 and WebKit 26.5 on Windows. Tests were staged across successive local builds. The expanded gallery retains the five Turbopack captures per view and device from this release and adds five premium themes from Turbopack and six classic themes from webpack. The Firefox and WebKit records combine the successful per-theme runs, including targeted retests after fixes.</p>
+<h2 id="lab-performance">Lab performance</h2>
+<p>Each row displays <strong>390 / 1440</strong>. These are single homepage samples during local browser runs, with local images, concurrent tests and no artificial throttling. Shift is the sum of observed shifts excluding recent input. The last column records the longest early interaction observed, with a dash when none qualified. It cannot establish field INP.</p>
+<div class="matrix" tabindex="0"><table>
+<thead>
+<tr>
+<th>Store</th>
+<th>LCP ms</th>
+<th>Shift sum</th>
+<th>Resource entries</th>
+<th>Decoded JS bytes</th>
+<th>Event ms</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>JORA</td>
+<td>452 / 1296</td>
+<td>0.05883 / 0.00010</td>
+<td>39 / 45</td>
+<td>940,461 / 940,461</td>
+<td>16 / 16</td>
+</tr>
+<tr>
+<td>PITSTOP</td>
+<td>424 / 844</td>
+<td>0.00000 / 0.00000</td>
+<td>38 / 42</td>
+<td>942,892 / 942,892</td>
+<td>16 / 16</td>
+</tr>
+<tr>
+<td>BOXLY</td>
+<td>544 / 1012</td>
+<td>0.00018 / 0.00022</td>
+<td>36 / 44</td>
+<td>947,614 / 947,614</td>
+<td>16 / 128</td>
+</tr>
+<tr>
+<td>CHAPTER</td>
+<td>284 / 1160</td>
+<td>0.06280 / 0.00003</td>
+<td>37 / 37</td>
+<td>941,706 / 941,706</td>
+<td>– / 16</td>
+</tr>
+<tr>
+<td>FORMA</td>
+<td>548 / 1748</td>
+<td>0.00005 / 0.01520</td>
+<td>35 / 47</td>
+<td>958,613 / 958,613</td>
+<td>24 / –</td>
+</tr>
+</tbody>
+</table></div>
+<p>The same Modern General fixture used three cold contexts per width on webpack. Numbers show the median before and after this follow-up.</p>
+<div class="matrix" tabindex="0"><table>
+<thead>
+<tr>
+<th>Width</th>
+<th>LCP ms</th>
+<th>Shift sum</th>
+<th>Resource entries</th>
+<th>Decoded JS bytes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>390</td>
+<td>496 → 520</td>
+<td>0.16304 → 0.00002</td>
+<td>22 → 22</td>
+<td>846685 → 852057</td>
+</tr>
+<tr>
+<td>1440</td>
+<td>444 → 424</td>
+<td>0.00004 → 0.00004</td>
+<td>22 → 22</td>
+<td>846685 → 852057</td>
+</tr>
+</tbody>
+</table></div>
+<p>Across the five storefronts the sampled LCP range was 284–1,748 ms. The largest recorded shift sum was 0.06280. The earlier mobile control exceeded 0.1. The consent overlay now leaves the page in place and gives purchase controls room at the bottom. No control sample fetched the print editor. The control loaded 5,372 more decoded JavaScript bytes. Timing varies with machine load. See <a href="control-previous.json">previous</a>, <a href="control-current.json">current</a> and <a href="control-turbopack.json">Turbopack</a>. Field LCP, CLS and INP are <strong>NOT TESTED</strong>.</p>
+<h2 id="corrections-during-verification">Corrections during verification</h2>
+<p>Early runs exposed a stale schema inventory, an eager admin import, an outdated hidden-studio fixture, an invalid CSS minifier selector, missing checkout labels, weak contrast and a consent overlay blocking Add. A tracking test had to verify the new public window label while still rejecting private fields. WebKit also exposed missing file types and interrupted background requests during forced navigation. Tests now await the deferred session check and pending requests. Initial timeouts and interrupted browser runs were excluded and the affected scenarios rerun. No known failing local release test remains. Automatic command review blocked deleting a disposable CHAPTER test directory, so local scratch builds and dependencies remain outside the repository. They are excluded from the gallery archive.</p>
+<h2 id="release-gates">Release gates</h2>
+<ol>
+<li><strong>Database and storage</strong> require an authorized environment. Preflight and apply the additive <code>012-storefront-journeys</code> manifest, verify its receipt, confirm private storage recovery and preserve the file keys. No production migration was performed. Use a schema-compatible rollback build.</li>
+<li><strong>Merchant readiness</strong> requires verified fitment and rights to sample material. Confirm the carrier can honor any BOXLY delivery windows before enabling them. Load-test the real catalog size.</li>
+<li><strong>Physical fulfillment</strong> remains unverified. Follow the <a href="print-qualification.md">FORMA print checklist</a> for placement, color, dimensions and output on the actual material. Only transparent sRGB PNG output is supported.</li>
+<li><strong>Production qualification</strong> still needs real handset and assistive-technology checks, approved provider testing and field telemetry. The local suite does not validate live messaging, payment or courier services.</li>
+</ol>
+<p><a href="design-and-engineering.md">Implementation, APIs and rollback</a> · <a href="reproduce.md">Reproduce the checks</a> · <a href="files.txt">Changed files</a></p>
+</main></body></html>

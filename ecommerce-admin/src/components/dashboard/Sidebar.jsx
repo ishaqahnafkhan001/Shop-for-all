@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { NavLink, useLocation } from 'react-router-dom';
+import { Link, NavLink, useLocation } from 'react-router-dom';
 import {
     Activity,
     AlertTriangle,
@@ -217,7 +217,19 @@ const VendorNavigationLink = ({ item, user, onNavigate }) => {
     );
 };
 
+// The three commerce links redirect to different tabs of one billing route.
+const platformSection = ({ pathname, search }) => {
+    const path = pathname.replace(/\/$/, '');
+    if (path.startsWith('/super-admin/shops/')) return '/super-admin/shops';
+    if (path !== '/super-admin/billing') return path;
+    const tab = new URLSearchParams(search).get('tab');
+    if (tab === 'invoices') return '/super-admin/invoices';
+    if (['payment-verification', 'failed-payments'].includes(tab)) return '/super-admin/payments';
+    return '/super-admin/subscriptions';
+};
+
 const PlatformNavigation = ({ groups, onNavigate, user, searchQuery }) => {
+    const activePath = platformSection(useLocation());
     const normalizedQuery = searchQuery.trim().toLowerCase();
     const visibleGroups = groups
         .map((group) => ({
@@ -249,29 +261,26 @@ const PlatformNavigation = ({ groups, onNavigate, user, searchQuery }) => {
                         <div className="space-y-1">
                             {group.items.map((item) => {
                                 const Icon = item.icon;
+                                const isActive = activePath === item.path;
 
                                 return (
-                                    <NavLink
+                                    <Link
                                         key={item.path}
                                         to={item.path}
-                                        end={item.path === '/super-admin' || item.path === '/support'}
+                                        aria-current={isActive ? 'page' : undefined}
                                         onClick={onNavigate}
-                                        className={({ isActive }) => navigationLinkClass(isActive)}
+                                        className={navigationLinkClass(isActive)}
                                     >
-                                        {({ isActive }) => (
-                                            <>
-                                                <span className={`flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg transition-colors ${
-                                                    isActive
-                                                        ? 'text-[var(--admin-lime)]'
-                                                        : 'text-slate-400 group-hover:text-slate-600'
-                                                }`}>
-                                                    <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
-                                                </span>
-                                                <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                                                {isActive && <span className="h-1.5 w-1.5 flex-shrink-0 rounded-full bg-[var(--admin-lime)]" aria-hidden="true" />}
-                                            </>
-                                        )}
-                                    </NavLink>
+                                        <span className={`flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg transition-colors ${
+                                            isActive
+                                                ? 'text-[var(--admin-lime)]'
+                                                : 'text-slate-400 group-hover:text-slate-600'
+                                        }`}>
+                                            <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
+                                        </span>
+                                        <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                                        {isActive && <span className="h-1.5 w-1.5 flex-shrink-0 rounded-full bg-[var(--admin-lime)]" aria-hidden="true" />}
+                                    </Link>
                                 );
                             })}
                         </div>
@@ -282,7 +291,7 @@ const PlatformNavigation = ({ groups, onNavigate, user, searchQuery }) => {
     );
 };
 
-const Sidebar = ({ isOpen, setIsOpen }) => {
+const Sidebar = ({ isOpen, setIsOpen, overlay = false }) => {
     const { user } = useAuth();
     const location = useLocation();
     const isPlatformUser = isPlatformRole(user?.role);
@@ -365,15 +374,15 @@ const Sidebar = ({ isOpen, setIsOpen }) => {
             {isOpen && (
                 <button
                     type="button"
-                    className="fixed inset-0 z-40 bg-slate-950/45 backdrop-blur-[2px] md:hidden"
+                    className={`fixed inset-0 bg-slate-950/45 backdrop-blur-[2px] ${overlay ? 'z-[80]' : 'z-40 md:hidden'}`}
                     onClick={closeMobileNavigation}
                     aria-label="Close navigation"
                 />
             )}
 
             <aside
-                className={`fixed inset-y-0 left-0 z-50 flex h-dvh w-64 shrink-0 flex-col border-r border-slate-200/80 bg-white shadow-[8px_0_30px_-24px_rgba(15,23,42,0.25)] transition-transform duration-300 ease-out motion-reduce:transition-none md:static md:translate-x-0 md:shadow-none ${
-                    isOpen ? 'translate-x-0' : 'invisible -translate-x-full md:visible'
+                className={`fixed inset-y-0 left-0 flex h-dvh w-64 shrink-0 flex-col border-r border-slate-200/80 bg-white shadow-[8px_0_30px_-24px_rgba(15,23,42,0.25)] transition-transform duration-300 ease-out motion-reduce:transition-none ${overlay ? 'z-[81]' : 'z-50 md:static md:translate-x-0 md:shadow-none md:visible'} ${
+                    isOpen ? 'translate-x-0' : 'invisible -translate-x-full'
                 }`}
                 id="dashboard-navigation"
                 aria-label="Dashboard navigation"
@@ -391,7 +400,7 @@ const Sidebar = ({ isOpen, setIsOpen }) => {
                         type="button"
                         ref={closeButton}
                         onClick={closeMobileNavigation}
-                        className="-mr-2 flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 md:hidden"
+                        className={`-mr-2 flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl text-slate-500 transition hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${overlay ? '' : 'md:hidden'}`}
                         aria-label="Close navigation"
                     >
                         <X className="h-[18px] w-[18px]" aria-hidden="true" />

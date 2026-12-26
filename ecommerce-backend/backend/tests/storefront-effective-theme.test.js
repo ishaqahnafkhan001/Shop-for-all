@@ -255,7 +255,7 @@ test('actual Builder preview passes canonical themes to every renderer across pr
             load(id) { if (id === '\0renderer-probe') return `
                 import React from 'react';
                 const probe = ({theme}) => React.createElement('script', {type:'application/json','data-theme-probe':'true'}, JSON.stringify(theme));
-                export const ReferenceStorefrontHeader = probe, ReferenceStorefrontFooter = probe, ReferenceStorefrontHome = probe;
+                export const ReferenceStorefrontHeader = probe, ReferenceStorefrontFooter = probe, ReferenceStorefrontHome = probe, StorefrontAllProducts = probe;
                 export const REFERENCE_SAMPLE_CATEGORIES = [], REFERENCE_SAMPLE_PRODUCTS = [];
                 export const getReferenceThemeStyle = () => ({});
             `; },

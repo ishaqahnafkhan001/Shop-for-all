@@ -43,13 +43,13 @@ async function checkLedger(records, database, release, resume = false) {
     return current;
 }
 
-async function verifyRuntime(db) {
+async function verifyInstalled(db, release) {
     await databaseTime(db);
     const records = metadataCollection(db);
     const ready = async () => {
-        const receipt = await checkLedger(records, db.databaseName, latest);
-        if (receipt?.state !== 'verified' || receipt.indexCount !== latest.indexCount ||
-            receipt.parent !== latest.parent || receipt.database !== db.databaseName ||
+        const receipt = await checkLedger(records, db.databaseName, release);
+        if (receipt?.state !== 'verified' || receipt.indexCount !== release.indexCount ||
+            receipt.parent !== release.parent || receipt.database !== db.databaseName ||
             !(receipt.verifiedAt instanceof Date) || !receipt.owner || await records.findOne({ _id: lockName })) {
             throw review();
         }
@@ -57,8 +57,40 @@ async function verifyRuntime(db) {
     };
     const owner = await ready();
     const report = await inspect(db);
-    if (report.blocked.length || report.missing.length || report.retained.length || owner !== await ready()) throw review();
+    if (report.blocked.length || report.retained.length) throw review();
+    if (release === latest) {
+        if (report.missing.length) throw review();
+    } else {
+        // Only a clean 011 catalog qualifies. Reject partial DDL even without
+        // a migration receipt, including an empty or unindexed page collection.
+        const delta = require('./012-storefront-journeys.json');
+        const expected = Object.entries(delta).flatMap(([name, specs]) =>
+            specs.map(spec => ({ name, index: indexName(spec) })));
+        if (report.missing.length !== expected.length || !expected.every(({ name, index }) =>
+            report.missing.some(item => item.name === name && item.index === index))) throw review();
+        const pages = await db.listCollections({ name: 'chapterpages' },
+            { nameOnly: true, authorizedCollections: false }).toArray();
+        if (pages.length) throw review();
+    }
+    if (owner !== await ready()) throw review();
     return report;
+}
+
+const verifyRuntime = db => verifyInstalled(db, latest);
+
+// Called only after the local listener and login checks in config/db.js.
+// Pin both ends of this compatibility window. Never fall back from a failed
+// verification or accept a building/review receipt for the current version.
+async function verifyDevelopmentRuntime(db) {
+    const prior = chain.at(-2);
+    if (db.databaseName === 'test' && latest.version === '012-storefront-journeys' &&
+        prior.version === '011-store-builder-assets' &&
+        !await metadataCollection(db).findOne({ _id: latest.version })) {
+        await verifyInstalled(db, prior);
+        return prior;
+    }
+    await verifyRuntime(db);
+    return latest;
 }
 
 async function acquire(db, records, release, emptyOnly) {
@@ -182,4 +214,5 @@ async function migrate(db, { apply = false, resume, afterCreate, emptyOnly = fal
     } finally { await lease.releaseLease(); }
 }
 
-module.exports = { manifest: latest.manifest, VERSION: latest.version, matches, indexName, inspect, migrate, verifyRuntime };
+module.exports = { manifest: latest.manifest, VERSION: latest.version, matches, indexName, inspect, migrate,
+    verifyRuntime, verifyDevelopmentRuntime };

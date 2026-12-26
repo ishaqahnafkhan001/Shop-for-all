@@ -1,0 +1,144 @@
+{
+  "id": "soft-beauty",
+  "views": [
+    "soft-beauty-1440-home.jpg",
+    "soft-beauty-1440-signature.jpg",
+    "soft-beauty-1440-collection.jpg",
+    "soft-beauty-1440-product.jpg",
+    "soft-beauty-1440-cart.jpg",
+    "soft-beauty-1440-checkout.jpg",
+    "soft-beauty-1440-builder.jpg",
+    "soft-beauty-390-home.jpg",
+    "soft-beauty-390-signature.jpg",
+    "soft-beauty-390-collection.jpg",
+    "soft-beauty-390-product.jpg",
+    "soft-beauty-390-cart.jpg",
+    "soft-beauty-390-checkout.jpg",
+    "soft-beauty-390-builder.jpg"
+  ],
+  "checks": [
+    "discovery 1440",
+    "variant and cart persistence 1440",
+    "checkout review 1440",
+    "Builder canvas 1440",
+    "discovery 390",
+    "variant and cart persistence 390",
+    "checkout review 390",
+    "Builder canvas 390"
+  ],
+  "errors": [],
+  "manifest": [
+    {
+      "file": "soft-beauty-1440-home.jpg",
+      "theme": "soft-beauty",
+      "width": 1440,
+      "route": "/",
+      "view": "home",
+      "state": "A moment of calm"
+    },
+    {
+      "file": "soft-beauty-1440-signature.jpg",
+      "theme": "soft-beauty",
+      "width": 1440,
+      "route": "/",
+      "view": "signature",
+      "state": "Search results for “gift”"
+    },
+    {
+      "file": "soft-beauty-1440-collection.jpg",
+      "theme": "soft-beauty",
+      "width": 1440,
+      "route": "/collections/edit",
+      "view": "collection",
+      "state": "The gifting edit"
+    },
+    {
+      "file": "soft-beauty-1440-product.jpg",
+      "theme": "soft-beauty",
+      "width": 1440,
+      "route": "/products/item-0",
+      "view": "product",
+      "state": "Lavender candle · 160 g"
+    },
+    {
+      "file": "soft-beauty-1440-cart.jpg",
+      "theme": "soft-beauty",
+      "width": 1440,
+      "route": "/cart",
+      "view": "cart",
+      "state": "Lavender candle · 160 g"
+    },
+    {
+      "file": "soft-beauty-1440-checkout.jpg",
+      "theme": "soft-beauty",
+      "width": 1440,
+      "route": "/checkout",
+      "view": "checkout",
+      "state": "Dhaka · cash on delivery review"
+    },
+    {
+      "file": "soft-beauty-1440-builder.jpg",
+      "theme": "soft-beauty",
+      "width": 1440,
+      "route": "/dashboard/store-builder",
+      "view": "builder",
+      "state": "Store Builder · 1440 px preview"
+    },
+    {
+      "file": "soft-beauty-390-home.jpg",
+      "theme": "soft-beauty",
+      "width": 390,
+      "route": "/",
+      "view": "home",
+      "state": "A moment of calm"
+    },
+    {
+      "file": "soft-beauty-390-signature.jpg",
+      "theme": "soft-beauty",
+      "width": 390,
+      "route": "/",
+      "view": "signature",
+      "state": "Search results for “gift”"
+    },
+    {
+      "file": "soft-beauty-390-collection.jpg",
+      "theme": "soft-beauty",
+      "width": 390,
+      "route": "/collections/edit",
+      "view": "collection",
+      "state": "The gifting edit"
+    },
+    {
+      "file": "soft-beauty-390-product.jpg",
+      "theme": "soft-beauty",
+      "width": 390,
+      "route": "/products/item-0",
+      "view": "product",
+      "state": "Lavender candle · 160 g"
+    },
+    {
+      "file": "soft-beauty-390-cart.jpg",
+      "theme": "soft-beauty",
+      "width": 390,
+      "route": "/cart",
+      "view": "cart",
+      "state": "Lavender candle · 160 g"
+    },
+    {
+      "file": "soft-beauty-390-checkout.jpg",
+      "theme": "soft-beauty",
+      "width": 390,
+      "route": "/checkout",
+      "view": "checkout",
+      "state": "Dhaka · cash on delivery review"
+    },
+    {
+      "file": "soft-beauty-390-builder.jpg",
+      "theme": "soft-beauty",
+      "width": 390,
+      "route": "/dashboard/store-builder",
+      "view": "builder",
+      "state": "Store Builder · 390 px preview"
+    }
+  ]
+}

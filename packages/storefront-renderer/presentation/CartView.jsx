@@ -1,4 +1,7 @@
 "use client";
+import { fixedComponents, SelectionLine, selectionPosition, unitLabel } from './SelectionSummary';
+import { OrderHeading } from '../studio/OrderHeading';
+import { isStudio } from '@scaleup/storefront-theme';
 import { getCartItemPrice, getCartItemOriginalPrice } from '../normalizeProduct.js';
 import { CheckCircle, Headphones, Minus, Plus, ShieldCheck, ShoppingBag, Tag, Trash2, Truck } from 'lucide-react';
 import { Link } from './Runtime.jsx';
@@ -32,7 +35,7 @@ export function CartView({ cartItems, removeFromCart, updateQuantity, subtotal, 
     return (
         <div className={atelier ? "sf-page sf-mobile-action-page atelier-cart" : "sf-page sf-mobile-action-page"}>
         <div className="sf-shell-wide py-8 sm:py-10">
-            <div className="mb-8 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+            {isStudio(presentationVariant) ? <OrderHeading id={presentationVariant} items={cartItems}/> : <div className="mb-8 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
                 <div className="flex items-center">
                 <div>
                     <p className="sf-kicker">Cart</p>
@@ -47,13 +50,22 @@ export function CartView({ cartItems, removeFromCart, updateQuantity, subtotal, 
                     <span className="inline-flex items-center gap-2 rounded-full bg-white px-3 py-2 shadow-sm"><Truck size={14} className="text-[var(--sf-accent)]" /> Delivery</span>
                     <span className="inline-flex items-center gap-2 rounded-full bg-white px-3 py-2 shadow-sm"><Headphones size={14} className="text-sky-600" /> Support</span>
                 </div>
-            </div>
+            </div>}
 
-            <div data-atelier-part={atelier ? "cart-layout" : undefined} className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_400px]">
+            <div data-su-cart={isStudio(presentationVariant)?presentationVariant:undefined} data-atelier-part={atelier ? "cart-layout" : undefined} className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_400px]">
                 {/* Left Side: Items */}
                 <div className="space-y-4">
                     {cartItems.map((item) => (
                         <div data-atelier-part={atelier ? "cart-item" : undefined} key={item.cartItemId || item._id} className="rounded-[2rem] border border-slate-200 bg-white p-5 shadow-sm transition-shadow hover:shadow-lg hover:shadow-indigo-100/60 sm:p-6">
+                            {item.selection && <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
+                                <SelectionLine item={item} items={cartItems} privateDetails/>
+                                {item.selection.kind === presentationVariant && (fixedComponents(item) || presentationVariant === 'forma')
+                                    && selectionPosition(item, cartItems).first && <Link
+                                        href={'/?editSelection=' + encodeURIComponent(item.selection.groupId) + '#studio'}
+                                        className="inline-flex min-h-11 items-center font-bold underline">
+                                        Edit {unitLabel(item).toLowerCase()}
+                                    </Link>}
+                            </div>}
                             <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
 
                                 <div className="flex w-full min-w-0 flex-1 items-start gap-4 sm:gap-5">
@@ -127,13 +139,14 @@ export function CartView({ cartItems, removeFromCart, updateQuantity, subtotal, 
                                 {/* Controls */}
                                 <div data-atelier-part={atelier ? "cart-controls" : undefined} className="flex w-full items-center justify-between gap-4 border-t border-slate-100 pt-4 sm:w-auto sm:justify-end sm:border-t-0 sm:pt-0">
                                     <div className="flex flex-col items-center sm:items-end">
+                                        {fixedComponents(item) ? <strong>× {item.quantity}</strong> :
                                         <div className="flex overflow-hidden rounded-xl border border-slate-200 bg-slate-50 shadow-sm">
                                             <button
                                                 type="button"
                                                 onClick={() => updateQuantity(item.cartItemId || item._id, item.quantity - 1)}
                                                 disabled={item.quantity <= 1}
                                                 aria-label={`Decrease quantity for ${item.title}`}
-                                                className="p-2.5 text-slate-500 transition-colors hover:bg-slate-200 hover:text-slate-950 disabled:opacity-30 disabled:hover:bg-transparent"
+                                                className="grid min-h-11 min-w-11 place-items-center text-slate-500 transition-colors hover:bg-slate-200 hover:text-slate-950 disabled:opacity-30 disabled:hover:bg-transparent"
                                             >
                                                 <Minus size={14} />
                                             </button>
@@ -145,11 +158,11 @@ export function CartView({ cartItems, removeFromCart, updateQuantity, subtotal, 
                                                 onClick={() => updateQuantity(item.cartItemId || item._id, item.quantity + 1)}
                                                 disabled={item.quantity >= (item.selectedVariant?.stock || item.stock || 99)}
                                                 aria-label={`Increase quantity for ${item.title}`}
-                                                className="p-2.5 text-slate-500 transition-colors hover:bg-slate-200 hover:text-slate-950 disabled:opacity-30 disabled:hover:bg-transparent"
+                                                className="grid min-h-11 min-w-11 place-items-center text-slate-500 transition-colors hover:bg-slate-200 hover:text-slate-950 disabled:opacity-30 disabled:hover:bg-transparent"
                                             >
                                                 <Plus size={14} />
                                             </button>
-                                        </div>
+                                        </div>}
                                         {/* Stock Alert logic */}
                                         {item.quantity >= (item.selectedVariant?.stock || item.stock) && (
                                             <span className="text-[10px] text-orange-600 mt-1 font-bold flex items-center">
@@ -158,15 +171,18 @@ export function CartView({ cartItems, removeFromCart, updateQuantity, subtotal, 
                                         )}
                                     </div>
 
-                                    <button
+                                    {(!fixedComponents(item) || selectionPosition(item, cartItems).first) && <button
                                         type="button"
                                         onClick={() => removeFromCart(item.cartItemId || item._id)}
                                         className="rounded-xl p-2.5 text-slate-400 transition-colors hover:bg-red-50 hover:text-red-500"
-                                        title="Remove item"
-                                        aria-label={`Remove ${item.title} from cart`}
+                                        title={fixedComponents(item) ? 'Remove entire ' + unitLabel(item).toLowerCase() : 'Remove item'}
+                                        aria-label={fixedComponents(item)
+                                            ? 'Remove ' + unitLabel(item).toLowerCase() + ' ' + selectionPosition(item,cartItems).number
+                                            : `Remove ${item.title} from cart`}
                                     >
                                         <Trash2 size={20} />
-                                    </button>
+                                        {fixedComponents(item) && <span className="ml-1 text-sm">Remove {unitLabel(item).toLowerCase()}</span>}
+                                    </button>}
                                 </div>
                             </div>
                         </div>

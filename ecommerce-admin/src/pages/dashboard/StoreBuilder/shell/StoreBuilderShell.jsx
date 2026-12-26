@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from 'react';
+import './storeBuilderShell.css';
 
 export function StoreBuilderShell({ header, notices, navigation, preview, inspector, drawers, publishDialog, children, busy = false }) {
     const root = useRef(null);
@@ -7,7 +8,8 @@ export function StoreBuilderShell({ header, notices, navigation, preview, inspec
         if (!headerElement) return;
         const measure = () => {
             const { bottom, height } = headerElement.getBoundingClientRect();
-            root.current?.style.setProperty('--builder-header-height', `${height + 12}px`);
+            root.current?.style.setProperty('--sb-sticky-top', `${height}px`);
+            root.current?.style.setProperty('--builder-header-height', `${height}px`);
             // The sticky header can start below dashboard notices, then move
             // up as the containing dashboard scrolls.
             root.current?.style.setProperty('--builder-toolbar-bottom', `${bottom}px`);
@@ -24,7 +26,7 @@ export function StoreBuilderShell({ header, notices, navigation, preview, inspec
             window.removeEventListener('resize', measure);
         };
     }, []);
-    if (children) return <div ref={root} inert={busy || undefined} aria-busy={busy} className="store-builder-shell min-h-full bg-slate-50">{children}</div>;
+    if (children) return <div ref={root} inert={busy || undefined} aria-busy={busy} className="store-builder-shell min-h-full">{children}</div>;
     return (
         <div ref={root} className="store-builder-shell min-h-full bg-slate-50">
             {header}

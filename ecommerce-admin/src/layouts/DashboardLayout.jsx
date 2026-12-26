@@ -8,7 +8,7 @@ import { toast } from 'react-hot-toast';
 import API from '../api/api';
 import ProductActivity from '../components/products/ProductActivity.jsx';
 
-const PlatformStepUpDialog = ({ open, onClose }) => {
+const PlatformStepUpDialog = ({ onClose }) => {
     const [password, setPassword] = useState('');
     const [error, setError] = useState('');
     const [submitting, setSubmitting] = useState(false);
@@ -16,10 +16,11 @@ const PlatformStepUpDialog = ({ open, onClose }) => {
     const dialogRef = useRef(null);
 
     useEffect(() => {
-        if (!open) return undefined;
         const previouslyFocused = document.activeElement;
-        window.setTimeout(() => inputRef.current?.focus(), 0);
+        const timer = window.setTimeout(() => inputRef.current?.focus(), 0);
         const onKeyDown = (event) => {
+            // A pending action may have its own dialog underneath this one.
+            if (event.key === 'Escape' || event.key === 'Tab') event.stopPropagation();
             if (event.key === 'Escape' && !submitting) onClose();
             if (event.key !== 'Tab') return;
             const focusable = [...(dialogRef.current?.querySelectorAll(
@@ -36,14 +37,13 @@ const PlatformStepUpDialog = ({ open, onClose }) => {
                 first.focus();
             }
         };
-        document.addEventListener('keydown', onKeyDown);
+        document.addEventListener('keydown', onKeyDown, true);
         return () => {
-            document.removeEventListener('keydown', onKeyDown);
+            window.clearTimeout(timer);
+            document.removeEventListener('keydown', onKeyDown, true);
             previouslyFocused?.focus?.();
         };
-    }, [onClose, open, submitting]);
-
-    if (!open) return null;
+    }, [onClose, submitting]);
 
     const submit = async (event) => {
         event.preventDefault();
@@ -180,7 +180,7 @@ const helpTextByPath = [
     {
         match: '/dashboard/store-builder',
         title: 'Store Builder',
-        body: 'Change colors, logo, homepage sections, checkout branding, policies, and navigation. Preview first, then save to publish.'
+        body: 'Start with Store setup or edit the preview. Use Media library for images and AI assistant for copy and design ideas. With full builder access you can add pages, reuse saved sections and automate product rows. Changes autosave to a draft. Check Readiness, Try as shopper and Compare before choosing Publish or Schedule. Open Analytics to see which sections attract clicks and orders. On a phone, find these tools under More actions.'
     },
     {
         match: '/dashboard/domain',
@@ -216,6 +216,7 @@ const DashboardLayout = () => {
     const location = useLocation();
     const menuButton = useRef(null);
     const helpText = getHelpText(location.pathname);
+    const builder = location.pathname.startsWith('/dashboard/store-builder');
 
     useEffect(() => {
         const button = menuButton.current;
@@ -238,12 +239,23 @@ const DashboardLayout = () => {
 
     <div className="flex h-dvh overflow-hidden bg-slate-50 font-sans text-slate-900 selection:bg-indigo-100 selection:text-indigo-900">
 
-        <Sidebar isOpen={isSidebarOpen} setIsOpen={setIsSidebarOpen} />
+        <Sidebar isOpen={isSidebarOpen} setIsOpen={setIsSidebarOpen} overlay={builder} />
 
         {/* Main Content Wrapper */}
         <div inert={isSidebarOpen ? true : undefined} className="flex-1 flex flex-col min-w-0 overflow-hidden relative">
 
-            <Topbar menuButton={menuButton} menuOpen={isSidebarOpen} onOpenMenu={() => setIsSidebarOpen(true)} />
+            <Topbar builder={builder} menuButton={menuButton} menuOpen={isSidebarOpen} onOpenMenu={() => setIsSidebarOpen(true)}>
+                {builder && <>
+                    <button type="button" popoverTarget="builder-guide" aria-label="Store Builder guide"
+                        className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100 sm:px-2">
+                        <CircleHelp size={17} aria-hidden="true" /><span className="hidden sm:inline">Guide</span>
+                    </button>
+                    <div id="builder-guide" popover="auto" className="fixed inset-x-3 bottom-auto top-14 mx-auto max-w-md rounded-xl border border-slate-200 bg-white p-4 text-sm leading-6 text-slate-700 shadow-xl">
+                        <h2 className="mb-1 font-semibold text-slate-950">{helpText.title} guide</h2>
+                        <p>{helpText.body}</p>
+                    </div>
+                </>}
+            </Topbar>
             <ProductActivity />
 
             {/*
@@ -259,21 +271,21 @@ const DashboardLayout = () => {
                       to use the full width of the screen if they need to.
                     */}
                 <div className="w-full h-full animate-in fade-in duration-500">
-                    <div className="mx-auto max-w-7xl px-4 pt-4 sm:px-6 lg:px-8">
-                        <details key={location.pathname} className="group text-sm text-slate-600">
+                    <div className={builder ? 'px-2 sm:px-4' : 'mx-auto max-w-7xl px-4 pt-4 sm:px-6 lg:px-8'}>
+                        {!builder && <details key={location.pathname} className="group text-sm text-slate-600">
                             <summary className="inline-flex min-h-10 cursor-pointer list-none items-center gap-2 rounded-lg px-2 font-medium hover:bg-indigo-100">
                                 <CircleHelp size={16} aria-hidden="true" />
-                                {helpText.title} guide
+                                <span>{helpText.title} </span>guide
                                 <ChevronDown size={14} className="transition-transform group-open:rotate-180" aria-hidden="true" />
                             </summary>
                             <p className="max-w-3xl px-2 pb-2 leading-6">{helpText.body}</p>
-                        </details>
-                        <VerificationBanner />
+                        </details>}
+                        <VerificationBanner compact={builder} />
                     </div>
                     <Outlet />
                 </div>
             </main>
-            <PlatformStepUpDialog open={stepUpOpen} onClose={() => setStepUpOpen(false)} />
+            {stepUpOpen && <PlatformStepUpDialog onClose={() => setStepUpOpen(false)} />}
         </div>
     </div>
 );

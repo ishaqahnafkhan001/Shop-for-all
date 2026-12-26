@@ -1,0 +1,42 @@
+[data-sf-presentation="nordic-living"] {
+--edge:clamp(18px,6vw,160px);
+    --gap:clamp(22px,4.5vw,110px);
+    & .su-head {justify-content:center;padding-block:22px}
+    & .su-nav .su-brand {position:absolute;left:50%;transform:translateX(-50%);font-size:clamp(23px,3vw,54px);font-weight:500;max-width:43%;text-align:center}
+    & .su-head nav {margin:0}
+    & .su-head nav a:nth-child(n+3) {display:none}
+    & .su-campaign {overflow:visible}
+    & .nordic-room {position:relative}
+    & .su-scene {position:relative;display:block}
+    & .su-scene>picture {position:relative;z-index:0}
+    & .su-scene>picture img {height:auto}
+    & .su-headline {padding:clamp(20px,3vw,66px);background:var(--paper);max-width:46vw}
+    & .su-headline h1 {font-weight:400;font-size:clamp(38px,4.6vw,100px)}
+    & .su-campaign[data-photo=true] .su-headline {position:absolute;left:var(--edge);bottom:-42px}
+    & .nordic-dot {position:absolute;z-index:2;transform:translate(-50%,-50%);width:44px;min-height:44px;border-radius:50%;background:ivory;color:#292719;font-size:26px;box-shadow:0 0 0 7px #fff5}
+    & .nordic-dot:hover {box-shadow:0 0 0 13px #fff6}
+    & .nordic-links {display:flex;gap:4vw;overflow:auto;align-items:baseline;padding:6vw var(--edge) 3vw;scroll-snap-type:x mandatory;border-bottom:var(--line)}
+    & .nordic-links>* {flex:none;scroll-snap-align:start}
+    & .nordic-links a {font:400 clamp(20px,2vw,36px) var(--sf-heading-font)}
+    & .su-slides {justify-content:flex-end}
+    & .su-grid {grid-template-columns:repeat(2,minmax(0,1fr));row-gap:7vw}
+    & .su-tile a>div {display:flex;gap:14px;align-items:baseline;justify-content:space-between;padding:18px 0}
+    & .su-tile h3 {font-size:clamp(20px,2vw,38px);font-weight:400}
+    & .su-price {font-weight:500}
+    & .nordic-peek {position:absolute;right:16px;top:16px;background:var(--paper);font-size:22px;width:44px}
+    & [data-gallery=alternating] .su-grid .su-tile:nth-child(even) {margin-top:8vw}
+    & blockquote {font:400 clamp(30px,3.8vw,90px)/1.11 var(--sf-heading-font);padding:7vw var(--edge);max-width:30ch;margin-left:auto;white-space:pre-line}
+    & .su-detail-layout {grid-template-columns:1.4fr 1fr}
+    & .sf-page .sf-heading {font-weight:400;font-size:clamp(36px,4vw,78px)}
+    & footer h2 {font-family:var(--sf-heading-font);font-weight:400;font-size:2rem}
+    @media(max-width:900px) {
+        & .su-detail-layout,& .su-grid {grid-template-columns:1fr}
+        & .su-head {padding:10px 8px}
+        & .su-nav .su-brand {left:44%}
+        & .su-campaign[data-photo=true] .su-headline {max-width:none;position:relative;left:0;bottom:0}
+        & .su-campaign:has(.nordic-dot) {display:flex;flex-direction:column;aspect-ratio:auto}
+        & .su-campaign:has(.nordic-dot) .su-headline {order:2}
+        & .su-headline p {font-size:14px}
+        & .nordic-links {padding-block:24px}
+    }
+}

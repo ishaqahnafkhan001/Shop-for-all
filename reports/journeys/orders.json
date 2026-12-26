@@ -1,0 +1,484 @@
+[
+  {
+    "theme": "forma",
+    "width": 1440,
+    "total": 2760,
+    "delivery": 80,
+    "verifiedStock": true,
+    "merchantView": true,
+    "inventory": [
+      {
+        "sku": "forma-0-0",
+        "before": 26,
+        "after": 24,
+        "ordered": 2
+      }
+    ],
+    "storedTotal": 2760,
+    "customerTotal": 2760,
+    "trackingVerified": true,
+    "groupCount": 2,
+    "submitInput": "keyboard",
+    "lines": [
+      {
+        "sku": "forma-0-0",
+        "role": "design",
+        "price": 1380,
+        "quantity": 1
+      },
+      {
+        "sku": "forma-0-0",
+        "role": "design",
+        "price": 1300,
+        "quantity": 1
+      }
+    ]
+  },
+  {
+    "theme": "forma",
+    "width": 390,
+    "total": 2760,
+    "delivery": 80,
+    "verifiedStock": true,
+    "merchantView": true,
+    "inventory": [
+      {
+        "sku": "forma-0-0",
+        "before": 24,
+        "after": 22,
+        "ordered": 2
+      }
+    ],
+    "storedTotal": 2760,
+    "customerTotal": 2760,
+    "trackingVerified": true,
+    "groupCount": 2,
+    "submitInput": "touch",
+    "lines": [
+      {
+        "sku": "forma-0-0",
+        "role": "design",
+        "price": 1380,
+        "quantity": 1
+      },
+      {
+        "sku": "forma-0-0",
+        "role": "design",
+        "price": 1300,
+        "quantity": 1
+      }
+    ]
+  },
+  {
+    "theme": "chapter",
+    "width": 1440,
+    "total": 680,
+    "delivery": 80,
+    "verifiedStock": true,
+    "merchantView": true,
+    "inventory": [
+      {
+        "sku": "chapter-0-1",
+        "before": 26,
+        "after": 25,
+        "ordered": 1
+      }
+    ],
+    "storedTotal": 680,
+    "customerTotal": 680,
+    "trackingVerified": true,
+    "groupCount": 1,
+    "submitInput": "keyboard",
+    "lines": [
+      {
+        "sku": "chapter-0-1",
+        "role": "book",
+        "price": 600,
+        "quantity": 1
+      }
+    ]
+  },
+  {
+    "theme": "chapter",
+    "width": 390,
+    "total": 680,
+    "delivery": 80,
+    "verifiedStock": true,
+    "merchantView": true,
+    "inventory": [
+      {
+        "sku": "chapter-0-1",
+        "before": 25,
+        "after": 24,
+        "ordered": 1
+      }
+    ],
+    "storedTotal": 680,
+    "customerTotal": 680,
+    "trackingVerified": true,
+    "groupCount": 1,
+    "submitInput": "touch",
+    "lines": [
+      {
+        "sku": "chapter-0-1",
+        "role": "book",
+        "price": 600,
+        "quantity": 1
+      }
+    ]
+  },
+  {
+    "theme": "boxly",
+    "width": 1440,
+    "total": 2820,
+    "delivery": 80,
+    "verifiedStock": true,
+    "merchantView": true,
+    "inventory": [
+      {
+        "sku": "boxly-6-0",
+        "before": 32,
+        "after": 30,
+        "ordered": 2
+      },
+      {
+        "sku": "boxly-4-0",
+        "before": 30,
+        "after": 28,
+        "ordered": 2
+      },
+      {
+        "sku": "boxly-2-0",
+        "before": 28,
+        "after": 26,
+        "ordered": 2
+      },
+      {
+        "sku": "boxly-1-0",
+        "before": 27,
+        "after": 25,
+        "ordered": 2
+      },
+      {
+        "sku": "boxly-0-0",
+        "before": 26,
+        "after": 24,
+        "ordered": 2
+      }
+    ],
+    "storedTotal": 2820,
+    "customerTotal": 2820,
+    "trackingVerified": true,
+    "groupCount": 2,
+    "submitInput": "keyboard",
+    "lines": [
+      {
+        "sku": "boxly-0-0",
+        "role": "box",
+        "price": 250,
+        "quantity": 1
+      },
+      {
+        "sku": "boxly-6-0",
+        "role": "wrap",
+        "price": 80,
+        "quantity": 1
+      },
+      {
+        "sku": "boxly-1-0",
+        "role": "gift",
+        "price": 360,
+        "quantity": 1
+      },
+      {
+        "sku": "boxly-2-0",
+        "role": "gift",
+        "price": 360,
+        "quantity": 1
+      },
+      {
+        "sku": "boxly-4-0",
+        "role": "gift",
+        "price": 320,
+        "quantity": 1
+      },
+      {
+        "sku": "boxly-0-0",
+        "role": "box",
+        "price": 250,
+        "quantity": 1
+      },
+      {
+        "sku": "boxly-6-0",
+        "role": "wrap",
+        "price": 80,
+        "quantity": 1
+      },
+      {
+        "sku": "boxly-1-0",
+        "role": "gift",
+        "price": 360,
+        "quantity": 1
+      },
+      {
+        "sku": "boxly-2-0",
+        "role": "gift",
+        "price": 360,
+        "quantity": 1
+      },
+      {
+        "sku": "boxly-4-0",
+        "role": "gift",
+        "price": 320,
+        "quantity": 1
+      }
+    ]
+  },
+  {
+    "theme": "boxly",
+    "width": 390,
+    "total": 2820,
+    "delivery": 80,
+    "verifiedStock": true,
+    "merchantView": true,
+    "inventory": [
+      {
+        "sku": "boxly-6-0",
+        "before": 30,
+        "after": 28,
+        "ordered": 2
+      },
+      {
+        "sku": "boxly-4-0",
+        "before": 28,
+        "after": 26,
+        "ordered": 2
+      },
+      {
+        "sku": "boxly-2-0",
+        "before": 26,
+        "after": 24,
+        "ordered": 2
+      },
+      {
+        "sku": "boxly-1-0",
+        "before": 25,
+        "after": 23,
+        "ordered": 2
+      },
+      {
+        "sku": "boxly-0-0",
+        "before": 24,
+        "after": 22,
+        "ordered": 2
+      }
+    ],
+    "storedTotal": 2820,
+    "customerTotal": 2820,
+    "trackingVerified": true,
+    "groupCount": 2,
+    "submitInput": "touch",
+    "lines": [
+      {
+        "sku": "boxly-0-0",
+        "role": "box",
+        "price": 250,
+        "quantity": 1
+      },
+      {
+        "sku": "boxly-6-0",
+        "role": "wrap",
+        "price": 80,
+        "quantity": 1
+      },
+      {
+        "sku": "boxly-1-0",
+        "role": "gift",
+        "price": 360,
+        "quantity": 1
+      },
+      {
+        "sku": "boxly-2-0",
+        "role": "gift",
+        "price": 360,
+        "quantity": 1
+      },
+      {
+        "sku": "boxly-4-0",
+        "role": "gift",
+        "price": 320,
+        "quantity": 1
+      },
+      {
+        "sku": "boxly-0-0",
+        "role": "box",
+        "price": 250,
+        "quantity": 1
+      },
+      {
+        "sku": "boxly-6-0",
+        "role": "wrap",
+        "price": 80,
+        "quantity": 1
+      },
+      {
+        "sku": "boxly-1-0",
+        "role": "gift",
+        "price": 360,
+        "quantity": 1
+      },
+      {
+        "sku": "boxly-2-0",
+        "role": "gift",
+        "price": 360,
+        "quantity": 1
+      },
+      {
+        "sku": "boxly-4-0",
+        "role": "gift",
+        "price": 320,
+        "quantity": 1
+      }
+    ]
+  },
+  {
+    "theme": "pitstop",
+    "width": 1440,
+    "total": 4080,
+    "delivery": 80,
+    "verifiedStock": true,
+    "merchantView": true,
+    "inventory": [
+      {
+        "sku": "pitstop-0-1",
+        "before": 26,
+        "after": 25,
+        "ordered": 1
+      }
+    ],
+    "storedTotal": 4080,
+    "customerTotal": 4080,
+    "trackingVerified": true,
+    "groupCount": 1,
+    "submitInput": "keyboard",
+    "lines": [
+      {
+        "sku": "pitstop-0-1",
+        "role": "part",
+        "price": 4000,
+        "quantity": 1
+      }
+    ]
+  },
+  {
+    "theme": "pitstop",
+    "width": 390,
+    "total": 4080,
+    "delivery": 80,
+    "verifiedStock": true,
+    "merchantView": true,
+    "inventory": [
+      {
+        "sku": "pitstop-0-1",
+        "before": 25,
+        "after": 24,
+        "ordered": 1
+      }
+    ],
+    "storedTotal": 4080,
+    "customerTotal": 4080,
+    "trackingVerified": true,
+    "groupCount": 1,
+    "submitInput": "touch",
+    "lines": [
+      {
+        "sku": "pitstop-0-1",
+        "role": "part",
+        "price": 4000,
+        "quantity": 1
+      }
+    ]
+  },
+  {
+    "theme": "jora",
+    "width": 1440,
+    "total": 6905,
+    "delivery": 80,
+    "verifiedStock": true,
+    "merchantView": true,
+    "inventory": [
+      {
+        "sku": "jora-3-1",
+        "before": 29,
+        "after": 28,
+        "ordered": 1
+      },
+      {
+        "sku": "jora-0-0",
+        "before": 26,
+        "after": 25,
+        "ordered": 1
+      }
+    ],
+    "storedTotal": 6905,
+    "customerTotal": 6905,
+    "trackingVerified": true,
+    "groupCount": 1,
+    "submitInput": "keyboard",
+    "lines": [
+      {
+        "sku": "jora-0-0",
+        "role": "piece0",
+        "price": 4200,
+        "quantity": 1
+      },
+      {
+        "sku": "jora-3-1",
+        "role": "piece2",
+        "price": 2625,
+        "quantity": 1
+      }
+    ]
+  },
+  {
+    "theme": "jora",
+    "width": 390,
+    "total": 6905,
+    "delivery": 80,
+    "verifiedStock": true,
+    "merchantView": true,
+    "inventory": [
+      {
+        "sku": "jora-3-1",
+        "before": 28,
+        "after": 27,
+        "ordered": 1
+      },
+      {
+        "sku": "jora-0-0",
+        "before": 25,
+        "after": 24,
+        "ordered": 1
+      }
+    ],
+    "storedTotal": 6905,
+    "customerTotal": 6905,
+    "trackingVerified": true,
+    "groupCount": 1,
+    "submitInput": "touch",
+    "lines": [
+      {
+        "sku": "jora-0-0",
+        "role": "piece0",
+        "price": 4200,
+        "quantity": 1
+      },
+      {
+        "sku": "jora-3-1",
+        "role": "piece2",
+        "price": 2625,
+        "quantity": 1
+      }
+    ]
+  }
+]

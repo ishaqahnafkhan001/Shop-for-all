@@ -4,6 +4,7 @@ const Joi = require('joi');
 const AnalyticsEvent = require('../models/AnalyticsEvent');
 const Product = require('../models/Product');
 const { resolveTenant } = require('../middlewares/tenant');
+const { sectionObservation, observeSections } = require('../services/storeBuilder/sectionAnalyticsService');
 
 // Observations only. A browser cannot attest to a sale, a customer or a monetary value.
 const observation = Joi.object({
@@ -22,7 +23,8 @@ const observation = Joi.object({
 }).unknown(false).required();
 
 exports.selectAnalyticsTenant = (req, res, next) => {
-    const { error, value } = observation.validate(req.body);
+    const schema = req.body?.eventType === 'section_activity' ? sectionObservation : observation;
+    const { error, value } = schema.validate(req.body);
     if (error || !AnalyticsEvent.EVENT_TYPES.includes(value.eventType)) {
         return res.status(400).json({ success: false, error: 'Invalid storefront observation.' });
     }
@@ -35,6 +37,10 @@ exports.trackAnalyticsEvent = async (req, res) => {
     const shop_id = req.tenantId;
     if (!shop_id || !req.observation) return res.status(400).json({ error: 'Store required.' });
     const { eventType, sessionId, product_id, variant_id, metadata } = req.observation;
+    if (eventType === 'section_activity') {
+        const accepted = await observeSections(shop_id, req.observation);
+        return res.status(accepted ? 201 : 204).end();
+    }
     if (product_id && !await Product.exists({
         _id: product_id, shop_id, isActive: true, isDeleted: false, status: 'Published',
         ...(variant_id && { 'variants._id': variant_id })

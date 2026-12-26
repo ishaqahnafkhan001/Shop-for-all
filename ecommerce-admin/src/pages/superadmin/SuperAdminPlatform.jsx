@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
 import {
@@ -15,7 +15,8 @@ import {
 import API from '../../api/api';
 import SuperAdminInviteForm from './SuperAdminInviteForm';
 import { useAuth } from '../../context/AuthContext';
-import useDebouncedValue from '../../hooks/useDebouncedValue.js';
+import { hasPlatformPermission } from '../../utils/platformAccess.js';
+import usePlatformQuery from './usePlatformQuery.js';
 import {
     EmptyState,
     PaginationControls,
@@ -24,14 +25,6 @@ import {
     StatusBadge
 } from './SuperAdminComponents.jsx';
 
-const defaultPagination = { page: 1, limit: 20, total: 0, pages: 1 };
-const modeFromPath = pathname => {
-    if (pathname.endsWith('/roles')) return 'roles';
-    if (pathname.endsWith('/sessions')) return 'sessions';
-    if (pathname.endsWith('/reports')) return 'reports';
-    if (pathname.endsWith('/settings')) return 'settings';
-    return 'features';
-};
 const config = {
     features: {
         title: 'Feature Flags',
@@ -53,8 +46,9 @@ const config = {
     },
     reports: {
         title: 'Platform Reports',
-        description: 'Review bounded operational and subscription totals for a fixed reporting window.',
+        description: 'Shop, order, and receipt totals cover the last 30 days in Dhaka. Subscription counts reflect current status.',
         endpoint: '/super-admin/reports',
+        params: { days: 30 },
         icon: BarChart3
     },
     settings: {
@@ -72,49 +66,23 @@ const label = value => String(value || '')
 const formatMoney = value => `৳${Number(value || 0).toLocaleString()}`;
 
 const SuperAdminPlatform = () => {
+    const { pathname } = useLocation();
+    const path = pathname.toLowerCase().split('/').filter(Boolean).at(-1);
+    const mode = path === 'feature-flags' ? 'features' : path;
+    return <PlatformWorkspace key={mode} mode={mode} />;
+};
+
+const PlatformWorkspace = ({ mode }) => {
     const { user } = useAuth();
-    const location = useLocation();
-    const mode = modeFromPath(location.pathname);
     const workspace = config[mode];
     const Icon = workspace.icon;
-    const [data, setData] = useState(null);
-    const [rows, setRows] = useState([]);
-    const [pagination, setPagination] = useState(defaultPagination);
-    const [filters, setFilters] = useState({ page: 1, search: '', role: 'all', status: 'all' });
-    const [loading, setLoading] = useState(true);
-    const [refreshVersion, setRefreshVersion] = useState(0);
+    const [filters, setFilters] = useState({ page: 1, limit: 20, search: '', role: 'all', status: 'all' });
+    const { response, loading, refresh } = usePlatformQuery(workspace.endpoint, mode === 'sessions' ? filters : workspace.params);
+    const data = response?.data;
     const [pendingUser, setPendingUser] = useState(null);
     const [reason, setReason] = useState('');
     const [saving, setSaving] = useState(false);
-    const debouncedFilters = useDebouncedValue(filters, 300);
-
-    useEffect(() => {
-        const controller = new AbortController();
-        const isList = mode === 'sessions';
-        API.get(workspace.endpoint, {
-            params: isList ? { ...debouncedFilters, limit: 20 } : (mode === 'reports' ? { days: 30 } : undefined),
-            signal: controller.signal
-        })
-            .then(({ data: response }) => {
-                if (isList) {
-                    setRows(response.data || []);
-                    setPagination(response.pagination || defaultPagination);
-                } else {
-                    setData(response.data || {});
-                }
-            })
-            .catch(error => {
-                if (error.code === 'ERR_CANCELED') return;
-                if (mode === 'settings') setData(null);
-                toast.error(`${workspace.title} could not be loaded`);
-            })
-            .finally(() => {
-                if (!controller.signal.aborted) setLoading(false);
-            });
-        return () => controller.abort();
-    }, [debouncedFilters, mode, refreshVersion, workspace.endpoint, workspace.title]);
-
-    const roles = useMemo(() => data?.roles || [], [data?.roles]);
+    const operatorId = user?._id || user?.id;
 
     const revokeSessions = async () => {
         if (!pendingUser || !reason.trim()) return;
@@ -123,7 +91,7 @@ const SuperAdminPlatform = () => {
             await API.post(`/super-admin/sessions/${pendingUser.id}/revoke`, { reason: reason.trim() });
             toast.success(`Sessions revoked for ${pendingUser.fullName || pendingUser.email}`);
             setPendingUser(null);
-            setRefreshVersion(value => value + 1);
+            refresh();
         } catch (error) {
             toast.error(error.response?.data?.error || 'Sessions could not be revoked');
         } finally {
@@ -141,8 +109,10 @@ const SuperAdminPlatform = () => {
                     </p>
                 </div>
                 <div className="flex gap-2">
-                    <Link to="/super-admin/plans" className="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-bold text-white">Vendor Plans</Link>
-                    <Link to="/super-admin/shops" className="rounded-lg border border-indigo-200 bg-white px-3 py-2 text-xs font-bold text-indigo-700">Shops</Link>
+                    {hasPlatformPermission(user, 'billing.read') &&
+                        <Link to="/super-admin/plans" className="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-bold text-white">Vendor Plans</Link>}
+                    {hasPlatformPermission(user, 'platform.shops.read') &&
+                        <Link to="/super-admin/shops" className="rounded-lg border border-indigo-200 bg-white px-3 py-2 text-xs font-bold text-indigo-700">Shops</Link>}
                 </div>
             </div>
             <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
@@ -166,7 +136,7 @@ const SuperAdminPlatform = () => {
 
     const renderRoles = () => (
         <div className="grid gap-4 p-5 lg:grid-cols-2">
-            {roles.map(role => (
+            {data.roles.map(role => (
                 <article key={role.role} className="rounded-xl border border-slate-200 p-4">
                     <h2 className="font-black text-slate-950">{label(role.role)}</h2>
                     {role.permissions.includes('*') ? (
@@ -185,31 +155,34 @@ const SuperAdminPlatform = () => {
         </div>
     );
 
+    const renderSessionFilters = () => (
+        <div className="border-b border-slate-100 p-4">
+            <div className="grid gap-2 sm:grid-cols-[minmax(12rem,20rem)_12rem_10rem]">
+                <label className="relative block">
+                    <span className="sr-only">Search platform users</span>
+                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                    <input
+                        value={filters.search}
+                        onChange={event => setFilters(previous => ({ ...previous, search: event.target.value, page: 1 }))}
+                        className="w-full rounded-xl border border-slate-200 py-2 pl-9 pr-3 text-sm"
+                        placeholder="Name or email"
+                    />
+                </label>
+                <select value={filters.role} onChange={event => setFilters(previous => ({ ...previous, role: event.target.value, page: 1 }))} className="min-h-10 rounded-xl border border-slate-200 px-3 text-sm">
+                    <option value="all">All roles</option>
+                    {['SuperAdmin', 'BillingAdmin', 'ComplianceReviewer', 'TrustModerator', 'PlatformOps', 'SecurityAuditor', 'SupportAgent', 'SupportLead', 'TechnicalSupport'].map(role => <option key={role}>{role}</option>)}
+                </select>
+                <select value={filters.status} onChange={event => setFilters(previous => ({ ...previous, status: event.target.value, page: 1 }))} className="min-h-10 rounded-xl border border-slate-200 px-3 text-sm">
+                    <option value="all">All status</option><option value="Active">Active</option><option value="Suspended">Suspended</option>
+                </select>
+            </div>
+        </div>
+    );
+
     const renderSessions = () => (
         <>
-            <div className="border-b border-slate-100 p-4">
-                <div className="grid gap-2 sm:grid-cols-[minmax(12rem,20rem)_12rem_10rem]">
-                    <label className="relative block">
-                        <span className="sr-only">Search platform users</span>
-                        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                        <input
-                            value={filters.search}
-                            onChange={event => setFilters(previous => ({ ...previous, search: event.target.value, page: 1 }))}
-                            className="w-full rounded-xl border border-slate-200 py-2 pl-9 pr-3 text-sm"
-                            placeholder="Name or email"
-                        />
-                    </label>
-                    <select value={filters.role} onChange={event => setFilters(previous => ({ ...previous, role: event.target.value, page: 1 }))} className="min-h-10 rounded-xl border border-slate-200 px-3 text-sm">
-                        <option value="all">All roles</option>
-                        {['SuperAdmin', 'BillingAdmin', 'ComplianceReviewer', 'TrustModerator', 'PlatformOps', 'SecurityAuditor', 'SupportAgent', 'SupportLead', 'TechnicalSupport'].map(role => <option key={role}>{role}</option>)}
-                    </select>
-                    <select value={filters.status} onChange={event => setFilters(previous => ({ ...previous, status: event.target.value, page: 1 }))} className="min-h-10 rounded-xl border border-slate-200 px-3 text-sm">
-                        <option value="all">All status</option><option value="Active">Active</option><option value="Suspended">Suspended</option>
-                    </select>
-                </div>
-            </div>
             <div className="divide-y divide-slate-100">
-                {rows.length === 0 ? <EmptyState message="No platform users match these filters." /> : rows.map(user => (
+                {data.length === 0 ? <EmptyState message="No platform users match these filters." /> : data.map(user => (
                     <article key={user.id} className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
                         <div>
                             <div className="flex flex-wrap items-center gap-2">
@@ -219,7 +192,9 @@ const SuperAdminPlatform = () => {
                             <p className="mt-1 text-sm text-slate-500">{user.email} · {label(user.role)}</p>
                             <p className="mt-1 text-xs text-slate-400">Session generation {user.sessionVersion}</p>
                         </div>
-                        <button
+                        {user.id === operatorId ? (
+                            <span className="text-sm font-semibold text-slate-600">Your account</span>
+                        ) : <button
                             type="button"
                             onClick={() => {
                                 setReason('');
@@ -228,11 +203,11 @@ const SuperAdminPlatform = () => {
                             className="min-h-10 rounded-lg border border-rose-200 px-3 text-xs font-bold text-rose-700"
                         >
                             Revoke sessions
-                        </button>
+                        </button>}
                     </article>
                 ))}
             </div>
-            <PaginationControls pagination={pagination} onPageChange={page => setFilters(previous => ({ ...previous, page }))} />
+            <PaginationControls pagination={response.pagination} onPageChange={page => setFilters(previous => ({ ...previous, page }))} />
         </>
     );
 
@@ -274,14 +249,16 @@ const SuperAdminPlatform = () => {
                 <section key={title} className="rounded-xl border border-slate-200 p-4">
                     <h2 className="font-black">{title}</h2>
                     <div className="mt-3 space-y-2">
-                        {Object.entries(values || {}).map(([key, value]) => (
+                        {Object.entries(values || {}).filter(([key]) => key !== 'smtpConfigured' || !values.emailProvider).map(([key, value]) => (
                             <div key={key} className="flex items-center justify-between gap-3 rounded-lg bg-slate-50 px-3 py-2">
                                 <span className="text-sm text-slate-700">{label(key)}</span>
                                 {typeof value === 'boolean' ? (
                                     value
                                         ? <CheckCircle2 className="h-5 w-5 text-emerald-600" aria-label="Configured" />
                                         : <XCircle className="h-5 w-5 text-rose-600" aria-label="Not configured" />
-                                ) : <span className="text-sm font-bold text-slate-900">{String(value)}</span>}
+                                ) : <span className="text-sm font-bold text-slate-900">
+                                    {key === 'emailProvider' ? (value === 'smtp' ? 'SMTP' : label(value)) : String(value)}
+                                </span>}
                             </div>
                         ))}
                     </div>
@@ -328,7 +305,7 @@ const SuperAdminPlatform = () => {
                 </div>
                 <button
                     type="button"
-                    onClick={() => setRefreshVersion(value => value + 1)}
+                    onClick={refresh}
                     disabled={loading}
                     className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-bold text-slate-700 disabled:opacity-60"
                 >
@@ -338,8 +315,11 @@ const SuperAdminPlatform = () => {
             </header>
             {mode === 'roles' && user?.role === 'SuperAdmin' && <SuperAdminInviteForm />}
             <SectionCard title={workspace.title} icon={Icon}>
-                {loading && !data && rows.length === 0 ? (
+                {mode === 'sessions' && renderSessionFilters()}
+                {loading ? (
                     <div className="px-5 py-12 text-center text-sm text-slate-500">Loading {workspace.title.toLowerCase()}...</div>
+                ) : !response ? (
+                    <p role="alert" className="p-5 text-sm text-rose-700">{workspace.title} could not be loaded. Refresh to try again.</p>
                 ) : mode === 'features' ? renderFeatures()
                     : mode === 'roles' ? renderRoles()
                         : mode === 'sessions' ? renderSessions()

@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const { resendWebhookKeys } = require('./adminEmailConfiguration');
 const CustomerEmailRecipient = require('../../models/CustomerEmailRecipient');
 const CustomerEmailCampaign = require('../../models/CustomerEmailCampaign');
 const EmailWebhookEvent = require('../../models/EmailWebhookEvent');
@@ -9,15 +10,8 @@ const { refreshCampaignCounts } = require('../customerEmailCampaignService');
 const verifyResendWebhook = ({ body, id, timestamp, signature, secret }) => {
     if (!Buffer.isBuffer(body) || !id || !signature || !/^\d{10}$/.test(String(timestamp)) ||
         Math.abs(Date.now() / 1000 - Number(timestamp)) > 300) return false;
-    const current = secret ?? process.env.RESEND_WEBHOOK_SECRET;
-    const previous = secret ? null : process.env.RESEND_WEBHOOK_PREVIOUS_SECRET;
-    const configured = previous ? [current, previous] : [current];
-    const decoded = configured.map(value => {
-        if (typeof value !== 'string' || !/^whsec_[A-Za-z0-9+/]{22,172}={0,2}$/.test(value)) return null;
-        const key = Buffer.from(value.slice(6), 'base64');
-        return key.length >= 16 && key.toString('base64').replace(/=+$/, '') === value.slice(6).replace(/=+$/, '') ? key : null;
-    });
-    if (decoded.some(key => !key)) return false;
+    const decoded = resendWebhookKeys(secret);
+    if (!decoded) return false;
     return decoded.some(key => {
         const expected = crypto.createHmac('sha256', key).update(id + '.' + timestamp + '.').update(body).digest();
         return String(signature).split(' ').some(item => {

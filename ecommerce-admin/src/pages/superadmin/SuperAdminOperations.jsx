@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
 import {
@@ -11,7 +11,7 @@ import {
     Truck
 } from 'lucide-react';
 import API from '../../api/api';
-import useDebouncedValue from '../../hooks/useDebouncedValue.js';
+import usePlatformQuery from './usePlatformQuery.js';
 import { useAuth } from '../../context/AuthContext.jsx';
 import TenantRecovery from './TenantRecovery';
 import { hasPlatformPermission } from '../../utils/platformAccess.js';
@@ -23,7 +23,6 @@ import {
     StatusBadge
 } from './SuperAdminComponents.jsx';
 
-const defaultPagination = { page: 1, limit: 20, total: 0, pages: 1 };
 const workspaceConfig = {
     jobs: {
         title: 'Background Jobs',
@@ -57,57 +56,25 @@ const workspaceConfig = {
     }
 };
 
-const resolveMode = pathname => Object.keys(workspaceConfig)
-    .find(key => pathname.endsWith(`/${key}`)) || 'jobs';
-
 const formatDate = value => value ? new Date(value).toLocaleString() : '-';
 
 const SuperAdminOperations = () => {
-    const location = useLocation();
+    const { pathname } = useLocation();
+    const mode = pathname.toLowerCase().split('/').filter(Boolean).at(-1);
+    return <OperationsWorkspace key={mode} mode={mode} />;
+};
+
+const OperationsWorkspace = ({ mode }) => {
     const { user } = useAuth();
-    const mode = resolveMode(location.pathname);
     const config = workspaceConfig[mode];
     const Icon = config.icon;
-    const [data, setData] = useState([]);
-    const [summary, setSummary] = useState(null);
-    const [registry, setRegistry] = useState({});
-    const [filters, setFilters] = useState({ page: 1, search: '', status: 'all', queue: 'all', provider: 'all' });
-    const [pagination, setPagination] = useState(defaultPagination);
-    const [loading, setLoading] = useState(true);
-    const [refreshVersion, setRefreshVersion] = useState(0);
+    const listMode = ['jobs', 'reconciliations', 'shipping'].includes(mode);
+    const [filters, setFilters] = useState({ page: 1, limit: 20, search: '', status: 'all', queue: 'all', provider: 'all' });
+    const { response, registry, loading, refresh } = usePlatformQuery(config.endpoint, listMode ? filters : undefined);
+    const data = response?.data;
     const [pendingAction, setPendingAction] = useState(null);
     const [reason, setReason] = useState('');
     const [saving, setSaving] = useState(false);
-    const debouncedFilters = useDebouncedValue(filters, 300);
-
-    useEffect(() => {
-        const controller = new AbortController();
-        const listMode = ['jobs', 'reconciliations', 'shipping'].includes(mode);
-        const params = listMode ? { ...debouncedFilters, limit: 20 } : undefined;
-        API.get(config.endpoint, { params, signal: controller.signal })
-            .then(({ data: response }) => {
-                if (listMode) {
-                    setData(response.data || []);
-                    setPagination(response.pagination || defaultPagination);
-                    setRegistry(response.registry || {});
-                } else {
-                    setSummary(response.data || {});
-                }
-            })
-            .catch(error => {
-                if (error.code !== 'ERR_CANCELED') toast.error(`${config.title} could not be loaded`);
-            })
-            .finally(() => {
-                if (!controller.signal.aborted) setLoading(false);
-            });
-        return () => controller.abort();
-    }, [config.endpoint, config.title, debouncedFilters, mode, refreshVersion]);
-
-    const statusOptions = useMemo(() => {
-        if (mode === 'jobs') return registry.statuses || ['queued', 'running', 'completed', 'failed', 'dead', 'cancelled'];
-        if (mode === 'reconciliations') return registry.statuses || ['pending', 'running', 'completed', 'failed', 'cancelled'];
-        return [];
-    }, [mode, registry.statuses]);
 
     const openAction = action => {
         setReason('');
@@ -125,7 +92,7 @@ const SuperAdminOperations = () => {
             });
             toast.success(pendingAction.successMessage);
             setPendingAction(null);
-            setRefreshVersion(value => value + 1);
+            refresh();
         } catch (error) {
             toast.error(error.response?.data?.error || 'Operation failed');
         } finally {
@@ -134,7 +101,7 @@ const SuperAdminOperations = () => {
     };
 
     const renderFilters = () => {
-        if (!['jobs', 'reconciliations', 'shipping'].includes(mode)) return null;
+        if (!listMode) return null;
         return (
             <div className="grid gap-2 sm:grid-cols-[minmax(12rem,20rem)_11rem_11rem]">
                 <label className="relative block">
@@ -178,7 +145,7 @@ const SuperAdminOperations = () => {
                         className="min-h-10 rounded-xl border border-slate-200 px-3 text-sm"
                     >
                         <option value="all">All statuses</option>
-                        {statusOptions.map(status => <option key={status}>{status}</option>)}
+                        {registry?.statuses?.map(status => <option key={status}>{status}</option>)}
                     </select>
                 )}
                 {mode === 'jobs' ? (
@@ -193,7 +160,7 @@ const SuperAdminOperations = () => {
                         className="min-h-10 rounded-xl border border-slate-200 px-3 text-sm"
                     >
                         <option value="all">All queues</option>
-                        {(registry.queues || []).map(queue => <option key={queue}>{queue}</option>)}
+                        {registry?.queues?.map(queue => <option key={queue}>{queue}</option>)}
                     </select>
                 ) : <span />}
             </div>
@@ -317,7 +284,7 @@ const SuperAdminOperations = () => {
                                 onClick={() => openAction({
                                     endpoint: `/super-admin/reconciliations/${item.subscriptionId}/retry`,
                                     version: item.version,
-                                    operationId: item.operationId, scope: item.summary?.stage ? 'work' : 'intent',
+                                    operationId: item.operationId, scope: filters.scope || 'intent',
                                     title: 'Retry reconciliation',
                                     warning: 'This queues reconciliation for the worker. It does not execute tenant mutations inside this request.',
                                     label: 'Queue retry',
@@ -363,15 +330,15 @@ const SuperAdminOperations = () => {
     const renderLifecycle = () => (
         <div className="space-y-5 p-5">
             <div className="grid gap-3 sm:grid-cols-3">
-                <div className="rounded-xl bg-slate-50 p-4"><p className="text-xs font-bold uppercase text-slate-500">Trials due soon</p><p className="mt-1 text-2xl font-black">{summary?.dueTrials || 0}</p></div>
-                <div className="rounded-xl bg-slate-50 p-4"><p className="text-xs font-bold uppercase text-slate-500">Periods due soon</p><p className="mt-1 text-2xl font-black">{summary?.duePeriods || 0}</p></div>
-                <div className="rounded-xl bg-slate-50 p-4"><p className="text-xs font-bold uppercase text-slate-500">Failed reconciliation</p><p className="mt-1 text-2xl font-black">{summary?.failedReconciliations || 0}</p></div>
+                <div className="rounded-xl bg-slate-50 p-4"><p className="text-xs font-bold uppercase text-slate-500">Trials due soon</p><p className="mt-1 text-2xl font-black">{data.dueTrials || 0}</p></div>
+                <div className="rounded-xl bg-slate-50 p-4"><p className="text-xs font-bold uppercase text-slate-500">Periods due soon</p><p className="mt-1 text-2xl font-black">{data.duePeriods || 0}</p></div>
+                <div className="rounded-xl bg-slate-50 p-4"><p className="text-xs font-bold uppercase text-slate-500">Failed reconciliation</p><p className="mt-1 text-2xl font-black">{data.failedReconciliations || 0}</p></div>
             </div>
             <div className="grid gap-4 lg:grid-cols-2">
                 <section className="rounded-xl border border-slate-200 p-4">
                     <h2 className="font-black">Subscriptions by status</h2>
                     <dl className="mt-3 space-y-2">
-                        {Object.entries(summary?.subscriptionsByStatus || {}).map(([status, count]) => (
+                        {Object.entries(data.subscriptionsByStatus || {}).map(([status, count]) => (
                             <div key={status} className="flex items-center justify-between">
                                 <dt><StatusBadge value={status} /></dt><dd className="font-black">{count}</dd>
                             </div>
@@ -381,7 +348,7 @@ const SuperAdminOperations = () => {
                 <section className="rounded-xl border border-slate-200 p-4">
                     <h2 className="font-black">Worker leases</h2>
                     <div className="mt-3 space-y-3">
-                        {(summary?.workers || []).length === 0 ? <p className="text-sm text-slate-500">No lease records yet.</p> : summary.workers.map(worker => (
+                        {(data.workers || []).length === 0 ? <p className="text-sm text-slate-500">No lease records yet.</p> : data.workers.map(worker => (
                             <div key={worker.id} className="flex items-start justify-between gap-3 rounded-lg bg-slate-50 p-3">
                                 <div><p className="font-bold">{worker.key}</p><p className="text-xs text-slate-500">Last completed {formatDate(worker.lastCompletedAt)}</p></div>
                                 <StatusBadge value={worker.status} />
@@ -394,12 +361,12 @@ const SuperAdminOperations = () => {
     );
 
     const renderAlerts = () => {
-        const counts = summary?.counts || {};
+        const counts = data.counts || {};
         return (
             <div className="p-5">
                 <div className="mb-4 flex items-center gap-2">
-                    <StatusBadge value={summary?.severity || 'healthy'} />
-                    <p className="text-sm text-slate-500">Derived at {formatDate(summary?.serverNow)}</p>
+                    <StatusBadge value={data.severity} />
+                    <p className="text-sm text-slate-500">Derived at {formatDate(data.serverNow)}</p>
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                     {Object.entries(counts).map(([key, value]) => (
@@ -413,8 +380,6 @@ const SuperAdminOperations = () => {
         );
     };
 
-    const listEmpty = ['jobs', 'reconciliations', 'shipping'].includes(mode) && data.length === 0;
-
     return (
         <div className="mx-auto max-w-7xl space-y-6 p-4 sm:p-6 lg:p-8">
             <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
@@ -427,7 +392,7 @@ const SuperAdminOperations = () => {
                 </div>
                 <button
                     type="button"
-                    onClick={() => setRefreshVersion(value => value + 1)}
+                    onClick={refresh}
                     disabled={loading}
                     className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-bold text-slate-700 disabled:opacity-60"
                 >
@@ -440,7 +405,7 @@ const SuperAdminOperations = () => {
             {mode === 'reconciliations' && (
                 <label className="block text-sm font-semibold">
                     Show
-                    <select className="ml-3 rounded-lg border p-2" value={filters.scope || 'intent'}
+                    <select aria-label="Reconciliation scope" className="ml-3 rounded-lg border p-2" value={filters.scope || 'intent'}
                         onChange={e => setFilters({ ...filters, scope: e.target.value, page: 1 })}>
                         <option value="intent">Scheduled changes</option>
                         <option value="work">Plan reconciliation progress</option>
@@ -448,18 +413,20 @@ const SuperAdminOperations = () => {
                 </label>
             )}
             <SectionCard title={config.title} icon={Icon} actions={renderFilters()}>
-                {loading && listEmpty ? (
+                {loading ? (
                     <div className="px-5 py-12 text-center text-sm text-slate-500">Loading {config.title.toLowerCase()}...</div>
-                ) : listEmpty ? (
+                ) : !response ? (
+                    <p role="alert" className="p-5 text-sm text-rose-700">{config.title} could not be loaded. Refresh to try again.</p>
+                ) : listMode && data.length === 0 ? (
                     <EmptyState message={`No ${config.title.toLowerCase()} match these filters.`} />
                 ) : mode === 'jobs' ? renderJobs()
                     : mode === 'reconciliations' ? renderReconciliations()
                         : mode === 'shipping' ? renderShipping()
                             : mode === 'lifecycle' ? renderLifecycle()
                                 : renderAlerts()}
-                {['jobs', 'reconciliations', 'shipping'].includes(mode) && (
+                {listMode && response && (
                     <PaginationControls
-                        pagination={pagination}
+                        pagination={response.pagination}
                         onPageChange={page => setFilters(previous => ({ ...previous, page }))}
                     />
                 )}

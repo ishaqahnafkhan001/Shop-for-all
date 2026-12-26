@@ -1,0 +1,571 @@
+{
+  "id": "forma",
+  "engine": "webkit",
+  "views": [
+    "forma-1440-home.jpg",
+    "forma-1440-signature.jpg",
+    "forma-1440-cart.jpg",
+    "forma-1440-checkout.jpg",
+    "forma-1440-collection.jpg",
+    "forma-1440-product.jpg",
+    "forma-1440-builder.jpg",
+    "forma-390-home.jpg",
+    "forma-390-signature.jpg",
+    "forma-390-cart.jpg",
+    "forma-390-checkout.jpg",
+    "forma-390-collection.jpg",
+    "forma-390-product.jpg",
+    "forma-390-builder.jpg"
+  ],
+  "checks": [
+    "seed",
+    "home 1440",
+    "width audit 1440",
+    "signature 1440",
+    "cart persistence 1440",
+    "OTP order tracking 1440",
+    "COD, shipping and inventory 1440",
+    "discovery 1440",
+    "collection and category 1440",
+    "product page cart operations 1440",
+    "Builder canvas 1440",
+    "home 390",
+    "width audit 390",
+    "signature 390",
+    "cart persistence 390",
+    "OTP order tracking 390",
+    "COD, shipping and inventory 390",
+    "discovery 390",
+    "collection and category 390",
+    "product page cart operations 390",
+    "Builder canvas 390",
+    "tenant reference rejected",
+    "customize, save, switch and reload"
+  ],
+  "errors": [],
+  "manifest": [
+    {
+      "file": "forma-1440-home.jpg",
+      "theme": "forma",
+      "width": 1440,
+      "route": "/",
+      "state": "Make your mark.",
+      "view": "home"
+    },
+    {
+      "file": "forma-1440-signature.jpg",
+      "theme": "forma",
+      "width": 1440,
+      "route": "/",
+      "state": "Bengali lettering on the front and an uploaded image on the back",
+      "view": "signature"
+    },
+    {
+      "file": "forma-1440-cart.jpg",
+      "theme": "forma",
+      "width": 1440,
+      "route": "/cart",
+      "state": "Selected items and options",
+      "view": "cart"
+    },
+    {
+      "file": "forma-1440-checkout.jpg",
+      "theme": "forma",
+      "width": 1440,
+      "route": "/checkout",
+      "state": "Dhaka COD review",
+      "view": "checkout"
+    },
+    {
+      "file": "forma-1440-collection.jpg",
+      "theme": "forma",
+      "width": 1440,
+      "route": "/collections/edit",
+      "state": "Curated collection",
+      "view": "collection"
+    },
+    {
+      "file": "forma-1440-product.jpg",
+      "theme": "forma",
+      "width": 1440,
+      "route": "/products/item-0",
+      "state": "L",
+      "view": "product"
+    },
+    {
+      "file": "forma-1440-builder.jpg",
+      "theme": "forma",
+      "width": 1440,
+      "route": "/dashboard/store-builder",
+      "state": "Saved shopping settings",
+      "view": "builder"
+    },
+    {
+      "file": "forma-390-home.jpg",
+      "theme": "forma",
+      "width": 390,
+      "route": "/",
+      "state": "Make your mark.",
+      "view": "home"
+    },
+    {
+      "file": "forma-390-signature.jpg",
+      "theme": "forma",
+      "width": 390,
+      "route": "/",
+      "state": "Bengali lettering on the front and an uploaded image on the back",
+      "view": "signature"
+    },
+    {
+      "file": "forma-390-cart.jpg",
+      "theme": "forma",
+      "width": 390,
+      "route": "/cart",
+      "state": "Selected items and options",
+      "view": "cart"
+    },
+    {
+      "file": "forma-390-checkout.jpg",
+      "theme": "forma",
+      "width": 390,
+      "route": "/checkout",
+      "state": "Dhaka COD review",
+      "view": "checkout"
+    },
+    {
+      "file": "forma-390-collection.jpg",
+      "theme": "forma",
+      "width": 390,
+      "route": "/collections/edit",
+      "state": "Curated collection",
+      "view": "collection"
+    },
+    {
+      "file": "forma-390-product.jpg",
+      "theme": "forma",
+      "width": 390,
+      "route": "/products/item-0",
+      "state": "L",
+      "view": "product"
+    },
+    {
+      "file": "forma-390-builder.jpg",
+      "theme": "forma",
+      "width": 390,
+      "route": "/dashboard/store-builder",
+      "state": "Saved shopping settings",
+      "view": "builder"
+    }
+  ],
+  "network": {
+    "390": {
+      "resources": 35,
+      "jsBytes": 958613
+    },
+    "1440": {
+      "resources": 48,
+      "jsBytes": 958613
+    }
+  },
+  "performance": {
+    "390": {
+      "lcp": 760,
+      "cls": 0,
+      "maxEvent": 16
+    },
+    "1440": {
+      "lcp": 1468,
+      "cls": 0,
+      "maxEvent": 40
+    }
+  },
+  "layout": [
+    {
+      "width": 1920,
+      "height": 900,
+      "overflow": 0,
+      "edge": [],
+      "columns": 4
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "overflow": 0,
+      "edge": [],
+      "columns": 4
+    },
+    {
+      "width": 1024,
+      "height": 900,
+      "overflow": 0,
+      "edge": [],
+      "columns": 4
+    },
+    {
+      "width": 768,
+      "height": 900,
+      "overflow": 0,
+      "edge": [],
+      "columns": 3
+    },
+    {
+      "width": 320,
+      "height": 844,
+      "overflow": 0,
+      "edge": [],
+      "columns": 2
+    },
+    {
+      "width": 375,
+      "height": 844,
+      "overflow": 0,
+      "edge": [],
+      "columns": 2
+    },
+    {
+      "width": 430,
+      "height": 844,
+      "overflow": 0,
+      "edge": [],
+      "columns": 2
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "overflow": 0,
+      "edge": [],
+      "columns": 2
+    },
+    {
+      "width": 844,
+      "height": 390,
+      "overflow": 0,
+      "edge": [],
+      "columns": 3
+    }
+  ],
+  "routes": [
+    {
+      "view": "cart",
+      "width": 1920,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "cart",
+      "width": 1440,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "cart",
+      "width": 1024,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "cart",
+      "width": 768,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "checkout",
+      "width": 1920,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "checkout",
+      "width": 1440,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "checkout",
+      "width": 1024,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "checkout",
+      "width": 768,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "collection",
+      "width": 1920,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "collection",
+      "width": 1440,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "collection",
+      "width": 1024,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "collection",
+      "width": 768,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "product",
+      "width": 1920,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "product",
+      "width": 1440,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "product",
+      "width": 1024,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "product",
+      "width": 768,
+      "height": 900,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "cart",
+      "width": 320,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "cart",
+      "width": 375,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "cart",
+      "width": 430,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "cart",
+      "width": 390,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "cart",
+      "width": 844,
+      "height": 390,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "checkout",
+      "width": 320,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "checkout",
+      "width": 375,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "checkout",
+      "width": 430,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "checkout",
+      "width": 390,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "checkout",
+      "width": 844,
+      "height": 390,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "collection",
+      "width": 320,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "collection",
+      "width": 375,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "collection",
+      "width": 430,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "collection",
+      "width": 390,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "collection",
+      "width": 844,
+      "height": 390,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "product",
+      "width": 320,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "product",
+      "width": 375,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "product",
+      "width": 430,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "product",
+      "width": 390,
+      "height": 844,
+      "overflow": 0,
+      "edge": []
+    },
+    {
+      "view": "product",
+      "width": 844,
+      "height": 390,
+      "overflow": 0,
+      "edge": []
+    }
+  ],
+  "orders": [
+    {
+      "width": 1440,
+      "total": 2760,
+      "delivery": 80,
+      "verifiedStock": true,
+      "merchantView": true,
+      "inventory": [
+        {
+          "sku": "forma-0-0",
+          "before": 26,
+          "after": 24,
+          "ordered": 2
+        }
+      ],
+      "storedTotal": 2760,
+      "customerTotal": 2760,
+      "trackingVerified": true,
+      "groupCount": 2,
+      "submitInput": "keyboard",
+      "lines": [
+        {
+          "sku": "forma-0-0",
+          "role": "design",
+          "price": 1380,
+          "quantity": 1
+        },
+        {
+          "sku": "forma-0-0",
+          "role": "design",
+          "price": 1300,
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "width": 390,
+      "total": 2760,
+      "delivery": 80,
+      "verifiedStock": true,
+      "merchantView": true,
+      "inventory": [
+        {
+          "sku": "forma-0-0",
+          "before": 24,
+          "after": 22,
+          "ordered": 2
+        }
+      ],
+      "storedTotal": 2760,
+      "customerTotal": 2760,
+      "trackingVerified": true,
+      "groupCount": 2,
+      "submitInput": "touch",
+      "lines": [
+        {
+          "sku": "forma-0-0",
+          "role": "design",
+          "price": 1380,
+          "quantity": 1
+        },
+        {
+          "sku": "forma-0-0",
+          "role": "design",
+          "price": 1300,
+          "quantity": 1
+        }
+      ]
+    }
+  ]
+}

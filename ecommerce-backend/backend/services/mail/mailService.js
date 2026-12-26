@@ -1,5 +1,6 @@
 const { baseTemplate } = require('../mail/templates/baseTemplate');
 const { isResendEnabled, sendResendMail } = require('../mail/providers/resendProvider');
+const { getAdminSender } = require('./adminEmailConfiguration');
 
 const escapeFromName = (value = '') => String(value).replace(/"/g, "'");
 
@@ -16,7 +17,7 @@ const getFromEmail = (type) => {
         return process.env.ORDER_MAIL || process.env.RESEND_FROM || process.env.ADMIN_EMAIL_USER || process.env.EMAIL_USER;
     }
 
-    return process.env.ADMIN_EMAIL_USER || process.env.RESEND_FROM;
+    return getAdminSender();
 };
 exports.getFromEmail = getFromEmail;
 

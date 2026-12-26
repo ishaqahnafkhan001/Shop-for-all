@@ -120,7 +120,7 @@ export function CategoryVariantSection({ section, categories, catalogProducts, p
 
     if (variant === "circles") {
         return (
-            <section data-section-variant={variant} className={`${responsiveClass} ${sectionLayout.className}`} style={sectionLayout.style}>
+            <section id={sectionLayout.anchorId} data-section-variant={variant} className={`${responsiveClass} ${sectionLayout.className}`} style={sectionLayout.style}>
                 <SectionHeading title={section.title || "Shop by category"} colors={colors} centered />
                 <div className={`mt-6 grid ${contentGapClass} ${categoryGridClass}`}>
                     {items.map((item) => (
@@ -140,7 +140,7 @@ export function CategoryVariantSection({ section, categories, catalogProducts, p
     if (variant === "imageGrid" || variant === "editorial") {
         const editorial = variant === "editorial" && items.length >= 3;
         return (
-            <section data-section-variant={variant} className={`${responsiveClass} ${sectionLayout.className}`} style={sectionLayout.style}>
+            <section id={sectionLayout.anchorId} data-section-variant={variant} className={`${responsiveClass} ${sectionLayout.className}`} style={sectionLayout.style}>
                 <SectionHeading title={section.title || "Shop by category"} subtitle={editorial ? "Explore the collections that define this store" : ""} colors={colors} />
                 <div className={`mt-5 grid ${contentGapClass} ${editorial ? (previewDevice ? (previewDevice === "desktop" ? "grid-cols-4" : "grid-cols-2") : "grid-cols-2 lg:grid-cols-4") : categoryGridClass}`}>
                     {items.map((item, index) => {
@@ -163,7 +163,7 @@ export function CategoryVariantSection({ section, categories, catalogProducts, p
     }
 
     return (
-        <section data-section-variant="cards" className={shellClass} style={shellStyle}>
+        <section id={sectionLayout.anchorId} data-section-variant="cards" className={shellClass} style={shellStyle}>
             <SectionHeading title={section.title || "Shop by category"} colors={colors} />
             <div className={`mt-4 grid ${contentGapClass} ${categoryGridClass}`}>
                 {items.map((item) => (
@@ -192,7 +192,7 @@ export function ReviewsVariantSection({ section, reviews, responsiveClass, secti
 
     if (variant === "quote") {
         return (
-            <section data-section-variant={variant} className={`${responsiveClass} ${sectionLayout.className} py-4 text-center sm:py-8`} style={sectionLayout.style}>
+            <section id={sectionLayout.anchorId} data-section-variant={variant} className={`${responsiveClass} ${sectionLayout.className} py-4 text-center sm:py-8`} style={sectionLayout.style}>
                 <SectionHeading title={title} colors={colors} centered />
                 <div className={`mx-auto mt-6 grid max-w-4xl ${contentGapClass}`}>
                     {items.map((review) => (
@@ -208,7 +208,7 @@ export function ReviewsVariantSection({ section, reviews, responsiveClass, secti
 
     if (variant === "minimal") {
         return (
-            <section data-section-variant={variant} className={`${responsiveClass} ${sectionLayout.className}`} style={sectionLayout.style}>
+            <section id={sectionLayout.anchorId} data-section-variant={variant} className={`${responsiveClass} ${sectionLayout.className}`} style={sectionLayout.style}>
                 <SectionHeading title={title} colors={colors} />
                 <div className={`mt-5 divide-y divide-slate-200 border-y border-slate-200 ${contentGapClass}`}>
                     {items.map((review) => (
@@ -223,7 +223,7 @@ export function ReviewsVariantSection({ section, reviews, responsiveClass, secti
     }
 
     return (
-        <section data-section-variant="cards" className={`${responsiveClass} ${sectionLayout.className} rounded-[1.5rem] border border-slate-200 p-4 shadow-sm sm:p-6 md:rounded-[1.75rem] md:p-7`} style={{ ...sectionLayout.style, backgroundColor: colors.background || "var(--sf-section-background)" }}>
+        <section id={sectionLayout.anchorId} data-section-variant="cards" className={`${responsiveClass} ${sectionLayout.className} rounded-[1.5rem] border border-slate-200 p-4 shadow-sm sm:p-6 md:rounded-[1.75rem] md:p-7`} style={{ ...sectionLayout.style, backgroundColor: colors.background || "var(--sf-section-background)" }}>
             <SectionHeading title={title} colors={colors} />
             <div className={`mt-5 grid ${contentGapClass} sm:grid-cols-2 lg:grid-cols-3`}>
                 {items.map((review) => (
@@ -254,7 +254,7 @@ export function BrandStoryVariantSection({ section, responsiveClass, sectionLayo
     const baseStyle = { ...sectionLayout.style, backgroundColor: colors.background || "var(--sf-section-background)" };
     if (variant === "standard" || !image) {
         return (
-            <section data-section-variant={variant} className={`${responsiveClass} ${sectionLayout.className} overflow-hidden rounded-[1.5rem] border border-slate-200 shadow-sm md:rounded-[1.75rem]`} style={baseStyle}>
+            <section id={sectionLayout.anchorId} data-section-variant={variant} className={`${responsiveClass} ${sectionLayout.className} overflow-hidden rounded-[1.5rem] border border-slate-200 shadow-sm md:rounded-[1.75rem]`} style={baseStyle}>
                 <div className={`grid ${contentGapClass} p-6 sm:p-8 lg:grid-cols-[auto_minmax(0,1fr)] lg:items-center`}>
                     <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-[var(--sf-accent-bg)] text-[var(--sf-accent)]"><Sparkles size={28} /></div>
                     <StoryCopy section={section} colors={colors} />
@@ -265,7 +265,7 @@ export function BrandStoryVariantSection({ section, responsiveClass, sectionLayo
 
     if (variant === "fullWidth") {
         return (
-            <section data-section-variant={variant} className={`${responsiveClass} ${sectionLayout.className} relative min-h-[360px] overflow-hidden rounded-[1.5rem] sm:min-h-[460px] md:rounded-[1.75rem]`} style={sectionLayout.style}>
+            <section id={sectionLayout.anchorId} data-section-variant={variant} className={`${responsiveClass} ${sectionLayout.className} relative min-h-[360px] overflow-hidden rounded-[1.5rem] sm:min-h-[460px] md:rounded-[1.75rem]`} style={sectionLayout.style}>
                 <img src={optimizeCloudinaryImage(image, { width: 1600, crop: "fill" })} alt="" width="1600" height="900" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover" style={{ objectPosition: `${focalPoint.x}% ${focalPoint.y}%` }} />
                 <div className="absolute inset-0 bg-slate-950/55" aria-hidden="true" />
                 <div className="relative z-10 flex min-h-[360px] items-end p-6 text-white sm:min-h-[460px] sm:p-10 [&_*]:!text-white"><StoryCopy section={section} colors={colors} /></div>
@@ -276,7 +276,7 @@ export function BrandStoryVariantSection({ section, responsiveClass, sectionLayo
     const imageRight = variant === "imageRight";
     const editorial = variant === "editorial";
     return (
-        <section data-section-variant={variant} className={`${responsiveClass} ${sectionLayout.className} overflow-hidden rounded-[1.5rem] border border-slate-200 shadow-sm md:rounded-[1.75rem]`} style={baseStyle}>
+        <section id={sectionLayout.anchorId} data-section-variant={variant} className={`${responsiveClass} ${sectionLayout.className} overflow-hidden rounded-[1.5rem] border border-slate-200 shadow-sm md:rounded-[1.75rem]`} style={baseStyle}>
             <div className={`grid lg:grid-cols-2 ${editorial ? "lg:grid-cols-[1.25fr_0.75fr]" : ""}`}>
                 <div className={`relative min-h-64 bg-slate-100 ${imageRight ? "lg:order-2" : ""}`}><img src={optimizeCloudinaryImage(image, { width: 1000, crop: "fill" })} alt="" width="1000" height="800" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover" style={{ objectPosition: `${focalPoint.x}% ${focalPoint.y}%` }} /></div>
                 <div className={`flex items-center p-6 sm:p-8 lg:p-12 ${imageRight ? "lg:order-1" : ""} ${editorial ? "lg:-ml-10 lg:my-10 lg:relative lg:z-10 lg:rounded-l-[1.75rem] lg:bg-white lg:shadow-xl" : ""}`}><StoryCopy section={section} colors={colors} /></div>
@@ -296,7 +296,7 @@ export function CollectionVariantSection({ section, products, previewDevice, res
                 : (previewDevice === "desktop" ? "grid-cols-3" : "grid-cols-2"))
         : mosaic ? "grid-cols-2 lg:grid-cols-4" : variant === "spacious" ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-2 lg:grid-cols-3";
     return (
-        <section data-section-variant={mosaic ? "mosaic" : variant === "mosaic" ? "grid" : variant} className={`${responsiveClass} ${sectionLayout.className}`} style={sectionLayout.style}>
+        <section id={sectionLayout.anchorId} data-section-variant={mosaic ? "mosaic" : variant === "mosaic" ? "grid" : variant} className={`${responsiveClass} ${sectionLayout.className}`} style={sectionLayout.style}>
             <SectionHeading title={section.title || "Collection"} subtitle={variant === "spacious" ? "A considered edit from this store" : ""} colors={colors} />
             <div className={`mt-5 grid ${contentGapClass} ${gridClass}`}>
                 {products.slice(0, variant === "spacious" ? 6 : 8).map((product, index) => (
@@ -317,22 +317,22 @@ export function TextualVariantSection({ section, responsiveClass, sectionLayout,
     const text = section.settings?.text;
     if (presentationVariant === 'atelier-editorial' && isPromo) {
         if (!text && !section.title) return null;
-        return <section className={`${responsiveClass} ${sectionLayout.className} atelier-promo`} style={sectionLayout.style}><h2>{title}</h2>{text && <p>{text}</p>}</section>;
+        return <section id={sectionLayout.anchorId} className={`${responsiveClass} ${sectionLayout.className} atelier-promo`} style={sectionLayout.style}><h2>{title}</h2>{text && <p>{text}</p>}</section>;
     }
     if (variant === "minimal") {
-        return <section data-section-variant={variant} className={`${responsiveClass} ${sectionLayout.className} border-y border-slate-200 py-6 text-center`} style={sectionLayout.style}><SectionHeading title={title} subtitle={text} colors={colors} centered /></section>;
+        return <section id={sectionLayout.anchorId} data-section-variant={variant} className={`${responsiveClass} ${sectionLayout.className} border-y border-slate-200 py-6 text-center`} style={sectionLayout.style}><SectionHeading title={title} subtitle={text} colors={colors} centered /></section>;
     }
     if (variant === "fullWidth" || variant === "strip") {
         const ink = { title: "var(--sf-accent-title)", subtitle: "var(--sf-accent-subtitle)" };
-        return <section data-section-variant={variant} className={`${responsiveClass} ${sectionLayout.className} flex flex-col items-center justify-between gap-4 rounded-xl bg-[var(--sf-accent-bg)] px-5 py-6 text-center sm:flex-row sm:text-left`} style={sectionLayout.style}>
+        return <section id={sectionLayout.anchorId} data-section-variant={variant} className={`${responsiveClass} ${sectionLayout.className} flex flex-col items-center justify-between gap-4 rounded-xl bg-[var(--sf-accent-bg)] px-5 py-6 text-center sm:flex-row sm:text-left`} style={sectionLayout.style}>
             <div className="min-w-0"><SectionHeading title={title} subtitle={text} colors={ink} /></div>
             {isNewsletter && <Mail className="shrink-0 text-[var(--sf-accent-title)]" size={28} aria-hidden="true" />}
         </section>;
     }
     if (variant === "split") {
-        return <section data-section-variant={variant} className={`${responsiveClass} ${sectionLayout.className} grid gap-5 rounded-[1.5rem] border border-slate-200 p-6 shadow-sm sm:grid-cols-[auto_minmax(0,1fr)] sm:items-center`} style={{ ...sectionLayout.style, backgroundColor: colors.background || "var(--sf-section-background)" }}><span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--sf-accent-bg)] text-[var(--sf-accent)]"><Sparkles size={24} /></span><SectionHeading title={title} subtitle={text} colors={colors} /></section>;
+        return <section id={sectionLayout.anchorId} data-section-variant={variant} className={`${responsiveClass} ${sectionLayout.className} grid gap-5 rounded-[1.5rem] border border-slate-200 p-6 shadow-sm sm:grid-cols-[auto_minmax(0,1fr)] sm:items-center`} style={{ ...sectionLayout.style, backgroundColor: colors.background || "var(--sf-section-background)" }}><span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--sf-accent-bg)] text-[var(--sf-accent)]"><Sparkles size={24} /></span><SectionHeading title={title} subtitle={text} colors={colors} /></section>;
     }
-    return <section data-section-variant="boxed" className={`${responsiveClass} ${sectionLayout.className} rounded-[1.5rem] border border-slate-200 p-5 text-center shadow-sm sm:p-10 md:rounded-[1.75rem]`} style={{ ...sectionLayout.style, backgroundColor: colors.background || "var(--sf-section-background)" }}><SectionHeading title={title} subtitle={text} colors={colors} centered /></section>;
+    return <section id={sectionLayout.anchorId} data-section-variant="boxed" className={`${responsiveClass} ${sectionLayout.className} rounded-[1.5rem] border border-slate-200 p-5 text-center shadow-sm sm:p-10 md:rounded-[1.75rem]`} style={{ ...sectionLayout.style, backgroundColor: colors.background || "var(--sf-section-background)" }}><SectionHeading title={title} subtitle={text} colors={colors} centered /></section>;
 }
 
 export function BannerVariantSection({ section, activeImage = 0, setActiveImage, responsiveClass, sectionLayout, colors, LinkComponent, previewDevice, catalogEnabled = true }) {
@@ -367,7 +367,7 @@ export function BannerVariantSection({ section, activeImage = 0, setActiveImage,
             <button type="button" onClick={() => setActiveImage(previous => (previous + 1) % count)} className="flex h-9 w-9 items-center justify-center rounded-full bg-white/95 text-slate-950 shadow-sm" aria-label="Next banner image"><ChevronRight size={16} /></button>
         </div>
     );
-    const href = resolveCatalogLink(settings.buttonLink || "#products", catalogEnabled);
+    const href = resolveCatalogLink(settings.buttonLink ?? "#products", catalogEnabled);
     const BannerBody = href ? LinkSlot : "div";
     const linkProps = href ? { href, LinkComponent } : {};
     const buttonClass = variant === "minimal" ? "bg-slate-950 text-white" : "bg-white text-slate-950";
@@ -377,7 +377,7 @@ export function BannerVariantSection({ section, activeImage = 0, setActiveImage,
         {href && settings.buttonText && <span className={`mt-5 inline-flex w-fit rounded-full px-5 py-3 text-sm font-black ${buttonClass}`}>{settings.buttonText}</span>}
     </div>;
 
-    return <section data-section-variant={variant} className={`${responsiveClass} ${sectionLayout.className}`} style={sectionLayout.style}>
+    return <section id={sectionLayout.anchorId} data-section-variant={variant} className={`${responsiveClass} ${sectionLayout.className}`} style={sectionLayout.style}>
         <div className="relative">
             {variant === "split" ? (
                 <BannerBody {...linkProps} className="grid overflow-hidden rounded-[1.5rem] border border-slate-200 bg-slate-950 text-white shadow-sm lg:grid-cols-2">

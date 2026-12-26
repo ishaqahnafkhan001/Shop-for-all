@@ -1,13 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { toast } from 'react-hot-toast';
 import { ExternalLink, Globe, RefreshCw, Search } from 'lucide-react';
 import API from '../../api/api';
-import useDebouncedValue from '../../hooks/useDebouncedValue.js';
+import usePlatformQuery, { useStatusFilters } from './usePlatformQuery.js';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { hasPlatformPermission } from '../../utils/platformAccess.js';
 import { EmptyState, PaginationControls, ReasonModal, SectionCard, StatusBadge } from './SuperAdminComponents.jsx';
 
-const defaultPagination = { page: 1, limit: 10, total: 0, pages: 1 };
 const DOMAIN_STATUSES = ['PendingVerification', 'OwnershipVerified', 'RoutingPending', 'Verified', 'Failed', 'NotConfigured'];
 const CUSTOM_DOMAIN_DNS_TARGET = import.meta.env.VITE_CUSTOM_DOMAIN_DNS_TARGET || import.meta.env.NEXT_PUBLIC_CUSTOM_DOMAIN_DNS_TARGET || '';
 const warningLabel = {
@@ -28,58 +27,49 @@ const getDomainConnectionLabels = (customDomain = {}, dnsTarget = '') => {
         routing: routingConnected
             ? (customDomain?.manuallyVerifiedRouting ? 'Manually approved' : 'Connected')
             : (dnsTarget ? 'Not connected' : 'Not configured'),
-        browserAccess: routingConnected ? 'Ready' : 'Not ready'
+        browserAccess: customDomain?.browserReady ? 'Ready' : 'Not ready'
     };
+};
+
+const DomainEditor = ({ shop, canManage, checking, saving, onSave, onCheck }) => {
+    const [status, setStatus] = useState(shop.customDomain?.status || 'NotConfigured');
+    const [adminNote, setAdminNote] = useState(shop.customDomain?.adminNote || '');
+    const disabled = !canManage || saving || checking;
+    return (
+        <div className="mt-4 grid gap-2">
+            <select aria-label={`Status for ${shop.customDomain?.domain}`} disabled={disabled} value={status}
+                onChange={event => setStatus(event.target.value)}
+                className="min-h-11 w-full rounded-lg border border-slate-200 px-3 text-sm disabled:bg-slate-50">
+                {DOMAIN_STATUSES.map(value => <option key={value}>{value}</option>)}
+            </select>
+            <input disabled={disabled} value={adminNote} onChange={event => setAdminNote(event.target.value)}
+                className="min-h-11 w-full rounded-lg border border-slate-200 px-3 text-sm" placeholder="Admin note or verification evidence" />
+            <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={() => onSave(shop, { status, adminNote })} disabled={disabled}
+                    className="min-h-10 rounded-lg bg-slate-900 px-3 text-xs font-bold text-white disabled:opacity-60">
+                    {saving ? 'Saving...' : 'Save domain'}
+                </button>
+                <button type="button" onClick={() => onCheck(shop)} disabled={disabled || !shop.customDomain?.domain}
+                    className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-xs font-bold text-slate-700 disabled:cursor-not-allowed disabled:opacity-60">
+                    <RefreshCw className={`h-3.5 w-3.5 ${checking ? 'animate-spin' : ''}`} />
+                    {checking ? 'Checking...' : 'Check DNS'}
+                </button>
+            </div>
+        </div>
+    );
 };
 
 const SuperAdminDomains = () => {
     const { user } = useAuth();
     const canManage = hasPlatformPermission(user, 'platform.domains.manage');
-    const [domains, setDomains] = useState([]);
-    const [drafts, setDrafts] = useState({});
-    const [filters, setFilters] = useState({ page: 1, search: '', status: 'all' });
-    const [pagination, setPagination] = useState(defaultPagination);
-    const [loading, setLoading] = useState(true);
+    const { filters, setFilters, setStatus } = useStatusFilters(['pending', ...DOMAIN_STATUSES], 10);
+    const { response, loading, refresh: reload } = usePlatformQuery('/super-admin/domains', filters);
+    const domains = response?.data;
     const [checkingId, setCheckingId] = useState('');
     const [savingId, setSavingId] = useState('');
     const [reasonModal, setReasonModal] = useState(null);
     const [reason, setReason] = useState('');
     const [actionLoading, setActionLoading] = useState(false);
-    const [refreshVersion, setRefreshVersion] = useState(0);
-    const debouncedFilters = useDebouncedValue(filters, 300);
-
-    useEffect(() => {
-        const controller = new AbortController();
-        API.get('/super-admin/domains', {
-            params: { ...debouncedFilters, limit: 10 },
-            signal: controller.signal
-        })
-            .then(({ data }) => {
-                const rows = data.data || [];
-                setDomains(rows);
-                setPagination(data.pagination || defaultPagination);
-                setDrafts(rows.reduce((accumulator, shop) => ({
-                    ...accumulator,
-                    [shop._id]: {
-                        status: shop.customDomain?.status || 'NotConfigured',
-                        adminNote: shop.customDomain?.adminNote || ''
-                    }
-                }), {}));
-            })
-            .catch(error => {
-                if (error.code !== 'ERR_CANCELED') toast.error('Domains could not be refreshed');
-            })
-            .finally(() => {
-                if (!controller.signal.aborted) setLoading(false);
-            });
-        return () => controller.abort();
-    }, [debouncedFilters, refreshVersion]);
-
-    const reload = () => setRefreshVersion(version => version + 1);
-    const refreshWithLoadingState = () => {
-        setLoading(true);
-        reload();
-    };
     const openReasonModal = (config) => {
         setReason('');
         setReasonModal(config);
@@ -104,6 +94,7 @@ const SuperAdminDomains = () => {
         setSavingId(shop._id);
         try {
             await API.patch(`/super-admin/domains/${shop._id}`, {
+                expectedDomain: shop.customDomain.domain,
                 status: draft.status,
                 adminNote: draft.adminNote || actionReason,
                 reason: actionReason
@@ -169,7 +160,7 @@ const SuperAdminDomains = () => {
                 </div>
                 <button
                     type="button"
-                    onClick={refreshWithLoadingState}
+                    onClick={reload}
                     disabled={loading}
                     className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-bold text-slate-700 disabled:opacity-60"
                 >
@@ -187,30 +178,26 @@ const SuperAdminDomains = () => {
                             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                             <input value={filters.search} onChange={event => setFilters(previous => ({ ...previous, search: event.target.value, page: 1 }))} className="w-full rounded-xl border border-slate-200 py-2 pl-9 pr-3 text-sm" placeholder="Search domains or shops" />
                         </label>
-                        <select value={filters.status} onChange={event => setFilters(previous => ({ ...previous, status: event.target.value, page: 1 }))} className="rounded-xl border border-slate-200 px-3 py-2 text-sm">
+                        <select aria-label="Domain status" value={filters.status} onChange={event => setStatus(event.target.value)} className="rounded-xl border border-slate-200 px-3 py-2 text-sm">
                             <option value="all">All statuses</option>
+                            <option value="pending">Awaiting review</option>
                             {DOMAIN_STATUSES.map(status => <option key={status}>{status}</option>)}
                         </select>
                     </div>
                 )}
             >
                 <div className="grid gap-4 p-5 lg:grid-cols-2">
-                    {loading && domains.length === 0 ? (
+                    {loading ? (
                         <p className="col-span-full py-10 text-center text-sm text-slate-500">Loading domains...</p>
+                    ) : !domains ? (
+                        <p role="alert" className="col-span-full text-sm text-rose-700">Domains could not be loaded. Refresh to try again.</p>
                     ) : domains.length === 0 ? (
                         <div className="col-span-full"><EmptyState message="No domains found." /></div>
                     ) : domains.map(shop => {
-                        const draft = drafts[shop._id] || {
-                            status: shop.customDomain?.status || 'NotConfigured',
-                            adminNote: shop.customDomain?.adminNote || ''
-                        };
                         const warnings = shop.customDomainWarnings || [];
                         const domainUrl = shop.customDomain?.domain ? `https://${shop.customDomain.domain}` : '';
-                        const expectedTxtValue = shop.customDomain?.expectedTxtValue ||
-                            (shop.customDomain?.verificationToken ? `scaleup-verification=${shop.customDomain.verificationToken}` : '');
                         const dnsTarget = shop.customDomain?.dnsTarget || CUSTOM_DOMAIN_DNS_TARGET;
                         const connection = getDomainConnectionLabels(shop.customDomain, dnsTarget);
-                        const busy = savingId === shop._id || checkingId === shop._id;
 
                         return (
                             <article key={shop._id} className="rounded-xl border border-slate-200 bg-white p-4">
@@ -241,7 +228,6 @@ const SuperAdminDomains = () => {
                                     <div><dt className="font-bold text-slate-700">Browser access</dt><dd>{connection.browserAccess}</dd></div>
                                     <div><dt className="font-bold text-slate-700">DNS check</dt><dd>{shop.customDomain?.lastDnsCheckStatus || 'Not checked'}</dd></div>
                                     <div className="sm:col-span-2"><dt className="font-bold text-slate-700">DNS target</dt><dd className="break-all">{dnsTarget || 'Not configured'}</dd></div>
-                                    {expectedTxtValue && <div className="sm:col-span-2"><dt className="font-bold text-slate-700">TXT value</dt><dd className="break-all">{expectedTxtValue}</dd></div>}
                                 </dl>
 
                                 {shop.customDomain?.lastDnsCheckError && (
@@ -250,26 +236,14 @@ const SuperAdminDomains = () => {
                                     </p>
                                 )}
 
-                                <div className="mt-4 grid gap-2">
-                                    <select disabled={!canManage} value={draft.status} onChange={event => setDrafts(previous => ({ ...previous, [shop._id]: { ...draft, status: event.target.value } }))} className="min-h-11 w-full rounded-lg border border-slate-200 px-3 text-sm disabled:bg-slate-50">
-                                        {DOMAIN_STATUSES.map(status => <option key={status}>{status}</option>)}
-                                    </select>
-                                    <input value={draft.adminNote} onChange={event => setDrafts(previous => ({ ...previous, [shop._id]: { ...draft, adminNote: event.target.value } }))} className="min-h-11 w-full rounded-lg border border-slate-200 px-3 text-sm" placeholder="Admin note or verification evidence" />
-                                    <div className="flex flex-wrap gap-2">
-                                        <button type="button" onClick={() => updateDomain(shop, draft)} disabled={!canManage || busy} className="min-h-10 rounded-lg bg-slate-900 px-3 text-xs font-bold text-white disabled:opacity-60">
-                                            {savingId === shop._id ? 'Saving...' : 'Save domain'}
-                                        </button>
-                                        <button type="button" onClick={() => checkDomainDns(shop)} disabled={!canManage || !shop.customDomain?.domain || busy} className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-xs font-bold text-slate-700 disabled:cursor-not-allowed disabled:opacity-60">
-                                            <RefreshCw className={`h-3.5 w-3.5 ${checkingId === shop._id ? 'animate-spin' : ''}`} />
-                                            {checkingId === shop._id ? 'Checking...' : 'Check DNS'}
-                                        </button>
-                                    </div>
-                                </div>
+                                <DomainEditor shop={shop} canManage={canManage}
+                                    saving={savingId === shop._id} checking={checkingId === shop._id}
+                                    onSave={updateDomain} onCheck={checkDomainDns} />
                             </article>
                         );
                     })}
                 </div>
-                <PaginationControls pagination={pagination} onPageChange={page => setFilters(previous => ({ ...previous, page }))} />
+                <PaginationControls pagination={response?.pagination} onPageChange={page => setFilters(previous => ({ ...previous, page }))} />
             </SectionCard>
 
             <ReasonModal

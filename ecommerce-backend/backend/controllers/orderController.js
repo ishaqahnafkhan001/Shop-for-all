@@ -182,6 +182,9 @@ exports.createOrder = async (req, res) => {
             source: source || 'direct',
             checkoutIdempotencyKey
         }], { session });
+        if (orderItems.some(item => item.selection?.kind === 'forma')) {
+            await require('../services/assets/forma').commitDesigns({ shopId, session, items: orderItems, orderId: order._id });
+        }
         await ConsentLog.create([{
             shop_id: shopId,
             customer_id: userId,
@@ -279,6 +282,7 @@ exports.cancelOrder = async (req, res) => {
  * @access  Private (Admin)
  */
 exports.getShopOrders = async (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
     try {
         const shopId = req.tenantId;
         const { orders, pagination } = await getShopOrdersPage({

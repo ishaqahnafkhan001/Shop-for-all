@@ -7,79 +7,33 @@ import { useAuth } from '../../context/AuthContext.jsx';
 import { hasPlatformPermission } from '../../utils/platformAccess.js';
 import { EmptyState, SectionCard } from './SuperAdminComponents.jsx';
 
-const defaultPlanForm = {
-    name: 'Starter',
-    slug: 'starter',
-    monthlyPrice: 999,
-    yearlyPrice: 9990,
-    currency: 'BDT',
-    productLimit: 100,
-    staffLimit: 1,
-    limits: {
-        productCount: 100,
-        staffAccounts: 1,
-        aiProductCreationsPerWeek: 10,
-        imagesPerProduct: 5,
-        activityLogRetentionDays: 7
-    },
-    features: {},
-    storeBuilderAccess: 'limited'
-};
-
-const defaultRegistry = {
-    plans: [
-        { key: 'beginner', name: 'Beginner' },
-        { key: 'starter', name: 'Starter' },
-        { key: 'growth', name: 'Growth' },
-        { key: 'pro', name: 'Pro' }
-    ],
-    features: [],
-    storeBuilderAccess: ['none', 'limited', 'full']
-};
+const defaultRegistry = { features: [], storeBuilderAccess: [] };
 
 const formatMoney = (value) => `BDT ${(Number(value) || 0).toLocaleString()}`;
-const toPlanForm = (plan) => {
-    const limits = { ...defaultPlanForm.limits, ...(plan.limits || {}) };
-    return {
-        ...defaultPlanForm,
-        ...plan,
-        slug: plan.slug,
-        name: plan.name,
-        productLimit: limits.productCount,
-        staffLimit: limits.staffAccounts,
-        limits,
-        features: { ...defaultPlanForm.features, ...(plan.features || {}) },
-        storeBuilderAccess: plan.storeBuilderAccess || 'limited'
-    };
-};
-
 const SuperAdminPlans = () => {
     const { user } = useAuth();
     const canManage = hasPlatformPermission(user, 'billing.plans.manage');
     const [plans, setPlans] = useState([]);
     const [registry, setRegistry] = useState(defaultRegistry);
-    const [planForm, setPlanForm] = useState(defaultPlanForm);
+    const [planForm, setPlanForm] = useState(null);
+    const [loadError, setLoadError] = useState(false);
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [refreshVersion, setRefreshVersion] = useState(0);
-
-    const editPlan = (plan) => setPlanForm(toPlanForm(plan));
 
     useEffect(() => {
         const controller = new AbortController();
         API.get('/super-admin/plans', { signal: controller.signal })
             .then(({ data }) => {
+                if (controller.signal.aborted) return;
                 const nextPlans = data.data || [];
+                setLoadError(false);
                 setPlans(nextPlans);
-                setRegistry(previous => ({ ...previous, ...(data.registry || {}) }));
-                if (nextPlans.length > 0) {
-                    setPlanForm(previous => toPlanForm(
-                        nextPlans.find(plan => plan.slug === previous.slug) || nextPlans[0]
-                    ));
-                }
+                setRegistry({ ...defaultRegistry, ...(data.registry || {}) });
+                setPlanForm(previous => nextPlans.find(plan => plan.slug === (previous?.slug || 'starter')) || nextPlans[0] || null);
             })
-            .catch(error => {
-                if (error.code !== 'ERR_CANCELED') toast.error('Plan registry could not be refreshed');
+            .catch(() => {
+                if (!controller.signal.aborted) setLoadError(true);
             })
             .finally(() => {
                 if (!controller.signal.aborted) setLoading(false);
@@ -91,8 +45,6 @@ const SuperAdminPlans = () => {
         const value = rawValue === '' ? null : Math.max(0, Number(rawValue));
         setPlanForm(previous => ({
             ...previous,
-            ...(key === 'productCount' ? { productLimit: value } : {}),
-            ...(key === 'staffAccounts' ? { staffLimit: value } : {}),
             limits: { ...previous.limits, [key]: value }
         }));
     };
@@ -103,8 +55,14 @@ const SuperAdminPlans = () => {
         setSaving(true);
         try {
             const initial = plans.find(row => row.slug === planForm.slug);
-            await API.post('/super-admin/plans', planUpdate(planForm, initial, registry.features));
+            const patch = planUpdate(planForm, initial, registry.features);
+            if (!patch) {
+                toast('No plan changes to save.');
+                return;
+            }
+            await API.post('/super-admin/plans', patch);
             toast.success('Plan saved. Reconciliation queued.');
+            setLoading(true);
             setRefreshVersion(version => version + 1);
         } catch (error) {
             toast.error(error.response?.data?.error || 'Failed to save plan');
@@ -126,7 +84,7 @@ const SuperAdminPlans = () => {
                         setLoading(true);
                         setRefreshVersion(version => version + 1);
                     }}
-                    disabled={loading}
+                    disabled={loading || saving}
                     className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-bold text-slate-700 disabled:opacity-60"
                 >
                     <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
@@ -137,7 +95,9 @@ const SuperAdminPlans = () => {
             <div className="grid gap-6 xl:grid-cols-[20rem_minmax(0,1fr)]">
                 <SectionCard title="Plans" icon={CreditCard}>
                     <div className="space-y-2 p-4">
-                        {loading && plans.length === 0 ? (
+                        {loadError ? (
+                            <p role="alert" className="text-sm text-rose-700">Could not load the plan registry. Refresh to try again.</p>
+                        ) : loading && plans.length === 0 ? (
                             <p className="py-8 text-center text-sm text-slate-500">Loading plans...</p>
                         ) : plans.length === 0 ? (
                             <EmptyState message="No plans are configured." />
@@ -145,7 +105,8 @@ const SuperAdminPlans = () => {
                             <button
                                 key={plan._id}
                                 type="button"
-                                onClick={() => editPlan(plan)}
+                                disabled={loading || saving}
+                                onClick={() => setPlanForm(plan)}
                                 className={`w-full rounded-xl border px-4 py-3 text-left transition ${
                                     planForm.slug === plan.slug
                                         ? 'border-indigo-200 bg-indigo-50'
@@ -164,7 +125,7 @@ const SuperAdminPlans = () => {
                     </div>
                 </SectionCard>
 
-                <form onSubmit={savePlan} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                {!loadError && planForm && <form onSubmit={savePlan} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                     <div className="mb-5">
                         <h2 className="font-black text-slate-950">Edit {planForm.name}</h2>
                         <p className="mt-1 text-sm text-slate-500">
@@ -174,37 +135,49 @@ const SuperAdminPlans = () => {
                     <fieldset disabled={!canManage || saving || loading || !Number.isSafeInteger(planForm.version)} className="space-y-5 disabled:opacity-70">
                         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                             <select
+                                aria-label="Plan"
                                 value={planForm.slug}
                                 onChange={event => {
                                     const selected = plans.find(plan => plan.slug === event.target.value);
-                                    if (selected) editPlan(selected);
+                                    if (selected) setPlanForm(selected);
                                 }}
                                 className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm"
                             >
-                                {registry.plans.map(plan => <option key={plan.key} value={plan.key}>{plan.name}</option>)}
+                                {plans.map(plan => <option key={plan.slug} value={plan.slug}>{plan.name}</option>)}
                             </select>
-                            <input type="number" min="0" value={planForm.monthlyPrice} onChange={event => setPlanForm(previous => ({ ...previous, monthlyPrice: Number(event.target.value) }))} className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm" placeholder="Monthly price" />
-                            <input type="number" min="0" value={planForm.yearlyPrice ?? ''} onChange={event => setPlanForm(previous => ({ ...previous, yearlyPrice: Number(event.target.value) }))} className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm" placeholder="Yearly price" />
+                            {[['monthlyPrice', 'Monthly price'], ['yearlyPrice', 'Yearly price']].map(([key, label]) => (
+                                <label className="text-sm font-semibold text-slate-700" key={key}>
+                                    {label} (BDT)
+                                    <input type="number" min="0.01" step="0.01" required
+                                        value={planForm[key] ?? ''}
+                                        onChange={event => {
+                                            const value = event.target.value;
+                                            setPlanForm(previous => ({ ...previous, [key]: value === '' ? '' : Number(value) }));
+                                        }}
+                                        className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2.5 font-normal" />
+                                </label>
+                            ))}
                             {[
                                 ['productCount', 'Product limit'],
                                 ['staffAccounts', 'Staff limit'],
                                 ['aiProductCreationsPerWeek', 'Weekly AI limit'],
                                 ['imagesPerProduct', 'Images per product'],
                                 ['activityLogRetentionDays', 'Activity log days']
-                            ].map(([key, placeholder]) => (
-                                <input
-                                    key={key}
-                                    type="number"
-                                    min="0"
-                                    max={key === 'productCount' ? 10000 : undefined}
-                                    value={planForm.limits?.[key] ?? ''}
-                                    onChange={event => setPlanLimit(key, event.target.value)}
-                                    className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm"
-                                    placeholder={`${placeholder} (blank = unlimited)`}
-                                    title={placeholder}
-                                />
+                            ].map(([key, label]) => (
+                                <label className="text-sm font-semibold text-slate-700" key={key}>
+                                    {label}
+                                    <input
+                                        type="number"
+                                        min="0"
+                                        max={key === 'productCount' ? 10000 : undefined}
+                                        value={planForm.limits?.[key] ?? ''}
+                                        onChange={event => setPlanLimit(key, event.target.value)}
+                                        className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2.5 font-normal"
+                                        placeholder="Unlimited"
+                                    />
+                                </label>
                             ))}
-                            <select value={planForm.storeBuilderAccess} onChange={event => setPlanForm(previous => ({ ...previous, storeBuilderAccess: event.target.value }))} className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm">
+                            <select aria-label="Store Builder access" value={planForm.storeBuilderAccess} onChange={event => setPlanForm(previous => ({ ...previous, storeBuilderAccess: event.target.value }))} className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm">
                                 {registry.storeBuilderAccess.map(access => (
                                     <option key={access} value={access}>
                                         {access === 'none' ? 'No Store Builder' : `${access[0].toUpperCase() + access.slice(1)} Store Builder`}
@@ -246,7 +219,7 @@ const SuperAdminPlans = () => {
                             </p>
                         )}
                     </fieldset>
-                </form>
+                </form>}
             </div>
         </div>
     );

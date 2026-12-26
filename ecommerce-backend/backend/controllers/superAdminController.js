@@ -23,7 +23,7 @@ const {
     buildVendorEventEmail
 } = require('../services/vendorNotificationEmailService');
 const { isVerificationSuspension } = require('../services/vendorVerificationService');
-const { getPlanBySlugOrNameOrDefault, getPlanSlug, requirePurchasablePlan } = require('../services/billing/billingPlanService');
+const { getPlanSlug, requirePurchasablePlan } = require('../services/billing/billingPlanService');
 const { termPredicate } = require('../services/billing/subscriptionAccessResolver');
 const {
     PLAN_CONFIG_VERSION,
@@ -47,8 +47,10 @@ const { SUBSCRIPTION_EVENTS, emitSubscriptionEvent } = require('../services/bill
 const {
     normalizeCustomDomain,
     isValidCustomDomain,
+    isCustomDomainFullyVerified,
     isPlatformDomain
 } = require('../utils/domainUtils');
+const { getConfiguredDnsTarget } = require('../services/domain/dnsVerificationService');
 const {
     serializeAbuseReportSummary,
     serializeAnnouncementSummary,
@@ -260,7 +262,9 @@ const getEffectiveFeatureSnapshot = (shop, subscription) => {
                 enabled: status.enabled,
                 reason: status.reason,
                 planAllowed: status.planAllowed,
-                shopOverride: status.shopOverride
+                shopOverride: status.shopOverride,
+                overrideKey: FEATURE_REGISTRY[key].shopOverrideKey,
+                requiresDisableReason: CRITICAL_FEATURE_FLAGS.has(key)
             }])
         )
     };
@@ -372,40 +376,7 @@ const getVerificationSummaryCounts = async () => {
     return { pending, approved, rejected, suspendedByVerification, expiredDeadline, deadlineSoon };
 };
 
-const getPriorityAlerts = async () => {
-    const now = new Date();
-    const soon = new Date(now.getTime() + (3 * 24 * 60 * 60 * 1000));
-    const [
-        pendingVerifications,
-        expiredVerifications,
-        deadlineSoon,
-        openAbuseReports,
-        suspendedShops,
-        failedPayments,
-        pendingDomains
-    ] = await Promise.all([
-        VendorVerification.countDocuments({ status: 'pending' }),
-        VendorVerification.countDocuments({ status: { $ne: 'approved' }, verificationDeadline: { $lt: now } }),
-        VendorVerification.countDocuments({ status: { $ne: 'approved' }, verificationDeadline: { $gte: now, $lte: soon } }),
-        AbuseReport.countDocuments({ status: 'Open' }),
-        Shop.countDocuments({ $or: [{ isActive: false }, { approvalStatus: 'Suspended' }] }),
-        Order.countDocuments({ 'payment.status': 'Failed' }),
-        Shop.countDocuments({
-            'customDomain.domain': { $type: 'string', $gt: '' },
-            'customDomain.status': { $in: ['PendingVerification', 'OwnershipVerified', 'RoutingPending'] }
-        })
-    ]);
-
-    return {
-        pendingVerifications,
-        expiredVerifications,
-        deadlineSoon,
-        openAbuseReports,
-        suspendedShops,
-        failedPayments,
-        pendingDomains
-    };
-};
+const pendingDomainStatuses = ['PendingVerification', 'OwnershipVerified', 'RoutingPending'];
 
 exports.getPlatformOverview = async (req, res) => {
     try {
@@ -420,7 +391,8 @@ exports.getPlatformOverview = async (req, res) => {
             orderCount,
             orderStats,
             failedPayments,
-            alerts,
+            openAbuseReports,
+            pendingDomains,
             subscriptionStatuses,
             subscriptionPlans,
             paymentStats,
@@ -430,17 +402,21 @@ exports.getPlatformOverview = async (req, res) => {
         ] = await Promise.all([
             Shop.countDocuments(),
             Shop.countDocuments({ isActive: true, approvalStatus: 'Approved' }),
-            Shop.countDocuments({ $or: [{ isActive: false }, { approvalStatus: 'Suspended' }] }),
+            Shop.countDocuments({ approvalStatus: 'Suspended' }),
             User.countDocuments({ role: 'Customer' }),
             Order.estimatedDocumentCount(),
             require('../services/orders/salesReportService').platformBookings(reportFrom, reportTo),
-            Order.countDocuments({ 'payment.status': 'Failed' }),
-            getPriorityAlerts(),
-            Subscription.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
-            Subscription.aggregate([{ $group: { _id: '$activePlanSlug', count: { $sum: 1 } } }]),
+            reader.billing ? Order.countDocuments({ 'payment.status': 'Failed' }) : undefined,
+            reader.abuse ? AbuseReport.countDocuments({ status: 'Open' }) : undefined,
+            reader.domain ? Shop.countDocuments({
+                'customDomain.domain': { $type: 'string', $gt: '' },
+                'customDomain.status': { $in: pendingDomainStatuses }
+            }) : undefined,
+            reader.billing ? Subscription.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]) : undefined,
+            reader.billing ? Subscription.aggregate([{ $group: { _id: '$activePlanSlug', count: { $sum: 1 } } }]) : undefined,
             reader.billing ? require('../services/billing/subscriptionReceipts').monthlyReport(reportFrom, reportTo) : undefined,
-            getVerificationSummaryCounts(),
-            Job.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
+            reader.verification ? getVerificationSummaryCounts() : undefined,
+            reader.jobs ? Job.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]) : undefined,
             PlatformAuditLog.find()
                 .select('actorName actorEmail actorRole action entityType entityId entityLabel shop_id message reason metadata severity createdAt')
                 .sort({ createdAt: -1 })
@@ -471,13 +447,13 @@ exports.getPlatformOverview = async (req, res) => {
                 },
                 failedPayments: reader.billing ? failedPayments : undefined,
                 alerts: {
-                    suspendedShops: reader.management ? alerts.suspendedShops : undefined,
-                    failedPayments: reader.billing ? alerts.failedPayments : undefined,
-                    pendingDomains: reader.domain ? alerts.pendingDomains : undefined,
-                    openAbuseReports: reader.abuse ? alerts.openAbuseReports : undefined,
-                    pendingVerifications: reader.verification ? alerts.pendingVerifications : undefined,
-                    expiredVerifications: reader.verification ? alerts.expiredVerifications : undefined,
-                    deadlineSoon: reader.verification ? alerts.deadlineSoon : undefined
+                    suspendedShops: reader.management ? suspendedShopCount : undefined,
+                    failedPayments,
+                    pendingDomains,
+                    openAbuseReports,
+                    pendingVerifications: verification?.pending,
+                    expiredVerifications: verification?.expiredDeadline,
+                    deadlineSoon: verification?.deadlineSoon
                 },
                 verification: reader.verification ? verification : undefined,
                 subscriptionsByStatus: reader.billing ? Object.fromEntries(
@@ -636,7 +612,10 @@ const updateShopAndLog = async ({ req, shop, update, action, message, reason = '
     const updated = await runCriticalGovernanceAction({
         mutate: async (session) => {
             const current = await Shop.findOne({ _id: shop._id, __v: shop.__v }).session(session);
-            if (!current) {
+            if (!current || (update.customDomain && (
+                current.customDomain?.domain !== previousCustomDomain ||
+                current.customDomain?.verificationToken !== shop.customDomain?.verificationToken
+            ))) {
                 const error = new Error('The shop changed. Reload and try again.');
                 error.code = 'SHOP_GOVERNANCE_CONFLICT';
                 error.statusCode = 409;
@@ -870,15 +849,16 @@ exports.updateShopFeatureFlags = async (req, res) => {
                 error: 'featureFlags must be an object containing supported boolean overrides.'
             });
         }
-        const planKey = normalizePlanKey(
-            shop.plan?.activePlanSlug || shop.plan?.activePlanName || shop.plan?.name || 'starter'
-        );
-        const planDefinition = await getPlanBySlugOrNameOrDefault(planKey);
+        const subscription = await Subscription.findOne({ shopId: shop._id })
+            .populate('planId', 'name slug features limits storeBuilderAccess storeBuilderCapabilities')
+            .lean();
+        const { effectivePlan, featureEntitlements } = getEffectiveFeatureSnapshot(shop, subscription);
         for (const [key, value] of Object.entries(featureFlags)) {
             const definition = FEATURE_REGISTRY[key];
             if (
                 !definition ||
                 definition.overridePolicy !== 'disable_only' ||
+                definition.shopOverrideKey !== key ||
                 typeof value !== 'boolean'
             ) {
                 return res.status(400).json({
@@ -887,17 +867,17 @@ exports.updateShopFeatureFlags = async (req, res) => {
                     error: `Feature override "${key}" is not supported.`
                 });
             }
-            if (value === true && planDefinition.features?.[key] !== true) {
+            if (value === true && (!effectivePlan || !featureEntitlements[key]?.planAllowed)) {
                 return res.status(403).json({
                     success: false,
                     code: 'PLAN_FEATURE_OVERRIDE_DENIED',
-                    error: `The ${planDefinition.name} plan does not include ${definition.label}.`
+                    error: `The current plan does not include ${definition.label}.`
                 });
             }
         }
         const changedCriticalFlag = Object.keys(featureFlags).some(key => (
             CRITICAL_FEATURE_FLAGS.has(key) &&
-            shop.featureFlags?.[key] === true &&
+            shop.featureFlags?.[key] !== false &&
             featureFlags[key] === false
         ));
         const reason = getReason(req.body);
@@ -918,7 +898,7 @@ exports.updateShopFeatureFlags = async (req, res) => {
         await emitSubscriptionEvent(SUBSCRIPTION_EVENTS.FEATURE_OVERRIDE_CHANGED, {
             req,
             shopId: shop._id,
-            planKey: normalizePlanKey(shop.plan?.activePlanSlug || shop.plan?.name || 'starter'),
+            planKey: effectivePlan,
             oldValue: shop.featureFlags?.toObject ? shop.featureFlags.toObject() : shop.featureFlags || {},
             newValue: nextFlags,
             reason,
@@ -1159,7 +1139,9 @@ exports.getDomains = async (req, res) => {
     try {
         const { page, limit, skip } = getPagination(req.query);
         const query = { 'customDomain.domain': { $type: 'string', $gt: '' } };
-        if (req.query.status && req.query.status !== 'all') query['customDomain.status'] = req.query.status;
+        if (req.query.status && req.query.status !== 'all') {
+            query['customDomain.status'] = req.query.status === 'pending' ? { $in: pendingDomainStatuses } : req.query.status;
+        }
         addDateRange(query, req.query, 'customDomain.lastCheckedAt');
         const searchData = await buildShopSearchIds(req.query.search);
         if (searchData) {
@@ -1178,6 +1160,8 @@ exports.getDomains = async (req, res) => {
                     'subdomain',
                     'customDomain.domain',
                     'customDomain.status',
+                    'customDomain.planInactive',
+                    'customDomain.dnsTarget',
                     'customDomain.adminNote',
                     'customDomain.ownershipVerified',
                     'customDomain.routingVerified',
@@ -1213,7 +1197,11 @@ exports.getDomains = async (req, res) => {
                     _id: shop._id,
                     shopName: shop.shopName || '',
                     subdomain: shop.subdomain || '',
-                    customDomain: serializeDomainSummary(shop.customDomain),
+                    customDomain: {
+                        ...serializeDomainSummary(shop.customDomain),
+                        browserReady: isCustomDomainFullyVerified(shop.customDomain),
+                        dnsTarget: shop.customDomain?.dnsTarget || getConfiguredDnsTarget()
+                    },
                     owner: serializeOwnerSummary(ownerMap.get(String(shop._id))),
                     customDomainWarnings: getDomainWarnings(domain, countMap.get(domain) || 1)
                 };
@@ -1230,6 +1218,9 @@ exports.updateDomain = async (req, res) => {
         const shop = await Shop.findById(req.params.shopId);
         if (!shop) return res.status(404).json({ success: false, error: 'Shop not found' });
 
+        if (req.body.expectedDomain !== undefined && req.body.expectedDomain !== shop.customDomain?.domain) {
+            return res.status(409).json({ success: false, error: 'Domain changed. Refresh and review the new domain.' });
+        }
         const allowedStatuses = ['NotConfigured', 'PendingVerification', 'OwnershipVerified', 'RoutingPending', 'Verified', 'Failed'];
         const status = req.body.status || shop.customDomain?.status || 'NotConfigured';
         if (!allowedStatuses.includes(status)) {
@@ -1292,7 +1283,9 @@ exports.updateDomain = async (req, res) => {
                 : `Domain status changed to ${status}`,
             reason: reason || (status === 'Verified' ? adminNote : ''),
             metadata: {
-                customDomain: serializeDomainSummary(customDomain),
+                domain: existingDomain,
+                previousStatus: shop.customDomain?.status,
+                newStatus: status,
                 manualRoutingVerification: manuallyVerifiedRouting
             },
             severity: status === 'Failed' ? 'warning' : 'info'
@@ -1326,6 +1319,7 @@ exports.getFailedPayments = async (req, res) => {
             if (regex) {
                 const customers = await User.find({ email: regex }).select('_id').lean();
                 query.$or = [
+                    ...(mongoose.isObjectIdOrHexString(String(req.query.search).trim()) ? [{ _id: String(req.query.search).trim() }] : []),
                     { orderNumber: regex },
                     { orderId: regex },
                     ...(customers.length ? [{ customer: { $in: customers.map(customer => customer._id) } }] : [])
@@ -1415,7 +1409,7 @@ exports.getAnnouncements = async (req, res) => {
     }
 };
 
-const normalizeAnnouncementPayload = (body = {}) => {
+const normalizeAnnouncementPayload = (body = {}, previous = null) => {
     const allowed = [
         'title',
         'message',
@@ -1439,20 +1433,29 @@ const normalizeAnnouncementPayload = (body = {}) => {
             .map(key => [key, body[key]])
     );
 
-    payload.targetPlan = String(payload.targetPlan || '').trim();
-    if (payload.targetPlan.toLowerCase() === 'trial') {
-        payload.targetPlan = '';
-        payload.targetStatuses = ['trialing'];
-    } else if (payload.targetPlan) {
-        payload.targetPlan = resolveCanonicalPlanKey(payload.targetPlan);
+    const explicitAudience = Object.hasOwn(payload, 'targetAudience');
+    const requestedAudience = explicitAudience ? payload.targetAudience : previous?.targetAudience;
+    if ((explicitAudience || previous) && !['all_vendors', 'all_shops', 'plan', 'shop'].includes(requestedAudience)) {
+        throw new Error('Invalid announcement target audience.');
     }
-    payload.targetPlans = Array.isArray(payload.targetPlans)
-        ? [...new Set(payload.targetPlans.map(resolveCanonicalPlanKey))]
-        : [];
+    if (previous) {
+        const targets = ['targetPlan', 'targetPlans', 'targetPlanId', 'targetShopId', 'targetStatuses'];
+        for (const key of targets) {
+            if (!Object.hasOwn(payload, key)) payload[key] = previous[key];
+        }
+    }
+    for (const key of ['targetPlans', 'targetStatuses']) {
+        if (Object.hasOwn(payload, key) && (!Array.isArray(payload[key]) || payload[key].some(value => typeof value !== 'string'))) {
+            throw new Error(`${key} must be a list of strings.`);
+        }
+    }
+    if (payload.targetPlan != null && (typeof payload.targetPlan !== 'string' || (payload.targetPlan && !payload.targetPlan.trim()))) {
+        throw new Error('Invalid announcement plan.');
+    }
+    payload.targetPlan = (payload.targetPlan || '').trim();
+    payload.targetPlans = [...new Set((payload.targetPlans || []).map(resolveCanonicalPlanKey))];
     const allowedStatuses = new Set(SUBSCRIPTION_STATUS_REGISTRY);
-    payload.targetStatuses = Array.isArray(payload.targetStatuses)
-        ? [...new Set(payload.targetStatuses.map(value => String(value || '').trim().toLowerCase()))]
-        : [];
+    payload.targetStatuses = [...new Set((payload.targetStatuses || []).map(value => value.trim().toLowerCase()))];
     const invalidStatuses = payload.targetStatuses.filter(status => !allowedStatuses.has(status));
     if (invalidStatuses.length) {
         const error = new Error(`Unsupported subscription statuses: ${invalidStatuses.join(', ')}`);
@@ -1460,39 +1463,69 @@ const normalizeAnnouncementPayload = (body = {}) => {
         error.statusCode = 400;
         throw error;
     }
-    payload.targetPlanId = payload.targetPlanId ? asObjectId(payload.targetPlanId) : null;
-    payload.targetShopId = payload.targetShopId ? asObjectId(payload.targetShopId) : null;
+    if (payload.targetPlan.toLowerCase() === 'trial') {
+        if (payload.targetStatuses.length && !payload.targetStatuses.includes('trialing')) {
+            throw new Error('The Trial plan requires trialing status.');
+        }
+        payload.targetPlan = '';
+        payload.targetStatuses = ['trialing'];
+    } else if (payload.targetPlan) {
+        payload.targetPlan = resolveCanonicalPlanKey(payload.targetPlan);
+    }
+    for (const key of ['targetPlanId', 'targetShopId']) {
+        const id = payload[key];
+        if (id != null && id !== '' && !mongoose.isObjectIdOrHexString(id)) {
+            throw new Error(`Invalid ${key === 'targetShopId' ? 'shop' : 'plan'} ID.`);
+        }
+        payload[key] = id ? asObjectId(id) : null;
+    }
 
     const parseDateField = (value, boundary) => {
-        if (!value) return null;
-
-        const raw = String(value).trim();
-        if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
-            return new Date(`${raw}T${boundary === 'end' ? '23:59:59.999' : '00:00:00.000'}`);
+        if (value === null || value === '') return null;
+        const raw = typeof value === 'string' ? value.trim() : '';
+        const day = raw.slice(0, 10);
+        const calendarDay = new Date(`${day}T00:00:00Z`);
+        if (!/^\d{4}-\d{2}-\d{2}(?:T|$)/.test(raw) || !Number.isFinite(+calendarDay) || calendarDay.toISOString().slice(0, 10) !== day) {
+            throw new Error('Invalid announcement date.');
         }
-
-        const parsed = new Date(value);
-        return Number.isNaN(parsed.getTime()) ? null : parsed;
+        const parsed = new Date(raw === day ? `${day}T${boundary === 'end' ? '23:59:59.999' : '00:00:00.000'}` : raw);
+        if (!Number.isFinite(+parsed)) throw new Error('Invalid announcement date.');
+        return parsed;
     };
 
     if ('startAt' in payload) payload.startAt = parseDateField(payload.startAt, 'start');
     if ('expiresAt' in payload) payload.expiresAt = parseDateField(payload.expiresAt, 'end');
+    const start = 'startAt' in payload ? payload.startAt : previous?.startAt;
+    const end = 'expiresAt' in payload ? payload.expiresAt : previous?.expiresAt;
+    if (start && end && start > end) throw new Error('Announcement expiry must follow its start.');
 
-    if (!['all_vendors', 'all_shops', 'plan', 'shop'].includes(payload.targetAudience)) {
-        if (payload.targetShopId) {
-            payload.targetAudience = 'shop';
-        } else if (
-            payload.targetPlan ||
-            payload.targetPlanId ||
-            payload.targetPlans.length ||
-            payload.targetStatuses.length
-        ) {
-            payload.targetAudience = 'plan';
-        } else {
-            payload.targetAudience = 'all_vendors';
+    // Never infer a wider audience from omitted or cleared controls on an edit.
+    const byPlan = payload.targetPlan || payload.targetPlanId || payload.targetPlans.length || payload.targetStatuses.length;
+    if (!explicitAudience) {
+        if (previous) {
+            const wasTrial = previous.targetPlan.trim().toLowerCase() === 'trial';
+            const removedShop = !payload.targetShopId && (previous.targetShopId || previous.targetAudience === 'shop');
+            const removedPlan = !payload.targetPlans.length && !payload.targetPlan &&
+                (previous.targetPlans.length || (previous.targetPlan && !wasTrial));
+            const removedStatus = !payload.targetStatuses.length && (previous.targetStatuses.length || wasTrial);
+            if (removedShop || removedPlan || removedStatus || (previous.targetPlanId && !payload.targetPlanId) ||
+                (previous.targetAudience === 'plan' && !byPlan)) {
+                throw new Error('Choose an audience explicitly before removing a target.');
+            }
         }
+        if (payload.targetShopId) payload.targetAudience = 'shop';
+        else if (byPlan) payload.targetAudience = 'plan';
+        else payload.targetAudience = previous?.targetAudience || 'all_vendors';
+    }
+    if (payload.targetAudience === 'shop' && !payload.targetShopId) {
+        throw new Error('A shop audience requires a shop ID.');
+    }
+    if (payload.targetAudience === 'plan' && !byPlan) {
+        throw new Error('A plan audience requires a plan or subscription status.');
     }
 
+    payload.subscriptionStatuses = payload.targetStatuses;
+    delete payload.targetStatuses;
     return payload;
 };
 
@@ -1529,16 +1562,20 @@ exports.createAnnouncement = async (req, res) => {
 
 exports.updateAnnouncement = async (req, res) => {
     try {
-        const payload = normalizeAnnouncementPayload(req.body);
         const announcement = await runCriticalGovernanceAction({
             mutate: async (session) => {
                 const filter = { _id: req.params.id };
                 if (Number.isFinite(Number(req.body.expectedVersion))) {
                     filter.__v = Number(req.body.expectedVersion);
                 }
-                const updated = await PlatformAnnouncement.findOneAndUpdate(
+                const current = await PlatformAnnouncement.findOne(filter).session(session).lean();
+                const updated = current && await PlatformAnnouncement.findOneAndUpdate(
                     filter,
-                    { $set: payload, $inc: { __v: 1 } },
+                    {
+                        $set: normalizeAnnouncementPayload(req.body, serializeAnnouncementSummary(current)),
+                        $unset: { targetStatuses: 1 },
+                        $inc: { __v: 1 }
+                    },
                     { returnDocument: 'after', runValidators: true, session }
                 );
                 if (!updated) {
@@ -1556,7 +1593,7 @@ exports.updateAnnouncement = async (req, res) => {
                 entityId: updated._id,
                 entityLabel: updated.title,
                 message: `Announcement updated: ${updated.title}`,
-                metadata: { changedFields: Object.keys(payload) }
+                metadata: { changedFields: Object.keys(req.body).filter(key => key !== 'expectedVersion') }
             })
         });
         res.status(200).json({ success: true, data: serializeAnnouncementSummary(announcement) });
@@ -1575,7 +1612,7 @@ exports.publishAnnouncement = async (req, res) => {
             mutate: async (session) => {
                 const updated = await PlatformAnnouncement.findByIdAndUpdate(
                     req.params.id,
-                    { isPublished: true, isActive: true, publishedAt: new Date(), archivedAt: null },
+                    { $set: { isPublished: true, isActive: true, publishedAt: new Date(), archivedAt: null }, $inc: { __v: 1 } },
                     { returnDocument: 'after', runValidators: true, session }
                 );
                 if (!updated) {
@@ -1596,7 +1633,7 @@ exports.publishAnnouncement = async (req, res) => {
         });
         res.status(200).json({ success: true, data: serializeAnnouncementSummary(announcement) });
     } catch (err) {
-        res.status(400).json({ success: false, error: err.message || 'Failed to publish announcement' });
+        res.status(err.statusCode || 400).json({ success: false, error: err.message || 'Failed to publish announcement' });
     }
 };
 
@@ -1606,7 +1643,7 @@ exports.unpublishAnnouncement = async (req, res) => {
             mutate: async (session) => {
                 const updated = await PlatformAnnouncement.findByIdAndUpdate(
                     req.params.id,
-                    { isPublished: false, isActive: false },
+                    { $set: { isPublished: false, isActive: false }, $inc: { __v: 1 } },
                     { returnDocument: 'after', runValidators: true, session }
                 );
                 if (!updated) {
@@ -1627,7 +1664,7 @@ exports.unpublishAnnouncement = async (req, res) => {
         });
         res.status(200).json({ success: true, data: serializeAnnouncementSummary(announcement) });
     } catch (err) {
-        res.status(400).json({ success: false, error: err.message || 'Failed to unpublish announcement' });
+        res.status(err.statusCode || 400).json({ success: false, error: err.message || 'Failed to unpublish announcement' });
     }
 };
 
@@ -1637,7 +1674,7 @@ exports.archiveAnnouncement = async (req, res) => {
             mutate: async (session) => {
                 const updated = await PlatformAnnouncement.findByIdAndUpdate(
                     req.params.id,
-                    { isPublished: false, isActive: false, archivedAt: new Date() },
+                    { $set: { isPublished: false, isActive: false, archivedAt: new Date() }, $inc: { __v: 1 } },
                     { returnDocument: 'after', runValidators: true, session }
                 );
                 if (!updated) {
@@ -1659,7 +1696,7 @@ exports.archiveAnnouncement = async (req, res) => {
         });
         res.status(200).json({ success: true, data: serializeAnnouncementSummary(announcement) });
     } catch (err) {
-        res.status(400).json({ success: false, error: err.message || 'Failed to archive announcement' });
+        res.status(err.statusCode || 400).json({ success: false, error: err.message || 'Failed to archive announcement' });
     }
 };
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
 import {
@@ -14,7 +14,8 @@ import {
 import API from '../../api/api';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { hasPlatformPermission } from '../../utils/platformAccess.js';
-import { EmptyState, SectionCard, StatusBadge } from './SuperAdminComponents.jsx';
+import { EmptyState, PaginationControls, SectionCard, StatusBadge } from './SuperAdminComponents.jsx';
+import usePlatformQuery from './usePlatformQuery.js';
 
 const formatMoney = value => `৳${Number(value || 0).toLocaleString()}`;
 const label = value => String(value || 'unknown')
@@ -29,38 +30,64 @@ const MetricCard = ({ label: cardLabel, value, help }) => (
     </article>
 );
 
+const PlatformInbox = () => {
+    const [params, setParams] = useState({ page: 1, limit: 6 });
+    const { response: inbox, loading, refresh } = usePlatformQuery('/super-admin/notifications', params);
+    const [saving, setSaving] = useState(false);
+    const unreadCount = inbox?.unreadCount;
+
+    const markAllRead = async () => {
+        setSaving(true);
+        try {
+            await API.patch('/super-admin/notifications/read-all');
+            refresh();
+        } catch {
+            toast.error('Notifications could not be updated');
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    return (
+        <SectionCard
+            title={`Notifications${unreadCount ? ` (${unreadCount} unread)` : ''}`}
+            icon={Bell}
+            actions={unreadCount > 0 && (
+                <button type="button" disabled={saving} onClick={markAllRead} className="min-h-10 rounded-xl border border-slate-200 px-3 text-xs font-bold text-slate-700 hover:bg-slate-50">
+                    Mark all read
+                </button>
+            )}
+        >
+            {loading ? <EmptyState message="Loading notifications…" /> : !inbox ? (
+                <p role="alert" className="p-5 text-sm text-rose-700">Could not load notifications. Use Refresh to retry.</p>
+            ) : (
+                <>
+                    <div className="divide-y divide-slate-100">
+                        {inbox.data.length === 0 ? (
+                            <EmptyState message="No platform notifications." />
+                        ) : inbox.data.map(item => (
+                            <article key={item._id} className={`px-5 py-4 ${item.readAt ? '' : 'bg-indigo-50/40'}`}>
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <h3 className="font-bold text-slate-950">{item.title}</h3>
+                                    <StatusBadge value={item.severity || 'info'} />
+                                </div>
+                                <p className="mt-1 text-sm text-slate-500">{item.message}</p>
+                            </article>
+                        ))}
+                    </div>
+                    <PaginationControls pagination={inbox.pagination} onPageChange={page => setParams({ ...params, page })} />
+                </>
+            )}
+        </SectionCard>
+    );
+};
+
 const SuperAdminPanel = () => {
     const { user } = useAuth();
-    const [overview, setOverview] = useState({});
-    const [notifications, setNotifications] = useState([]);
-    const [unreadCount, setUnreadCount] = useState(0);
-    const [loading, setLoading] = useState(true);
-    const [refreshVersion, setRefreshVersion] = useState(0);
-
-    const load = useCallback(() => {
-        const controller = new AbortController();
-        Promise.all([
-            API.get('/super-admin/overview', { signal: controller.signal }),
-            API.get('/super-admin/notifications', {
-                params: { limit: 6 },
-                signal: controller.signal
-            })
-        ])
-            .then(([overviewResponse, notificationResponse]) => {
-                setOverview(overviewResponse.data.data || {});
-                setNotifications(notificationResponse.data.data || []);
-                setUnreadCount(notificationResponse.data.unreadCount || 0);
-            })
-            .catch(error => {
-                if (error.code !== 'ERR_CANCELED') toast.error('Platform overview could not be loaded');
-            })
-            .finally(() => {
-                if (!controller.signal.aborted) setLoading(false);
-            });
-        return () => controller.abort();
-    }, []);
-
-    useEffect(() => load(), [load, refreshVersion]);
+    const { response, loading, refresh, revision } = usePlatformQuery('/super-admin/overview');
+    const overview = response?.data;
+    const hasBilling = hasPlatformPermission(user, 'billing.read');
+    const hasInbox = user?.role === 'SuperAdmin';
 
     const workspaces = useMemo(() => ([
         {
@@ -107,27 +134,14 @@ const SuperAdminPanel = () => {
         }
     ].filter(item => hasPlatformPermission(user, item.permission))), [user]);
 
-    const markAllRead = async () => {
-        try {
-            await API.patch('/super-admin/notifications/read-all');
-            setNotifications(previous => previous.map(item => ({
-                ...item,
-                readAt: item.readAt || new Date().toISOString()
-            })));
-            setUnreadCount(0);
-        } catch {
-            toast.error('Notifications could not be updated');
-        }
-    };
-
-    const priorityAlerts = overview.alerts || {};
+    const priorityAlerts = overview?.alerts || {};
     const alertRows = [
-        ['Pending verification', priorityAlerts.pendingVerifications, '/super-admin/vendor-verifications'],
-        ['Expired verification deadlines', priorityAlerts.expiredVerifications, '/super-admin/vendor-verifications'],
-        ['Open risk reports', priorityAlerts.openAbuseReports, '/super-admin/risk'],
+        ['Pending verification', priorityAlerts.pendingVerifications, '/super-admin/vendor-verifications?status=pending'],
+        ['Expired verification deadlines', priorityAlerts.expiredVerifications, '/super-admin/vendor-verifications?expired=true'],
+        ['Open risk reports', priorityAlerts.openAbuseReports, '/super-admin/risk?status=Open'],
         ['Suspended shops', priorityAlerts.suspendedShops, '/super-admin/shops?status=Suspended'],
-        ['Failed order payments', priorityAlerts.failedPayments, '/super-admin/payments'],
-        ['Domains awaiting review', priorityAlerts.pendingDomains, '/super-admin/domains']
+        ['Failed order payments', priorityAlerts.failedPayments, '/super-admin/billing?tab=failed-payments'],
+        ['Domains awaiting review', priorityAlerts.pendingDomains, '/super-admin/domains?status=pending']
     ].filter(([, value]) => Number(value) > 0);
 
     return (
@@ -141,7 +155,7 @@ const SuperAdminPanel = () => {
                 </div>
                 <button
                     type="button"
-                    onClick={() => setRefreshVersion(value => value + 1)}
+                    onClick={refresh}
                     disabled={loading}
                     className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-bold text-slate-700 disabled:opacity-60"
                 >
@@ -150,12 +164,16 @@ const SuperAdminPanel = () => {
                 </button>
             </header>
 
-            <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-                <MetricCard label="Total shops" value={overview.shops || 0} />
-                <MetricCard label="Active shops" value={overview.activeShops || 0} />
-                <MetricCard label="Booked order value" value={overview.bookedOrderValue == null ? "Review required" : formatMoney(overview.bookedOrderValue)} help="Last 30 Dhaka calendar days" />
-                <MetricCard label="Net subscription receipts" value={overview.subscriptionRevenue == null ? "Review required" : formatMoney(overview.subscriptionRevenue)} help="Receipts less refunds over 30 days" />
-            </div>
+            {loading ? <p role="status">Loading platform overview…</p> : !overview ? (
+                <p role="alert" className="rounded-xl bg-rose-50 p-4 text-rose-800">Could not load the platform overview or priority alerts. Use Refresh to retry.</p>
+            ) : (
+                <div className={`grid gap-4 sm:grid-cols-2 ${hasBilling ? 'lg:grid-cols-4' : 'lg:grid-cols-3'}`}>
+                    <MetricCard label="Total shops" value={overview.shops} />
+                    <MetricCard label="Active shops" value={overview.activeShops} />
+                    <MetricCard label="Booked order value" value={overview.bookedOrderValue == null ? "Review required" : formatMoney(overview.bookedOrderValue)} help="Last 30 Dhaka calendar days" />
+                    {hasBilling && <MetricCard label="Net subscription receipts" value={overview.subscriptionRevenue == null ? "Review required" : formatMoney(overview.subscriptionRevenue)} help="Receipts less refunds over 30 days" />}
+                </div>
+            )}
 
             {workspaces.length > 0 && (
                 <section aria-labelledby="workspace-heading">
@@ -183,8 +201,8 @@ const SuperAdminPanel = () => {
                 </section>
             )}
 
-            <div className="grid gap-6 xl:grid-cols-2">
-                <SectionCard title="Priority alerts" icon={AlertTriangle}>
+            <div className={`grid gap-6 ${hasInbox && overview ? 'xl:grid-cols-2' : ''}`}>
+                {!loading && overview && <SectionCard title="Priority alerts" icon={AlertTriangle}>
                     {alertRows.length === 0 ? (
                         <EmptyState message="No urgent platform alerts right now." />
                     ) : (
@@ -197,35 +215,12 @@ const SuperAdminPanel = () => {
                             ))}
                         </div>
                     )}
-                </SectionCard>
-
-                <SectionCard
-                    title={`Notifications${unreadCount ? ` (${unreadCount} unread)` : ''}`}
-                    icon={Bell}
-                    actions={unreadCount > 0 && (
-                        <button type="button" onClick={markAllRead} className="min-h-10 rounded-xl border border-slate-200 px-3 text-xs font-bold text-slate-700 hover:bg-slate-50">
-                            Mark all read
-                        </button>
-                    )}
-                >
-                    <div className="divide-y divide-slate-100">
-                        {notifications.length === 0 ? (
-                            <EmptyState message="No platform notifications." />
-                        ) : notifications.map(item => (
-                            <article key={item._id} className={`px-5 py-4 ${item.readAt ? '' : 'bg-indigo-50/40'}`}>
-                                <div className="flex flex-wrap items-center gap-2">
-                                    <h3 className="font-bold text-slate-950">{item.title}</h3>
-                                    <StatusBadge value={item.severity || 'info'} />
-                                </div>
-                                <p className="mt-1 text-sm text-slate-500">{item.message}</p>
-                            </article>
-                        ))}
-                    </div>
-                </SectionCard>
+                </SectionCard>}
+                {hasInbox && <PlatformInbox key={revision} />}
             </div>
 
-            <div className="grid gap-6 lg:grid-cols-2">
-                <SectionCard title="Subscriptions by plan" icon={CreditCard}>
+            {!loading && overview && <div className={`grid gap-6 ${hasBilling ? 'lg:grid-cols-2' : ''}`}>
+                {hasBilling && <SectionCard title="Subscriptions by plan" icon={CreditCard}>
                     <dl className="grid grid-cols-2 gap-3 p-5 sm:grid-cols-4">
                         {Object.entries(overview.subscriptionsByPlan || {}).map(([plan, count]) => (
                             <div key={plan} className="rounded-xl bg-slate-50 p-3">
@@ -234,7 +229,7 @@ const SuperAdminPanel = () => {
                             </div>
                         ))}
                     </dl>
-                </SectionCard>
+                </SectionCard>}
                 <SectionCard title="Recent governance activity" icon={ShieldCheck}>
                     <div className="divide-y divide-slate-100">
                         {(overview.recentAudit || []).length === 0 ? (
@@ -252,7 +247,7 @@ const SuperAdminPanel = () => {
                         ))}
                     </div>
                 </SectionCard>
-            </div>
+            </div>}
         </div>
     );
 };

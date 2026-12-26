@@ -343,6 +343,7 @@ export default function CollectionPageClient({ shop, collection, products = [], 
                     <div className={`grid ${gridClass} ${gridGapClass} ${normalizedProducts.length === 1 ? "mx-auto w-full max-w-[20rem] sm:mx-0 sm:max-w-none" : ""}`}>
                         {normalizedProducts.map((product, index) => (
                             <ProductCard
+                                presentationVariant={presentationVariant}
                                 key={product._id}
                                 product={product}
                                 index={index}

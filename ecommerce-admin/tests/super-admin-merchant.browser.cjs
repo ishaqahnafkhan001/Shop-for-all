@@ -1,0 +1,90 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { browserFixture, openBrowser } = require('./helpers/isolatedBrowser.cjs');
+const { createLaunchSafetyContext } = require('../../ecommerce-backend/backend/tests/helpers/launchSafetyHarness');
+
+test('a Super Admin can target a vendor announcement and change shop features with a reason', { timeout: 120000 }, async t => {
+    const fixture = await browserFixture(t);
+    const ctx = await createLaunchSafetyContext(fixture);
+    const browser = await openBrowser(fixture, ctx);
+    const admin = ctx.superAdminClient();
+    assert.equal((await admin.unsafePost('/api/auth/step-up', {
+        password: ctx.data.identities.superAdmin.password
+    })).status, 200);
+    const session = await browser.newContext();
+    await session.addCookies([{ name: 'token', value: admin.jar.token, domain: 'localhost', path: '/', httpOnly: true, sameSite: 'Lax' }]);
+    const page = await session.newPage();
+    const errors = [];
+    page.on('pageerror', err => errors.push(err.message));
+    const shopId = String(ctx.data.shops.shopA._id);
+    const url = fixture.origin + '/super-admin';
+    const button = name => page.getByRole('button', { name, exact: true });
+    const checkbox = name => page.getByRole('checkbox', { name, exact: true });
+    const interruptNextRead = endpoint => page.route('**/api/super-admin/' + endpoint + '?*', route =>
+        route.fulfill({ status: 503, json: { success: false } }), { times: 1 });
+    await interruptNextRead('announcements');
+    await page.goto(url + '/announcements');
+    await page.getByRole('alert').filter({ hasText: 'Announcements could not be loaded' }).waitFor();
+    assert.equal(await button('Publish announcement').isDisabled(), true);
+    await button('Refresh').click();
+    await page.getByPlaceholder('Announcement title').fill('Shop A update');
+    await page.getByPlaceholder('Message vendors will see').fill('A targeted test message');
+    await checkbox('Pro').check();
+    await checkbox('active').check();
+    await checkbox('grace').check();
+    await page.getByPlaceholder('Optional shop ID').fill(shopId);
+    await button('Publish announcement').click();
+    await button('Edit').waitFor();
+    const api = '/api/super-admin/announcements';
+    const notice = (await admin.get(api)).body.data[0];
+    const expiresAt = new Date(Date.now() + 86400000).toISOString();
+    assert.equal((await admin.unsafePatch(api + '/' + notice._id, { expiresAt })).status, 200);
+    await page.reload();
+    await button('Edit').click();
+    assert.equal(await checkbox('grace').isChecked(), true);
+    await page.getByPlaceholder('Message vendors will see').fill('Edited message');
+    await button('Update announcement').click();
+    // The editor already contains this text before the request completes.
+    await page.getByRole('article').getByText('Edited message', { exact: true }).waitFor();
+    const announced = await ctx.vendorAClient().get('/api/admin/announcements');
+    assert.equal(announced.body.data[0].message, 'Edited message');
+    assert.equal(announced.body.data[0].expiresAt, expiresAt);
+    assert.deepEqual((await ctx.vendorBClient().get('/api/admin/announcements')).body.data, []);
+    await button('Edit').click();
+    await page.getByPlaceholder('Optional shop ID').clear();
+    for (const name of ['Pro', 'active', 'grace']) await checkbox(name).uncheck();
+    page.once('dialog', dialog => dialog.dismiss());
+    await button('Update announcement').click();
+    await button('Update announcement').waitFor();
+    assert.deepEqual((await ctx.vendorBClient().get('/api/admin/announcements')).body.data, []);
+    page.once('dialog', dialog => dialog.accept());
+    await button('Update announcement').click();
+    await button('Publish announcement').waitFor();
+    assert.equal((await ctx.vendorBClient().get('/api/admin/announcements')).body.data[0].message, 'Edited message');
+    await button('Archive').click();
+    await page.getByText('No announcements found.').waitFor();
+    assert.deepEqual((await ctx.vendorAClient().get('/api/admin/announcements')).body.data, []);
+
+    await page.goto(url + '/shops/' + shopId);
+    const feature = button('Homepage SEO');
+    await feature.click();
+    const dialog = page.getByRole('dialog', { name: 'Disable critical feature' });
+    await dialog.getByLabel('Reason').fill('Synthetic support case');
+    await dialog.getByRole('button', { name: 'Disable feature' }).click();
+    await page.getByTitle('Click to enable the plan-allowed feature').filter({ hasText: 'Homepage SEO' }).waitFor();
+    await feature.click();
+    await page.getByTitle('Click to disable for this shop').filter({ hasText: 'Homepage SEO' }).waitFor();
+    assert.equal((await admin.get('/api/super-admin/shops/' + shopId)).body.data.shop.effectiveFeatures.homepageSeo, true);
+    await page.goto(url + '/shops?status=Suspended');
+    await page.getByText('No shops match these filters.').waitFor();
+    assert.equal(await page.getByLabel('Shop status').inputValue(), 'Suspended');
+    await interruptNextRead('vendor-verifications');
+    await page.goto(url + '/vendor-verifications?expired=true');
+    await page.getByRole('alert').filter({ hasText: 'Vendor verifications could not be loaded' }).waitFor();
+    await button('Try again').click();
+    await page.getByText('No verification records found.').waitFor();
+    assert.equal(await checkbox('Expired').isChecked(), true);
+    assert.deepEqual(errors, []);
+});

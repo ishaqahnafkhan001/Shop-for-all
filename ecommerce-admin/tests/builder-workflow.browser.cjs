@@ -26,7 +26,7 @@ test('F07 F08 F09 F10 F19 editor typing, close control, zoom, offline copy, retr
         assert.ok(reachable);
     }
     await zoom.selectOption('fit');
-    await page.getByRole('button', { name: /^Navbar/ }).click();
+    await page.getByRole('button', { name: /^Header & menu/ }).click();
     const type = async (placeholder, text) => {
         const input = page.getByPlaceholder(placeholder, { exact: true }).first();
         await input.click();
@@ -61,7 +61,7 @@ test('F07 F08 F09 F10 F19 editor typing, close control, zoom, offline copy, retr
     await button(page, 'Add link').click();
     await type('Refund policy', 'Contact');
     await button(page, 'Close settings panel').click();
-    await page.getByRole('button', { name: /^Typography/ }).click();
+    await page.getByRole('button', { name: /^Fonts & text/ }).click();
     let deny = true;
     await page.route(api + '/draft', route => {
         if (!deny || route.request().method() !== 'PUT') return route.fallback();
@@ -91,7 +91,8 @@ test('F07 F08 F09 F10 F19 editor typing, close control, zoom, offline copy, retr
     await button(page, 'Publish').click();
     const modal = page.getByRole('dialog', { name: 'Publish storefront changes?' });
     await modal.waitFor();
-    assert.ok(await button(page, 'Continue editing').evaluate(el => el === document.activeElement));
+    assert.ok(await modal.locator('#publish-store-title').evaluate(el => el === document.activeElement));
+    assert.equal(await modal.evaluate(el => el.scrollTop), 0);
     for (const key of ['Tab', 'Tab', 'Shift+Tab', 'Shift+Tab']) {
         await page.keyboard.press(key);
         assert.ok(await modal.evaluate(el => el.contains(document.activeElement)));

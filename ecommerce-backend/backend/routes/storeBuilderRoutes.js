@@ -19,18 +19,23 @@ const {
     publishStoreBuilderSeo,
     suggestStoreSeo,
     getStoreBuilderReviews,
+    getStoreBuilderCollections,
+    getStoreBuilderCatalog,
+    getSectionProducts,
     getStoreBuilderDraft,
     saveStoreBuilderDraft,
     deleteStoreBuilderDraft,
     getStoreBuilderRevisions,
     getStoreBuilderRevision,
     restoreStoreBuilderRevision,
+    getStoreBuilderAssets,
     deleteStoreBuilderAsset,
     uploadStoreBuilderLogo,
     uploadStoreBuilderImage,
     getPublicStorefrontSettings
 } = require('../controllers/storeBuilderController');
 const { checkVendorCustomDomainDns } = require('../controllers/customDomainController');
+const { suggestStoreDesign } = require('../controllers/storeDesignController');
 
 const storeBuilderWriteLimiter = trafficLimit('storeBuilderWriteLimiter', {
     windowMs: 5 * 60 * 1000,
@@ -59,8 +64,15 @@ const storeBuilderAiLimiter = trafficLimit('storeBuilderAiLimiter', {
     limit: 12,
     standardHeaders: true,
     legacyHeaders: false,
-    message: { success: false, code: 'RATE_LIMITED', error: 'Too many SEO AI requests. Please try again later.' }
+    message: { success: false, code: 'RATE_LIMITED', error: 'Too many Store Builder AI requests. Please try again later.' }
 });
+
+const chapterPages = require('../services/assets/chapterPages');
+const chapterAccess = [protect, authorize('VendorAdmin', 'VendorStaff'), requirePermission('storeBuilder'),
+    requireShopFeature('storeBuilder'), requireShopFeature('advancedStoreDesign')];
+router.post('/admin/chapter-pages', ...chapterAccess, blockBillingSuspendedShop, blockVerificationSuspendedShop,
+    storeBuilderUploadLimiter, chapterPages.upload);
+router.get('/admin/chapter-pages/:id', ...chapterAccess, chapterPages.readPreview);
 
 router.get(
     '/admin',
@@ -137,6 +149,19 @@ router.post(
     blockVerificationSuspendedShop,
     storeBuilderAiLimiter,
     suggestStoreSeo
+);
+
+router.post(
+    '/admin/design/ai-suggest',
+    protect,
+    authorize('VendorAdmin', 'VendorStaff'),
+    requirePermission('storeBuilder'),
+    requireShopFeature('storeBuilder'),
+    requireShopFeature('aiProductCreation'),
+    blockBillingSuspendedShop,
+    blockVerificationSuspendedShop,
+    storeBuilderAiLimiter,
+    suggestStoreDesign
 );
 
 router.patch(
@@ -222,6 +247,44 @@ router.post(
     checkVendorCustomDomainDns
 );
 
+const schedule = require('../controllers/storeBuilderScheduleController');
+const scheduleAccess = [
+    protect,
+    authorize('VendorAdmin', 'VendorStaff'),
+    requirePermission('storeBuilder'),
+    requireShopFeature('storeBuilder')
+];
+router.get('/admin/schedule', ...scheduleAccess, schedule.read);
+router.post('/admin/schedule', ...scheduleAccess, blockVerificationSuspendedShop, storeBuilderWriteLimiter, schedule.create);
+router.delete('/admin/schedule/:id', ...scheduleAccess, blockVerificationSuspendedShop, storeBuilderWriteLimiter, schedule.cancel);
+
+router.get(
+    '/admin/collections',
+    protect,
+    authorize('VendorAdmin', 'VendorStaff'),
+    requirePermission('storeBuilder'),
+    requireShopFeature('storeBuilder'),
+    getStoreBuilderCollections
+);
+
+router.get(
+    '/admin/catalog',
+    protect,
+    authorize('VendorAdmin', 'VendorStaff'),
+    requirePermission('storeBuilder'),
+    requireShopFeature('storeBuilder'),
+    getStoreBuilderCatalog
+);
+
+router.get(
+    '/admin/section-products',
+    protect,
+    authorize('VendorAdmin', 'VendorStaff'),
+    requirePermission('storeBuilder'),
+    requireShopFeature('storeBuilder'),
+    getSectionProducts
+);
+
 router.get(
     '/admin/reviews',
     protect,
@@ -253,6 +316,15 @@ router.post(
     storeBuilderUploadLimiter,
     storeBuilderUpload.single('image'),
     uploadStoreBuilderImage
+);
+
+router.get(
+    '/admin/assets',
+    protect,
+    authorize('VendorAdmin', 'VendorStaff'),
+    requirePermission('storeBuilder'),
+    requireShopFeature('storeBuilder'),
+    getStoreBuilderAssets
 );
 
 router.delete(

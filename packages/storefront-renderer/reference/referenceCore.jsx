@@ -372,12 +372,13 @@ export const containerClass = getContainerClass();
 export const isPreviewMobile = (device) => device === "mobile" || device === "smallMobile";
 export const isPreviewNarrow = (device) => isPreviewMobile(device) || device === "tablet";
 
-export const EditorSelectionFrame = ({ editor, id, label, locked = false, children }) => {
+export const EditorSelectionFrame = ({ editor, id, label, locked = false, slideId, children }) => {
     if (!editor || !id) return children;
 
     const selected = editor.selectedId === id;
-    const handleSelect = () => editor.onSelect?.(id);
+    const handleSelect = () => editor.onSelect?.(id, slideId);
     const handleKeyDown = (event) => {
+        if (event.target !== event.currentTarget) return;
         if (event.key !== "Enter" && event.key !== " ") return;
         event.preventDefault();
         handleSelect();
@@ -390,7 +391,12 @@ export const EditorSelectionFrame = ({ editor, id, label, locked = false, childr
             role="button"
             tabIndex={0}
             aria-label={`Edit ${label || id}`}
-            onClick={handleSelect}
+            onClick={event => {
+                // Catalog filters, dialogs and pagination have their own actions.
+                // Leave the surrounding section available for selecting settings.
+                if (id === 'allProducts' && event.target.closest('button,input,select,option,label,dialog')) return;
+                handleSelect();
+            }}
             onKeyDown={handleKeyDown}
         >
             <div
@@ -408,7 +414,7 @@ export const EditorSelectionFrame = ({ editor, id, label, locked = false, childr
                     {label}{locked ? " · Locked layout" : ""}
                 </span>
             </div>
-            {selected && editor.renderToolbar?.(id, { label, locked })}
+            {selected && editor.renderToolbar?.(id, { label, locked, slideId })}
             {children}
         </div>
     );

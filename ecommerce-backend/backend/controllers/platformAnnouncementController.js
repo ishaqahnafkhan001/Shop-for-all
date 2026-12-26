@@ -2,7 +2,7 @@ const PlatformAnnouncement = require('../models/PlatformAnnouncement');
 const Shop = require('../models/Shop');
 const Subscription = require('../models/Subscription');
 const { resolveSubscriptionAccess } = require('../services/billing/subscriptionAccessResolver');
-const { normalizePlanKey } = require('../config/subscriptionPlans');
+const { normalizePlanKey, PLAN_ORDER, SUBSCRIPTION_STATUS_REGISTRY } = require('../config/subscriptionPlans');
 
 const isSameId = (a, b) => String(a || '') === String(b || '');
 
@@ -66,16 +66,12 @@ const getVendorAnnouncementContext = async (shopId) => {
         }
     }
 
-    if (shop?.plan?.status === 'Trialing') {
-        isTrial = true;
-    } else if (shop?.plan?.name) {
-        activePlanNames.add(shop.plan.name);
-        activePlanKeys.add(normalizePlanKey(shop.plan.activePlanSlug || shop.plan.name));
-    }
-
-    if (shop?.plan?.status === 'Active' && shop.plan.name) {
-        activePlanNames.add(shop.plan.name);
-        activePlanKeys.add(normalizePlanKey(shop.plan.activePlanSlug || shop.plan.name));
+    if (!subscription && shop?.plan) {
+        const { status, activePlanSlug, name } = shop.plan;
+        subscriptionStatus = { Trialing: 'trialing', Active: 'active', PastDue: 'past_due', Cancelled: 'cancelled' }[status] || '';
+        isTrial = subscriptionStatus === 'trialing';
+        if (name) activePlanNames.add(name);
+        if (activePlanSlug || name) activePlanKeys.add(normalizePlanKey(activePlanSlug || name));
     }
 
     return {
@@ -89,35 +85,32 @@ const getVendorAnnouncementContext = async (shopId) => {
 };
 
 const matchesAnnouncementTarget = (announcement, { shopId, context }) => {
-    if (announcement.targetShopId) {
-        return isSameId(announcement.targetShopId, shopId);
-    }
+    const { targetAudience } = announcement;
+    if (targetAudience !== undefined && !['all_vendors', 'all_shops', 'shop', 'plan'].includes(targetAudience)) return false;
+    if (targetAudience === 'shop' && !announcement.targetShopId) return false;
+    if (announcement.targetShopId && !isSameId(announcement.targetShopId, shopId)) return false;
 
-    const targetPlans = Array.isArray(announcement.targetPlans)
-        ? announcement.targetPlans.filter(Boolean)
-        : [];
-    const targetStatuses = Array.isArray(announcement.targetStatuses)
-        ? announcement.targetStatuses.filter(Boolean)
-        : [];
+    const targetPlans = announcement.targetPlans ?? [];
+    const targetStatuses = announcement.subscriptionStatuses ?? announcement.targetStatuses ?? [];
+    if (!Array.isArray(targetPlans) || targetPlans.some(key => !PLAN_ORDER.includes(key))) return false;
+    if (!Array.isArray(targetStatuses) || targetStatuses.some(status => !SUBSCRIPTION_STATUS_REGISTRY.includes(status))) return false;
+    if (announcement.targetPlan != null && typeof announcement.targetPlan !== 'string') return false;
+    const targetPlan = (announcement.targetPlan || '').trim();
+    if (announcement.targetPlan && !targetPlan) return false;
+    if (targetAudience === 'plan' && !announcement.targetPlanId && !targetPlan &&
+        !targetPlans.length && !targetStatuses.length) return false;
     if (announcement.targetPlanId && !context.activePlanIds.has(String(announcement.targetPlanId))) {
         return false;
     }
-    if (targetPlans.length && !targetPlans.some(plan => context.activePlanKeys.has(normalizePlanKey(plan)))) {
+    if (targetPlans.length && !targetPlans.some(plan => context.activePlanKeys.has(plan))) {
         return false;
     }
     if (targetStatuses.length && !targetStatuses.includes(context.subscriptionStatus)) {
         return false;
     }
-    if (announcement.targetPlanId || targetPlans.length || targetStatuses.length) return true;
-
-    const targetPlan = String(announcement.targetPlan || '').trim();
     if (targetPlan) {
         if (targetPlan.toLowerCase() === 'trial') return context.isTrial;
-        return context.activePlanNames.has(targetPlan);
-    }
-
-    if (announcement.targetAudience === 'shop' || announcement.targetAudience === 'plan') {
-        return false;
+        return context.activePlanNames.has(targetPlan) || context.activePlanKeys.has(targetPlan.toLowerCase());
     }
 
     return true;
@@ -126,14 +119,13 @@ const matchesAnnouncementTarget = (announcement, { shopId, context }) => {
 exports.getVendorAnnouncements = async (req, res) => {
     try {
         const now = new Date();
-        const startOfToday = new Date(now);
-        startOfToday.setHours(0, 0, 0, 0);
         const shopId = req.tenantId || req.user?.shopId || req.user?.shop_id;
         const context = await getVendorAnnouncementContext(shopId);
 
-        const candidates = await PlatformAnnouncement.find({
+        const query = {
             isPublished: true,
             archivedAt: null,
+            targetShopId: { $in: [null, context.shop?._id ?? null] },
             $and: [
                 {
                     $or: [
@@ -152,7 +144,7 @@ exports.getVendorAnnouncements = async (req, res) => {
                     $or: [
                         { expiresAt: null },
                         { expiresAt: { $exists: false } },
-                        { expiresAt: { $gte: startOfToday } }
+                        { expiresAt: { $gte: now } }
                     ]
                 },
                 {
@@ -162,15 +154,21 @@ exports.getVendorAnnouncements = async (req, res) => {
                     ]
                 }
             ]
-        })
-            .sort({ severity: -1, publishedAt: -1, createdAt: -1 })
-            .limit(30)
-            .lean();
+        };
+        // Sorting the severity strings directly puts Critical behind both other levels.
+        const candidates = PlatformAnnouncement.aggregate([
+            { $match: query },
+            { $set: { priority: { $indexOfArray: [['Info', 'Warning', 'Critical'], '$severity'] } } },
+            { $sort: { priority: -1, publishedAt: -1, createdAt: -1, _id: -1 } }
+        ]).cursor({ batchSize: 30 });
 
-        const announcements = candidates
-            .filter(announcement => matchesAnnouncementTarget(announcement, { shopId, context }))
-            .slice(0, 5)
-            .map(serializeVendorAnnouncement);
+        // Apply the display limit only after filtering. Newer notices for
+        // other plans must not push this vendor's announcements out of view.
+        const announcements = [];
+        for await (const item of candidates) {
+            if (matchesAnnouncementTarget(item, { shopId, context })) announcements.push(serializeVendorAnnouncement(item));
+            if (announcements.length === 5) break;
+        }
 
         res.status(200).json({
             success: true,

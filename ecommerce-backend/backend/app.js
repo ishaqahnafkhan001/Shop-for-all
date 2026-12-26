@@ -72,13 +72,19 @@ const authLimiter = trafficLimit('authLimiter', {
     }
 });
 
-const publicWriteLimiter = trafficLimit('publicWriteLimiter', {
+const publicWriteOptions = {
     windowMs: 15 * 60 * 1000,
     max: isProduction ? 60 : 600,
     standardHeaders: true,
     legacyHeaders: false,
     message: req => ({ success: false, code: 'RATE_LIMITED', requestId: req.id, error: 'Too many requests. Please try again later.' })
-});
+};
+const publicWrites = trafficLimit('publicWriteLimiter', publicWriteOptions);
+const sectionWrites = trafficLimit('sectionAnalyticsLimiter', publicWriteOptions);
+// Optional impressions must never spend a guest's checkout quota.
+const publicWriteLimiter = (req, res, next) => (
+    req.baseUrl === '/api/analytics' && req.body?.eventType === 'section_activity' ? sectionWrites : publicWrites
+)(req, res, next);
 
 const sanitizeMongoOperators = (value) => {
     if (!value || typeof value !== 'object') return false;

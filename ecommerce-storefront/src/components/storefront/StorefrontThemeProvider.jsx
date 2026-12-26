@@ -32,7 +32,7 @@ export default function StorefrontThemeProvider({ subdomain, settings = null, ch
 
     return (
         <StorefrontThemeContext.Provider value={contextValue}>
-            <div className="sf-presentation" style={style} data-sf-presentation={getStorefrontPresentationVariant(theme) === 'atelier-editorial' ? 'atelier-editorial' : undefined}>{children}</div>
+            <div className="sf-presentation" style={style} data-sf-presentation={getStorefrontPresentationVariant(theme) === 'default' ? undefined : getStorefrontPresentationVariant(theme)}>{children}</div>
         </StorefrontThemeContext.Provider>
     );
 }

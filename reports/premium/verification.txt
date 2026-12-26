@@ -1,0 +1,163 @@
+ScaleUp local test summary
+Baseline 3ee30ca, isolated Windows workspace, Node 22.23.5, local Chrome, private MongoDB 7
+Only summary lines from verification logs are included.
+
+baseline-backend-full
+# tests 1032
+# suites 0
+# pass 1032
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 28101.1434
+
+baseline-admin
+# tests 109
+# suites 0
+# pass 109
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3050.7128
+
+final3-backend
+# tests 1064
+# suites 0
+# pass 1064
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 32707.8
+
+final3-admin
+# tests 109
+# suites 0
+# pass 109
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3628.2857
+
+Final checks, exit codes
+backend result 0
+admin result 0
+lint-admin result 0
+lint-storefront result 0
+build-admin result 0
+build-storefront
+✓ Compiled successfully in 11.0s
+✓ Generating static pages using 7 workers (10/10) in 525ms
+Both bundled font files match the locked fixtures.
+
+premium-storefront.browser.cjs
+# express-market signature 1440
+# express-market COD, shipping and inventory 1440
+# express-market Builder canvas 1440
+# express-market signature 390
+# express-market COD, shipping and inventory 390
+# express-market Builder canvas 390
+# express-market tenant reference rejected
+# express-market customize, save, switch and reload
+ok 1 - premium / express-market
+# nordic-living signature 1440
+# nordic-living COD, shipping and inventory 1440
+# nordic-living Builder canvas 1440
+# nordic-living signature 390
+# nordic-living COD, shipping and inventory 390
+# nordic-living Builder canvas 390
+# nordic-living tenant reference rejected
+# nordic-living customize, save, switch and reload
+ok 2 - premium / nordic-living
+# brutalist-streetwear signature 1440
+# brutalist-streetwear COD, shipping and inventory 1440
+# brutalist-streetwear Builder canvas 1440
+# brutalist-streetwear signature 390
+# brutalist-streetwear COD, shipping and inventory 390
+# brutalist-streetwear Builder canvas 390
+# brutalist-streetwear tenant reference rejected
+# brutalist-streetwear customize, save, switch and reload
+ok 3 - premium / brutalist-streetwear
+# neon-gaming signature 1440
+# neon-gaming COD, shipping and inventory 1440
+# neon-gaming Builder canvas 1440
+# neon-gaming signature 390
+# neon-gaming COD, shipping and inventory 390
+# neon-gaming Builder canvas 390
+# neon-gaming tenant reference rejected
+# neon-gaming customize, save, switch and reload
+ok 4 - premium / neon-gaming
+# single-product signature 1440
+# single-product COD, shipping and inventory 1440
+# single-product Builder canvas 1440
+# single-product signature 390
+# single-product COD, shipping and inventory 390
+# single-product Builder canvas 390
+# single-product tenant reference rejected
+# single-product customize, save, switch and reload
+ok 5 - premium / single-product
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 150308.9929
+
+premium-builder.browser.cjs and premium-resilience.browser.cjs
+# Verified Builder express-market
+# Verified Builder nordic-living
+# Verified Builder brutalist-streetwear
+# Verified Builder neon-gaming
+# Verified Builder single-product
+ok 1 - Store Builder can apply and edit each new theme and publish safely
+# Verified storefront modern-general
+# Verified storefront minimal-general
+# Verified storefront modern-fashion
+# Verified storefront editorial-fashion
+# Verified storefront luxury-jewellery
+# Verified storefront minimal-jewellery
+# Verified storefront soft-beauty
+# Verified storefront modern-electronics
+# Verified storefront fresh-grocery
+# Verified storefront atelier-editorial
+# Verified storefront express-market
+# Verified storefront nordic-living
+# Verified storefront brutalist-streetwear
+# Verified storefront neon-gaming
+# Verified storefront single-product
+# Verified withdrawn product and empty catalog
+# All five advanced layouts rejected for limited plan
+ok 2 - Published legacy regression, tablet preview and missing data at all target widths
+# tests 2
+# suites 0
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 90160.6418
+
+builder-beginner.browser.cjs, builder-shopper.browser.cjs, checkout-coupon.browser.cjs and storefront-pages.browser.cjs
+ok 1 - Beginner direct editor navigation and reload keep the Store Builder locked with no saved changes
+ok 2 - shopper preview uses the draft, follows links, changes variants and completes a local checkout without writes
+ok 3 - FE-02 account checkout restores delivery charges when a coupon is retired after review
+ok 4 - FE-02 guest checkout restores delivery charges when a coupon is retired after review
+ok 5 - R13 guest checkout retains address and coupon through theme publication and confirms one order
+ok 6 - published custom pages render with shared navigation, canonical URLs, sections and live product links
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 54248.4261
+
+Gallery verification
+60 distinct browser captures, widths verified.
+PASS gallery, 60 decoded images and zoom, Escape, compare, device, page and theme controls
