@@ -1,7 +1,3 @@
-const {
-    createSignedNidUrl,
-    migrateLegacyNidDocument
-} = require('../config/cloudinary');
 const { buildVendorVerificationStatus } = require('./verification/vendorVerificationStatusService');
 
 const DOCUMENT_TYPES = Object.freeze({
@@ -23,12 +19,12 @@ const maskNidNumber = (value = '') => {
 
 const getDocument = (verification, type) => verification?.nidDocuments?.[type] || {};
 
-const hasPrivateDocument = (verification, type) => Boolean(getDocument(verification, type)?.publicId);
+const hasPrivateDocument = (verification, type) => Boolean(getDocument(verification, type)?.assetId);
 
-const hasLegacyDocument = (verification, type) => Boolean(verification?.[LEGACY_URL_FIELDS[type]]);
+const hasLegacyDocument = (verification, type) => Boolean(verification?.[LEGACY_URL_FIELDS[type]] || getDocument(verification, type)?.publicId);
 
 const documentSummary = (verification, type) => ({
-    available: hasPrivateDocument(verification, type) || hasLegacyDocument(verification, type),
+    available: hasPrivateDocument(verification, type),
     type,
     requiresMigration: !hasPrivateDocument(verification, type) && hasLegacyDocument(verification, type),
     uploadedAt: getDocument(verification, type)?.uploadedAt || null
@@ -41,8 +37,7 @@ const documentSummaries = (verification) => ({
 
 const serializeVerificationPrivacy = (verification, options = {}) => {
     const {
-        includeFullNid = false,
-        includeLegacyUrls = false
+        includeFullNid = false
     } = options;
     if (!verification) return null;
     const doc = verification?.toObject ? verification.toObject() : { ...(verification || {}) };
@@ -65,56 +60,25 @@ const serializeVerificationPrivacy = (verification, options = {}) => {
     };
 
     delete sanitized.nidDocuments;
-    if (!includeLegacyUrls) {
-        delete sanitized.nidFrontUrl;
-        delete sanitized.nidBackUrl;
-    }
-
+    delete sanitized.nidFrontUrl;
+    delete sanitized.nidBackUrl;
     return sanitized;
 };
 
-const ensurePrivateDocument = async ({ verification, type }) => {
-    if (!DOCUMENT_TYPES[type]) throw new Error('Invalid NID document type');
-
-    if (hasPrivateDocument(verification, type)) {
-        return getDocument(verification, type);
+const issueVerificationAccess = async ({ req, verification, type }) => {
+    if (!Object.hasOwn(DOCUMENT_TYPES, type) || !hasPrivateDocument(verification, type)) {
+        throw new Error('Identity document unavailable');
     }
-
-    const legacyUrl = verification?.[LEGACY_URL_FIELDS[type]];
-    if (!legacyUrl) {
-        throw new Error('NID document is not available');
-    }
-
-    const meta = await migrateLegacyNidDocument({
-        url: legacyUrl,
-        shopId: verification.shop_id,
-        documentType: type
+    return require('./assets/privateAssets').issue({
+        req, shopId: verification.shop_id, resourceId: verification._id, purpose: 'verification',
+        assetId: getDocument(verification, type).assetId
     });
-
-    verification.nidDocuments = {
-        ...(verification.nidDocuments?.toObject ? verification.nidDocuments.toObject() : verification.nidDocuments || {}),
-        [type]: meta
-    };
-    await verification.save();
-
-    return verification.nidDocuments[type];
-};
-
-const getSignedNidDocumentUrl = async ({ verification, type, expiresInSeconds = 300 }) => {
-    const document = await ensurePrivateDocument({ verification, type });
-    const signed = createSignedNidUrl({ document, expiresInSeconds });
-
-    if (!signed?.url) {
-        throw new Error('Unable to create signed NID document URL');
-    }
-
-    return signed;
 };
 
 module.exports = {
     DOCUMENT_TYPES,
     documentSummaries,
-    getSignedNidDocumentUrl,
+    issueVerificationAccess,
     maskNidNumber,
     serializeVerificationPrivacy
 };

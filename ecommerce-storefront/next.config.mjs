@@ -1,5 +1,11 @@
+import { backendApiUrl, platformDomain } from './src/lib/deployment.mjs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+
+if (process.env.NODE_ENV === 'production') {
+  backendApiUrl()
+  platformDomain()
+}
 
 const projectRoot = path.dirname(fileURLToPath(import.meta.url))
 const workspaceRoot = path.resolve(projectRoot, '..')
@@ -10,6 +16,9 @@ const storefrontThemeEntry = './node_modules/@scaleup/storefront-theme/index.mjs
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   poweredByHeader: false,
+  // Preserve the listener's exact origin for internal rewrites. Normalizing
+  // 127.0.0.1 to localhost makes Next proxy to itself and replace Host.
+  skipProxyUrlNormalize: true,
   async headers() {
     return [{
       source: '/:path*',
@@ -29,6 +38,7 @@ const nextConfig = {
   },
   webpack: (config) => {
     config.resolve.alias['lucide-react'] = fromStorefrontNodeModules('lucide-react')
+    config.resolve.alias['@scaleup/storefront-theme/money'] = fromStorefrontNodeModules('@scaleup/storefront-theme/money.cjs')
     config.resolve.alias['@scaleup/storefront-theme'] = fromStorefrontNodeModules('@scaleup/storefront-theme')
     return config
   },

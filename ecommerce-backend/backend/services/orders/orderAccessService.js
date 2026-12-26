@@ -12,23 +12,7 @@ const ORDER_ACCESS_ACTIONS = Object.freeze({
     return: 'return'
 });
 
-const getSigningSecret = () => {
-    const secret = process.env.ORDER_ACCESS_TOKEN_SECRET || process.env.JWT_SECRET;
-    if (!secret && process.env.NODE_ENV === 'production') {
-        throw new Error('ORDER_ACCESS_TOKEN_SECRET is required in production');
-    }
-    return secret || 'development-order-access-secret';
-};
-
-const signPayload = (encodedPayload) => (
-    crypto.createHmac('sha256', getSigningSecret()).update(encodedPayload).digest('base64url')
-);
-
-const safeEqual = (left, right) => {
-    const leftBuffer = Buffer.from(String(left || ''));
-    const rightBuffer = Buffer.from(String(right || ''));
-    return leftBuffer.length === rightBuffer.length && crypto.timingSafeEqual(leftBuffer, rightBuffer);
-};
+const { signProof, verifyProof } = require('../identity/proofMac');
 
 const normalizeAllowedActions = (allowedActions = []) => (
     Array.from(new Set((Array.isArray(allowedActions) ? allowedActions : [allowedActions])
@@ -54,12 +38,14 @@ const createOrderAccessToken = ({
         exp: now + expiresInMs
     };
     const encodedPayload = Buffer.from(JSON.stringify(payload)).toString('base64url');
-    return `${encodedPayload}.${signPayload(encodedPayload)}`;
+    return `${encodedPayload}.${signProof('order-access', encodedPayload)}`;
 };
 
 const verifyOrderAccessToken = (token, { shopId, orderId, requiredAction } = {}) => {
-    const [encodedPayload, signature] = String(token || '').split('.');
-    if (!encodedPayload || !signature || !safeEqual(signature, signPayload(encodedPayload))) {
+    const parts = String(token || '').split('.');
+    if (parts.length !== 2) return { valid: false, reason: 'invalid' };
+    const [encodedPayload, signature] = parts;
+    if (!encodedPayload || !signature || encodedPayload.length > 1024 || !verifyProof('order-access', encodedPayload, signature)) {
         return { valid: false, reason: 'invalid' };
     }
 
@@ -74,7 +60,7 @@ const verifyOrderAccessToken = (token, { shopId, orderId, requiredAction } = {})
         payload?.purpose !== TOKEN_PURPOSE ||
         payload?.shopId !== String(shopId) ||
         payload?.orderId !== String(orderId) ||
-        Number(payload?.exp || 0) < Date.now()
+        !Number.isSafeInteger(payload?.exp) || payload.exp <= Date.now()
     ) {
         return { valid: false, reason: 'expired_or_scope' };
     }
@@ -89,7 +75,9 @@ const verifyOrderAccessToken = (token, { shopId, orderId, requiredAction } = {})
 const getOrderAccessTokenFromRequest = (req) => {
     const authHeader = String(req.headers.authorization || '');
     if (authHeader.toLowerCase().startsWith('bearer ')) return authHeader.slice(7).trim();
-    return String(req.headers['x-order-access-token'] || req.body?.accessToken || req.query?.accessToken || '');
+    // A URL is never an authentication channel, even if a legacy client
+    // includes the token there. The storefront already sends this header.
+    return String(req.headers['x-order-access-token'] || req.body?.accessToken || '');
 };
 
 const exactOrderPhoneMatches = (savedPhone, submittedPhone) => {

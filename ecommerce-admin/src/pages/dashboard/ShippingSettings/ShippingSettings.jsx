@@ -68,7 +68,8 @@ const CourierSettings = () => {
     const [locationError, setLocationError] = useState(false);
     const [pathaoPending, setPathaoPending] = useState(false);
     const [couriers, setCouriers] = useState(emptyCouriers);
-    const [pathaoTab, setPathaoTab] = useState('create');
+    const [pathaoTab, setPathaoTab] = useState('link');
+    const [locationRetry, setLocationRetry] = useState(0);
     const [redxMode, setRedxMode] = useState('existing');
     const [showPathaoSetup, setShowPathaoSetup] = useState(false);
     const [showRedxForm, setShowRedxForm] = useState(false);
@@ -146,13 +147,26 @@ const CourierSettings = () => {
     };
 
     useEffect(() => {
-        queueMicrotask(() => {
-            loadCouriers();
-            API.get('/admin/pathao/cities')
-                .then(({ data }) => { setCities(data.data || []); setLocationError(false); })
-                .catch(() => setLocationError(true));
-        });
+        const timer = window.setTimeout(loadCouriers, 0);
+        return () => window.clearTimeout(timer);
     }, []);
+
+    // Manual rates and existing-account linking do not need the Pathao location service.
+    useEffect(() => {
+        if (!showPathaoSetup || pathaoTab !== 'create' || pathaoPending || cities.length) return;
+        const controller = new AbortController();
+        API.get('/admin/pathao/cities', { signal: controller.signal })
+            .then(({ data }) => {
+                if (controller.signal.aborted) return;
+                if (!Array.isArray(data.data) || !data.data.length) throw Error('No pickup cities');
+                setCities(data.data);
+                setLocationError(false);
+            })
+            .catch(() => {
+                if (!controller.signal.aborted) setLocationError(true);
+            });
+        return () => controller.abort();
+    }, [showPathaoSetup, pathaoTab, pathaoPending, cities.length, locationRetry]);
 
     useEffect(() => {
         if (!createData.city_id) {
@@ -194,6 +208,7 @@ const CourierSettings = () => {
 
     const handleCreatePathao = async (event) => {
         event.preventDefault();
+        if (saving || pathaoPending || locationError || !cities.length) return;
         setSaving(true);
         try {
             const { data } = await API.post('/admin/settings/pathao-store', createData);
@@ -399,7 +414,15 @@ const CourierSettings = () => {
                                     <Info size={16} className="mr-2 inline" /> Use this if you want Scaleup to create a Pathao pickup shop for this store.
                                 </div>
                                 <p className="text-sm text-gray-600">Pathao may take up to an hour to approve a new shop. Use “Check approval” here after Pathao activates it.</p>
-                                {locationError && <p role="alert" className="text-sm text-red-700">Pathao locations could not be loaded. Check the platform Pathao configuration and refresh this page.</p>}
+                                {!pathaoPending && !cities.length && (locationError
+                                    ? <p role="alert" className="text-sm text-red-700">
+                                        Pathao pickup locations are unavailable. You can still use manual delivery rates or link an existing account.{' '}
+                                        <button type="button" className="font-bold underline" onClick={() => {
+                                            setLocationError(false);
+                                            setLocationRetry(value => value + 1);
+                                        }}>Retry locations</button>
+                                    </p>
+                                    : <p role="status">Loading pickup locations…</p>)}
                                 {pathaoPending && <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">Shop creation was accepted. Wait for Pathao approval, then check its status above. Do not create the shop again.</p>}
                                 <div className="grid gap-4 md:grid-cols-2">
                                     <input required name="contact_name" value={createData.contact_name} onChange={e => setCreateData({ ...createData, contact_name: e.target.value })} className={inputClass} placeholder="Contact person name" />
@@ -420,7 +443,7 @@ const CourierSettings = () => {
                                         {areas.map(area => <option key={area.area_id} value={area.area_id}>{area.area_name}</option>)}
                                     </select>
                                 </div>
-                                <button type="submit" disabled={saving || pathaoPending || locationError} className="rounded-xl bg-red-600 px-5 py-2.5 text-sm font-black text-white disabled:opacity-50">Create Pathao Shop</button>
+                                <button type="submit" disabled={saving || pathaoPending || locationError || !cities.length} className="rounded-xl bg-red-600 px-5 py-2.5 text-sm font-black text-white disabled:opacity-50">Create Pathao Shop</button>
                             </form>
                         ) : (
                             <form onSubmit={handleLinkPathao} className="space-y-4 p-5">

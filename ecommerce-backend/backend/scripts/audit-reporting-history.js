@@ -1,28 +1,19 @@
-// Read-only: explicit connection and shop required; no .env loading or backfill.
-// REPORTING_AUDIT_URI='mongodb://...' node scripts/audit-reporting-history.js SHOP_ID
+'use strict';
+
+// Read only. The caller supplies an explicit, independently authorized connection.
 const mongoose = require('mongoose');
-const Order = require('../models/Order');
-const ReturnRequest = require('../models/ReturnRequest');
-const FinancialFact = require('../models/FinancialFact');
+const { manifestPage, rollupManifest } = require('../services/orders/reportReconciliation');
 
 async function main() {
-    const shopId = process.argv[2];
-    if (!process.env.REPORTING_AUDIT_URI || !mongoose.isValidObjectId(shopId)) {
-        throw new Error('Set REPORTING_AUDIT_URI explicitly and pass one shop ObjectId. This audit does not write or infer missing history.');
-    }
-    // Disable Mongoose collection/index creation for a strictly read-only audit.
+    const [shopId, section = 'orders', cursor] = process.argv.slice(2);
+    if (!process.env.REPORTING_AUDIT_URI || !mongoose.isObjectIdOrHexString(shopId))
+        throw Error('Explicit read-only connection and shop required.');
     await mongoose.connect(process.env.REPORTING_AUDIT_URI, { autoCreate: false, autoIndex: false, serverSelectionTimeoutMS: 5000 });
-    const shop_id = new mongoose.Types.ObjectId(shopId);
-    const [missingDeliveryDates, legacyCoupons, missingRefundDates, refundsWithoutAllocation, missingBuyingCosts, legacyDeliveries, unreviewedReceipts, ledgerFacts] = await Promise.all([
-        Order.countDocuments({ shop_id, status: { $in: ['Delivered', 'Returned'] }, deliveryFactId: null, 'shipping.deliveredAt': null }),
-        Order.countDocuments({ shop_id, 'pricing.discount': { $gt: 0 }, items: { $elemMatch: { couponDiscount: { $exists: false } } } }),
-        ReturnRequest.countDocuments({ shop_id, 'refund.status': 'Refunded', 'refund.financialFactId': null, 'refund.refundedAt': null }),
-        ReturnRequest.countDocuments({ shop_id, 'refund.status': 'Refunded', 'refund.amount': { $gt: 0 }, 'items.refundAmount': { $not: { $gt: 0 } } }),
-        Order.countDocuments({ shop_id, deliveryFactId: null, items: { $elemMatch: { buyingPrice: null } } }),
-        Order.countDocuments({ shop_id, deliveryFactId: null, 'shipping.deliveredAt': { $ne: null } }),
-        ReturnRequest.countDocuments({ shop_id, status: 'Received', receivedAt: null, inventoryRestoredAt: null }),
-        FinancialFact.countDocuments({ shop_id }),
-    ]);
-    process.stdout.write(`${JSON.stringify({ shopId, generatedAt: new Date(), readOnly: true, missingDeliveryDates, legacyCoupons, missingRefundDates, refundsWithoutAllocation, missingBuyingCosts, legacyDeliveries, unreviewedReceipts, ledgerFacts }, null, 2)}\n`);
+    const result = section === 'rollups'
+        ? await rollupManifest({ shopId, date: cursor })
+        : await manifestPage({ shopId, section, after: cursor });
+    process.stdout.write(JSON.stringify(result) + '\n');
 }
-main().catch(error => { console.error(error.message); process.exitCode = 1; }).finally(() => mongoose.disconnect());
+if (require.main === module) main()
+    .catch(() => { console.error('Read-only reporting audit failed. Check scope, cursor, date and connection.'); process.exitCode = 1; })
+    .finally(() => mongoose.disconnect());

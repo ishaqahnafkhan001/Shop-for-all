@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 
-process.env.JWT_SECRET = process.env.JWT_SECRET || 'registration-notification-test-secret';
+process.env.SFA_PROOF_KEYS = JSON.stringify({ active: 'test', keys: { test: require('node:crypto').randomBytes(32).toString('hex') } });
 process.env.PLATFORM_ROOT_DOMAIN = 'scaleup.codes';
 process.env.ADMIN_APP_URL = 'https://admin.scaleup.codes';
 
@@ -106,7 +106,7 @@ test('registration creates independent durable jobs before transaction commit', 
         controller.indexOf('exports.registerCustomer')
     );
     const enqueueIndex = registrationBlock.indexOf('await enqueueRegistrationNotifications');
-    const commitIndex = registrationBlock.indexOf('await session.commitTransaction');
+    const commitIndex = registrationBlock.indexOf('await commitRegistration(session)');
 
     assert.ok(enqueueIndex > -1 && enqueueIndex < commitIndex);
     assert.match(service, /registration\.vendor_welcome/);
@@ -121,12 +121,21 @@ test('registration creates independent durable jobs before transaction commit', 
     assert.match(transporter, /process\.env\.EMAIL_PASS \|\| process\.env\.ADMIN_EMAIL_PASS/);
 });
 
-test('registration enqueues independent email and SMS records in the existing transaction', async () => {
+test('registration enqueues independent email and SMS records in the existing transaction', async t => {
     const oldCreate = RegistrationWelcomeDelivery.create;
     const oldJobCreate = Job.create;
     const oldSubscriptionFind = Subscription.findOne;
     const records = [];
     const jobs = [];
+    const session = { test: true };
+    const lookups = [];
+    t.mock.method(Job, 'findOne', scope => ({
+        session: async current => {
+            assert.equal(current, session);
+            lookups.push(scope);
+            return null;
+        }
+    }));
     RegistrationWelcomeDelivery.create = async ([record]) => {
         records.push(record);
         return [{ ...record, _id: `delivery-${record.channel}` }];
@@ -136,7 +145,7 @@ test('registration enqueues independent email and SMS records in the existing tr
     try {
         await enqueueRegistrationNotifications({
             shopId: context.shop._id, accountId: '507f1f77bcf86cd799439099',
-            shop: context.shop, account: context.account, otpChannel: 'email', session: { test: true }
+            shop: context.shop, account: context.account, otpChannel: 'email', session
         });
         assert.equal(records.length, 2);
         assert.deepEqual(records.map(row => row.channel), ['email', 'sms']);
@@ -146,6 +155,9 @@ test('registration enqueues independent email and SMS records in the existing tr
         assert.ok(jobs.some(job => job.name === VENDOR_WELCOME_EMAIL_JOB));
         assert.ok(jobs.some(job => job.name === VENDOR_WELCOME_SMS_JOB));
         assert.equal(new Set(jobs.map(job => job.idempotencyKey)).size, 3);
+        assert.deepEqual(lookups, jobs.map(({ name, idempotencyKey }) => ({
+            shop_id: context.shop._id, queue: 'registration', name, idempotencyKey
+        })));
     } finally {
         RegistrationWelcomeDelivery.create = oldCreate;
         Job.create = oldJobCreate;
@@ -326,6 +338,16 @@ test('restart safely reuses a Resend idempotency key but never replays a stale S
         payload: { accountId: '507f1f77bcf86cd799439099', deliveryId: '507f1f77bcf86cd799439012' } });
     try {
         await processVendorWelcomeDelivery(job(VENDOR_WELCOME_EMAIL_JOB), {
+            sendEmail: async () => { throw new Error('Uncertain email must not replay'); }
+        });
+        assert.equal(finalStatus, 'uncertain');
+        assert.equal(claimCount, 0);
+        await processVendorWelcomeDelivery(job(VENDOR_WELCOME_EMAIL_JOB), {
+            confirmNonAcceptance: async scope => {
+                assert.equal(scope.shopId, context.shop._id);
+                assert.equal(scope.channel, 'email');
+                return true;
+            },
             sendEmail: async request => { submittedKey = request.idempotencyKey; return { id: 'mail-id' }; }
         });
         assert.equal(submittedKey, 'registration/welcome/frozen-key');

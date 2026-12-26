@@ -1,9 +1,13 @@
+const { fairScan } = require('../workers/fairScan');
 const Product = require('../../models/Product');
 const Shop = require('../../models/Shop');
 const { enqueueJob } = require('../jobQueueService');
 const cache = require('../cacheService');
 const logger = require('../logger');
-const { hasFeature } = require('../shops/featureAccessService');
+const { resolveSubscriptionAccess } = require('../billing/subscriptionAccessResolver');
+const { mergePlan } = require('../billing/billingPlanService');
+const { owned } = require('../jobQueueService');
+const { hasFeature, computeFeatureStatuses, getPlanFeatures } = require('../shops/featureAccessService');
 const { assertJobEntitlementStillValid } = require('../workers/jobEntitlementService');
 
 const SCHEDULED_PRODUCT_QUEUE = 'scheduled-products';
@@ -53,10 +57,6 @@ const enqueueScheduledProductPublication = async ({ product, shopId, session = n
     if (!(await hasFeature(resolvedShopId, 'scheduledProductPublishing'))) return null;
 
     const idempotencyKey = `${PUBLISH_PRODUCT_JOB}:${product._id}:${new Date(product.publishAt).toISOString()}`;
-    if (session) {
-        const existing = await require('../../models/Job').findOne({ idempotencyKey }).session(session);
-        if (existing) return existing;
-    }
     return enqueueJob({
         queue: SCHEDULED_PRODUCT_QUEUE,
         name: PUBLISH_PRODUCT_JOB,
@@ -79,67 +79,53 @@ const invalidateProductStorefrontCache = async (shopId) => {
     ]);
 };
 
-const canPublishForShop = async (shopId) => {
-    const shop = await Shop.findById(shopId).select('isActive approvalStatus status suspensionReason').lean();
-    if (!shop) return false;
-    if (shop.isActive === false) return false;
-    if (shop.approvalStatus && shop.approvalStatus !== 'Approved') return false;
-    if (String(shop.status || '').toLowerCase() === 'suspended') return false;
-    return true;
-};
-
 const publishScheduledProduct = async ({ productId, shopId, source = 'worker', job = null }) => {
-    if (!productId || !shopId) {
-        throw new Error('Scheduled product publish requires productId and shopId');
-    }
+    if (!productId || !shopId) throw new Error('Scheduled product publish requires productId and shopId');
+    if (job) await assertJobEntitlementStillValid({ job, feature: 'scheduledProductPublishing' });
+    const product = await Product.db.transaction(async session => {
+        const now = new Date();
+        const scheduled = { _id: productId, shop_id: shopId, isDeleted: false, status: 'Draft',
+            'planArchive.active': { $ne: true }, publicationStatus: 'scheduled', schedulePlanBlockedAt: null,
+            publishAt: { $lte: now } };
+        if (job?.requestedAt) scheduled.publishAt.$eq = job.requestedAt;
+        if (!await Product.exists(scheduled).session(session)) return null;
 
-    if (!(await hasFeature(shopId, 'scheduledProductPublishing'))) {
-        await Product.updateOne(
-            { _id: productId, shop_id: shopId, publicationStatus: 'scheduled' },
-            {
-                $set: {
-                    schedulePlanBlockedAt: new Date(),
-                    schedulePlanBlockedReason: 'Scheduled publishing is not available on the current plan.'
-                }
+        const Subscription = require('../../models/Subscription');
+        const VendorPlan = require('../../models/VendorPlan');
+        const shop = await Shop.findById(shopId).session(session).lean();
+        const subscription = await Subscription.findOne({ shopId }).session(session).lean();
+        if (!shop || !subscription) return null;
+        const access = resolveSubscriptionAccess({ shop, subscription });
+        const plan = access.effectivePlanRef &&
+            await VendorPlan.findOne({ slug: access.effectivePlanRef }).session(session).lean();
+        if (!plan) return null;
+        const features = await getPlanFeatures(shop, subscription, mergePlan(plan));
+        const allowed = computeFeatureStatuses(shop, features, access).scheduledProductPublishing?.enabled;
+
+        // Couple publication to the same current subscription, capability,
+        // shop state and job ownership. A competing transition forces retry.
+        const options = { session, timestamps: false };
+        if (job && !(await require('../../models/Job').updateOne(owned(job), {
+            $currentDate: { updatedAt: true }
+        }, options)).matchedCount) throw new Error('Publication ownership changed.');
+        for (const [Model, id] of [[Subscription, subscription._id], [Shop, shopId], [VendorPlan, plan._id]]) {
+            if (!(await Model.updateOne({ _id: id }, { $inc: { __v: 1 } }, options)).matchedCount) {
+                throw new Error('Publication authority changed.');
             }
-        );
-        logger.info('scheduled_product_noop_plan_blocked', { productId, shopId, source });
-        return null;
-    }
-
-    const shopCanPublish = await canPublishForShop(shopId);
-    if (!shopCanPublish) {
-        logger.info('scheduled_product_noop_shop_blocked', { productId, shopId, source });
-        return null;
-    }
-
-    if (job) {
-        await assertJobEntitlementStillValid({
-            job,
-            feature: 'scheduledProductPublishing'
-        });
-    }
-    const now = new Date();
-    const product = await Product.findOneAndUpdate(
-        {
-            _id: productId,
-            shop_id: shopId,
-            isDeleted: false,
-            publicationStatus: 'scheduled',
-            publishAt: { $lte: now },
-            schedulePlanBlockedAt: null
-        },
-        {
-            $set: {
-                publicationStatus: 'published',
-                status: 'Published',
-                isActive: true,
-                publishedAt: now,
-                publishAt: null
-            }
-        },
-        { new: true }
-    );
+        }
+        if (!allowed || !resolveSubscriptionAccess({ shop, subscription }).isOperational) {
+            await Product.updateOne(scheduled, { $set: { schedulePlanBlockedAt: now,
+                schedulePlanBlockedReason: 'Scheduled publishing is unavailable on the current term.' } }, { session });
+            if (job) await require('../../models/Job').updateOne(owned(job), {
+                $set: { status: 'cancelled', lockedAt: null, lockId: '', cancelledAt: now,
+                    cancellationReason: 'Scheduled publishing is unavailable on the current term.' }
+            }, { session });
+            return null;
+        }
+        return Product.findOneAndUpdate(scheduled, {
+            $set: { publicationStatus: 'published', status: 'Published', isActive: true, publishedAt: now, publishAt: null }
+        }, { session, returnDocument: 'after' });
+    }, { readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' } });
 
     if (!product) {
         logger.info('scheduled_product_noop', {
@@ -174,38 +160,27 @@ const processScheduledProductJob = async (job) => {
     });
 };
 
-const processOverdueScheduledProducts = async ({ limit = 25 } = {}) => {
-    const now = new Date();
-    const overdue = await Product.find({
-        isDeleted: false,
-        publicationStatus: 'scheduled',
-        publishAt: { $lte: now }
-    })
-        .select('_id shop_id publishAt')
-        .sort({ publishAt: 1 })
-        .limit(Math.min(Math.max(Number(limit) || 25, 1), 100))
-        .lean();
-
-    let published = 0;
-    for (const product of overdue) {
-        try {
-            const result = await publishScheduledProduct({
-                productId: product._id,
-                shopId: product.shop_id,
-                source: 'overdue-scan'
-            });
-            if (result) published += 1;
-        } catch (error) {
-            logger.warn('scheduled_product_overdue_publish_failed', {
-                productId: product._id,
-                shopId: product.shop_id,
-                error
-            });
+const processOverdueScheduledProducts = async ({ limit = 25 } = {}) => fairScan({
+    key: 'scheduled-products', Model: Product, select: '_id shop_id publishAt',
+    filter: { isDeleted: false, publicationStatus: 'scheduled', publishAt: { $lte: new Date() },
+        status: 'Draft', schedulePlanBlockedAt: null, 'planArchive.active': { $ne: true } },
+    limit: Math.min(Math.max(Number(limit) || 25, 1), 100),
+    async visit(rows) {
+        let published = 0, failed = 0;
+        for (const product of rows) {
+            try {
+                const result = await publishScheduledProduct({
+                    productId: product._id, shopId: product.shop_id, source: 'overdue-scan'
+                });
+                if (result) published++;
+            } catch {
+                failed++;
+                logger.warn('scheduled_product_overdue_publish_failed', { productId: product._id, shopId: product.shop_id });
+            }
         }
+        return { published, failed };
     }
-
-    return { scanned: overdue.length, published };
-};
+});
 
 module.exports = {
     SCHEDULED_PRODUCT_QUEUE,

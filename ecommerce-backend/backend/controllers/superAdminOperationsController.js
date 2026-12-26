@@ -59,7 +59,7 @@ const SHOP_SORTS = Object.freeze({
 const VALID_JOB_STATUSES = new Set(['queued', 'running', 'completed', 'failed', 'dead', 'cancelled']);
 const VALID_RECONCILIATION_STATUSES = new Set(['pending', 'running', 'completed', 'failed', 'cancelled']);
 
-const getReason = (body = {}) => String(body.reason || '').trim().slice(0, 500);
+const getReason = (body = {}) => typeof body.reason === 'string' ? body.reason.trim().slice(0, 500) : '';
 const isObjectId = (value) => mongoose.Types.ObjectId.isValid(String(value || ''));
 
 const sendError = (res, error, fallback) => res.status(error.statusCode || 500).json({
@@ -88,7 +88,7 @@ exports.getJobs = async (req, res) => {
 
         const [jobs, total, queues] = await Promise.all([
             Job.find(filter)
-                .select('+payload')
+                .select('+payload +handoffAt +inputFingerprint')
                 .populate('shop_id', 'shopName subdomain')
                 .sort(getAllowlistedSort({ query: req.query, map: JOB_SORTS }))
                 .skip(skip)
@@ -112,23 +112,34 @@ exports.getJobs = async (req, res) => {
     }
 };
 
+function jobRevision(body) {
+    const { expectedVersion, expectedUpdatedAt } = body;
+    if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 0 || typeof expectedUpdatedAt !== 'string' ||
+        !Number.isFinite(+new Date(expectedUpdatedAt))) {
+        throw Object.assign(new Error('Refresh the job before intervening.'), { statusCode: 409 });
+    }
+    return { __v: expectedVersion, updatedAt: new Date(expectedUpdatedAt) };
+}
+
 exports.retryJob = async (req, res) => {
     const reason = getReason(req.body);
     if (!reason) return res.status(400).json({ success: false, error: 'Reason is required.' });
     try {
-        const expectedVersion = Number(req.body.expectedVersion);
+        const current = jobRevision(req.body);
         const job = await runCriticalGovernanceAction({
             mutate: async (session) => {
                 const filter = {
                     _id: req.params.id,
+                    queue: { $ne: 'courier' }, handoffAt: null, inputFingerprint: { $type: 'string', $ne: '' },
                     status: { $in: ['failed', 'dead', 'cancelled'] }
                 };
-                if (Number.isFinite(expectedVersion)) filter.__v = expectedVersion;
+                Object.assign(filter, current);
                 const updated = await Job.findOneAndUpdate(
                     filter,
                     {
                         $set: {
                             status: 'queued',
+                            attempts: 0,
                             runAt: new Date(),
                             lockedAt: null,
                             lockId: '',
@@ -138,7 +149,7 @@ exports.retryJob = async (req, res) => {
                         },
                         $inc: { __v: 1 }
                     },
-                    { new: true, session }
+                    { returnDocument: 'after', session }
                 );
                 if (!updated) {
                     const conflict = new Error('Job changed or is not retryable. Reload and try again.');
@@ -169,14 +180,15 @@ exports.cancelJob = async (req, res) => {
     const reason = getReason(req.body);
     if (!reason) return res.status(400).json({ success: false, error: 'Reason is required.' });
     try {
-        const expectedVersion = Number(req.body.expectedVersion);
+        const current = jobRevision(req.body);
         const job = await runCriticalGovernanceAction({
             mutate: async (session) => {
                 const filter = {
                     _id: req.params.id,
+                    queue: { $ne: 'courier' }, handoffAt: null, inputFingerprint: { $type: 'string', $ne: '' },
                     status: { $in: ['queued', 'failed'] }
                 };
-                if (Number.isFinite(expectedVersion)) filter.__v = expectedVersion;
+                Object.assign(filter, current);
                 const updated = await Job.findOneAndUpdate(
                     filter,
                     {
@@ -190,7 +202,7 @@ exports.cancelJob = async (req, res) => {
                         },
                         $inc: { __v: 1 }
                     },
-                    { new: true, session }
+                    { returnDocument: 'after', session }
                 );
                 if (!updated) {
                     const conflict = new Error('Job changed or cannot be cancelled safely. Reload and try again.');
@@ -230,7 +242,8 @@ exports.releaseJobLock = async (req, res) => {
             mutate: async (session) => {
                 const updated = await Job.findOneAndUpdate(
                     {
-                        _id: req.params.id,
+                        _id: req.params.id, ...jobRevision(req.body),
+                        queue: { $ne: 'courier' }, handoffAt: null, inputFingerprint: { $type: 'string', $ne: '' },
                         status: 'running',
                         lockedAt: { $lte: staleBefore }
                     },
@@ -244,7 +257,7 @@ exports.releaseJobLock = async (req, res) => {
                         },
                         $inc: { __v: 1 }
                     },
-                    { new: true, session }
+                    { returnDocument: 'after', session }
                 );
                 if (!updated) {
                     const conflict = new Error('Only stale running jobs can have their lock released.');
@@ -274,15 +287,17 @@ exports.releaseJobLock = async (req, res) => {
 exports.getReconciliations = async (req, res) => {
     try {
         const { page, limit, skip } = getPagination(req.query);
-        const filter = { 'reconciliation.status': { $ne: 'idle' } };
+        const work = req.query.scope === 'work';
+        const section = work ? 'planWork' : 'reconciliation';
+        const filter = { [section + '.status']: { $in: ['pending','running','completed','failed','cancelled'] } };
         if (req.query.status && req.query.status !== 'all') {
             if (!VALID_RECONCILIATION_STATUSES.has(req.query.status)) {
                 return res.status(400).json({ success: false, error: 'Invalid reconciliation status.' });
             }
-            filter['reconciliation.status'] = req.query.status;
+            filter[section + '.status'] = req.query.status;
         }
         if (req.query.type && req.query.type !== 'all') {
-            filter['reconciliation.reconciliationType'] = String(req.query.type).slice(0, 40);
+            filter[section + '.reconciliationType'] = String(req.query.type).slice(0, 40);
         }
         if (req.query.shopId && isObjectId(req.query.shopId)) filter.shopId = req.query.shopId;
         const search = getSafeSearchRegex(req.query.search);
@@ -291,12 +306,12 @@ exports.getReconciliations = async (req, res) => {
                 $or: [{ shopName: search }, { subdomain: search }]
             }).select('_id').limit(100).lean();
             filter.$or = [
-                { 'reconciliation.operationId': search },
-                { 'reconciliation.targetPlanName': search },
+                { [section + '.operationId']: search },
+                { [section + (work ? '.targetPlanSlug' : '.targetPlanName')]: search },
                 { shopId: { $in: shopIds.map(shop => shop._id) } }
             ];
         }
-        addDateRange(filter, req.query, 'reconciliation.scheduledAt');
+        addDateRange(filter, req.query, section + (work ? '.createdAt' : '.scheduledAt'));
 
         const [items, total] = await Promise.all([
             Subscription.find(filter)
@@ -309,7 +324,10 @@ exports.getReconciliations = async (req, res) => {
         ]);
         res.json({
             success: true,
-            data: items.map(serializeReconciliationSummary),
+            data: items.map(item => serializeReconciliationSummary(work ? { ...item, reconciliation: {
+                ...item.planWork, maxAttempts:6, scheduledAt:item.planWork.createdAt,
+                summary:{ ...item.planWork.summary, stage:item.planWork.stage, processed:item.planWork.processed }
+            } } : item)),
             pagination: buildPagination({ page, limit, total }),
             registry: { statuses: [...VALID_RECONCILIATION_STATUSES] }
         });
@@ -322,40 +340,30 @@ exports.retryReconciliation = async (req, res) => {
     const reason = getReason(req.body);
     if (!reason) return res.status(400).json({ success: false, error: 'Reason is required.' });
     try {
-        const expectedVersion = Number(req.body.expectedVersion);
+        const expectedVersion = req.body.expectedVersion;
+        const work = req.body.scope === 'work';
+        const section = work ? 'planWork' : 'reconciliation';
+        const operationId = req.body.operationId;
+        if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 0 ||
+            typeof operationId !== 'string' || !operationId || operationId.length > 160) {
+            return res.status(400).json({ success:false, error:'Select a current failed operation.' });
+        }
         const subscription = await runCriticalGovernanceAction({
             mutate: async (session) => {
-                const filter = {
-                    _id: req.params.id,
-                    'reconciliation.status': { $in: ['failed', 'cancelled'] }
-                };
-                if (Number.isFinite(expectedVersion)) filter.__v = expectedVersion;
-                const updated = await Subscription.findOneAndUpdate(
-                    filter,
-                    {
-                        $set: {
-                            'reconciliation.status': 'pending',
-                            'reconciliation.nextRetryAt': new Date(),
-                            'reconciliation.lastError': '',
-                            'reconciliation.cancelledAt': null,
-                            'reconciliation.reason': reason
-                        },
-                        $inc: { __v: 1 }
-                    },
-                    { new: true, session }
-                );
+                const filter = { _id:req.params.id, __v:expectedVersion,
+                    [section + '.status']:'failed', [section + '.operationId']:operationId,
+                    ...(!work && { 'reconciliation.reconciliationType':'downgrade',
+                        pendingPlanEffectiveAt:{ $type:'date' } }) };
+                const updated = await Subscription.findOneAndUpdate(filter, {
+                    $set:{ [section + '.status']:'pending', [section + '.attempts']:0,
+                        [section + '.nextRetryAt']:new Date(), [section + '.lastError']:'' },
+                    $inc:{ __v:1 }
+                }, { returnDocument:'after', session });
                 if (!updated) {
                     const conflict = new Error('Reconciliation changed or is not retryable. Reload and try again.');
                     conflict.statusCode = 409;
                     conflict.code = 'RECONCILIATION_RETRY_CONFLICT';
                     throw conflict;
-                }
-                if (
-                    Number(updated.reconciliation.attempts) >=
-                    Number(updated.reconciliation.maxAttempts || 6)
-                ) {
-                    updated.reconciliation.attempts = 0;
-                    await updated.save({ session });
                 }
                 return updated;
             },
@@ -367,10 +375,10 @@ exports.retryReconciliation = async (req, res) => {
                 shop_id: updated.shopId,
                 message: 'Subscription reconciliation queued for retry',
                 reason,
-                metadata: { status: updated.reconciliation.status }
+                metadata: { status: updated[section].status, section, operationId }
             })
         });
-        res.json({ success: true, data: serializeReconciliationSummary(subscription) });
+        res.json({ success: true, data: serializeReconciliationSummary(work ? { ...subscription.toObject(), reconciliation: subscription.planWork } : subscription) });
     } catch (error) {
         sendError(res, error, 'Failed to retry reconciliation.');
     }
@@ -387,7 +395,7 @@ exports.getLifecycleMonitor = async (req, res) => {
                 status: { $in: ['active', 'grace'] },
                 currentPeriodEnd: { $lte: soon }
             }),
-            Subscription.countDocuments({ 'reconciliation.status': 'failed' }),
+            Subscription.countDocuments({ $or:[{ 'reconciliation.status':'failed' },{ 'planWork.status':'failed' }] }),
             WorkerLease.find().sort({ key: 1 }).lean()
         ]);
         res.json({
@@ -479,7 +487,7 @@ exports.getOperationalAlerts = async (req, res) => {
         ] = await Promise.all([
             Job.countDocuments({ status: 'failed' }),
             Job.countDocuments({ status: 'dead' }),
-            Subscription.countDocuments({ 'reconciliation.status': 'failed' }),
+            Subscription.countDocuments({ $or:[{ 'reconciliation.status':'failed' },{ 'planWork.status':'failed' }] }),
             PlatformAuditOutbox.countDocuments({ status: { $in: ['pending', 'failed'] } }),
             PaymentTransaction.countDocuments({ status: 'pending' }),
             VendorVerification.countDocuments({ status: 'pending' }),
@@ -576,7 +584,7 @@ exports.revokePlatformSessions = async (req, res) => {
                 const updated = await User.findOneAndUpdate(
                     { _id: req.params.id, role: { $in: PLATFORM_ROLES } },
                     { $inc: { sessionVersion: 1 } },
-                    { new: true, session }
+                    { returnDocument: 'after', session }
                 ).select('fullName email role status sessionVersion');
                 if (!updated) {
                     const notFound = new Error('Platform user not found.');
@@ -614,30 +622,25 @@ exports.revokePlatformSessions = async (req, res) => {
 exports.getPlatformReports = async (req, res) => {
     try {
         const now = new Date();
-        const days = Math.min(365, Math.max(1, Number(req.query.days) || 30));
-        const from = new Date(now.getTime() - days * 24 * 60 * 60 * 1000);
+        const days = Number(req.query.days ?? 30);
+        if (!Number.isInteger(days) || days < 1 || days > 365)
+            return res.status(400).json({ success: false, error: 'Choose a period of 1 to 365 days.' });
+        const { dayKey } = require('../services/orders/reportingMetrics');
+        const from = new Date(+new Date(dayKey(now) + 'T00:00:00+06:00') - (days - 1) * 86400000);
         const [
             shopsCreated,
-            orders,
-            orderRevenue,
+            bookings,
             approvedPayments,
             invoices,
             subscriptionsByPlan,
             subscriptionsByStatus
         ] = await Promise.all([
             Shop.countDocuments({ createdAt: { $gte: from, $lt: now } }),
-            Order.countDocuments({ createdAt: { $gte: from, $lt: now } }),
-            Order.aggregate([
-                { $match: { createdAt: { $gte: from, $lt: now } } },
-                { $group: { _id: null, amount: { $sum: '$pricing.total' } } }
-            ]),
-            PaymentTransaction.aggregate([
-                { $match: { status: { $in: ['approved', 'verified'] }, verifiedAt: { $gte: from, $lt: now } } },
-                { $group: { _id: null, amount: { $sum: '$amount' }, count: { $sum: 1 } } }
-            ]),
+            require('../services/orders/salesReportService').platformBookings(from, now),
+            require('../services/billing/subscriptionReceipts').monthlyReport(from, now),
             Invoice.aggregate([
                 { $match: { createdAt: { $gte: from, $lt: now } } },
-                { $group: { _id: '$status', count: { $sum: 1 }, amount: { $sum: '$amount' } } }
+                { $group: { _id: '$status', count: { $sum: 1 } } }
             ]),
             Subscription.aggregate([{ $group: { _id: '$activePlanSlug', count: { $sum: 1 } } }]),
             Subscription.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }])
@@ -645,17 +648,18 @@ exports.getPlatformReports = async (req, res) => {
         res.json({
             success: true,
             data: {
-                reportingWindow: { from, to: now, days },
+                reportingWindow: { from, to: now, days, timezone: 'Asia/Dhaka' },
                 shopsCreated,
-                orders,
-                orderRevenue: Number(orderRevenue[0]?.amount) || 0,
+                orders: bookings.orders,
+                bookedOrderValue: bookings.amount,
+                bookingIncomplete: bookings.bookingIncomplete,
                 approvedPayments: {
-                    count: Number(approvedPayments[0]?.count) || 0,
-                    amount: Number(approvedPayments[0]?.amount) || 0
+                    count: approvedPayments.paidInvoiceCount,
+                    amount: approvedPayments.netCollected,
+                    incomplete: approvedPayments.incomplete
                 },
                 invoices: Object.fromEntries(invoices.map(row => [row._id || 'unknown', {
-                    count: row.count,
-                    amount: row.amount
+                    count: row.count
                 }])),
                 subscriptionsByPlan: Object.fromEntries(
                     subscriptionsByPlan.map(row => [row._id || 'unknown', row.count])
@@ -679,7 +683,7 @@ exports.getPlatformSettings = async (_req, res) => {
             environment: process.env.NODE_ENV || 'development',
             security: {
                 csrfConfigured: configured('CSRF_SECRET'),
-                orderAccessConfigured: configured('ORDER_ACCESS_TOKEN_SECRET'),
+                orderAccessConfigured: configured('SFA_PROOF_KEYS'),
                 storefrontProxyConfigured: configured('STOREFRONT_PROXY_SECRET'),
                 recentAuthenticationMinutes: Math.round(
                     (Number(process.env.PLATFORM_RECENT_AUTH_MAX_AGE_MS) || 15 * 60 * 1000) / 60000

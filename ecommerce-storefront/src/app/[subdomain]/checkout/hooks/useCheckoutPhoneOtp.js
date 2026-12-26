@@ -78,7 +78,7 @@ export function useCheckoutPhoneOtp({ subdomain, resetKey, phone = "" }) {
             setCode({key, value: ""});
             const message = data.message || "Verification code sent";
             setFeedback({key, error: "", message});
-            toast.success(message);
+            toast.success(message, { style: { pointerEvents: "none" } });
             return data;
         } catch (error) {
             if (!current(key)) return null;
@@ -87,7 +87,7 @@ export function useCheckoutPhoneOtp({ subdomain, resetKey, phone = "" }) {
             setNow(Date.now());
             const message = error.response?.data?.error || "Could not send phone verification code. Please try again.";
             setFeedback({key, error: message, message: ""});
-            toast.error(message);
+            toast.error(message, { style: { pointerEvents: "none" } });
             return null;
         } finally {
             operation.current = null;
@@ -100,7 +100,7 @@ export function useCheckoutPhoneOtp({ subdomain, resetKey, phone = "" }) {
         if (!/^\d{6}$/.test(otp) || !codeSent || expiresAt <= Date.now()) {
             const error = expired ? "Verification code expired. Request a new code." : "Enter the 6-digit verification code";
             setFeedback({key: bindingKey, error, message: ""});
-            toast.error(error);
+            toast.error(error, { style: { pointerEvents: "none" } });
             return null;
         }
         const key = bindingKey;
@@ -113,18 +113,18 @@ export function useCheckoutPhoneOtp({ subdomain, resetKey, phone = "" }) {
             });
             if (!current(key)) return null;
             if (!data.phoneVerificationToken || timestamp(data.expiresAt) <= Date.now()) throw new Error("Missing verification proof");
-            setProof({key, token: data.phoneVerificationToken, expiresAt: timestamp(data.expiresAt)});
+            setProof({key, token: data.phoneVerificationToken, idempotencyKey: data.idempotencyKey, expiresAt: timestamp(data.expiresAt)});
             setNow(Date.now());
             const message = data.message || "Phone verified";
             setFeedback({key, error: "", message});
-            toast.success(message);
+            toast.success(message, { style: { pointerEvents: "none" } });
             return data;
         } catch (error) {
             if (!current(key)) return null;
             setProof({key: "", token: "", expiresAt: 0});
             const message = error.response?.data?.error || "Invalid or expired verification code";
             setFeedback({key, error: message, message: ""});
-            toast.error(message);
+            toast.error(message, { style: { pointerEvents: "none" } });
             return null;
         } finally {
             operation.current = null;
@@ -136,6 +136,7 @@ export function useCheckoutPhoneOtp({ subdomain, resetKey, phone = "" }) {
         otp: code.key === bindingKey ? code.value : "",
         setOtp: updateOtp,
         maskedPhone: delivery.key === bindingKey ? delivery.maskedPhone : "",
+        idempotencyKey: verified ? proof.idempotencyKey : "",
         phoneVerificationToken: verified ? proof.token : "",
         verified, sending, verifying, sendOtp, verifyOtp, codeSent, expired, cooldownSeconds,
         error: feedback.key === bindingKey ? feedback.error : "",

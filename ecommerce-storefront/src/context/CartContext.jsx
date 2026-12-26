@@ -1,7 +1,7 @@
 "use client";
 import React, { createContext, useContext, useState, useEffect, useMemo } from 'react';
 import { toast } from 'react-hot-toast';
-import { getCartItemPrice } from '@scaleup/storefront-renderer/product-data';
+import { getCartSubtotal } from '@scaleup/storefront-renderer/product-data';
 
 const CartContext = createContext();
 
@@ -20,10 +20,15 @@ export const CartProvider = ({ children, subdomain }) => {
     // Load cart from LocalStorage on first render
     useEffect(() => {
         let cancelled = false;
-        const savedCart = localStorage.getItem(storageKey);
+        let savedCart;
+        try {
+            savedCart = localStorage.getItem(storageKey);
+        } catch {
+            // Keep this cart in memory. Never overwrite storage we couldn't read.
+        }
         queueMicrotask(() => {
             if (cancelled) return;
-            setLoadedKey(storageKey);
+            setLoadedKey(savedCart === undefined ? "" : storageKey);
             let items = [];
             if (savedCart) {
                 try {
@@ -43,7 +48,11 @@ export const CartProvider = ({ children, subdomain }) => {
     // Save cart to LocalStorage whenever it changes
     useEffect(() => {
         if (loadedKey === storageKey && cartState.key === storageKey) {
-            localStorage.setItem(storageKey, JSON.stringify(cartItems));
+            try {
+                localStorage.setItem(storageKey, JSON.stringify(cartItems));
+            } catch {
+                // A quota or permission change must not interrupt checkout.
+            }
         }
     }, [cartItems, loadedKey, storageKey, cartState.key]);
 
@@ -100,10 +109,7 @@ export const CartProvider = ({ children, subdomain }) => {
     const cartCount = cartItems.reduce((total, item) => total + item.quantity, 0);
 
     // Preserve a valid zero in the selected price snapshot.
-    const cartTotal = cartItems.reduce((total, item) => {
-        const activePrice = getCartItemPrice(item);
-        return total + (activePrice * item.quantity);
-    }, 0);
+    const cartTotal = getCartSubtotal(cartItems);
 
     return (
         <CartContext.Provider

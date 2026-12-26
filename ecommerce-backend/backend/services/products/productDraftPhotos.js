@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { retainedProductMedia } = require('./productMediaRetention');
 const Photo = require('../../models/ProductDraftPhoto');
 const { cloudinary, uploadDraftProductImage } = require('../../config/cloudinary');
 
@@ -41,8 +42,10 @@ async function stageDraftPhoto(req, res) {
     try {
         const result = await uploadDraftProductImage(req.file, { folder, public_id: String(photo._id) }, () => photo.save());
         photo.publicId = result.public_id || photo.publicId;
+        if (!require('../assets/publicMedia').classifyPublicMedia(result.secure_url)) {
+            throw new Error('The photo provider did not confirm a public image URL.');
+        }
         photo.url = result.secure_url;
-        if (!photo.url) throw new Error('The photo provider did not confirm an image URL.');
         photo.state = 'ready';
         await photo.save();
         res.status(201).json({ data: describe(photo) });
@@ -79,8 +82,9 @@ async function cleanupDraftPhotos(limit = 50) {
         const photo = await Photo.findOneAndUpdate({ _id, ...expired }, { state: 'cleaning' }, { returnDocument: 'after' });
         if (!photo) continue;
         try {
+            if (await retainedProductMedia(photo.publicId, photo.url)) continue;
             const result = await cloudinary.uploader.destroy(photo.publicId, { resource_type: 'image' });
-            if (['ok', 'not found'].includes(result?.result)) await Photo.deleteOne({ _id, state: 'cleaning' });
+            if (['ok', 'not found'].includes(result?.result)) await Photo.deleteOne({ _id, shop_id: photo.shop_id, actor: photo.actor, state: 'cleaning' });
         } catch { /* Leave the photo for the next cleanup pass. */ }
     }
 }

@@ -16,6 +16,8 @@ const normalizeBootstrapData = (bootstrapData = {}) => {
         categories: bootstrapData.categories?.filter(Boolean) || [],
         categoryDetails: bootstrapData.categoryDetails?.filter(category => category?.name) || [],
         banners: bootstrapData.banners || [],
+        nextBannerAt: bootstrapData.nextBannerAt || null,
+        nextSaleAt: bootstrapData.nextSaleAt || null,
         activeSalePopups: bootstrapData.activeSalePopups || [],
         sectionProducts,
         sectionReviews: bootstrapData.sectionReviews || {},
@@ -68,9 +70,35 @@ export const useShopData = (subdomain, filters, initialData = null) => {
     const [refreshKey, setRefreshKey] = useState(0);
 
     const refreshBootstrap = useCallback(() => {
+        if (forceBootstrapRef.current) return;
         forceBootstrapRef.current = true;
         setRefreshKey(key => key + 1);
     }, []);
+
+    // Standard campaigns have no countdown component. Refresh even when a
+    // browser stays open across their start or end. Use the server clock.
+    useEffect(() => {
+        const serverTime = Date.parse(data.serverNow);
+        const boundary = Math.min(...[data.nextBannerAt, data.nextSaleAt].map(Date.parse).filter(Number.isFinite));
+        if (!Number.isFinite(boundary) || !Number.isFinite(serverTime)) return;
+        const offset = serverTime - Date.now();
+        let timer;
+        const schedule = () => {
+            const now = Date.now() + offset;
+            if (now < boundary) {
+                timer = window.setTimeout(schedule, Math.min(boundary - now, 2_147_483_647));
+                return;
+            }
+            // A slow response must not keep an expired offer on screen.
+            setData(previous => ({
+                ...previous,
+                banners: previous.banners.filter(banner => !banner.endsAt || Date.parse(banner.endsAt) > now)
+            }));
+            refreshBootstrap();
+        };
+        timer = window.setTimeout(schedule, 0);
+        return () => window.clearTimeout(timer);
+    }, [data.nextBannerAt, data.nextSaleAt, data.serverNow, refreshBootstrap]);
 
     // Use a stringified key to prevent unnecessary fetches if filters haven't actually changed
     useEffect(() => {
@@ -129,11 +157,13 @@ export const useShopData = (subdomain, filters, initialData = null) => {
 
                 if (!isMounted) return;
                 hasBootstrappedRef.current = true;
+                forceBootstrapRef.current = false;
 
                 const bootstrapData = bootstrapRes.data?.data || {};
                 setData(normalizeBootstrapData(bootstrapData));
             } catch (err) {
                 console.error("Storefront Bootstrap Fetch Error:", err);
+                if (isMounted) forceBootstrapRef.current = false;
                 const errorMessage = err.response?.data?.error || "Store not found";
                 if (isMounted) setData(prev => ({ ...prev, loading: false, error: errorMessage }));
             }
@@ -143,7 +173,6 @@ export const useShopData = (subdomain, filters, initialData = null) => {
             if (skippedInitialFetchRef.current) {
                 skippedInitialFetchRef.current = false;
             } else if (forceBootstrapRef.current) {
-                forceBootstrapRef.current = false;
                 fetchBootstrap();
             } else if (hasBootstrappedRef.current) fetchProductsOnly();
             else fetchBootstrap();

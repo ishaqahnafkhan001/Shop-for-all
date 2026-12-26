@@ -1,13 +1,27 @@
+const { visibleMedia } = require('./assets/publicMedia');
+const { sellableStock } = require('./inventoryQuantity');
 const activeVariants = { $filter: {
     input: { $ifNull: ['$variants', []] },
     as: 'variant',
     cond: { $and: [
         { $ne: [{ $ifNull: ['$$variant.isActive', true] }, false] },
-        { $ne: [{ $ifNull: ['$$variant.status', 'active'] }, 'archived'] }
+        { $eq: [{ $ifNull: ['$$variant.status', 'active'] }, 'active'] }
     ] }
 } };
 const stockByVariant = { $map: {
-    input: activeVariants, as: 'variant', in: { $ifNull: ['$$variant.stock', 0] }
+    // Match inventoryQuantity.sellableStock. Unknown legacy balances are held.
+    input: activeVariants, as: 'variant', in: { $let: {
+        vars: { stock: '$$variant.stock', reserved: '$$variant.inventory.reservedStock' },
+        in: { $cond: [
+            { $and: [{ $isNumber: '$$stock' }, { $isNumber: '$$reserved' }] },
+            { $cond: [{ $and: [
+                { $lte: ['$$stock', Number.MAX_SAFE_INTEGER] }, { $gte: ['$$reserved', 0] },
+                { $gte: ['$$stock', '$$reserved'] }, { $eq: ['$$stock', { $trunc: '$$stock' }] },
+                { $eq: ['$$reserved', { $trunc: '$$reserved' }] }
+            ] }, { $subtract: ['$$stock', '$$reserved'] }, 0] },
+            0
+        ] }
+    } }
 } };
 
 const PUBLIC_PRODUCT_CARD_PROJECT = {
@@ -17,7 +31,14 @@ const PUBLIC_PRODUCT_CARD_PROJECT = {
     collections: 1,
     imageAltText: 1,
     coverMediaId: 1,
-    images: { $slice: ['$images', 1] },
+    // Filter by entitlement before choosing the thumbnail.
+    images: { $slice: [{ $filter: {
+        input: { $ifNull: ['$images', []] }, as: 'source',
+        cond: { $or: [
+            { $ne: ['$entitlementMedia.restricted', true] },
+            { $in: ['$$source', { $ifNull: ['$entitlementMedia.visibleSources', []] }] }
+        ] }
+    } }, 1] },
     entitlementMedia: 1,
     createdAt: 1,
     updatedAt: 1,
@@ -33,6 +54,14 @@ const PUBLIC_PRODUCT_CARD_PROJECT = {
     scheduledSale: 1,
     averageRating: 1,
     numReviews: 1,
+    // Internal projection used to price the first available option on cards.
+    // Never expose balances, supplier costs, or a partial selectable variant list.
+    _cardVariants: { $map: {
+        input: activeVariants, as: 'variant', in: {
+            pricing: { price: '$$variant.pricing.price' }, priceOverride: '$$variant.priceOverride',
+            available: { $gt: [stockByVariant.$map.in, 0] }
+        }
+    } },
     totalStock: { $sum: stockByVariant },
     variantCount: { $size: activeVariants },
     uniformVariantStock: { $let: {
@@ -63,6 +92,7 @@ const sanitizePublicVariantPricing = (pricing = {}) => {
 
 const sanitizePublicVariant = (variant = {}) => {
     const clean = toPlainObject(variant) || {};
+    clean.stock = sellableStock(variant);
     delete clean.inventory;
     delete clean.tax;
 
@@ -114,36 +144,24 @@ const sanitizePublicProduct = (product) => {
     if (!clean) return clean;
 
     clean.pricing = sanitizePublicPricing(clean.pricing || {});
-    const mediaRestriction = clean.entitlementMedia;
-    if (mediaRestriction?.restricted) {
-        const visibleSources = new Set(
-            (mediaRestriction.visibleSources || [])
-                .map(value => String(value || '').trim())
-                .filter(Boolean)
-        );
-        clean.images = (clean.images || []).filter(image => visibleSources.has(String(image)));
-        if (!visibleSources.has(String(clean.coverMediaId || ''))) {
-            clean.coverMediaId = clean.images[0] || '';
-        }
-    }
+    const { images, videos, coverMediaId, visible } = visibleMedia(clean);
+    clean.images = images;
+    clean.coverMediaId = coverMediaId;
+    if (clean.videos !== undefined) clean.videos = videos;
     if (Array.isArray(clean.variants)) {
         clean.variants = clean.variants.map(variant => {
             const sanitized = sanitizePublicVariant(variant);
-            if (
-                mediaRestriction?.restricted &&
-                sanitized.image &&
-                !(mediaRestriction.visibleSources || []).includes(sanitized.image)
-            ) {
-                delete sanitized.image;
-            }
+            if (!visible(sanitized.image)) delete sanitized.image;
             return sanitized;
         });
+        clean.totalStock = clean.variants.reduce((sum, variant) => sum + variant.stock, 0);
     }
 
     clean.features = sanitizePublicSellingPoints(clean.features);
     clean.specifications = sanitizePublicKeyValueItems(clean.specifications);
     clean.comments = sanitizePublicKeyValueItems(clean.comments);
     delete clean.sellerFacts;
+    delete clean._cardVariants;
     delete clean.entitlementMedia;
     delete clean.planArchive;
     delete clean.__v;

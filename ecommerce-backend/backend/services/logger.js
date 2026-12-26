@@ -10,6 +10,27 @@ const SENSITIVE_KEYS = [
     'apikey',
     'api_key',
     'secret',
+    'proof',
+    'verification',
+    'idempotency',
+    'fingerprint',
+    'session',
+    'signature',
+    'credential',
+    'recovery',
+    'phone',
+    'email',
+    'address',
+    'fullname',
+    'keyvalue',
+    'params',
+    'url',
+    'path',
+    'query',
+    'headers',
+    'body',
+    'stack',
+    'rawresponse',
     'email_pass',
     'admin_email_pass',
     'order_mail_pass'
@@ -23,6 +44,7 @@ const isSensitiveKey = (key = '') => {
 const redact = (value, depth = 0) => {
     if (depth > 6) return '[MaxDepth]';
     if (!value || typeof value !== 'object') return value;
+    if (value instanceof Error) return formatError(value);
     if (value instanceof Date) return value.toISOString();
     if (Array.isArray(value)) return value.map(item => redact(item, depth + 1));
 
@@ -33,12 +55,12 @@ const redact = (value, depth = 0) => {
 };
 
 const formatError = (error) => {
-    if (!error) return null;
+    // Driver/provider messages, stacks, causes and keyValue can contain
+    // credentials, raw query details and personal data in any environment.
     return {
-        name: error.name,
-        message: error.message,
-        code: error.code,
-        stack: process.env.NODE_ENV === 'production' ? undefined : error.stack
+        name: ['MongoServerError', 'MongoNetworkError', 'CastError', 'ValidationError', 'SyntaxError']
+            .includes(error.name) ? error.name : 'Error',
+        code: Number.isSafeInteger(error.code) ? error.code : undefined
     };
 };
 

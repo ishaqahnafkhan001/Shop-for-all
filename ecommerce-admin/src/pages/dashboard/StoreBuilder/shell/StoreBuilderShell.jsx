@@ -1,15 +1,28 @@
-import { useEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 
 export function StoreBuilderShell({ header, notices, navigation, preview, inspector, drawers, publishDialog, children, busy = false }) {
     const root = useRef(null);
-    useEffect(() => {
+    useLayoutEffect(() => {
         const headerElement = root.current?.querySelector('[data-builder-header]');
         if (!headerElement) return;
-        const measure = () => root.current?.style.setProperty('--builder-header-height', `${headerElement.getBoundingClientRect().height + 12}px`);
+        const measure = () => {
+            const { bottom, height } = headerElement.getBoundingClientRect();
+            root.current?.style.setProperty('--builder-header-height', `${height + 12}px`);
+            // The sticky header can start below dashboard notices, then move
+            // up as the containing dashboard scrolls.
+            root.current?.style.setProperty('--builder-toolbar-bottom', `${bottom}px`);
+        };
         measure();
         const observer = new ResizeObserver(measure);
         observer.observe(headerElement);
-        return () => observer.disconnect();
+        if (root.current.parentElement) observer.observe(root.current.parentElement);
+        window.addEventListener('scroll', measure, true);
+        window.addEventListener('resize', measure);
+        return () => {
+            observer.disconnect();
+            window.removeEventListener('scroll', measure, true);
+            window.removeEventListener('resize', measure);
+        };
     }, []);
     if (children) return <div ref={root} inert={busy || undefined} aria-busy={busy} className="store-builder-shell min-h-full bg-slate-50">{children}</div>;
     return (

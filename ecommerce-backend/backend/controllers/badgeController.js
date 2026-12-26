@@ -3,6 +3,7 @@ const Shop = require('../models/Shop');
 const User = require('../models/User');
 const { enqueueJob } = require('../services/jobQueueService');
 const { getBadgeEligibility } = require('../services/badges/badgeEligibilityService');
+const { getStoredBadgeStatus, getPublicTrustedBadge } = require('../services/verification/publicTrustedBadgeService');
 const { getBadgeJobStatus } = require('../services/badges/badgeAnalysisService');
 const { logPlatformAudit } = require('../services/platformAuditLogService');
 const { runCriticalGovernanceAction } = require('../services/platformAuditOutboxService');
@@ -87,11 +88,13 @@ exports.getVendorBadgeStatus = async (req, res) => {
             BadgeApplication.find({ shopId }).sort({ createdAt: -1 }).limit(5)
         ]);
 
+        const storedStatus = getStoredBadgeStatus(eligibility.shop);
+        const visibilityPaused = storedStatus === 'active' && !(await getPublicTrustedBadge(eligibility.shop));
         res.status(200).json({
             success: true,
             data: {
                 shopBadge: {
-                    status: eligibility.shop.badgeStatus || 'none',
+                    status: visibilityPaused ? 'paused' : storedStatus,
                     type: eligibility.shop.badgeType || '',
                     approvedAt: eligibility.shop.badgeApprovedAt,
                     expiresAt: eligibility.shop.badgeExpiresAt,
@@ -126,6 +129,10 @@ exports.requestVendorBadge = async (req, res) => {
                 code: 'BADGE_NOT_ELIGIBLE',
                 missingRequirements: eligibility.missingRequirements
             });
+        }
+
+        if (getStoredBadgeStatus(eligibility.shop) === 'active') {
+            return res.status(409).json({ success: false, code: 'BADGE_ALREADY_ACTIVE', error: 'This shop already has a badge.' });
         }
 
         const existingOpen = await BadgeApplication.findOne({
@@ -303,7 +310,7 @@ exports.approveBadgeApplication = async (req, res) => {
                         },
                         $inc: { __v: 1 }
                     },
-                    { new: true, runValidators: true, session }
+                    { returnDocument: 'after', runValidators: true, session }
                 );
                 if (!updated) {
                     const error = new Error('Another reviewer changed this application. Reload and try again.');
@@ -315,8 +322,10 @@ exports.approveBadgeApplication = async (req, res) => {
                 const shopUpdate = await Shop.updateOne(
                     {
                         _id: application.shopId,
-                        isActive: { $ne: false },
-                        approvalStatus: { $ne: 'Suspended' }
+                        isActive: true,
+                        approvalStatus: 'Approved',
+                        'verification.status': 'approved',
+                        'verification.phoneVerified': true
                     },
                     {
                         $set: {
@@ -407,7 +416,7 @@ exports.rejectBadgeApplication = async (req, res) => {
                         },
                         $inc: { __v: 1 }
                     },
-                    { new: true, runValidators: true, session }
+                    { returnDocument: 'after', runValidators: true, session }
                 );
                 if (!updated) {
                     const conflict = new Error('Another reviewer changed this application. Reload and try again.');
@@ -482,7 +491,7 @@ exports.revokeBadgeApplication = async (req, res) => {
                         },
                         $inc: { __v: 1 }
                     },
-                    { new: true, runValidators: true, session }
+                    { returnDocument: 'after', runValidators: true, session }
                 );
                 if (!updated) {
                     const conflict = new Error('Another reviewer changed this application. Reload and try again.');
@@ -543,6 +552,12 @@ exports.rerunBadgeAnalysis = async (req, res) => {
         const application = await BadgeApplication.findById(req.params.id);
         if (!application) return res.status(404).json({ success: false, error: 'Badge application not found' });
 
+        if (!['pending_analysis', 'analysis_completed', 'pending_super_admin_review'].includes(application.status)) {
+            return res.status(409).json({ success: false, code: 'BADGE_INVALID_STATE',
+                error: 'Only an open application awaiting analysis or review can be queued.' });
+        }
+        application.$where = { status: application.status, __v: application.__v };
+        application.increment();
         application.status = 'pending_analysis';
         application.analysisSummary = 'Analysis queued for re-run.';
         const job = await enqueueJob({

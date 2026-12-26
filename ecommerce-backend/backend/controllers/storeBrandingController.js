@@ -167,9 +167,9 @@ exports.updateStoreBranding = async (req, res) => {
                     'branding.updatedAt': now,
                     'branding.updatedBy': req.user?._id || req.user?.id || null
                 },
-                $inc: { 'branding.version': 1 }
+                $inc: { 'branding.version': 1, themeRevision: 1 }
             },
-            { new: true, runValidators: true }
+            { returnDocument: 'after', runValidators: true }
         ).select(BRANDING_SELECT).lean();
         if (!updated) return serializeConflict(res, shop._id);
 
@@ -260,19 +260,19 @@ exports.uploadStoreBrandingAsset = async (req, res) => {
                     'branding.updatedAt': now,
                     'branding.updatedBy': req.user?._id || req.user?.id || null
                 },
-                $inc: { 'branding.version': 1 }
+                $inc: { 'branding.version': 1, themeRevision: 1 }
             },
-            { new: true, runValidators: true }
+            { returnDocument: 'after', runValidators: true }
         ).select(BRANDING_SELECT).lean();
 
         if (!updated) {
-            await StoreBuilderAsset.deleteOne({ _id: asset._id });
+            await StoreBuilderAsset.deleteOne({ _id: asset._id, shop_id: req.tenantId });
             await destroyUploadedFile(req.file);
             asset = null;
             return serializeConflict(res, shop._id);
         }
 
-        await retireAssetIfUnreferenced(previousAssetId);
+        await retireAssetIfUnreferenced(shop._id, previousAssetId);
         await invalidateBrandingCaches(shop._id);
         await auditBrandingChange({
             req,
@@ -292,7 +292,7 @@ exports.uploadStoreBrandingAsset = async (req, res) => {
             data: await resolveStoreBranding(updated)
         });
     } catch (error) {
-        if (asset?._id) await StoreBuilderAsset.deleteOne({ _id: asset._id }).catch(() => null);
+        if (asset?._id) await StoreBuilderAsset.deleteOne({ _id: asset._id, shop_id: req.tenantId }).catch(() => null);
         await destroyUploadedFile(req.file);
         return res.status(error.statusCode || 400).json({
             success: false,
@@ -341,13 +341,13 @@ exports.removeStoreBrandingAsset = async (req, res) => {
                     'branding.updatedAt': new Date(),
                     'branding.updatedBy': req.user?._id || req.user?.id || null
                 },
-                $inc: { 'branding.version': 1 }
+                $inc: { 'branding.version': 1, themeRevision: 1 }
             },
-            { new: true, runValidators: true }
+            { returnDocument: 'after', runValidators: true }
         ).select(BRANDING_SELECT).lean();
         if (!updated) return serializeConflict(res, shop._id);
 
-        await retireAssetIfUnreferenced(previousAssetId);
+        await retireAssetIfUnreferenced(shop._id, previousAssetId);
         await invalidateBrandingCaches(shop._id);
         await auditBrandingChange({
             req,
@@ -410,16 +410,16 @@ exports.resetStoreBranding = async (req, res) => {
                     'branding.updatedAt': new Date(),
                     'branding.updatedBy': req.user?._id || req.user?.id || null
                 },
-                $inc: { 'branding.version': 1 }
+                $inc: { 'branding.version': 1, themeRevision: 1 }
             },
-            { new: true, runValidators: true }
+            { returnDocument: 'after', runValidators: true }
         ).select(BRANDING_SELECT).lean();
         if (!updated) return serializeConflict(res, shop._id);
 
         await Promise.all([
-            retireAssetIfUnreferenced(current.logoAssetId),
-            retireAssetIfUnreferenced(current.faviconAssetId),
-            retireAssetIfUnreferenced(current.heroImageAssetId)
+            retireAssetIfUnreferenced(shop._id, current.logoAssetId),
+            retireAssetIfUnreferenced(shop._id, current.faviconAssetId),
+            retireAssetIfUnreferenced(shop._id, current.heroImageAssetId)
         ]);
         await invalidateBrandingCaches(shop._id);
         await auditBrandingChange({

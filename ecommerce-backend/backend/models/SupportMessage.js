@@ -3,6 +3,7 @@ const { Schema } = mongoose;
 const { SUPPORT_MESSAGE_TYPES } = require('../services/support/supportConstants');
 
 const attachmentSchema = new Schema({
+    assetId: { type: String, trim: true },
     publicId: { type: String, trim: true, default: '' },
     url: { type: String, trim: true, default: '' },
     resourceType: { type: String, trim: true, default: '' },

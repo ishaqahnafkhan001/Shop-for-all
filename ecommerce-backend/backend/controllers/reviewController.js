@@ -42,7 +42,10 @@ exports.addProductReview = async (req, res) => {
         }
 
         // 🌟 THE FIX: Fetch the user's actual name from the DB to bypass the stateless token
-        const user = await User.findById(userId).select('fullName').lean();
+        const user = await User.findOne({
+            _id: userId, shop_id: shopId, role: 'Customer', status: 'Active',
+            membership_id: req.user.membershipId, account_id: req.user.accountId, checkoutGuest: { $ne: true }
+        }).select('fullName').lean();
         if (!user) {
             return res.status(404).json({ success: false, message: 'User not found' });
         }

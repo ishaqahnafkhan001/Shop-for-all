@@ -1,3 +1,4 @@
+const { paymentUpload } = require('../middlewares/privateUploads');
 const express = require('express');
 const router = express.Router();
 
@@ -40,7 +41,7 @@ router.post('/events/upgrade-clicked', trackVendorUpgradeClicked);
 router.get('/invoices', getVendorInvoices);
 router.post('/invoices', createVendorInvoice);
 router.get('/payments', getVendorPayments);
-router.post('/payments/manual-submit', submitVendorManualPayment);
-router.post('/invoices/:invoiceId/submit-payment', submitVendorManualPayment);
+router.post('/payments/manual-submit', paymentUpload, submitVendorManualPayment);
+router.post('/invoices/:invoiceId/submit-payment', paymentUpload, submitVendorManualPayment);
 
 module.exports = router;

@@ -1,16 +1,17 @@
-require('dotenv').config();
+const path = require('node:path');
+const { parsed: fileSettings } = require('dotenv').config();
 
 const connectDB = require('../config/db');
 const {
     claimNextJob,
     completeJob,
     cancelJob,
-    failJob
+    failJob, inputFingerprint, beginHandoff, quarantineStale, deferJob, owned
 } = require('../services/jobQueueService');
 const { BILLING_NOTIFICATION_QUEUE, processBillingNotificationJob } = require('../services/billing/billingNotificationService');
 const { processShopEventJob } = require('../services/shopEventNotificationService');
 const { ORDER_RECEIPT_QUEUE, processOrderReceiptJob } = require('../services/orders/orderEmailService');
-const { processCourierJob } = require('../services/courierJobService');
+const { processCourierJob, holdQueued } = require('../services/courierJobService');
 const { processCustomerEmailCampaignJob, recoverStaleCampaignQueueing } = require('../services/customerEmailCampaignService');
 const { reconcileResendCampaignRecipients, reconcileResendWelcomeDeliveries } = require('../services/mail/campaignReconciliationService');
 const { processMarketingConsentJob } = require('../services/marketing/marketingConsentJobService');
@@ -38,10 +39,11 @@ const { initializeSubscriptionEventHandlers } = require('../services/billing/sub
 const { cleanupExpiredStoreBuilderAssets } = require('../services/storeBuilder/storeBuilderAssetService');
 const { cleanupProductSubmissionAssets } = require('../services/products/productSubmissionService');
 const { cleanupDraftPhotos } = require('../services/products/productDraftPhotos');
-let nextProductAssetCleanupAt = 0;
-const { hasFeature } = require('../services/shops/featureAccessService');
+const { createSupervisor } = require('../services/workers/supervisor');
+const { startProbe, heartbeat } = require('../services/workers/health');
+const { probeOptions, startupFailure } = require('../services/workers/startup');
+const mongoose = require('mongoose');
 const { processDueDowngrades } = require('../services/billing/subscriptionDowngradeService');
-const { syncSubscriptionPlans } = require('../scripts/sync-subscription-plans');
 const { runBillingLifecycleCheck } = require('../services/billing/billingLifecycleService');
 const {
     processPendingSubscriptionReconciliations
@@ -57,18 +59,12 @@ const {
 
 initializeSubscriptionEventHandlers();
 
-const POLL_INTERVAL_MS = Number(process.env.WORKER_POLL_INTERVAL_MS || 3000);
-const BILLING_LIFECYCLE_INTERVAL_MS = Math.max(
-    60 * 1000,
-    Number(process.env.BILLING_LIFECYCLE_INTERVAL_MS) || 15 * 60 * 1000
-);
-let shuttingDown = false;
-let nextActivityCleanupAt = 0;
-let nextStoreBuilderAssetCleanupAt = 0;
-let nextSubscriptionReconciliationAt = 0;
-let nextBillingLifecycleAt = 0;
-let nextAiRecoveryAt = 0;
-let nextEmailReconciliationAt = 0;
+const interval = (name, normal, min, max) => {
+    const raw = Number(process.env[name]);
+    return Number.isSafeInteger(raw) && raw >= min && raw <= max ? raw : normal;
+};
+const POLL_INTERVAL_MS = interval('WORKER_POLL_INTERVAL_MS', 3000, 250, 10000);
+const BILLING_LIFECYCLE_INTERVAL_MS = interval('BILLING_LIFECYCLE_INTERVAL_MS', 60000, 10000, 15 * 60000);
 
 const handlers = {
     notifications: processShopEventJob,
@@ -91,19 +87,11 @@ const QUEUE_FEATURES = Object.freeze({
     [LOW_STOCK_ALERT_QUEUE]: 'lowStockAlerts'
 });
 
-const ENTITLEMENT_INDEPENDENT_QUEUES = new Set([
-    'support',
-    BILLING_NOTIFICATION_QUEUE,
-    ORDER_RECEIPT_QUEUE,
-    REGISTRATION_NOTIFICATION_QUEUE
-]);
-
-const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
-
-const processNextJob = async () => {
-    const job = await claimNextJob({ queues: Object.keys(handlers) });
+const cursors = new Map();
+const processNextJob = async (queue) => {
+    const job = await claimNextJob({ queues: [queue], verifiedOnly: true, afterTenant: cursors.get(queue) });
     if (!job) return false;
-
+    cursors.set(queue, job.shop_id);
     const handler = handlers[job.queue];
     if (!handler) {
         await failJob(job, new Error(`No handler registered for queue ${job.queue}`));
@@ -111,27 +99,29 @@ const processNextJob = async () => {
     }
 
     try {
-        const requiredFeature = QUEUE_FEATURES[job.queue];
-        if (requiredFeature && !(await hasFeature(job.shop_id, requiredFeature))) {
-            await cancelJob(job, `${requiredFeature} is not included in the current plan.`);
-            logger.info('job_cancelled_plan_blocked', {
-                jobId: job._id,
-                shopId: job.shop_id,
-                queue: job.queue,
-                feature: requiredFeature
-            });
+        if (job.inputFingerprint !== inputFingerprint(job)) {
+            throw Object.assign(new Error('Job input requires review.'), { permanent: true });
+        }
+        // Courier owns its own transactional preflight, submission and hold.
+        if (queue !== 'courier') {
+            await assertJobEntitlementStillValid({ job, feature: QUEUE_FEATURES[queue] });
+        }
+        // These deliveries have no independent, durable uncertainty ledger.
+        // Claim the external boundary before invoking any effect. Never
+        // automatically replay an unresolved handoff, even after worker loss.
+        if (['notifications', 'support', ORDER_RECEIPT_QUEUE, LOW_STOCK_ALERT_QUEUE,
+            'marketing-consent'].includes(queue) ||
+            (queue === BILLING_NOTIFICATION_QUEUE && job.name === 'email') ||
+            (queue === REGISTRATION_NOTIFICATION_QUEUE && job.name === 'registration.super_admin_alert')) {
+            await beginHandoff(job);
+        }
+        const result = await handler(job);
+        if (result?.pending) {
+            await deferJob(job, result.delayMs);
             return true;
         }
-
-        await assertJobEntitlementStillValid({
-            job,
-            feature: requiredFeature,
-            allowInactive: ENTITLEMENT_INDEPENDENT_QUEUES.has(job.queue),
-            expectedEntitlementVersion: ENTITLEMENT_INDEPENDENT_QUEUES.has(job.queue)
-                ? null
-                : job.entitlementVersion
-        });
-        const result = await handler(job);
+        if (result?.busy) return true;
+        if (job.queue === 'courier' && result?.blocked) await holdQueued(job);
         if (result?.cancelled) {
             await cancelJob(job, result.reason || 'Cancelled by handler');
             return true;
@@ -148,10 +138,11 @@ const processNextJob = async () => {
             });
             return true;
         }
+        if (!await require('../models/Job').exists(owned(job))) return true;
         if (job.queue === 'badges') {
             await markBadgeAnalysisFailed(job, error);
         }
-        if (job.queue === LOW_STOCK_ALERT_QUEUE && Number(job.attempts || 0) >= Number(job.maxAttempts || 5)) {
+        if (job.queue === LOW_STOCK_ALERT_QUEUE && (job.handoffAt || Number(job.attempts || 0) >= Number(job.maxAttempts || 5))) {
             await markLowStockAlertFailed({
                 shopId: job.shop_id,
                 productId: job.payload?.productId,
@@ -164,104 +155,79 @@ const processNextJob = async () => {
     return true;
 };
 
-const run = async () => {
-    await connectDB();
-    const planSync = await syncSubscriptionPlans();
-    logger.info('subscription_plans_synchronized', planSync);
-    logger.info('worker_started', { queues: Object.keys(handlers) });
-
-    while (!shuttingDown) {
-        if (Date.now() >= nextProductAssetCleanupAt) {
-            nextProductAssetCleanupAt = Date.now() + 60 * 1000;
-            try {
-                await cleanupProductSubmissionAssets({ limit: 50 });
-                await cleanupDraftPhotos();
-            } catch (error) {
-                logger.error('product_submission_asset_cleanup_failed', { error: String(error?.message || error) });
-            }
-        }
-        if (Date.now() >= nextEmailReconciliationAt) {
-            nextEmailReconciliationAt = Date.now() + 60 * 1000;
-            try {
-                await reconcileResendCampaignRecipients({ limit: 20 });
-                await reconcileResendWelcomeDeliveries({ limit: 20 });
-                await recoverStaleCampaignQueueing({ limit: 20 });
-            } catch (_) {
-                logger.error('campaign_email_reconciliation_failed', { code: 'EMAIL_RECONCILIATION_UNAVAILABLE' });
-            }
-        }
-        if (getAiConfig().accountingVersion === 2 && Date.now() >= nextAiRecoveryAt) {
-            nextAiRecoveryAt = Date.now() + 10000;
-            try {
-                const recovery = await reconcileStaleAiOperations({ limit: 50 });
-                if (recovery.scanned) logger.info('ai_accounting_recovery', recovery);
-            } catch (_) {
-                logger.error('ai_accounting_recovery_failed', { code: 'AI_RECOVERY_UNAVAILABLE' });
-            }
-        }
-        if (Date.now() >= nextBillingLifecycleAt) {
-            nextBillingLifecycleAt = Date.now() + BILLING_LIFECYCLE_INTERVAL_MS;
-            try {
-                const lifecycle = await runBillingLifecycleCheck();
-                logger.info(
-                    lifecycle.skipped
-                        ? 'billing_lifecycle_skipped'
-                        : 'billing_lifecycle_processed',
-                    lifecycle
-                );
-            } catch (error) {
-                logger.error('billing_lifecycle_failed', {
-                    error: String(error?.message || error)
-                });
-            }
-        }
-
-        const processed = await processNextJob();
-        if (!processed) {
-            try {
-                await processNextAuditIntent();
-            } catch (error) {
-                logger.error('platform_audit_outbox_failed', {
-                    error: String(error?.message || error)
-                });
-            }
-            await processOverdueScheduledProducts({ limit: 25 });
-            await processScheduledSaleStates({ limit: 50 });
-            if (Date.now() >= nextActivityCleanupAt) {
-                const cleanup = await cleanupExpiredActivityLogs({ batchSize: 500 });
-                nextActivityCleanupAt = Date.now() + (6 * 60 * 60 * 1000);
-                logger.info('activity_log_retention_processed', cleanup);
-            }
-            if (Date.now() >= nextStoreBuilderAssetCleanupAt) {
-                const cleanup = await cleanupExpiredStoreBuilderAssets({ limit: 100 });
-                nextStoreBuilderAssetCleanupAt = Date.now() + (60 * 60 * 1000);
-                logger.info('store_builder_asset_cleanup_processed', cleanup);
-            }
-            if (Date.now() >= nextSubscriptionReconciliationAt) {
-                const [downgrades, planChanges] = await Promise.all([
-                    processDueDowngrades({ limit: 20 }),
-                    processPendingSubscriptionReconciliations({ limit: 20 })
-                ]);
-                nextSubscriptionReconciliationAt = Date.now() + (60 * 1000);
-                if (downgrades.processed > 0) {
-                    logger.info('subscription_downgrades_processed', downgrades);
-                }
-                if (planChanges.processed > 0) {
-                    logger.info('subscription_reconciliations_processed', planChanges);
-                }
-            }
-            await sleep(POLL_INTERVAL_MS);
-        }
-    }
-
-    logger.info('worker_stopped');
-    process.exit(0);
+const task = (every, run, timeout = 60000) => ({ every, run, timeout });
+const tasks = {
+    audit: { ...task(3000, async () => Boolean(await processNextAuditIntent())), drain: true },
+    checkout: task(15000, () => require('../services/checkout/checkoutReconciliation').sweep({ limit: 20 })),
+    shipment: task(15000, () => require('../services/courierJobService').recoverExpiredSubmissions()),
+    handoffs: task(30000, quarantineStale),
+    publication: task(5000, () => processOverdueScheduledProducts({ limit: 25 })),
+    sales: task(5000, () => processScheduledSaleStates({ limit: 50 })),
+    billing: task(BILLING_LIFECYCLE_INTERVAL_MS, () => runBillingLifecycleCheck(), 180000),
+    downgrades: task(15000, () => processDueDowngrades({ limit: 20 })),
+    planChanges: task(15000, () => processPendingSubscriptionReconciliations({ limit: 20 })),
+    retention: task(60000, () => cleanupExpiredActivityLogs({ batchSize: 100 })),
+    privateAssets: task(60000, () => require('../services/assets/privateAssets').sweep()),
+    storeAssets: task(60000, () => cleanupExpiredStoreBuilderAssets({ limit: 25 })),
+    productAssets: task(60000, () => cleanupProductSubmissionAssets({ limit: 25 })),
+    drafts: task(60000, cleanupDraftPhotos),
+    campaignReplies: task(60000, () => reconcileResendCampaignRecipients({ limit: 2 })),
+    welcomeReplies: task(60000, () => reconcileResendWelcomeDeliveries({ limit: 2 })),
+    campaignQueue: task(60000, () => recoverStaleCampaignQueueing({ limit: 20 })),
+    ai: task(10000, () => getAiConfig().accountingVersion === 2 && reconcileStaleAiOperations({ limit: 50 })),
+    ...Object.fromEntries(Object.keys(handlers).map(queue => ['queue:' + queue,
+        { ...task(POLL_INTERVAL_MS, () => processNextJob(queue), 240000), drain: true }]))
 };
 
-process.on('SIGINT', () => { shuttingDown = true; });
-process.on('SIGTERM', () => { shuttingDown = true; });
+async function run() {
+    const options = probeOptions();
+    // Only this backend's local .env can identify the development login.
+    const savedUri = path.relative(path.resolve(__dirname, '..'), process.cwd()) === ''
+        ? fileSettings?.MONGO_URI || fileSettings?.MONGODB_URI : undefined;
+    await connectDB.forWorker(options.host, savedUri);
+    if (process.argv.includes('--check')) {
+        // Exercise the real role, schema and bind checks without a heartbeat or job claims.
+        const probe = await startProbe({ ...options, ready: async () => false });
+        const healthPort = probe.address().port;
+        await new Promise(resolve => probe.close(resolve));
+        await mongoose.disconnect();
+        logger.info('worker_startup_check_passed', { healthPort });
+        // Queue imports can hold a persistent Redis connection even without a supervisor.
+        // Flush the result before closing this check-only process.
+        process.stdout.write('', () => process.exit(0));
+        return;
+    }
+    const ownerId = require('node:crypto').randomUUID();
+    const health = heartbeat({
+        ownerId, snapshot: () => supervisor.snapshot(),
+        onMetrics: metrics => logger.info('worker_queue_metrics', metrics)
+    });
+    const supervisor = createSupervisor({
+        tasks: { ...tasks, heartbeat: task(5000, health.pulse, 10000), metrics: task(30000, health.report) },
+        warn: (name, failures) => logger.warn('worker_lane_failed', { name, failures })
+    });
+    const probe = await startProbe({ ...options, ready: health.ready });
+    supervisor.start();
+    logger.info('worker_started', { queues: Object.keys(handlers) });
+    let stopping = false;
+    const stop = async () => {
+        if (stopping) return;
+        stopping = true;
+        const watchdog = setTimeout(() => process.exit(1), 25000);
+        const drained = supervisor.stop(15000);
+        await health.revoke().catch(() => {});
+        probe.close();
+        const clean = await drained;
+        await mongoose.disconnect().catch(() => {});
+        logger.info('worker_stopped', { clean });
+        clearTimeout(watchdog);
+        process.exit(clean ? 0 : 1);
+    };
+    process.on('SIGINT', stop);
+    process.on('SIGTERM', stop);
+}
 
-run().catch(error => {
-    logger.error('worker_fatal', { error });
+if (require.main === module) run().catch(error => {
+    logger.error('worker_fatal', startupFailure(error));
     process.exit(1);
 });

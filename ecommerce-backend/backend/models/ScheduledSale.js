@@ -1,5 +1,7 @@
 const mongoose = require('mongoose');
 const { Schema } = mongoose;
+const { parseTaka } = require('../services/finance/money');
+const { validRate } = require('../services/promotionRules');
 
 const salePopupSchema = new Schema({
     enabled: { type: Boolean, default: false },
@@ -24,6 +26,7 @@ const salePopupSchema = new Schema({
 
 const scheduledSaleSchema = new Schema({
     shop_id: {
+        immutable: true,
         type: Schema.Types.ObjectId,
         ref: 'Shop',
         required: true,
@@ -135,7 +138,7 @@ const scheduledSaleSchema = new Schema({
         maxlength: 500,
         default: ''
     }
-}, { timestamps: true });
+}, { timestamps: true, optimisticConcurrency: true });
 
 scheduledSaleSchema.index({ shop_id: 1, status: 1, startsAt: 1, endsAt: 1 });
 scheduledSaleSchema.index({ shop_id: 1, productIds: 1 });
@@ -144,8 +147,11 @@ scheduledSaleSchema.index({ status: 1, startsAt: 1, endsAt: 1, processingState: 
 
 scheduledSaleSchema.pre('validate', function () {
     if (this.name) this.name = String(this.name).trim();
-    if (this.discountType === 'percentage' && Number(this.discountValue) > 100) {
-        throw new Error('Percentage discount cannot exceed 100');
+    if (this.discountType === 'percentage' && !validRate(this.discountValue)) {
+        this.invalidate('discountValue', 'Choose a percentage above zero and at most 100');
+    }
+    if (this.discountType === 'fixed' && !parseTaka(this.discountValue)) {
+        this.invalidate('discountValue', 'Choose a positive fixed discount');
     }
     if (this.endsAt && this.startsAt && this.endsAt <= this.startsAt) {
         throw new Error('Sale end time must be after start time');
@@ -155,9 +161,11 @@ scheduledSaleSchema.pre('validate', function () {
         this.collectionIds = [];
     }
     if (this.scope === 'selected_products') {
+        if (!this.productIds.length) this.invalidate('productIds', 'Choose at least one product');
         this.collectionIds = [];
     }
     if (this.scope === 'selected_collections') {
+        if (!this.collectionIds.length) this.invalidate('collectionIds', 'Choose at least one collection');
         this.productIds = [];
     }
 });

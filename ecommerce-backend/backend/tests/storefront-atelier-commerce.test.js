@@ -43,7 +43,21 @@ for (const preset of getPrebuiltThemes()) for (const page of ['cart', 'checkout'
     page,
     theme: candidate
   });
-  assert.equal(crypto.createHash('sha256').update(h.render(view)).digest('hex'), frozen[preset.id + '/' + page]);
+  let html = h.render(view);
+  if (page === 'dashboard') {
+    // The authenticated navigation gains exactly one privacy button. Check it
+    // independently and compare all pre-existing markup to the frozen snapshot.
+    const controls = html.match(/<button\b(?:(?!<\/button>)[\s\S])*? Privacy requests<\/button>/g);
+    assert.equal(controls?.length, 1);
+    assert.match(controls[0], /aria-pressed="false"/);
+    html = html.replace(controls[0], '');
+  }
+  if (page === 'otp') {
+    assert.ok(html.includes('Verify &amp; review total'));
+    // Preserve every other byte of the frozen theme fixtures.
+    html = html.replace('Verify &amp; review total', 'Verify &amp; place order');
+  }
+  assert.equal(crypto.createHash('sha256').update(html).digest('hex'), frozen[preset.id + '/' + page]);
 });
 test('cart keeps real item/quantity/promo/checkout elements and clearly defers coupon validation', () => {
   const html = render('cart');

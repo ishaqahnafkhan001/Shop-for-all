@@ -59,7 +59,7 @@ const scoreSnapshot = (snapshot, negativeReviewCount = 0) => {
 
     if (snapshot.refundRate > BADGE_THRESHOLDS.maxRefundRate) {
         score = Math.max(0, score - 10);
-        risks.push(`Refund/return signal is elevated at ${Math.round(snapshot.refundRate * 100)}%.`);
+        risks.push(`Refund/return signal exceeds ${BADGE_THRESHOLDS.maxRefundRate * 100}%.`);
     }
 
     const recommendation = score >= BADGE_THRESHOLDS.analysisApproveScore && risks.length === 0
@@ -107,8 +107,13 @@ const notifySuperAdmins = async ({ shopId, title, message, entityId, severity = 
 
 const processBadgeAnalysisJob = async (job) => {
     const applicationId = job.payload?.applicationId;
-    const application = await BadgeApplication.findById(applicationId);
+    const application = await BadgeApplication.findOne({ _id: applicationId, shopId: job.shop_id, analysisJobId: job._id });
     if (!application) throw new Error('Badge application not found');
+    if (!['pending_analysis', 'analyzing'].includes(application.status)) {
+        return { cancelled: true, reason: 'Badge analysis is no longer pending.' };
+    }
+    // Recheck the current job and state on every write, including retries after review.
+    application.$where = { analysisJobId: job._id, status: { $in: ['pending_analysis', 'analyzing'] } };
     if (!(await hasFeature(application.shopId, 'trustSystem'))) {
         application.status = 'pending_analysis';
         application.analysisSummary = 'Badge analysis is paused because the trust system is not included in the current plan.';
@@ -196,8 +201,9 @@ const markBadgeAnalysisFailed = async (job, error) => {
     const applicationId = job.payload?.applicationId;
     if (!applicationId) return;
 
-    const application = await BadgeApplication.findById(applicationId);
-    if (!application) return;
+    const application = await BadgeApplication.findOne({ _id: applicationId, shopId: job.shop_id, analysisJobId: job._id });
+    if (!application || !['pending_analysis', 'analyzing'].includes(application.status)) return;
+    application.$where = { analysisJobId: job._id, status: { $in: ['pending_analysis', 'analyzing'] } };
 
     application.status = 'pending_analysis';
     application.analysisSummary = `Analysis failed: ${String(error?.message || error).slice(0, 500)}`;
@@ -214,7 +220,7 @@ const markBadgeAnalysisFailed = async (job, error) => {
 
 const getBadgeJobStatus = async (application) => {
     if (!application?.analysisJobId) return null;
-    return Job.findById(application.analysisJobId).select('status attempts lastError createdAt updatedAt').lean();
+    return Job.findOne({ _id: application.analysisJobId, shop_id: application.shopId }).select('status attempts lastError createdAt updatedAt').lean();
 };
 
 module.exports = {

@@ -1,0 +1,565 @@
+{
+  "abandonedcarts": [
+    [{"shop_id":1},{}],
+    [{"status":1},{}],
+    [{"shop_id":1,"updatedAt":-1},{}]
+  ],
+  "abusereports": [
+    [{"shop_id":1},{}],
+    [{"status":1},{}],
+    [{"status":1,"createdAt":-1},{}],
+    [{"shop_id":1,"status":1,"createdAt":-1},{}]
+  ],
+  "accounts": [
+    [{"email":1},{"unique":true}]
+  ],
+  "aicampaigndrafts": [
+    [{"shopId":1,"slot":1},{"unique":true}],
+    [{"shopId":1,"productId":1,"updatedAt":-1},{}],
+    [{"expiresAt":1},{"expireAfterSeconds":0}]
+  ],
+  "aicontenthistories": [
+    [{"shopId":1,"slot":1},{"unique":true}],
+    [{"shopId":1,"feature":1,"operationId":1},{"unique":true}],
+    [{"shopId":1,"entityId":1,"createdAt":-1},{}],
+    [{"expiresAt":1},{"expireAfterSeconds":0}]
+  ],
+  "aigenerationrequests": [
+    [{"shopId":1},{}],
+    [{"status":1},{}],
+    [{"shopId":1,"feature":1,"requestId":1},{"unique":true}],
+    [{"accountingVersion":1,"createdAt":-1},{}],
+    [{"expiresAt":1},{"expireAfterSeconds":0}],
+    [{"accountingVersion":1,"receiptPrunedAt":1,"deadline":1},{}]
+  ],
+  "analyticsevents": [
+    [{"shop_id":1},{}],
+    [{"sessionId":1},{}],
+    [{"customer_id":1},{}],
+    [{"eventType":1},{}],
+    [{"product_id":1},{}],
+    [{"order_id":1},{}],
+    [{"shop_id":1,"createdAt":-1},{}],
+    [{"shop_id":1,"eventType":1,"createdAt":-1},{}],
+    [{"shop_id":1,"product_id":1,"createdAt":-1},{}],
+    [{"sessionId":1,"createdAt":-1},{}],
+    [{"expiresAt":1},{"expireAfterSeconds":0}]
+  ],
+  "auditlogs": [
+    [{"shop_id":1},{}],
+    [{"action":1},{}],
+    [{"entityType":1},{}],
+    [{"entityId":1},{}],
+    [{"severity":1},{}],
+    [{"shop_id":1,"createdAt":-1},{}],
+    [{"shop_id":1,"entityType":1,"entityId":1,"createdAt":-1},{}],
+    [{"createdAt":1,"shop_id":1},{}]
+  ],
+  "badgeapplications": [
+    [{"shopId":1},{}],
+    [{"status":1},{}],
+    [{"analysisJobId":1},{}],
+    [{"recommendation":1},{}],
+    [{"shopId":1,"status":1,"createdAt":-1},{}],
+    [{"status":1,"recommendation":1,"createdAt":-1},{}]
+  ],
+  "banners": [
+    [{"shop_id":1},{}],
+    [{"type":1},{}],
+    [{"scheduledProduct":1},{}],
+    [{"startsAt":1},{}],
+    [{"endsAt":1},{}],
+    [{"shop_id":1,"isActive":1,"startsAt":1,"endsAt":1,"createdAt":-1},{}],
+    [{"shop_id":1,"type":1,"scheduledProduct":1},{}]
+  ],
+  "catalogimports": [
+    [{"shop_id":1,"operationId":1},{"unique":true}]
+  ],
+  "catalogoperations": [
+    [{"shop_id":1},{}]
+  ],
+  "categories": [
+    [{"shop_id":1},{}],
+    [{"shop_id":1,"normalizedName":1},{"unique":true}]
+  ],
+  "collections": [
+    [{"shop_id":1},{}],
+    [{"shop_id":1,"slug":1},{"unique":true}]
+  ],
+  "consentlogs": [
+    [{"shop_id":1},{}],
+    [{"customer_id":1},{}],
+    [{"order_id":1},{}],
+    [{"type":1},{}],
+    [{"acceptedAt":1},{}],
+    [{"shop_id":1,"customer_id":1,"type":1,"acceptedAt":-1},{}],
+    [{"shop_id":1,"order_id":1,"type":1},{}]
+  ],
+  "customeremailcampaigns": [
+    [{"shopId":1},{}],
+    [{"type":1},{}],
+    [{"status":1},{}],
+    [{"shopId":1,"createdAt":-1},{}]
+  ],
+  "customeremailrecipients": [
+    [{"shopId":1},{}],
+    [{"campaignId":1},{}],
+    [{"status":1},{}],
+    [{"providerMessageId":1},{}],
+    [{"shopId":1,"campaignId":1,"customerId":1},{"unique":true}],
+    [{"shopId":1,"campaignId":1,"email":1},{"unique":true}],
+    [{"shopId":1,"campaignId":1,"status":1,"nextAttemptAt":1},{}],
+    [{"provider":1,"status":1,"lastReconciledAt":1},{}]
+  ],
+  "customerprofiles": [
+    [{"account_id":1},{}],
+    [{"membership_id":1},{"unique":true}],
+    [{"shop_id":1},{}],
+    [{"legacyUser_id":1},{"unique":true}],
+    [{"shop_id":1,"account_id":1},{"unique":true}]
+  ],
+  "datarequests": [
+    [{"shop_id":1},{}],
+    [{"customer_id":1},{}],
+    [{"type":1},{}],
+    [{"status":1},{}],
+    [{"requestedAt":1},{}],
+    [{"shop_id":1,"status":1,"requestedAt":-1},{}],
+    [{"shop_id":1,"customer_id":1,"requestedAt":-1},{}]
+  ],
+  "emailwebhookevents": [
+    [{"providerEventId":1},{"unique":true}],
+    [{"shopId":1,"campaignId":1,"createdAt":-1},{}]
+  ],
+  "financialfacts": [
+    [{"shop_id":1,"key":1},{"unique":true}],
+    [{"shop_id":1,"occurredAt":1,"kind":1},{}],
+    [{"shop_id":1,"snapshot.customer":1,"kind":1,"occurredAt":1},{}]
+  ],
+  "inventorylogs": [
+    [{"shop_id":1},{}],
+    [{"productId":1,"createdAt":-1},{}],
+    [{"shop_id":1,"createdAt":-1},{}],
+    [{"shop_id":1,"idempotencyKey":1},{"unique":true,"partialFilterExpression":{"idempotencyKey":{"$exists":true,"$type":"string"}}}]
+  ],
+  "inventorymutations": [
+    [{"shop_id":1},{}],
+    [{"status":1},{}],
+    [{"shop_id":1,"idempotencyKey":1},{"unique":true}]
+  ],
+  "invoices": [
+    [{"shopId":1},{}],
+    [{"subscriptionId":1},{}],
+    [{"upgradeIntentId":1},{}],
+    [{"invoiceNumber":1},{"unique":true}],
+    [{"status":1},{}],
+    [{"shopId":1,"status":1},{}],
+    [{"dueDate":1,"status":1},{}],
+    [{"status":1,"paidAt":1},{}]
+  ],
+  "jobs": [
+    [{"queue":1},{}],
+    [{"name":1},{}],
+    [{"shop_id":1},{}],
+    [{"status":1},{}],
+    [{"runAt":1},{}],
+    [{"status":1,"runAt":1,"queue":1},{}],
+    [{"shop_id":1,"queue":1,"name":1,"idempotencyKey":1},{"name":"job_scope_idempotency_v2","unique":true,"partialFilterExpression":{"idempotencyKey":{"$type":"string","$gt":""}}}]
+  ],
+  "notifications": [
+    [{"shop_id":1},{}],
+    [{"recipient_user_id":1},{}],
+    [{"type":1},{}],
+    [{"entityId":1},{}],
+    [{"readAt":1},{}],
+    [{"isDeleted":1},{}],
+    [{"shop_id":1,"recipient_user_id":1,"isDeleted":1,"readAt":1,"createdAt":-1},{}],
+    [{"shop_id":1,"isDeleted":1,"createdAt":-1},{}]
+  ],
+  "orders": [
+    [{"shop_id":1},{}],
+    [{"customer":1},{}],
+    [{"shippingProvider":1},{}],
+    [{"courierShipment.status":1},{}],
+    [{"status":1},{}],
+    [{"source":1},{}],
+    [{"checkoutIdempotencyKey":1},{}],
+    [{"isPathaoSynced":1},{}],
+    [{"pathaoSyncStatus":1},{}],
+    [{"shop_id":1,"createdAt":-1},{}],
+    [{"createdAt":-1},{}],
+    [{"shop_id":1,"status":1},{}],
+    [{"customer":1,"createdAt":-1},{}],
+    [{"shop_id":1,"isDeleted":1},{}],
+    [{"payment.status":1,"updatedAt":-1},{}],
+    [{"shop_id":1,"isDeleted":1,"createdAt":-1},{}],
+    [{"shop_id":1,"isDeleted":1,"status":1,"createdAt":-1},{}],
+    [{"shop_id":1,"customer":1,"checkoutIdempotencyKey":1},{"unique":true,"partialFilterExpression":{"checkoutIdempotencyKey":{"$type":"string","$gt":""}}}],
+    [{"shop_id":1,"shipping.deliveredAt":1},{}]
+  ],
+  "otps": [
+    [{"purpose":1},{}],
+    [{"expiresAt":1},{"expireAfterSeconds":0}],
+    [{"email":1,"purpose":1},{"unique":true}],
+    [{"key":1},{"unique":true,"sparse":true}],
+    [{"identifier":1,"purpose":1,"channel":1},{}]
+  ],
+  "passwordresets": [
+    [{"resetKey":1},{"unique":true}],
+    [{"email":1},{}],
+    [{"shop_id":1},{}],
+    [{"email":1,"audience":1,"shop_id":1},{}],
+    [{"cleanupAt":1},{"expireAfterSeconds":0}]
+  ],
+  "paymenttransactions": [
+    [{"shopId":1},{}],
+    [{"invoiceId":1},{}],
+    [{"status":1},{}],
+    [{"provider":1,"transactionId":1},{"unique":true,"partialFilterExpression":{"transactionId":{"$type":"string","$gt":""}}}],
+    [{"invoiceId":1,"status":1},{}],
+    [{"shopId":1,"status":1,"createdAt":-1},{}],
+    [{"shopId":1,"createdAt":-1},{}],
+    [{"status":1,"updatedAt":1},{}]
+  ],
+  "planquotareservations": [
+    [{"shopId":1},{}],
+    [{"operationId":1},{}],
+    [{"shopId":1,"resource":1,"slot":1},{"unique":true}],
+    [{"expiresAt":1},{"expireAfterSeconds":0}]
+  ],
+  "planusages": [
+    [{"shopId":1},{}],
+    [{"periodEnd":1},{}],
+    [{"shopId":1,"metric":1,"periodStart":1},{"unique":true}],
+    [{"periodEnd":1,"updatedAt":1},{}]
+  ],
+  "platformannouncements": [
+    [{"targetAudience":1},{}],
+    [{"targetPlanId":1},{}],
+    [{"targetShopId":1},{}],
+    [{"isPublished":1},{}],
+    [{"archivedAt":1},{}],
+    [{"isPublished":1,"archivedAt":1,"createdAt":-1},{}],
+    [{"severity":1,"audience":1,"createdAt":-1},{}],
+    [{"targetAudience":1,"targetPlan":1,"targetPlanId":1,"targetShopId":1,"expiresAt":1},{}],
+    [{"targetPlans":1,"targetStatuses":1,"isPublished":1,"expiresAt":1},{}]
+  ],
+  "platformauditlogs": [
+    [{"actor_id":1},{}],
+    [{"action":1},{}],
+    [{"entityType":1},{}],
+    [{"entityId":1},{}],
+    [{"shop_id":1},{}],
+    [{"severity":1},{}],
+    [{"outboxEventId":1},{"unique":true,"sparse":true}],
+    [{"createdAt":-1},{}],
+    [{"actor_id":1,"createdAt":-1},{}],
+    [{"action":1,"createdAt":-1},{}],
+    [{"entityType":1,"entityId":1},{}],
+    [{"shop_id":1,"createdAt":-1},{}],
+    [{"severity":1,"createdAt":-1},{}]
+  ],
+  "platformauditoutboxes": [
+    [{"eventId":1},{"unique":true}],
+    [{"eventType":1},{}],
+    [{"status":1},{}],
+    [{"nextAttemptAt":1},{}],
+    [{"status":1,"nextAttemptAt":1,"createdAt":1},{}]
+  ],
+  "platformnotifications": [
+    [{"recipientType":1},{}],
+    [{"recipientId":1},{}],
+    [{"type":1},{}],
+    [{"entityId":1},{}],
+    [{"shop_id":1},{}],
+    [{"severity":1},{}],
+    [{"readAt":1},{}],
+    [{"isDeleted":1},{}],
+    [{"recipientType":1,"isDeleted":1,"readAt":1,"createdAt":-1},{}]
+  ],
+  "products": [
+    [{"shop_id":1},{}],
+    [{"title":1},{}],
+    [{"category":1},{}],
+    [{"tags":1},{}],
+    [{"collections":1},{}],
+    [{"status":1},{}],
+    [{"publicationStatus":1},{}],
+    [{"publishAt":1},{}],
+    [{"schedulePlanBlockedAt":1},{}],
+    [{"variants.optionKey":1},{}],
+    [{"variants.status":1},{}],
+    [{"planArchive.active":1},{}],
+    [{"shop_id":1,"category":1},{}],
+    [{"shop_id":1,"status":1,"isActive":1},{}],
+    [{"shop_id":1,"isDeleted":1,"status":1,"isActive":1,"createdAt":-1},{}],
+    [{"shop_id":1,"isDeleted":1,"category":1,"createdAt":-1},{}],
+    [{"shop_id":1,"isDeleted":1,"pricing.sellingPrice":1},{}],
+    [{"shop_id":1,"isDeleted":1,"isActive":1,"status":1,"category":1,"createdAt":-1},{}],
+    [{"shop_id":1,"isDeleted":1,"isActive":1,"status":1,"averageRating":-1,"numReviews":-1},{}],
+    [{"shop_id":1,"isDeleted":1,"isActive":1,"status":1,"title":1},{}],
+    [{"shop_id":1,"isDeleted":1,"variants.sku":1},{}],
+    [{"shop_id":1,"isDeleted":1,"variants.optionKey":1},{}],
+    [{"shop_id":1,"publicationStatus":1,"publishAt":1},{}],
+    [{"shop_id":1,"slug":1},{"unique":true,"partialFilterExpression":{"slug":{"$type":"string"},"isDeleted":false}}],
+    [{"title":"text","description":"text"},{}]
+  ],
+  "productdailymetrics": [
+    [{"shop_id":1},{}],
+    [{"product_id":1},{}],
+    [{"date":1},{}],
+    [{"shop_id":1,"product_id":1,"date":1},{"unique":true}],
+    [{"shop_id":1,"date":-1},{}]
+  ],
+  "productdraftphotos": [
+    [{"shop_id":1,"actor":1,"draftId":1,"state":1},{}],
+    [{"expiresAt":1},{}]
+  ],
+  "productsubmissions": [
+    [{"shop_id":1,"actor":1,"key":1},{"unique":true}],
+    [{"assets.cleanupAfter":1},{}]
+  ],
+  "promotions": [
+    [{"shop_id":1},{}],
+    [{"shop_id":1,"code":1},{"unique":true}],
+    [{"shop_id":1,"isActive":1,"expiresAt":1},{}],
+    [{"shop_id":1,"type":1},{}]
+  ],
+  "purchaseorders": [
+    [{"shop_id":1,"createdAt":-1},{}]
+  ],
+  "registrationwelcomedeliveries": [
+    [{"shopId":1,"accountId":1,"channel":1},{"unique":true}],
+    [{"shopId":1,"status":1,"createdAt":-1},{}],
+    [{"providerMessageId":1},{}],
+    [{"channel":1,"status":1,"lastReconciledAt":1},{}]
+  ],
+  "returnrequests": [
+    [{"shop_id":1},{}],
+    [{"order_id":1},{}],
+    [{"customer_id":1},{}],
+    [{"status":1},{}],
+    [{"refund.status":1},{}],
+    [{"isDeleted":1},{}],
+    [{"shop_id":1,"isDeleted":1,"status":1,"createdAt":-1},{}],
+    [{"shop_id":1,"order_id":1,"isDeleted":1},{}],
+    [{"shop_id":1,"refund.status":1,"refund.refundedAt":1},{}]
+  ],
+  "reviews": [
+    [{"shop_id":1},{}],
+    [{"isVisible":1},{}],
+    [{"isDeleted":1},{}],
+    [{"shop_id":1,"product_id":1,"createdAt":-1},{}],
+    [{"shop_id":1,"product_id":1,"user_id":1},{"unique":true}],
+    [{"shop_id":1,"product_id":1,"isDeleted":1,"isVisible":1,"createdAt":-1},{}]
+  ],
+  "scheduledsales": [
+    [{"shop_id":1},{}],
+    [{"scope":1},{}],
+    [{"priority":1},{}],
+    [{"startsAt":1},{}],
+    [{"endsAt":1},{}],
+    [{"status":1},{}],
+    [{"processingState":1},{}],
+    [{"shop_id":1,"status":1,"startsAt":1,"endsAt":1},{}],
+    [{"shop_id":1,"productIds":1},{}],
+    [{"shop_id":1,"collectionIds":1},{}],
+    [{"status":1,"startsAt":1,"endsAt":1,"processingState":1},{}]
+  ],
+  "shops": [
+    [{"subdomain":1},{"unique":true}],
+    [{"approvalStatus":1},{}],
+    [{"verification.status":1},{}],
+    [{"verification.deadline":1},{}],
+    [{"badgeStatus":1},{}],
+    [{"customDomain.domain":1},{"unique":true,"collation":{"locale":"en","strength":2},"partialFilterExpression":{"customDomain.domain":{"$type":"string","$gt":""}}}],
+    [{"verification.status":1,"verification.deadline":1},{}],
+    [{"approvalStatus":1,"isActive":1},{}],
+    [{"searchNameNormalized":1,"approvalStatus":1,"isActive":1},{}],
+    [{"searchAliasesNormalized":1,"approvalStatus":1,"isActive":1},{}]
+  ],
+  "shopdailymetrics": [
+    [{"shop_id":1},{}],
+    [{"date":1},{}],
+    [{"shop_id":1,"date":1},{"unique":true}],
+    [{"date":-1},{}]
+  ],
+  "shopmemberships": [
+    [{"account_id":1},{}],
+    [{"shop_id":1},{}],
+    [{"shop_id":1,"account_id":1},{"unique":true}],
+    [{"shop_id":1,"role":1},{}],
+    [{"legacyUser_id":1},{"unique":true}]
+  ],
+  "slugredirects": [
+    [{"shop_id":1},{}],
+    [{"resourceId":1},{}],
+    [{"shop_id":1,"resourceType":1,"oldSlug":1},{"unique":true}],
+    [{"shop_id":1,"resourceType":1,"resourceId":1,"createdAt":-1},{}]
+  ],
+  "staffpermissions": [
+    [{"account_id":1},{}],
+    [{"membership_id":1},{"unique":true}],
+    [{"shop_id":1},{}],
+    [{"legacyUser_id":1},{"unique":true}]
+  ],
+  "storebuilderassets": [
+    [{"shop_id":1},{}],
+    [{"status":1},{}],
+    [{"expiresAt":1},{}],
+    [{"cleanupAfter":1},{}],
+    [{"shop_id":1,"url":1},{}],
+    [{"shop_id":1,"status":1,"createdAt":-1},{}],
+    [{"publicId":1},{"unique":true}]
+  ],
+  "storebuilderdrafts": [
+    [{"shop_id":1},{"unique":true}],
+    [{"shop_id":1,"updatedAt":-1},{}]
+  ],
+  "storebuilderrevisions": [
+    [{"shop_id":1},{}],
+    [{"changeScope":1},{}],
+    [{"shop_id":1,"revision":-1},{"unique":true}],
+    [{"shop_id":1,"createdAt":-1},{}]
+  ],
+  "subscriptions": [
+    [{"shopId":1},{"unique":true}],
+    [{"status":1},{}],
+    [{"paymentReviewStatus":1},{}],
+    [{"pendingPlanEffectiveAt":1},{}],
+    [{"shopId":1,"status":1},{}],
+    [{"reconciliation.status":1,"pendingPlanEffectiveAt":1},{}]
+  ],
+  "subscriptionanalyticsevents": [
+    [{"eventId":1},{"unique":true}],
+    [{"tenantId":1},{}],
+    [{"shopId":1},{}],
+    [{"planKey":1},{}],
+    [{"eventType":1},{}],
+    [{"domainEventType":1},{}],
+    [{"actorId":1},{}],
+    [{"correlationId":1},{}],
+    [{"occurredAt":1},{}],
+    [{"shopId":1,"eventType":1,"occurredAt":-1},{}],
+    [{"eventType":1,"occurredAt":-1},{}]
+  ],
+  "subscriptionauditlogs": [
+    [{"eventId":1},{"unique":true}],
+    [{"tenantId":1},{}],
+    [{"shopId":1},{}],
+    [{"subscriptionId":1},{}],
+    [{"eventType":1},{}],
+    [{"action":1},{}],
+    [{"requestId":1},{}],
+    [{"correlationId":1},{}],
+    [{"occurredAt":1},{}],
+    [{"shopId":1,"occurredAt":-1},{}],
+    [{"shopId":1,"eventType":1,"occurredAt":-1},{}]
+  ],
+  "subscriptionusagewarnings": [
+    [{"shopId":1},{}],
+    [{"resource":1},{}],
+    [{"shopId":1,"resource":1,"scopeKey":1,"threshold":1},{"unique":true}],
+    [{"shopId":1,"createdAt":-1},{}]
+  ],
+  "superadmininvitations": [
+    [{"tokenHash":1},{"unique":true}],
+    [{"expiresAt":1},{"expireAfterSeconds":0}]
+  ],
+  "suppliers": [
+    [{"shop_id":1},{}]
+  ],
+  "supportassignmenthistories": [
+    [{"ticketId":1},{}],
+    [{"toStaffId":1},{}],
+    [{"ticketId":1,"createdAt":-1},{}],
+    [{"toStaffId":1,"createdAt":-1},{}]
+  ],
+  "supportknownissues": [
+    [{"severity":1},{}],
+    [{"status":1},{}],
+    [{"publicToVendors":1},{}],
+    [{"publicToVendors":1,"status":1,"updatedAt":-1},{}],
+    [{"affectedCategories":1,"status":1},{}]
+  ],
+  "supportmessages": [
+    [{"ticketId":1},{}],
+    [{"senderUserId":1},{}],
+    [{"messageType":1},{}],
+    [{"isInternalNote":1},{}],
+    [{"ticketId":1,"createdAt":1},{}]
+  ],
+  "supportsequences": [
+    [{"key":1},{"unique":true}]
+  ],
+  "supportstaffinvitations": [
+    [{"email":1},{}],
+    [{"tokenHash":1},{"unique":true}],
+    [{"invitedBy":1},{}],
+    [{"status":1},{}],
+    [{"email":1,"status":1},{}],
+    [{"expiresAt":1},{"expireAfterSeconds":2592000}]
+  ],
+  "supportstaffprofiles": [
+    [{"userId":1},{"unique":true}],
+    [{"account_id":1},{}],
+    [{"supportRole":1},{}],
+    [{"manualStatus":1},{}],
+    [{"autoAssignmentEnabled":1},{}],
+    [{"isActive":1},{}],
+    [{"lastAssignedAt":1},{}],
+    [{"supportRole":1,"isActive":1,"manualStatus":1},{}],
+    [{"skills":1,"isActive":1,"autoAssignmentEnabled":1},{}]
+  ],
+  "supporttickets": [
+    [{"ticketNumber":1},{"unique":true}],
+    [{"shop_id":1},{}],
+    [{"createdByUserId":1},{}],
+    [{"category":1},{}],
+    [{"priority":1},{}],
+    [{"status":1},{}],
+    [{"assignedTo":1},{}],
+    [{"escalationLevel":1},{}],
+    [{"isDeleted":1},{}],
+    [{"shop_id":1,"createdAt":-1},{}],
+    [{"assignedTo":1,"status":1,"priority":1,"updatedAt":1},{}],
+    [{"status":1,"priority":1,"createdAt":1},{}],
+    [{"shop_id":1,"status":1,"category":1,"updatedAt":-1},{}]
+  ],
+  "upgradeintents": [
+    [{"shopId":1},{}],
+    [{"tokenHash":1},{"unique":true}],
+    [{"status":1},{}],
+    [{"expiresAt":1},{"expireAfterSeconds":0}],
+    [{"shopId":1,"status":1,"createdAt":-1},{}]
+  ],
+  "upgradepromptstates": [
+    [{"shopId":1},{}],
+    [{"shopId":1,"category":1,"milestoneKey":1},{"unique":true}]
+  ],
+  "users": [
+    [{"shop_id":1},{}],
+    [{"account_id":1},{}],
+    [{"membership_id":1},{}],
+    [{"shop_id":1,"email":1},{"unique":true,"partialFilterExpression":{"shop_id":{"$exists":true}}}]
+  ],
+  "vendorplans": [
+    [{"name":1},{"unique":true}],
+    [{"planConfigVersion":1},{}],
+    [{"slug":1},{"unique":true,"collation":{"locale":"en","strength":2},"partialFilterExpression":{"slug":{"$type":"string","$gt":""}}}]
+  ],
+  "vendorverifications": [
+    [{"shop_id":1},{"unique":true}],
+    [{"owner_id":1},{}],
+    [{"status":1},{}],
+    [{"verificationDeadline":1},{}],
+    [{"retentionUntil":1},{}],
+    [{"status":1,"verificationDeadline":1},{}],
+    [{"shop_id":1,"status":1},{}],
+    [{"createdAt":-1},{}]
+  ],
+  "workerleases": [
+    [{"key":1},{"unique":true}],
+    [{"lockedUntil":1},{}]
+  ]
+}

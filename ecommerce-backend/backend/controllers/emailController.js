@@ -3,7 +3,7 @@ const User = require('../models/User');
 const Shop = require('../models/Shop');
 const CustomerEmailCampaign = require('../models/CustomerEmailCampaign');
 const CustomerEmailRecipient = require('../models/CustomerEmailRecipient');
-const { createCampaignJob, customerQuery: marketingCustomerQuery } = require('../services/customerEmailCampaignService');
+const { createCampaignJob, cancelCampaign, customerQuery: marketingCustomerQuery } = require('../services/customerEmailCampaignService');
 const { createUnsubscribeUrl } = require('../services/marketing/marketingPreferenceService');
 const { escapeHtml } = require('../services/mail/templates/escapeHtml');
 const mongoose = require('mongoose');
@@ -93,7 +93,7 @@ exports.listCustomerEmailCampaigns = async (req, res) => {
         const [campaigns, eligibleRecipientCount] = await Promise.all([
             CustomerEmailCampaign.find({ shopId: req.tenantId })
                 .sort({ createdAt: -1 }).limit(30)
-                .select('type subject recipientCount sentCount deliveredCount failedCount skippedCount uncertainCount status lastError createdAt updatedAt')
+                .select('type subject recipientCount sentCount deliveredCount failedCount skippedCount uncertainCount status scheduledFor lastError createdAt updatedAt')
                 .lean(),
             User.countDocuments(marketingCustomerQuery(req.tenantId))
         ]);
@@ -166,10 +166,41 @@ exports.setCustomerMarketingSuppression = async (req, res) => {
     }
 };
 
+// The composing tab can outlive a shop switch or a new login in another tab.
+// These values are preconditions only. The authenticated request owns the job.
+function campaignContextMatches(req, res) {
+    const matches = (value, current) => typeof value === 'string' &&
+        /^[a-f0-9]{24}$/.test(value) && value === String(current);
+    if (matches(req.body?.expectedShopId, req.tenantId) &&
+        matches(req.body?.expectedUserId, req.user?._id)) return true;
+    res.status(409).json({ success: false, code: 'CAMPAIGN_CONTEXT_CHANGED',
+        error: 'Reload the dashboard and confirm the shop and account before composing a campaign.' });
+    return false;
+}
+
+exports.cancelCustomerEmailCampaign = async (req, res) => {
+    if (!campaignContextMatches(req, res)) return;
+    const campaignId = req.params.id;
+    if (!/^[a-f0-9]{24}$/.test(campaignId)) return res.status(400).json({ error: 'Invalid campaign ID.' });
+    try {
+        if (await cancelCampaign({ shopId: req.tenantId, campaignId, actor: req.user })) {
+            await logAudit({ req, shop_id: req.tenantId, action: 'customer.email_campaign_cancelled',
+                entityType: 'CustomerEmailCampaign', entityId: campaignId }).catch(() => {});
+        }
+        return res.json({ success: true, status: 'cancelled' });
+    } catch (error) {
+        return res.status(error.statusCode || 500).json({ success: false,
+            error: error.statusCode ? error.message : 'Could not confirm cancellation. Check campaign history.' });
+    }
+};
+
 exports.createCustomerEmailCampaign = async (req, res) => {
+    if (!campaignContextMatches(req, res)) return;
     try {
         const { subject, message } = req.body;
-        const { campaign, job } = await createCampaignJob({
+        const { campaign, job, replayed } = await createCampaignJob({
+            operationId: req.body.operationId,
+            scheduledFor: req.body.scheduledFor,
             shopId: req.tenantId,
             sentBy: req.user._id,
             type: 'plain',
@@ -177,7 +208,7 @@ exports.createCustomerEmailCampaign = async (req, res) => {
             message
         });
 
-        await logAudit({
+        if (!replayed) await logAudit({
             req,
             shop_id: req.tenantId,
             action: 'customer.email_campaign_queued',
@@ -210,9 +241,12 @@ exports.createCustomerEmailCampaign = async (req, res) => {
     }
 };
 exports.createProductEmailCampaign = async (req, res) => {
+    if (!campaignContextMatches(req, res)) return;
     try {
         const { subject, message, productId } = req.body;
-        const { campaign, job } = await createCampaignJob({
+        const { campaign, job, replayed } = await createCampaignJob({
+            operationId: req.body.operationId,
+            scheduledFor: req.body.scheduledFor,
             shopId: req.tenantId,
             sentBy: req.user._id,
             type: 'product',
@@ -221,7 +255,7 @@ exports.createProductEmailCampaign = async (req, res) => {
             productId
         });
 
-        await logAudit({
+        if (!replayed) await logAudit({
             req,
             shop_id: req.tenantId,
             action: 'customer.product_email_campaign_queued',

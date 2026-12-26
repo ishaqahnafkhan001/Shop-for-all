@@ -4,52 +4,37 @@ const CSRF_COOKIE_NAME = 'csrfToken';
 const CSRF_HEADER_NAME = 'x-csrf-token';
 const UNSAFE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
+const maxAge = 2 * 60 * 60 * 1000;
 const getCsrfSecret = () => {
-    const secret = process.env.CSRF_SECRET || process.env.JWT_SECRET;
-
-    if (!secret && process.env.NODE_ENV === 'production') {
-        throw new Error('CSRF secret is not configured');
-    }
-
-    return secret || 'development-csrf-secret';
+    const secret = process.env.CSRF_SECRET;
+    if (!secret || Buffer.byteLength(secret) < 32 || secret === process.env.JWT_SECRET ||
+        secret === process.env.STOREFRONT_PROXY_SECRET) throw new Error('Dedicated CSRF_SECRET required');
+    return secret;
 };
 
 const getCsrfCookieOptions = () => {
-    const isProduction = process.env.NODE_ENV === 'production';
-
-    return {
-        httpOnly: false,
-        secure: isProduction,
-        sameSite: isProduction ? 'none' : 'lax',
-        partitioned: isProduction,
-        maxAge: 2 * 60 * 60 * 1000,
-        path: '/',
-        domain: undefined
-    };
-};
-
-const signNonce = (nonce) =>
-    crypto.createHmac('sha256', getCsrfSecret()).update(nonce).digest('hex');
-
-const createCsrfToken = () => {
-    const nonce = crypto.randomBytes(32).toString('hex');
-    return `${nonce}.${signNonce(nonce)}`;
+    const secure = process.env.NODE_ENV === 'production';
+    return { httpOnly: true, secure, sameSite: secure ? 'none' : 'lax', partitioned: secure, maxAge, path: '/' };
 };
 
 const timingSafeStringEqual = (left, right) => {
-    const leftValue = Buffer.from(String(left || ''));
-    const rightValue = Buffer.from(String(right || ''));
-
-    if (leftValue.length !== rightValue.length) return false;
-
-    return crypto.timingSafeEqual(leftValue, rightValue);
+    if (typeof left !== 'string' || typeof right !== 'string' || left.length > 200 || right.length > 200) return false;
+    const a = Buffer.from(left);
+    const b = Buffer.from(right);
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
 };
-
-const isValidCsrfToken = (token) => {
-    const [nonce, signature] = String(token || '').split('.');
-    if (!nonce || !signature || !/^[a-f0-9]{64}$/i.test(nonce)) return false;
-
-    return timingSafeStringEqual(signature, signNonce(nonce));
+const scopeOf = req => crypto.createHash('sha256').update(req?.cookies?.token || '').digest('hex').slice(0, 32);
+const sign = message => crypto.createHmac('sha256', getCsrfSecret()).update('csrf-v2:' + message).digest('hex');
+const createCsrfToken = req => {
+    const message = [scopeOf(req), Date.now(), crypto.randomBytes(32).toString('hex')].join('.');
+    return message + '.' + sign(message);
+};
+const isValidCsrfToken = (token, req) => {
+    if (typeof token !== 'string' || !/^[a-f0-9]{32}\.\d{13}\.[a-f0-9]{64}\.[a-f0-9]{64}$/.test(token)) return false;
+    const [scope, time, nonce, signature] = token.split('.');
+    const age = Date.now() - Number(time);
+    return age >= 0 && age < maxAge && scope === scopeOf(req) &&
+        timingSafeStringEqual(signature, sign([scope, time, nonce].join('.')));
 };
 
 const getRequestPath = (req) => String(req.originalUrl || req.url || '').split('?')[0];
@@ -74,8 +59,11 @@ const isExcludedRoute = (req) => {
 };
 
 const issueCsrfToken = (req, res) => {
-    const csrfToken = createCsrfToken();
-    res.cookie(CSRF_COOKIE_NAME, csrfToken, getCsrfCookieOptions());
+    // Reuse an unexpired, correctly bound token across tabs and concurrent editor requests.
+    const existing = req.cookies?.[CSRF_COOKIE_NAME];
+    const csrfToken = isValidCsrfToken(existing, req) ? existing : createCsrfToken(req);
+    if (existing !== csrfToken) res.cookie(CSRF_COOKIE_NAME, csrfToken, getCsrfCookieOptions());
+    res.set('Cache-Control', 'private, no-store');
 
     return res.status(200).json({
         success: true,
@@ -93,10 +81,12 @@ const csrfProtection = (req, res, next) => {
         !cookieToken ||
         !headerToken ||
         !timingSafeStringEqual(cookieToken, headerToken) ||
-        !isValidCsrfToken(headerToken)
+        !isValidCsrfToken(headerToken, req)
     ) {
         return res.status(403).json({
             success: false,
+            requestId: req.id,
+            code: 'INVALID_CSRF',
             error: 'Invalid CSRF token'
         });
     }

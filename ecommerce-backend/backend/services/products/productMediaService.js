@@ -107,20 +107,27 @@ const getUniqueProductImageSources = (product = {}) => {
     return [...new Set(values.map(normalizeSourceIdentity).filter(Boolean))];
 };
 
-// External HTTP(S) product URLs remain supported. Managed CDN assets must be
-// newly uploaded, already retained, or recorded as belonging to this shop.
+// Public media requires a safe delivery URL before considering ownership.
+// A signature, an existing reference or normalized identity cannot bypass classification.
 const assertProductMediaReferences = async ({ product, previous = {}, uploaded = [], shopId, session }) => {
-    const sources = [...getUniqueProductImageSources(product), ...(product.videos || [])].filter(Boolean);
+    if (!shopId) throw new Error('Shop context is required to attach product media.');
+    const { classifyPublicMedia } = require('../assets/publicMedia');
+    const sources = new Set([product.coverMediaId, ...(product.images || []), ...(product.videos || []),
+        ...(product.variants || []).map(variant => variant.image)].filter(Boolean));
     const retained = new Set([...getUniqueProductImageSources(previous), ...(previous.videos || []), ...uploaded].map(normalizeSourceIdentity));
     for (const source of sources) {
-        let url;
-        try { url = new URL(source); } catch { throw new Error('Use a valid HTTP(S) product media URL.'); }
-        if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new Error('Use a valid HTTP(S) product media URL.');
-        if (retained.has(normalizeSourceIdentity(source))) continue;
-        if (url.hostname !== 'res.cloudinary.com') continue;
-        if (/(?:authenticated|private|verification|vendor_verifications)/i.test(decodeURIComponent(url.pathname))) throw new Error('Private assets cannot be used as product media.');
-        const owned = await require('../../models/Product').exists({ shop_id: shopId, isDeleted: false, $or: [{ images: source }, { videos: source }, { 'variants.image': source }] }).session(session);
-        if (!owned) throw new Error('This managed media asset does not belong to this store. Upload the file instead.');
+        const media = classifyPublicMedia(source);
+        if (!media) throw new Error('Use a public HTTP(S) media URL without credentials or a private or signed delivery link.');
+        const identity = normalizeSourceIdentity(source);
+        if (retained.has(identity) || !media.managed) continue;
+        const owned = await require('../../models/Product').exists({
+            shop_id: shopId, isDeleted: false,
+            $and: [
+                { $or: [{ images: identity }, { videos: identity }, { 'variants.image': identity }] },
+                { $or: [{ 'entitlementMedia.restricted': { $ne: true } }, { 'entitlementMedia.visibleSources': identity }] }
+            ]
+        }).session(session || null);
+        if (!owned) throw new Error('This managed media asset does not belong to this store or is unavailable. Upload the file instead.');
     }
 };
 

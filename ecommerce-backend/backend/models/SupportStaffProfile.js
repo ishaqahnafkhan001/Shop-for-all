@@ -74,6 +74,7 @@ const supportStaffProfileSchema = new Schema({
         index: true
     },
     deactivatedAt: Date,
+    profileRevision: { type: Number, min: 0, default: 0, validate: Number.isSafeInteger },
     createdBy: {
         type: Schema.Types.ObjectId,
         ref: 'User',
@@ -83,5 +84,7 @@ const supportStaffProfileSchema = new Schema({
 
 supportStaffProfileSchema.index({ supportRole: 1, isActive: 1, manualStatus: 1 });
 supportStaffProfileSchema.index({ skills: 1, isActive: 1, autoAssignmentEnabled: 1 });
+
+require('../services/identity/revisions')(supportStaffProfileSchema, ['isActive', 'supportRole', 'account_id', 'userId']);
 
 module.exports = mongoose.model('SupportStaffProfile', supportStaffProfileSchema);

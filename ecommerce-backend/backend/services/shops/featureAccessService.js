@@ -68,15 +68,15 @@ const getEffectivePlanRef = (shop, subscription) => {
     return resolveEffectivePlanRef({ shop, subscription });
 };
 
-const getPlanFeatures = async (shop, subscription = null) => {
-    const plan = await getPlanByIdOrNameOrDefault(getEffectivePlanRef(shop, subscription));
+const getPlanFeatures = async (shop, subscription = null, currentPlan = null) => {
+    const plan = currentPlan || await getPlanByIdOrNameOrDefault(getEffectivePlanRef(shop, subscription));
     return FEATURE_KEYS.reduce((features, featureName) => {
         features[featureName] = getPlanFeatureValue(plan, featureName);
         return features;
     }, { ...LEGACY_DEFAULT_FEATURES });
 };
 
-const computeFeatureStatuses = (shop, planFeatures = LEGACY_DEFAULT_FEATURES, access = { isOperational: true }) => {
+const computeFeatureStatuses = (shop, planFeatures = LEGACY_DEFAULT_FEATURES, access = { isOperational: true }, keys = FEATURE_KEYS) => {
     const plainShop = toPlain(shop);
     const shopFlags = toPlain(plainShop.featureFlags);
     const shopAvailable = Boolean(plainShop) &&
@@ -86,7 +86,7 @@ const computeFeatureStatuses = (shop, planFeatures = LEGACY_DEFAULT_FEATURES, ac
         ? access.isOperational !== false
         : ['trialing', 'active', 'past_due', 'grace'].includes(String(access || ''));
 
-    return FEATURE_KEYS.reduce((acc, featureName) => {
+    return keys.reduce((acc, featureName) => {
         const definition = assertFeatureKey(featureName);
         let planAllows = getNestedFeature(planFeatures, featureName);
         if (planAllows === undefined) {
@@ -124,8 +124,8 @@ const computeFeatureStatuses = (shop, planFeatures = LEGACY_DEFAULT_FEATURES, ac
     }, {});
 };
 
-const computeEffectiveFeatures = (shop, planFeatures = LEGACY_DEFAULT_FEATURES, access = { isOperational: true }) => {
-    const statuses = computeFeatureStatuses(shop, planFeatures, access);
+const computeEffectiveFeatures = (shop, planFeatures = LEGACY_DEFAULT_FEATURES, access = { isOperational: true }, keys = FEATURE_KEYS) => {
+    const statuses = computeFeatureStatuses(shop, planFeatures, access, keys);
     return Object.fromEntries(Object.entries(statuses).map(([key, status]) => [key, status.enabled]));
 };
 
@@ -133,7 +133,7 @@ const getShopFeatureStatuses = async (shopOrId) => {
     const shop = isShopRecord(shopOrId)
         ? shopOrId
         : await Shop.findById(shopOrId)
-            .select('isActive approvalStatus suspensionReason plan featureFlags')
+            .select('isActive approvalStatus suspensionReason restrictions verification plan featureFlags')
             .lean();
 
     if (!shop || isVerificationSuspension(shop)) {
@@ -163,7 +163,7 @@ const getShopFeatureFlags = async (shopOrId) => {
     const shop = isShopRecord(shopOrId)
         ? shopOrId
         : await Shop.findById(shopOrId)
-            .select('isActive approvalStatus suspensionReason plan featureFlags')
+            .select('isActive approvalStatus suspensionReason restrictions verification plan featureFlags')
             .lean();
 
     const statuses = await getShopFeatureStatuses(shop || shopOrId);

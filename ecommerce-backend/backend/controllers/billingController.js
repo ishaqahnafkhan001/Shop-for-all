@@ -12,13 +12,12 @@ const { SUBSCRIPTION_EVENTS, emitSubscriptionEvent } = require('../services/bill
 const User = require('../models/User');
 const Product = require('../models/Product');
 const Order = require('../models/Order');
-const { logPlatformAudit } = require('../services/platformAuditLogService');
 const { createNotification } = require('../services/notificationService');
 const {
     getPlanBySlugOrNameOrDefault,
-    calculatePlanPrice,
-    getPlanSlug,
-    normalizePlanName
+    requirePurchasablePlan,
+    listPurchasablePlans,
+    getPlanSlug
 } = require('../services/billing/billingPlanService');
 const { getBillingDisplayForSubscription } = require('../services/billing/billingDisplayService');
 const {
@@ -27,7 +26,7 @@ const {
     TRIAL_DAYS,
     GRACE_DAYS
 } = require('../services/billing/subscriptionService');
-const { createInvoice } = require('../services/billing/invoiceService');
+const { createInvoice, assertPurchase, payablePrice } = require('../services/billing/invoiceService');
 const {
     submitManualPayment,
     verifyManualPayment,
@@ -89,7 +88,7 @@ const safeSearchRegex = (value) => {
 };
 
 const getReportingMonthRange = (now = new Date()) => {
-    const offsetMinutes = Number(process.env.REPORTING_TIMEZONE_OFFSET_MINUTES || 360);
+    const offsetMinutes = 360; // Asia/Dhaka, shared with commerce and rollup boundaries.
     const offsetMs = offsetMinutes * 60 * 1000;
     const shifted = new Date(now.getTime() + offsetMs);
     const monthStart = new Date(Date.UTC(
@@ -146,6 +145,7 @@ const serializeSubscription = (subscription) => {
         graceEndsAt: plain.graceEndsAt,
         graceDaysLeft: daysUntil(plain.graceEndsAt),
         lastInvoiceId: plain.lastInvoiceId,
+        cancelEffectiveAt: plain.cancelEffectiveAt,
         cancelledAt: plain.cancelledAt,
         suspendedAt: plain.suspendedAt,
         suspensionReason: plain.suspensionReason || ''
@@ -213,7 +213,7 @@ const serializePayment = (payment) => {
         amount: plain.amount,
         transactionId: plain.transactionId,
         senderNumber: plain.senderNumber,
-        screenshotUrl: plain.screenshotUrl,
+        proofAvailable: Boolean(plain.screenshotAssetId),
         status: plain.status,
         submittedBy: plain.submittedBy,
         verifiedBy: plain.verifiedBy,
@@ -247,7 +247,7 @@ exports.getVendorBillingCurrent = async (req, res) => {
         const access = await getShopPlanAccess(shop);
         const [usagePayload, availablePlans] = await Promise.all([
             getSubscriptionUsage(shop, { access }),
-            Promise.all(['beginner', 'starter', 'growth', 'pro'].map(getPlanBySlugOrNameOrDefault))
+            listPurchasablePlans()
         ]);
 
         res.status(200).json({
@@ -263,6 +263,7 @@ exports.getVendorBillingCurrent = async (req, res) => {
                 planAccess: {
                     planKey: access.planKey,
                     planName: access.planName,
+                    productQuotaState: access.productQuotaState,
                     monthlyPrice: access.plan.monthlyPrice,
                     currency: access.plan.currency || 'BDT',
                     subscriptionStatus: access.subscriptionStatus,
@@ -591,7 +592,7 @@ exports.getVendorInvoices = async (req, res) => {
         const { page, limit, skip } = getPagination(req.query);
         const query = { shopId };
         if (req.query.status) query.status = req.query.status;
-        if (req.query.payable === 'true') { query.status = { $in: ['unpaid', 'rejected'] }; query.$or = [{ dueDate: { $gte: new Date() } }, { dueDate: null }]; }
+        if (req.query.payable === 'true') { query.status = { $in: ['unpaid', 'rejected'] }; query.quoteVersion = 1; query.dueDate = { $gt: new Date() }; }
         if (req.query.id && isValidObjectId(req.query.id)) query._id = req.query.id;
 
         const [items, total] = await Promise.all([
@@ -618,7 +619,7 @@ exports.getVendorPayments = async (req, res) => {
 
         const [items, total] = await Promise.all([
             PaymentTransaction.find(query)
-                .select('+screenshotUrl')
+                .select('+screenshotAssetId')
                 .sort({ createdAt: -1 })
                 .skip(skip)
                 .limit(limit),
@@ -657,6 +658,7 @@ exports.submitVendorManualPayment = async (req, res) => {
             transactionId,
             senderNumber,
             screenshotUrl,
+            screenshot: req.file,
             req
         });
 
@@ -672,11 +674,14 @@ exports.createVendorInvoice = async (req, res) => {
         const shop = await Shop.findById(shopId).select('plan');
         if (!shop) return res.status(404).json({ success: false, error: 'Shop not found' });
 
-        const requestedPlan = req.body.planName || req.body.planSlug || req.body.plan || shop.plan?.intendedPlanSlug || shop.plan?.name || 'Starter';
-        const fallbackPlan = await getPlanBySlugOrNameOrDefault(requestedPlan);
-        const planName = fallbackPlan.name || normalizePlanName(requestedPlan);
-        const planSlug = fallbackPlan.slug || getPlanSlug(planName);
-        const billingCycle = req.body.billingCycle === 'yearly' ? 'yearly' : 'monthly';
+        const requestedPlan = req.body.planId || req.body.planSlug || req.body.planName || req.body.plan;
+        const plan = await requirePurchasablePlan(requestedPlan);
+        const { name: planName, slug: planSlug } = plan;
+        if ([req.body.planName, req.body.planSlug, req.body.plan].some(value =>
+            value !== undefined && String(value).trim().toLowerCase() !== planSlug)) {
+            throw new Error('Plan identity does not match.');
+        }
+        const billingCycle = req.body.billingCycle;
         const upgradeIntentToken = String(req.body.upgradeIntentToken || '').trim();
         const upgradeIntent = upgradeIntentToken
             ? await resolveUpgradeIntent({ shopId, token: upgradeIntentToken })
@@ -698,48 +703,47 @@ exports.createVendorInvoice = async (req, res) => {
                 error: `This upgrade request is for the ${upgradeIntent.recommendedPlan} plan.`
             });
         }
-        const plan = await VendorPlan.findOne({
-            isActive: { $ne: false },
-            $or: [{ name: planName }, { slug: planSlug }]
-        });
-        const subscription = await ensureSubscriptionExists(shop);
-        const amount = await calculatePlanPrice(plan?._id || planName, billingCycle);
-        const dueDate = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000);
-
+        const amountPaisa = payablePrice(plan, billingCycle);
+        const amount = amountPaisa / 100;
         const requestKey = req.body.requestKey ? String(req.body.requestKey).trim() : undefined;
         if (requestKey && requestKey.length > 120) throw new Error('Invalid request key.');
         const session = await mongoose.startSession();
         let invoice;
+        let reused;
         try {
             await session.withTransaction(async () => {
-                await Subscription.updateOne({ _id: subscription._id }, { $inc: { billingRevision: 1 } }, { session });
+                const subscription = await Subscription.findOne({ shopId }).session(session);
+                if (!subscription) throw new Error('Subscription not found. Review is required.');
+                assertPurchase(subscription, plan.slug);
                 if (requestKey) {
                     invoice = await Invoice.findOne({ shopId, requestKey }).session(session);
                     if (invoice) {
-                        if (invoice.planSlug !== planSlug || invoice.billingCycle !== billingCycle) throw new Error('This request key was used for a different plan.');
+                        if (invoice.planSlug !== planSlug || invoice.billingCycle !== billingCycle ||
+                            String(invoice.upgradeIntentId || '') !== String(upgradeIntent?.id || '')) {
+                            throw new Error('This request key was used for a different plan.');
+                        }
+                        reused = true;
                         return;
                     }
                 }
-                if (await PaymentTransaction.exists({ shopId, status: 'pending' }).session(session)) throw new Error('A payment is awaiting review. Wait for its result before creating another invoice.');
-                invoice = await Invoice.findOne({ shopId, planSlug, billingCycle, amount, status: { $in: ['unpaid', 'rejected'] }, dueDate: { $gte: new Date() } }).session(session);
-                if (invoice) return;
-            invoice = await createInvoice({
-            shopId,
-            subscriptionId: subscription._id,
-            planId: plan?._id || null,
-            planName,
-            planSlug,
-            upgradeIntentId: upgradeIntent?.id || null,
-            billingCycle,
-            amount,
-            session,
-            requestKey,
-            dueDate,
-            notes: `Vendor selected ${planName} ${billingCycle} plan.`
-        });
-
+                if (await PaymentTransaction.exists({ shopId, status: 'pending' }).session(session)) {
+                    throw new Error('A payment is awaiting review. Wait for its result before creating another invoice.');
+                }
+                invoice = await Invoice.findOne({
+                    shopId, subscriptionId: subscription._id, planId: plan._id, planSlug, billingCycle,
+                    amountPaisa, quoteVersion: 1, planRevision: plan.configRevision,
+                    upgradeIntentId: upgradeIntent?.id || null, requestKey: requestKey || null,
+                    status: { $in: ['unpaid', 'rejected'] }, dueDate: { $gt: new Date() }
+                }).session(session);
+                reused = Boolean(invoice);
+                if (!invoice) invoice = await createInvoice({
+                    shopId, subscriptionId: subscription._id, planId: plan._id, planName, planSlug,
+                    upgradeIntentId: upgradeIntent?.id || null, billingCycle, amount, session, requestKey,
+                    notes: 'Vendor selected ' + planName + ' ' + billingCycle + ' plan.'
+                });
             });
         } finally { await session.endSession(); }
+        if (reused) return res.status(201).json({ success: true, data: serializeVendorInvoice(invoice) });
 
         await createNotification({
             shop_id: shopId,
@@ -749,7 +753,7 @@ exports.createVendorInvoice = async (req, res) => {
             entityType: 'Invoice',
             entityId: invoice._id,
             severity: 'info',
-            metadata: { planName: fallbackPlan.name, billingCycle, amount }
+            metadata: { planName, billingCycle, amount }
         });
 
         res.status(201).json({ success: true, data: serializeVendorInvoice(invoice) });
@@ -763,56 +767,15 @@ exports.getSuperAdminBillingOverview = async (req, res) => {
         const { monthStart, nextMonthStart, offsetMinutes } = getReportingMonthRange();
         const soon = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000);
 
-        const [subscriptions, invoices, payments, revenueByPlan, monthlyCollected, monthlyRefunds] = await Promise.all([
+        const [subscriptions, invoices, payments, receipts] = await Promise.all([
             Subscription.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
-            Invoice.aggregate([{ $group: { _id: '$status', count: { $sum: 1 }, amount: { $sum: '$amount' } } }]),
-            PaymentTransaction.aggregate([{ $group: { _id: '$status', count: { $sum: 1 }, amount: { $sum: '$amount' } } }]),
-            Invoice.aggregate([
-                { $match: { status: 'paid', paidAt: { $gte: monthStart, $lt: nextMonthStart } } },
-                {
-                    $lookup: {
-                        from: 'vendorplans',
-                        localField: 'planId',
-                        foreignField: '_id',
-                        as: 'plan'
-                    }
-                },
-                { $unwind: { path: '$plan', preserveNullAndEmptyArrays: true } },
-                {
-                    $group: {
-                        _id: { plan: { $ifNull: ['$plan.name', 'Unknown'] }, cycle: '$billingCycle' },
-                        amount: { $sum: '$amount' },
-                        count: { $sum: 1 }
-                    }
-                },
-                { $sort: { '_id.plan': 1, '_id.cycle': 1 } }
-            ]),
-            Invoice.aggregate([
-                { $match: { status: 'paid', paidAt: { $gte: monthStart, $lt: nextMonthStart } } },
-                {
-                    $group: {
-                        _id: null,
-                        grossCollected: { $sum: '$amount' },
-                        paidInvoiceCount: { $sum: 1 }
-                    }
-                }
-            ]),
-            PaymentTransaction.aggregate([
-                {
-                    $match: {
-                        status: 'refunded',
-                        updatedAt: { $gte: monthStart, $lt: nextMonthStart }
-                    }
-                },
-                { $group: { _id: null, refunds: { $sum: '$amount' } } }
-            ])
+            Invoice.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
+            PaymentTransaction.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
+            require('../services/billing/subscriptionReceipts').monthlyReport(monthStart, new Date(Math.min(Date.now(), +nextMonthStart)))
         ]);
-
         const subCount = Object.fromEntries(subscriptions.map(item => [item._id, item.count]));
         const paymentCount = Object.fromEntries(payments.map(item => [item._id, item.count]));
-        const grossCollected = Number(monthlyCollected[0]?.grossCollected) || 0;
-        const refunds = Number(monthlyRefunds[0]?.refunds) || 0;
-        const paidInvoiceCount = Number(monthlyCollected[0]?.paidInvoiceCount) || 0;
+        const { grossCollected, refunds, paidInvoiceCount, revenueByPlan, incomplete, netCollected } = receipts;
         const [trialsEndingSoon, billingSuspended, pendingApprovalSubscriptions] = await Promise.all([
             Subscription.countDocuments({ status: 'trialing', trialEndsAt: { $lte: soon, $gte: new Date() } }),
             Subscription.countDocuments({ status: 'suspended' }),
@@ -838,11 +801,11 @@ exports.getSuperAdminBillingOverview = async (req, res) => {
                     pastDueShops: (subCount.past_due || 0) + (subCount.grace || 0),
                     pendingManualPayments: paymentCount.pending || 0,
                     suspendedForBilling: billingSuspended,
-                    revenueThisMonth: grossCollected - refunds,
+                    revenueThisMonth: netCollected, incomplete,
                     paidInvoicesThisMonth: paidInvoiceCount,
                     grossCollected,
                     refunds,
-                    netCollected: grossCollected - refunds
+                    netCollected
                 },
                 revenueByPlan,
                 reportingPeriod: {
@@ -940,9 +903,11 @@ exports.getSuperAdminInvoices = async (req, res) => {
         ]);
         const payments = await PaymentTransaction.find({
             invoiceId: { $in: items.map(item => item._id) }
-        }).select('+screenshotUrl').sort({ createdAt: -1 }).lean();
+        }).select('+screenshotAssetId').sort({ createdAt: -1 }).lean();
+        const shopsByInvoice = new Map(items.map(item => [String(item._id), String(item.shopId?._id || '')]));
         const paymentMap = payments.reduce((acc, payment) => {
             const key = String(payment.invoiceId);
+            if (!payment.shopId || String(payment.shopId) !== shopsByInvoice.get(key)) return acc;
             if (!acc[key]) acc[key] = payment;
             return acc;
         }, {});
@@ -974,10 +939,11 @@ exports.getSuperAdminPayments = async (req, res) => {
 
         const [items, total] = await Promise.all([
             PaymentTransaction.find(query)
-                .select('+screenshotUrl')
+                .select('+screenshotAssetId')
                 .populate('shopId', 'shopName subdomain')
                 .populate({
                     path: 'invoiceId',
+                    match: row => ({ shopId: row.shopId?._id || row.shopId || null }),
                     select: 'invoiceNumber amount status billingCycle planId planName planSlug',
                     populate: { path: 'planId', select: 'name slug' }
                 })
@@ -1004,15 +970,18 @@ exports.getSuperAdminPayments = async (req, res) => {
 exports.getSuperAdminPaymentProof = async (req, res) => {
     try {
         const payment = await PaymentTransaction.findById(req.params.id)
-            .select('shopId invoiceId +screenshotUrl');
+            .select('shopId invoiceId +screenshotAssetId');
         if (!payment) {
             return res.status(404).json({ success: false, error: 'Payment not found' });
         }
 
-        const url = String(payment.screenshotUrl || '').trim();
-        if (!/^https:\/\//i.test(url)) {
+        if (!payment.screenshotAssetId) {
             return res.status(404).json({ success: false, error: 'Payment proof is not available' });
         }
+        const { url, expiresAt } = await require('../services/assets/privateAssets').issue({
+            req, resourceId: payment._id, shopId: payment.shopId, purpose: 'payment',
+            assetId: payment.screenshotAssetId
+        });
 
         const auditIntent = await createAuditIntent({
             audit: {
@@ -1037,13 +1006,13 @@ exports.getSuperAdminPaymentProof = async (req, res) => {
         res.set('Pragma', 'no-cache');
         return res.status(200).json({
             success: true,
-            data: { url }
+            data: { url, expiresAt }
         });
     } catch (err) {
         return res.status(400).json({
             success: false,
             code: err.code || 'PAYMENT_PROOF_ACCESS_FAILED',
-            error: err.message || 'Unable to open payment proof'
+            error: 'Unable to open payment proof'
         });
     }
 };
@@ -1092,7 +1061,8 @@ exports.executeSuperAdminSubscriptionAction = async (req, res) => {
     try {
         const updated = await executeSubscriptionAction({
             subscriptionId: req.params.id,
-            action: req.params.action,
+            action: req.params.action || (req.route.path.endsWith('/extend') ? 'extend' : undefined),
+            atPeriodEnd: req.body.atPeriodEnd,
             reason: req.body.reason,
             expectedVersion: req.body.expectedVersion,
             days: req.body.days,
@@ -1118,33 +1088,25 @@ exports.executeSuperAdminSubscriptionAction = async (req, res) => {
 
 exports.createSuperAdminInvoice = async (req, res) => {
     try {
-        const { shopId, planId, billingCycle = 'monthly', amount, dueDate, notes } = req.body;
+        const { shopId, planId, billingCycle, amount, dueDate, notes } = req.body;
         if (!isValidObjectId(shopId)) return res.status(400).json({ success: false, error: 'Valid shopId is required' });
 
-        const subscription = await ensureSubscriptionExists(shopId);
-        const finalPlanId = planId || subscription.planId;
-        const finalAmount = amount ?? await calculatePlanPrice(finalPlanId || 'Starter', billingCycle);
-
-        const invoice = await createInvoice({
-            shopId,
-            subscriptionId: subscription._id,
-            planId: finalPlanId,
-            planName: req.body.planName || '',
-            planSlug: req.body.planSlug || '',
-            billingCycle,
-            amount: finalAmount,
-            dueDate,
-            notes
-        });
-
-        await logPlatformAudit({
-            req,
-            action: 'billing.invoice_created',
-            entityType: 'Invoice',
-            entityId: invoice._id,
-            shop_id: shopId,
-            message: 'Billing invoice created by Super Admin',
-            metadata: { amount: invoice.amount, billingCycle }
+        const invoice = await runCriticalGovernanceAction({
+            mutate: async session => {
+                const subscription = await Subscription.findOne({ shopId }).session(session);
+                if (!subscription) throw new Error('Subscription not found. Review is required.');
+                return createInvoice({
+                    shopId, subscriptionId: subscription._id,
+                    planId: planId || (req.body.planName || req.body.planSlug ? undefined : subscription.planId),
+                    planName: req.body.planName, planSlug: req.body.planSlug,
+                    billingCycle, amount, dueDate, notes, session
+                });
+            },
+            audit: created => ({
+                req, action: 'billing.invoice_created', entityType: 'Invoice',
+                entityId: created._id, shop_id: shopId, message: 'Billing invoice created by Super Admin',
+                metadata: { amount: created.amount, billingCycle }
+            })
         });
 
         await createNotification({
@@ -1177,7 +1139,7 @@ exports.updateSuperAdminInvoice = async (req, res) => {
         const invoice = await Invoice.findById(req.params.id).select('_id shopId status dueDate notes amount __v');
         if (!invoice) return res.status(404).json({ success: false, error: 'Invoice not found' });
 
-        if (['paid', 'rejected', 'cancelled', 'expired'].includes(invoice.status)) {
+        if (invoice.status !== 'unpaid') {
             return res.status(409).json({
                 success: false,
                 code: 'INVOICE_FINALIZED',
@@ -1191,7 +1153,7 @@ exports.updateSuperAdminInvoice = async (req, res) => {
         const updates = {};
         if (req.body.dueDate !== undefined) {
             const dueDate = req.body.dueDate ? new Date(req.body.dueDate) : null;
-            if (dueDate && Number.isNaN(dueDate.getTime())) {
+            if (!dueDate || !(dueDate > new Date())) {
                 return res.status(400).json({
                     success: false,
                     code: 'INVALID_DUE_DATE',
@@ -1203,16 +1165,9 @@ exports.updateSuperAdminInvoice = async (req, res) => {
         if (req.body.notes !== undefined) {
             updates.notes = String(req.body.notes || '').trim().slice(0, 1000);
         }
-        if (req.body.amount !== undefined) {
-            const amount = Number(req.body.amount);
-            if (!Number.isFinite(amount) || amount < 0) {
-                return res.status(400).json({
-                    success: false,
-                    code: 'INVALID_INVOICE_AMOUNT',
-                    error: 'Invoice amount must be a non-negative number.'
-                });
-            }
-            updates.amount = amount;
+        if (Object.keys(req.body).some(key => !['dueDate', 'notes', 'expectedVersion'].includes(key))) {
+            return res.status(409).json({ success: false, code: 'INVOICE_TERMS_FROZEN',
+                error: 'Plan, price and cycle are fixed. Create a new invoice.' });
         }
         if (Object.keys(updates).length === 0) {
             return res.status(400).json({
@@ -1228,13 +1183,13 @@ exports.updateSuperAdminInvoice = async (req, res) => {
                     {
                         _id: invoice._id,
                         __v: expectedVersion,
-                        status: { $in: ['unpaid', 'submitted'] }
+                        status: 'unpaid', currentPaymentId: null, quoteVersion: 1
                     },
                     {
                         $set: updates,
                         $inc: { __v: 1 }
                     },
-                    { new: true, runValidators: true, session }
+                    { returnDocument: 'after', runValidators: true, session }
                 );
                 if (!updated) {
                     const conflict = new Error('Invoice changed while you were editing it. Refresh and try again.');

@@ -188,7 +188,6 @@ test('cart defers delivery pricing and category filters remain URL-backed', asyn
     const cartPage = readRepo('ecommerce-storefront/src/app/[subdomain]/cart/page.jsx');
     const categoryPage = readRepo('ecommerce-storefront/src/app/[subdomain]/categories/[slug]/page.jsx');
     const categoryClient = readRepo('ecommerce-storefront/src/app/[subdomain]/categories/[slug]/CategoryPageClient.jsx');
-    const productController = readBackend('controllers/productController.js');
 
     assert.doesNotMatch(cartPage, /DEFAULT_CART_DELIVERY_ESTIMATE/);
     const ui = await require('./helpers/aiPresentationHarness').loadAiPresentation();
@@ -205,10 +204,17 @@ test('cart defers delivery pricing and category filters remain URL-backed', asyn
     assert.match(categoryClient, /useSearchParams/);
     assert.match(categoryClient, /role="dialog"/);
     assert.match(categoryClient, /activeFilters/);
-    assert.match(productController, /normalizedStockFilter/);
-    assert.match(productController, /normalizedStockFilter\) \|\|/);
-    assert.match(productController, /normalizedStockFilter === 'in' && stock <= 0/);
-    assert.match(productController, /normalizedStockFilter === 'out' && stock > 0/);
+});
+
+test('public stock filters use total sellable stock in the query before pagination', () => {
+    const { buildProductListQuery } = require('../services/products/productQueryService');
+    const { PUBLIC_PRODUCT_CARD_PROJECT } = require('../services/publicProductSerializer');
+    const query = stock => buildProductListQuery({
+        shopId: '1234567890abcdef12345678', filters: { stock }, isStorefrontRequest: true
+    });
+    assert.deepEqual(query('in').$expr, { $gt: [PUBLIC_PRODUCT_CARD_PROJECT.totalStock, 0] });
+    assert.deepEqual(query('out').$expr, { $lte: [PUBLIC_PRODUCT_CARD_PROJECT.totalStock, 0] });
+    assert.equal(query('').$expr, undefined);
 });
 
 test('computed product fields preserve already-decorated sale price', () => {

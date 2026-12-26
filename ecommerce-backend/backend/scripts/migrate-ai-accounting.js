@@ -20,8 +20,6 @@ const migrateAiAccounting = async ({ apply = false, writersQuiesced = false } = 
         $set: { accountingVersion: 2, receipts: [] }
     });
     report.modified = result.modifiedCount;
-    await AiGenerationRequest.createIndexes();
-    await PlanUsage.createIndexes();
     return report;
 };
 
@@ -30,6 +28,10 @@ if (require.main === module) {
         // Deliberately use an explicit variable, never load the application's .env.
         if (!process.env.AI_MIGRATION_MONGO_URI) throw new Error('AI_MIGRATION_MONGO_URI must be explicitly set.');
         await mongoose.connect(process.env.AI_MIGRATION_MONGO_URI, { autoIndex: false, autoCreate: false });
+        if (process.argv.includes('--apply')) {
+            await require('../migrations/privileges').verifyPrivileges(mongoose.connection.db);
+            await require('../migrations/schema').verifyRuntime(mongoose.connection.db);
+        }
         console.log(JSON.stringify(await migrateAiAccounting({ apply: process.argv.includes('--apply'),
             writersQuiesced: process.argv.includes('--writers-quiesced') })));
     })().catch(error => {

@@ -1,18 +1,15 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { spawn } = require('node:child_process');
+const { browserFixture, openBrowser } = require('./helpers/isolatedBrowser.cjs');
 const { Writable } = require('node:stream');
-const path = require('node:path');
 const { createLaunchSafetyContext, Product } = require('../../ecommerce-backend/backend/tests/helpers/launchSafetyHarness');
 const { cloudinary } = require('../../ecommerce-backend/backend/config/cloudinary');
 const sharp = require('../../ecommerce-backend/backend/node_modules/sharp');
 
 test('photos upload before save and survive refresh, independent retry, and reordering', { timeout: 90000 }, async t => {
-    const origin = 'http://localhost:5189';
-    process.env.CORS_ORIGINS = origin;
-    const cleanup = [];
-    const ctx = await createLaunchSafetyContext({ after: callback => cleanup.push(callback) });
-    const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+    const fixture = await browserFixture(t);
+    const { origin } = fixture;
+    const ctx = await createLaunchSafetyContext(fixture);
     const original = cloudinary.uploader.upload_stream;
     let uploads = 0;
     cloudinary.uploader.upload_stream = (options, callback) => new Writable({
@@ -26,21 +23,10 @@ test('photos upload before save and survive refresh, independent retry, and reor
             done();
         }
     });
-    const cwd = path.resolve(__dirname, '..');
-    const vite = spawn(process.execPath, [path.join(cwd, 'node_modules/vite/bin/vite.js'), '--host', 'localhost', '--port', '5189', '--strictPort'], {
-        cwd, env: { ...process.env, VITE_API_URL: ctx.baseUrl.replace('127.0.0.1', 'localhost') + '/api' }, stdio: 'ignore'
-    });
-    const browser = await chromium.launch({ channel: 'chrome', headless: true });
-    t.after(async () => {
-        await browser.close();
-        vite.kill();
+    const browser = await openBrowser(fixture, ctx);
+    fixture.after(() => {
         cloudinary.uploader.upload_stream = original;
-        for (const callback of cleanup.reverse()) await callback();
     });
-    for (let attempt = 0; attempt < 100; attempt++) {
-        try { if ((await fetch(origin)).ok) break; } catch {}
-        await new Promise(resolve => setTimeout(resolve, 100));
-    }
     const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
     await context.addCookies([{ name: 'token', value: ctx.vendorAClient().jar.token, domain: 'localhost', path: '/', httpOnly: true }]);
     const page = await context.newPage();

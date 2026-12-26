@@ -1,0 +1,14 @@
+# Batch 1 independent review · 12 December 2026
+
+The worktree initially contained 77 paths relative to bd9f52e. During read-only inspection HEAD advanced independently to 2abcef3, preserving 76 paths. The remaining tracked test environment example removes the legacy URI. The complete combined diff still has 77 paths. All 62 implementation and verification files match the recorded Batch 1 SHA-256 hashes. The 15 remediation documents and 35 audit files were read, including the source register, consumption map and test evidence. The audit tree is unchanged. No reset, stash or push was performed.
+
+Two independent agents inspected the previous work. This table records the source review and **prior** evidence from [Batch 1](../verification-results.json). Batch 2 runs are recorded separately.
+
+| Control | Source at review | Prior evidence and remaining limits |
+|---|---|---|
+| CO-01 | Backend `validations/promotionValidation.js` 8–43, `services/promotionManagementService.js` 11–66, `models/Promotion.js` 13 and 155 | Strict nested inputs exclude owner and counters. Tenant-scoped reference counts, merchant field selection, immutable owner and snapshot/version filters protect edits racing redemption. Mongo 93–96 covered both shops and legitimate edits. Target deletion between check and save and code reuse remain separate concerns. |
+| PL-10 | `routes/superAdminRoutes.js` 104–106, `controllers/superAdminController.js` 694 and 905, `middlewares/auth.js` 25–47, `middlewares/platformAuthorization.js` 53–59 | Both mutation entries reach the linked, current, recent billing gate. Generic governance retains its additional operations grant. Mongo 69 checked every role, revoked credentials, audit and unchanged denied state. Older credentials may need reauthentication. Authorized missing-subscription creation still precedes the transaction. |
+| CO-05 | `models/Order.js` 534, `services/orders/codPolicy.js` 63–116, `dispatchOrderService.js`, both courier workers and `services/returns/returnSettlementService.js` 95–127 | New orders require pending COD, exact liability and supported precision. Workers reload tenant and liability. Refunds reconcile prior facts and recorded collections. Mongo 55–62 covered stale jobs, late response and historical holds. CONTAINED only. No verified collection ingestion, historical reconciliation or exclusive dispatch claim. |
+| EA-32 | `ecommerce-admin/src/utils/productActivity.js` 29–30 and `tests/product-activity.test.mjs` 21 | Retry priority remains intact. Pending copy requires processing without a check error. Admin 13 passed. Browser polling requires separate evidence. |
+
+The independent reviews did not authorize release or data repair. Recheck the same controls after each relevant change. The six index failures, 15 failing integration cases and unexecuted browser journeys are carried into Batch 2.

@@ -18,6 +18,8 @@ const BADGE_THRESHOLDS = {
     analysisReviewScore: 70
 };
 
+const ratingDisplay = new Intl.NumberFormat('en', { maximumFractionDigits: 2, roundingMode: 'floor' });
+
 const daysBetween = (from, to = new Date()) => {
     if (!from) return 0;
     return Math.floor((to.getTime() - new Date(from).getTime()) / (24 * 60 * 60 * 1000));
@@ -46,12 +48,42 @@ const collectLinks = (theme = {}) => {
 };
 
 const hasFacebookLink = (shop) => {
-    return collectLinks(shop?.theme || {}).some(url => /(?:facebook\.com|fb\.com)\//i.test(url));
+    return collectLinks(shop?.theme || {}).some(link => {
+        try {
+            const url = new URL(link);
+            return ['https:', 'http:'].includes(url.protocol) &&
+                /(^|\.)(facebook\.com|fb\.com)$/.test(url.hostname) &&
+                !url.username && !url.password && /[^/]/.test(url.pathname);
+        } catch {
+            return false;
+        }
+    });
 };
 
 const getReviewStats = async (shopId) => {
     const [stats] = await Review.aggregate([
-        { $match: { shop_id: shopId } },
+        { $match: { shop_id: shopId, ...Review.getEligibilityQuery(), rating: { $in: [1, 2, 3, 4, 5] } } },
+        // A legacy author or product pointer alone is not evidence of a buyer.
+        // Require the same reciprocal active membership as a new customer session.
+        { $lookup: { from: 'products', localField: 'product_id', foreignField: '_id', as: 'item',
+            pipeline: [{ $match: { shop_id: shopId, isDeleted: { $ne: true } } }, { $project: { _id: 1 } }] } },
+        { $unwind: '$item' },
+        { $lookup: { from: 'users', localField: 'user_id', foreignField: '_id', as: 'buyer',
+            pipeline: [{ $match: { shop_id: shopId, status: 'Active', role: 'Customer', checkoutGuest: { $ne: true } } },
+                { $project: { membership_id: 1, account_id: 1, email: 1 } }] } },
+        { $unwind: '$buyer' },
+        { $lookup: { from: 'shopmemberships', localField: 'buyer.membership_id', foreignField: '_id', as: 'membership',
+            pipeline: [{ $match: { shop_id: shopId, role: 'Customer', status: 'Active' } },
+                { $project: { legacyUser_id: 1, account_id: 1 } }] } },
+        { $unwind: '$membership' },
+        { $match: { $expr: { $and: [
+            { $eq: ['$membership.legacyUser_id', '$buyer._id'] },
+            { $eq: ['$membership.account_id', '$buyer.account_id'] }
+        ] } } },
+        { $lookup: { from: 'accounts', localField: 'buyer.account_id', foreignField: '_id', as: 'account',
+            pipeline: [{ $match: { status: 'Active', platformRole: 'None' } }, { $project: { email: 1 } }] } },
+        { $unwind: '$account' },
+        { $match: { $expr: { $eq: ['$account.email', '$buyer.email'] } } },
         {
             $group: {
                 _id: '$shop_id',
@@ -62,13 +94,17 @@ const getReviewStats = async (shopId) => {
     ]);
 
     return {
-        averageRating: stats ? Math.round(Number(stats.averageRating || 0) * 10) / 10 : 0,
+        // Eligibility and risk analysis both use this value. A 3.95 is below 4.
+        averageRating: stats?.averageRating ?? 0,
         reviewCount: stats?.reviewCount || 0
     };
 };
 
 const getEligibilitySnapshot = async (shopId) => {
-    const shop = await Shop.findById(shopId).select('createdAt plan theme verification approvalStatus isActive suspensionReason badgeStatus');
+    const shop = await Shop.findById(shopId).select(
+        'createdAt plan theme verification approvalStatus isActive suspensionReason restrictions ' +
+        'badgeStatus badgeType badgeApprovedAt badgeExpiresAt badgeRevokedAt badgeRevokedReason'
+    );
     if (!shop) throw new Error('Shop not found');
 
     const access = await getShopPlanAccess(shop);
@@ -86,7 +122,7 @@ const getEligibilitySnapshot = async (shopId) => {
         ReturnRequest.countDocuments({ shop_id: shop._id, isDeleted: { $ne: true }, status: { $in: ['Requested', 'Approved', 'Refunded'] } })
     ]);
 
-    const refundRate = completedSales > 0 ? Math.round((returnCount / completedSales) * 1000) / 1000 : 0;
+    const refundRate = completedSales > 0 ? returnCount / completedSales : 0;
 
     return {
         shop,
@@ -110,9 +146,10 @@ const getEligibilitySnapshot = async (shopId) => {
 const buildRequirementChecklist = (shop, subscription, snapshot) => {
     const activePaidSubscription = subscription?.status === 'active';
     const planEligible = snapshot.trustSystemIncluded === true;
-    const verificationApproved = snapshot.verificationStatus === 'approved';
-    const activeShop = shop.isActive !== false &&
-        shop.approvalStatus !== 'Suspended' &&
+    const phoneVerified = shop.verification?.phoneVerified === true;
+    const verificationApproved = snapshot.verificationStatus === 'approved' && phoneVerified;
+    const activeShop = shop.isActive === true &&
+        shop.approvalStatus === 'Approved' &&
         !isVerificationSuspension(shop) &&
         !isBillingSuspension(shop);
 
@@ -131,9 +168,9 @@ const buildRequirementChecklist = (shop, subscription, snapshot) => {
         },
         {
             key: 'verificationApproved',
-            label: 'NID verification approved',
+            label: 'NID approved and owner phone verified',
             complete: verificationApproved,
-            detail: `Verification status: ${snapshot.verificationStatus}`
+            detail: `NID ${snapshot.verificationStatus.replace(/_/g, ' ')} · Phone ${phoneVerified ? 'verified' : 'unverified'}`
         },
         {
             key: 'shopAge',
@@ -155,9 +192,9 @@ const buildRequirementChecklist = (shop, subscription, snapshot) => {
         },
         {
             key: 'activeShop',
-            label: 'No active manual suspension',
+            label: 'Active and approved shop',
             complete: activeShop,
-            detail: shop.suspensionReason || 'Shop is active'
+            detail: activeShop ? 'Shop is active' : (shop.suspensionReason || 'Shop must be active and approved')
         },
         {
             key: 'abuseReports',
@@ -169,7 +206,7 @@ const buildRequirementChecklist = (shop, subscription, snapshot) => {
             key: 'averageRating',
             label: `Average rating at least ${BADGE_THRESHOLDS.minAverageRating}`,
             complete: snapshot.averageRating >= BADGE_THRESHOLDS.minAverageRating,
-            detail: `${snapshot.averageRating || 0} average rating`
+            detail: `${ratingDisplay.format(snapshot.averageRating || 0)} average rating`
         },
         {
             key: 'reviewCount',

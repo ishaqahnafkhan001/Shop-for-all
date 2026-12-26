@@ -29,6 +29,7 @@ const getStrengthLabel = (score) => {
 const PasswordResetForm = ({ onBack }) => {
     const [step, setStep] = useState('email');
     const [email, setEmail] = useState('');
+    const [subdomain, setSubdomain] = useState('');
     const [otp, setOtp] = useState(emptyOtp);
     const [resetToken, setResetToken] = useState('');
     const [password, setPassword] = useState('');
@@ -67,6 +68,7 @@ const PasswordResetForm = ({ onBack }) => {
         try {
             const { data } = await API.post('/auth/forgot-password', {
                 email,
+                subdomain: subdomain.trim(),
                 audience: 'admin'
             });
 
@@ -94,6 +96,7 @@ const PasswordResetForm = ({ onBack }) => {
             const { data } = await API.post('/auth/verify-reset-otp', {
                 email,
                 otp: otpValue,
+                subdomain: subdomain.trim(),
                 audience: 'admin'
             });
 
@@ -124,10 +127,12 @@ const PasswordResetForm = ({ onBack }) => {
                 resetToken,
                 password,
                 confirmPassword,
+                subdomain: subdomain.trim(),
                 audience: 'admin'
             });
 
-            toast.success('Password changed. Sign in with your new password.');
+            setResetToken('');
+            toast.success('Password changed. Sign in again on all devices.');
             onBack();
         } catch (err) {
             setError(err.response?.data?.error || 'Password reset failed.');
@@ -187,6 +192,15 @@ const PasswordResetForm = ({ onBack }) => {
                         onChange={(event) => setEmail(event.target.value)}
                         helperText="We will send a reset code if this admin account exists."
                         required
+                    />
+
+                    <Input
+                        id="reset-shop"
+                        label="Store subdomain (optional)"
+                        placeholder="my-store"
+                        value={subdomain}
+                        onChange={(event) => setSubdomain(event.target.value)}
+                        helperText="If you manage several stores, enter one store subdomain. Platform staff should leave this blank."
                     />
 
                     <Button type="submit" isLoading={isLoading} className="w-full">

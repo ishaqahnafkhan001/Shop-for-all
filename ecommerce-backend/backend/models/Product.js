@@ -1,3 +1,5 @@
+const { displayPrice, parseTaka, discountedPrice } = require('../services/finance/money');
+const { consistentBalance, reviewRequired } = require('../services/inventoryQuantity');
 const mongoose = require('mongoose');
 const { Schema } = mongoose;
 
@@ -98,7 +100,7 @@ const variantSchema = new Schema({
 
 const productSchema = new Schema({
     // Tenant Reference
-    shop_id: { type: Schema.Types.ObjectId, ref: 'Shop', required: true, index: true },
+    shop_id: { immutable: true, type: Schema.Types.ObjectId, ref: 'Shop', required: true, index: true },
 
     title: { type: String, required: true, trim: true, index: true },
     slug: { type: String, trim: true, lowercase: true },
@@ -193,11 +195,56 @@ const productSchema = new Schema({
     toObject: { virtuals: true }
 });
 
+// Reject new malformed prices. A stock or metadata update must not reprice a legacy item.
+productSchema.pre('validate', function () {
+    // CSV preview, bulk edits and normal saves must all reject a missing or
+    // invalid historical reservation before a document save can default it.
+    if (this.variants) {
+        const ids = new Set();
+        let total = 0;
+        for (const variant of this.variants) {
+            const id = String(variant._id);
+            total += variant.stock;
+            if (!variant._id || ids.has(id) || !consistentBalance(variant) || !Number.isSafeInteger(total)) throw reviewRequired();
+            ids.add(id);
+        }
+    }
+    if (this.isNew || this.isModified('variants')) {
+        for (const [index, variant] of (this.variants || []).entries()) {
+            if (this.isNew || variant.isNew || this.isModified('variants.' + index + '.tax') ||
+                this.isModified('variants.' + index + '.inventory.allowOversell') ||
+                this.isModified('variants.' + index + '.inventory.trackQuantity')) {
+                if (variant.inventory?.trackQuantity === false || variant.inventory?.allowOversell ||
+                    (variant.tax?.rate ?? 0) !== 0 || variant.tax?.taxCode) {
+                    throw new Error('Only tracked stock without overselling or additional tax is supported.');
+                }
+            }
+        }
+    }
+    if (!this.isNew && !this.isModified('pricing') &&
+        !this.modifiedPaths().some(key => /^variants\.\d+\.(pricing|priceOverride)(\.|$)/.test(key))) return;
+    if (this.pricing?.sellingPrice == null) return;
+    if (this.pricing.buyingPrice != null && this.pricing.sellingPrice < this.pricing.buyingPrice) {
+        throw new Error('Selling price must be ≥ buying price');
+    }
+    const discount = this.pricing.discount ?? 0;
+    discountedPrice(this.pricing.sellingPrice, discount);
+    if (this.pricing.buyingPrice != null) parseTaka(this.pricing.buyingPrice);
+    for (const variant of this.variants || []) {
+        for (const value of [variant.priceOverride, variant.pricing?.price]) {
+            if (value != null) discountedPrice(value, discount);
+        }
+        for (const value of [variant.pricing?.costPrice, variant.pricing?.compareAtPrice]) {
+            if (value != null) parseTaka(value);
+        }
+    }
+});
+
 productSchema.virtual('finalPrice').get(function () {
     if (!this.pricing) return undefined;
     const discount = this.pricing.discount || 0;
     const price = this.pricing.sellingPrice;
-    return Math.round(price - (price * discount) / 100);
+    return displayPrice(price, discount);
 });
 
 productSchema.virtual('totalStock').get(function () {
@@ -240,7 +287,8 @@ productSchema.pre('save', async function () {
         this.publicationStatus = 'published';
         this.publishAt = null;
         if (!this.publishedAt) this.publishedAt = now;
-        this.isActive = true;
+        // Hidden published products stay hidden during unrelated metadata saves.
+        if (this.isNew || this.isModified('status') || this.isModified('publicationStatus')) this.isActive = true;
         this.schedulePlanBlockedAt = null;
         this.schedulePlanBlockedReason = '';
     } else {
@@ -278,9 +326,7 @@ productSchema.pre('save', async function () {
             }
         }
 
-        if (this.variants.some(v => v.stock < 0 || v.inventory?.stock < 0 || v.inventory?.reservedStock < 0)) {
-            throw new Error("Stock cannot be negative");
-        }
+        if (this.variants.some(v => !consistentBalance(v))) throw reviewRequired();
     }
 
     this.features = normalizeContentRows(this.features, { sellingPoints: true });

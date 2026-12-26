@@ -31,6 +31,7 @@ const refundSchema = new Schema({
 }, { _id: false });
 
 const proofFileSchema = new Schema({
+    assetId: { type: String, trim: true },
     url: { type: String, trim: true, default: '' },
     publicId: { type: String, trim: true, default: '' },
     originalName: { type: String, trim: true, default: '' },
@@ -44,9 +45,11 @@ const proofSchema = new Schema({
 }, { _id: false });
 
 const returnRequestSchema = new Schema({
-    shop_id: { type: Schema.Types.ObjectId, ref: 'Shop', required: true, index: true },
+    shop_id: { immutable: true, type: Schema.Types.ObjectId, ref: 'Shop', required: true, index: true },
     order_id: { type: Schema.Types.ObjectId, ref: 'Order', required: true, index: true },
     customer_id: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+    operationKey: { type: String, immutable: true, select: false },
+    inputDigest: { type: String, immutable: true, select: false },
     items: {
         type: [returnItemSchema],
         validate: [items => Array.isArray(items) && items.length > 0, 'At least one return item is required']

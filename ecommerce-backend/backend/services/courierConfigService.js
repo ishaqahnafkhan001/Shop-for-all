@@ -74,7 +74,7 @@ const applyRedxConfigToShop = (shop, config = {}) => {
     shop.couriers.redx = {
         ...currentRedx,
         enabled: config.enabled !== false,
-        tokenEncrypted: token ? encryptSecret(token) : currentRedx.tokenEncrypted,
+        tokenEncrypted: token ? encryptSecret(token, { shopId: shop._id, field: 'redx.token' }) : currentRedx.tokenEncrypted,
         tokenLast4: token ? token.slice(-4) : currentRedx.tokenLast4,
         pickupStoreId,
         pickupStoreName: String(config.pickupStoreName || '').trim(),

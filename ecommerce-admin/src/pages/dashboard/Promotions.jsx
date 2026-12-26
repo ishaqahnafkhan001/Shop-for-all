@@ -22,6 +22,23 @@ const newCoupon = () => ({
     buyXGetY: { buyQuantity: 1, getQuantity: 1, getDiscountPercent: 100 }
 });
 
+function couponTime(value) {
+    if (!value) return '';
+    const date = new Date(value);
+    return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}
+
+function existingCoupon(promotion) {
+    const defaults = newCoupon();
+    return {
+        ...defaults, name: promotion.name, code: promotion.code, type: promotion.type,
+        value: promotion.value ?? 0, minSubtotal: promotion.minSubtotal ?? 0,
+        startsAt: couponTime(promotion.startsAt), expiresAt: couponTime(promotion.expiresAt),
+        usageLimit: promotion.usageLimit ?? '', isActive: promotion.isActive,
+        buyXGetY: promotion.type === 'BUY_X_GET_Y' ? { ...promotion.buyXGetY } : defaults.buyXGetY
+    };
+}
+
 const newSale = () => ({
     name: '', scope: 'all_products', productIds: [], collectionIds: [],
     discountType: 'percentage', discountValue: 10, priority: 0,
@@ -78,6 +95,7 @@ function safePopupLink(value) {
 }
 
 function couponStatus(promotion, now) {
+    if (promotion.selectionRequired) return 'Review required';
     if (!promotion.isActive) return 'Paused';
     const startsAt = promotion.startsAt ? new Date(promotion.startsAt).getTime() : null;
     const expiresAt = promotion.expiresAt ? new Date(promotion.expiresAt).getTime() : null;
@@ -170,16 +188,16 @@ function ConfirmDialog({ target, busy, onCancel, onConfirm }) {
     return <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-[2px]">
         <div ref={dialogRef} role="alertdialog" aria-modal="true" aria-labelledby="promotion-dialog-title" aria-describedby="promotion-dialog-desc" className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl">
             <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-50 text-rose-600"><AlertCircle size={23} /></div>
-            <h2 id="promotion-dialog-title" className="text-lg font-extrabold text-slate-950">{target.kind === 'sale' ? 'Cancel scheduled sale?' : 'Delete promotion?'}</h2>
+            <h2 id="promotion-dialog-title" className="text-lg font-extrabold text-slate-950">{target.kind === 'sale' ? 'Cancel scheduled sale?' : 'Archive promotion?'}</h2>
             <p id="promotion-dialog-desc" className="mt-2 text-sm leading-6 text-slate-600">
                 {target.kind === 'sale'
                     ? <>Cancel <strong>{target.name}</strong>? Its sale pricing and storefront popup will stop applying.</>
-                    : <>Permanently delete <strong>{target.name}</strong>? Customers will no longer be able to use this coupon code.</>}
+                    : <>Archive <strong>{target.name}</strong>? The code will stop working and remain reserved. Previous uses are preserved.</>}
             </p>
             <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                 <button ref={cancelRef} type="button" disabled={busy} onClick={onCancel} className={secondaryButton}>Keep it</button>
                 <button type="button" disabled={busy} onClick={onConfirm} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-rose-600 px-4 py-2 text-sm font-bold text-white transition hover:bg-rose-700 focus-visible:ring-4 focus-visible:ring-rose-500/20 disabled:opacity-50">
-                    {busy && <Loader2 size={16} className="animate-spin" />}{target.kind === 'sale' ? 'Cancel sale' : 'Delete code'}
+                    {busy && <Loader2 size={16} className="animate-spin" />}{target.kind === 'sale' ? 'Cancel sale' : 'Archive code'}
                 </button>
             </div>
         </div>
@@ -195,6 +213,8 @@ const Promotions = () => {
     const [promotions, setPromotions] = useState([]);
     const [scheduledSales, setScheduledSales] = useState([]);
     const [form, setForm] = useState(newCoupon);
+    const [editing, setEditing] = useState(null);
+    const couponPanel = useRef(null);
     const [saleForm, setSaleForm] = useState(newSale);
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState('');
@@ -319,6 +339,15 @@ const Promotions = () => {
         finally { mutationLocks.current.delete(key); }
     };
 
+    const openEditor = promotion => {
+        if (!promotion.updatedAt) return toast.error('Refresh the coupon list before editing.');
+        if (editing && !window.confirm('Discard the current coupon edits?')) return;
+        setEditing(promotion);
+        setForm(existingCoupon(promotion));
+        setShowCouponForm(true);
+        couponPanel.current?.scrollIntoView({ block: 'start' });
+    };
+
     const submitCoupon = async event => {
         event.preventDefault();
         await runMutation('create-coupon', async () => {
@@ -333,6 +362,7 @@ const Promotions = () => {
             if (form.type === 'BUY_X_GET_Y') {
                 const { buyQuantity, getQuantity, getDiscountPercent } = form.buyXGetY;
                 const percent = Number(getDiscountPercent);
+                if (Number(buyQuantity) + Number(getQuantity) > 500) return toast.error('One complete group must fit in a 500-unit cart.');
                 if (![buyQuantity, getQuantity].every(n => Number.isSafeInteger(Number(n)) && Number(n) > 0)
                     || !(percent > 0 && percent <= 100)) {
                     return toast.error('Enter positive whole quantities and a discount above 0% and up to 100%.');
@@ -342,8 +372,8 @@ const Promotions = () => {
             if (windowError) return toast.error(windowError);
             setCouponCreating(true);
             try {
-                await API.post('/promotions/admin', {
-                    ...form, name: form.name.trim(), code,
+                const rules = {
+                    name: form.name.trim(), type: form.type, isActive: form.isActive,
                     value: Number(form.value), minSubtotal: Number(form.minSubtotal),
                     buyXGetY: {
                         buyQuantity: Number(form.buyXGetY.buyQuantity),
@@ -353,8 +383,23 @@ const Promotions = () => {
                     usageLimit: form.usageLimit === '' ? null : Number(form.usageLimit),
                     startsAt: localDateTimeToUtcIso(form.startsAt),
                     expiresAt: localDateTimeToUtcIso(form.expiresAt)
-                });
-                toast.success('Promotion created successfully.');
+                };
+                if (editing) {
+                    // Keep the code, target selection and redemption ledger intact.
+                    // Preserve hidden seconds and DST offsets on untouched dates.
+                    const initial = existingCoupon(editing);
+                    for (const field of ['startsAt', 'expiresAt']) {
+                        if (form[field] === initial[field]) delete rules[field];
+                        else if (!form[field]) rules[field] = null;
+                    }
+                    if (form.type !== 'BUY_X_GET_Y') delete rules.buyXGetY;
+                    await API.patch(`/promotions/admin/${editing._id}`, { ...rules, expectedUpdatedAt: editing.updatedAt });
+                    toast.success('Coupon saved. Existing orders are unchanged.');
+                } else {
+                    await API.post('/promotions/admin', { ...rules, appliesTo: form.appliesTo, code });
+                    toast.success('Promotion created successfully.');
+                }
+                setEditing(null);
                 setForm(newCoupon());
                 await loadPromotions();
             } catch (err) {
@@ -368,7 +413,9 @@ const Promotions = () => {
         await runMutation(key, async () => {
             setBusyId(key);
             try {
-                await API.patch(`/promotions/admin/${promotion._id}`, { isActive: !promotion.isActive });
+                await API.patch(`/promotions/admin/${promotion._id}`, {
+                    isActive: !promotion.isActive, expectedUpdatedAt: promotion.updatedAt
+                });
                 toast.success(promotion.isActive ? 'Promotion paused.' : 'Promotion activated.');
                 await loadPromotions();
             } catch { toast.error('Could not change this promotion.'); }
@@ -387,13 +434,18 @@ const Promotions = () => {
                     await API.delete(`/admin/scheduled-sales/${target.id}`);
                     toast.success('Scheduled sale cancelled.');
                 } else {
-                    await API.delete(`/promotions/admin/${target.id}`);
-                    toast.success('Promotion deleted.');
+                    const { data } = await API.delete(`/promotions/admin/${target.id}`);
+                    if (data?.success !== true || data.data?.archived !== true || data.data?.id !== target.id) {
+                        await loadPromotions();
+                        toast.error('Archive unconfirmed. Check the refreshed list.');
+                        return;
+                    }
+                    toast.success('Promotion archived. This code stays reserved.');
                 }
                 confirmRemoval();
                 await loadPromotions();
             } catch (err) {
-                toast.error(err.response?.data?.error || `Could not ${target.kind === 'sale' ? 'cancel sale' : 'delete promotion'}.`);
+                toast.error(err.response?.data?.error || `Could not ${target.kind === 'sale' ? 'cancel sale' : 'archive promotion'}.`);
             } finally { setBusyId(''); }
         });
     };
@@ -433,6 +485,8 @@ const Promotions = () => {
             try {
                 await API.post('/admin/scheduled-sales', {
                     ...saleForm, name: saleForm.name.trim(),
+                    productIds: saleForm.scope === 'selected_products' ? saleForm.productIds : [],
+                    collectionIds: saleForm.scope === 'selected_collections' ? saleForm.collectionIds : [],
                     priority: Number(saleForm.priority), discountValue: Number(saleForm.discountValue),
                     startsAt: localDateTimeToUtcIso(saleForm.startsAt),
                     endsAt: localDateTimeToUtcIso(saleForm.endsAt),
@@ -500,30 +554,37 @@ const Promotions = () => {
             {activeTab === 'coupons' && (
                 <div className="grid min-w-0 items-start gap-6 xl:grid-cols-[minmax(340px,0.85fr)_minmax(0,1.55fr)]">
                     {/* Create coupon */}
-                    <section className="min-w-0 overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
+                    <section ref={couponPanel} className="min-w-0 scroll-mt-24 overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
                         <div className="border-b border-slate-100 bg-gradient-to-br from-slate-50 to-white px-5 py-5 sm:px-6">
-                            <SectionHeading icon={Plus} title="Create a coupon" description="Configure the discount and when customers can use it." accessory={
+                            <SectionHeading icon={Plus} title={editing ? `Edit ${editing.code}` : 'Create a coupon'} description={editing
+                                ? 'Changes apply to future checkouts. The code, eligible items and past orders stay unchanged.'
+                                : 'Configure the discount and when customers can use it.'} accessory={
                                 <button type="button" onClick={() => setShowCouponForm(v => !v)} aria-expanded={showCouponForm} aria-label={showCouponForm ? 'Collapse coupon form' : 'Expand coupon form'} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"><ChevronDown size={19} className={`transition-transform ${showCouponForm ? 'rotate-180' : ''}`} /></button>
                             } />
                         </div>
                         {showCouponForm && <form onSubmit={submitCoupon} className="space-y-5 p-5 sm:p-6">
+                            {editing && <button type="button" className={secondaryButton} disabled={couponCreating}
+                                onClick={() => { setEditing(null); setForm(newCoupon()); }}>Cancel editing</button>}
                             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">
                                 <Field label="Campaign name" required hint="Internal name, e.g. Weekend special">
                                     <input required maxLength={120} className={inputClass} placeholder="Weekend special" value={form.name} onChange={e => setForm(prev => ({ ...prev, name: e.target.value }))} />
                                 </Field>
                                 <Field label="Coupon code" required hint="Letters, numbers, - and _ only">
-                                    <div className="relative"><Tag size={16} className="pointer-events-none absolute left-3.5 top-3.5 text-slate-400" /><input required maxLength={40} className={`${inputClass} pl-10 font-semibold uppercase tracking-wider`} placeholder="SAVE10" value={form.code} onChange={e => setForm(prev => ({ ...prev, code: e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, '') }))} /></div>
+                                    <div className="relative"><Tag size={16} className="pointer-events-none absolute left-3.5 top-3.5 text-slate-400" /><input required maxLength={40} className={`${inputClass} pl-10 font-semibold uppercase tracking-wider`} placeholder="SAVE10" readOnly={Boolean(editing)} value={form.code} onChange={e => setForm(prev => ({ ...prev, code: e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, '') }))} /></div>
                                 </Field>
                             </div>
                             <div className="border-t border-slate-100 pt-5">
                                 <p className="mb-3 text-xs font-bold uppercase tracking-wider text-slate-400">Discount rules</p>
+                                {form.type === 'FIRST_ORDER' && <p className="mb-3 text-sm text-slate-600">Only the first accepted order in this shop qualifies. Cancelled and refunded purchases still count.</p>}
+                                {form.type === 'BUY_X_GET_Y' && <p className="mb-3 text-sm text-slate-600">For every complete group of buy and reward units, the discount applies to the cheapest eligible units in the basket.</p>}
+                                <p className="mb-3 text-xs text-slate-500">Amounts must be exact to the paisa. A basket that produces a fractional paisa cannot use this offer.</p>
                                 <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">
                                     <Field label="Discount type">
                                         <select className={inputClass} value={form.type} onChange={e => setForm(prev => ({ ...prev, type: e.target.value }))}>
                                             <option value="PERCENTAGE">Percentage off</option>
                                             <option value="FIXED_AMOUNT">Fixed amount off</option>
                                             <option value="FREE_SHIPPING">Free shipping</option>
-                                            <option value="FIRST_ORDER">First order</option>
+                                            <option value="FIRST_ORDER">First order only (%)</option>
                                             <option value="BUY_X_GET_Y">Buy X, get Y</option>
                                         </select>
                                     </Field>
@@ -534,10 +595,10 @@ const Promotions = () => {
                                 {form.type === 'BUY_X_GET_Y' && <div className="mt-4 grid grid-cols-3 gap-2 rounded-2xl bg-slate-50 p-3">
                                     <Field label="Buy qty"><input className={inputClass} type="number" min="1" step="1" value={form.buyXGetY.buyQuantity} onChange={e => setForm(prev => ({ ...prev, buyXGetY: { ...prev.buyXGetY, buyQuantity: e.target.value } }))} /></Field>
                                     <Field label="Get qty"><input className={inputClass} type="number" min="1" step="1" value={form.buyXGetY.getQuantity} onChange={e => setForm(prev => ({ ...prev, buyXGetY: { ...prev.buyXGetY, getQuantity: e.target.value } }))} /></Field>
-                                    <Field label="Off (%)"><input className={inputClass} type="number" min="0" max="100" step="any" value={form.buyXGetY.getDiscountPercent} onChange={e => setForm(prev => ({ ...prev, buyXGetY: { ...prev.buyXGetY, getDiscountPercent: e.target.value } }))} /></Field>
+                                    <Field label="Off (%)"><input className={inputClass} type="number" min="0.00000001" max="100" step="any" value={form.buyXGetY.getDiscountPercent} onChange={e => setForm(prev => ({ ...prev, buyXGetY: { ...prev.buyXGetY, getDiscountPercent: e.target.value } }))} /></Field>
                                 </div>}
                                 <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">
-                                    <Field label="Minimum cart subtotal" hint="0 means no minimum order amount"><input className={inputClass} type="number" min="0" step="any" value={form.minSubtotal} onChange={e => setForm(prev => ({ ...prev, minSubtotal: e.target.value }))} /></Field>
+                                    <Field label="Minimum cart subtotal" hint="0 means no minimum order amount"><input className={inputClass} type="number" min="0" step="0.01" value={form.minSubtotal} onChange={e => setForm(prev => ({ ...prev, minSubtotal: e.target.value }))} /></Field>
                                     <Field label="Total usage limit" hint="Leave blank for unlimited uses"><input className={inputClass} type="number" min="1" step="1" placeholder="Unlimited" value={form.usageLimit} onChange={e => setForm(prev => ({ ...prev, usageLimit: e.target.value }))} /></Field>
                                 </div>
                             </div>
@@ -549,7 +610,7 @@ const Promotions = () => {
                                 </div>
                                 <p className="mt-3 flex items-start gap-2 text-xs leading-5 text-slate-500"><Clock3 size={14} className="mt-0.5 shrink-0" />Schedule times use {browserTimeZone}. Checkout applies an offer only during its eligible window.</p>
                                 <label className="mt-4 flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
-                                    <span><span className="block text-sm font-bold text-slate-800">Activate after creation</span><span className="block text-xs text-slate-500">Turn off to keep this coupon paused.</span></span>
+                                    <span><span className="block text-sm font-bold text-slate-800">{editing ? 'Active' : 'Activate after creation'}</span><span className="block text-xs text-slate-500">Turn off to keep this coupon paused.</span></span>
                                     <input type="checkbox" checked={form.isActive} onChange={e => setForm(prev => ({ ...prev, isActive: e.target.checked }))} className="h-5 w-5 shrink-0 accent-blue-600" />
                                 </label>
                             </div>
@@ -560,7 +621,7 @@ const Promotions = () => {
                                     <BadgePercent className="text-indigo-500" size={26} />
                                 </div>
                             </div>
-                            <button type="submit" disabled={couponCreating} className={`${primaryButton} w-full`}>{couponCreating ? <Loader2 size={17} className="animate-spin" /> : <Plus size={17} />}{couponCreating ? 'Creating coupon…' : 'Create coupon'}</button>
+                            <button type="submit" disabled={couponCreating} className={`${primaryButton} w-full`}>{couponCreating ? <Loader2 size={17} className="animate-spin" /> : <Plus size={17} />}{couponCreating ? 'Saving coupon…' : editing ? 'Save coupon' : 'Create coupon'}</button>
                         </form>}
                     </section>
 
@@ -570,7 +631,7 @@ const Promotions = () => {
                             <SectionHeading icon={TicketPercent} title="Your coupon campaigns" description="Find offers, copy codes, pause campaigns, or remove old coupons." accessory={<span className="rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-bold text-slate-600">{visibleCoupons.length} shown</span>} />
                             <div className="mt-5 flex flex-col gap-3 sm:flex-row">
                                 <label className="relative min-w-0 flex-1"><span className="sr-only">Search coupons</span><Search size={17} className="pointer-events-none absolute left-3.5 top-3.5 text-slate-400" /><input className={`${inputClass} pl-10 pr-10`} placeholder="Search by name or code…" value={couponSearch} onChange={e => setCouponSearch(e.target.value)} />{couponSearch && <button type="button" onClick={() => setCouponSearch('')} aria-label="Clear search" className="absolute right-2 top-2 rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"><X size={15} /></button>}</label>
-                                <label className="sm:w-44"><span className="sr-only">Filter coupon status</span><select className={inputClass} value={statusFilter} onChange={e => setStatusFilter(e.target.value)}><option>All</option><option>Active</option><option>Scheduled</option><option>Paused</option><option>Expired</option><option>Limit reached</option></select></label>
+                                <label className="sm:w-44"><span className="sr-only">Filter coupon status</span><select className={inputClass} value={statusFilter} onChange={e => setStatusFilter(e.target.value)}><option>All</option><option>Active</option><option>Scheduled</option><option>Paused</option><option>Expired</option><option>Limit reached</option><option>Review required</option></select></label>
                             </div>
                         </div>
                         {loading && promotions.length === 0 && !loadError ? <div className="p-5"><AdminLoadingState title="Loading coupons" description="Checking your promotion campaigns." /></div>
@@ -588,6 +649,9 @@ const Promotions = () => {
                                                     <div className="min-w-0 flex-1">
                                                         <div className="flex flex-wrap items-center gap-2"><span className="font-mono text-base font-extrabold tracking-wide text-slate-900">{promotion.code}</span><StatusPill label={status} /></div>
                                                         <p className="mt-1 text-sm font-medium text-slate-700">{promotion.name}</p>
+                                                        {promotion.selectionRequired
+                                                            ? <p className="mt-1 text-sm text-amber-800">This coupon is unavailable until its categories are explicitly selected again.</p>
+                                                            : promotion.appliesTo?.scope === 'CATEGORIES' && <p className="mt-1 text-xs text-slate-500">{promotion.appliesTo.categories.join(' · ')}</p>}
                                                         <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500"><span className="inline-flex items-center gap-1"><Gift size={13} />{couponValue(promotion)}</span><span className="inline-flex items-center gap-1"><Clock3 size={13} />{promotion.expiresAt ? `Ends ${dateLabel(promotion.expiresAt)}` : 'No end date'}</span></div>
                                                         {promotion.startsAt && <p className="mt-1 text-xs text-slate-400">Starts {dateLabel(promotion.startsAt)}</p>}
                                                     </div>
@@ -596,8 +660,9 @@ const Promotions = () => {
                                                 <div className="mt-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
                                                     <div className="min-w-0 flex-1"><p className="mb-1.5 text-xs font-semibold text-slate-500">{limit > 0 ? `${usage.toLocaleString()} / ${limit.toLocaleString()} uses` : `${usage.toLocaleString()} uses · Unlimited`}</p>{limit > 0 && <div role="progressbar" aria-valuenow={Math.min(usage, limit)} aria-valuemin={0} aria-valuemax={limit} aria-label={`${promotion.code} usage`} className="h-1.5 max-w-xs overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-indigo-500" style={{ width: `${percent}%` }} /></div>}</div>
                                                     <div className="flex items-center gap-2 self-end">
+                                                        <button type="button" onClick={() => openEditor(promotion)} disabled={pending || couponCreating} className={secondaryButton} aria-label={`Edit coupon ${promotion.code}`}>Edit</button>
                                                         <button type="button" onClick={() => toggleCoupon(promotion)} disabled={pending} className={secondaryButton} aria-label={`${promotion.isActive ? 'Pause' : 'Activate'} ${promotion.code}`}>{pending ? <Loader2 size={15} className="animate-spin" /> : promotion.isActive ? <Pause size={15} /> : <Play size={15} />}{promotion.isActive ? 'Pause' : 'Activate'}</button>
-                                                        <button type="button" onClick={() => setConfirmTarget({ kind: 'coupon', id: promotion._id, name: promotion.code })} disabled={pending} title={`Delete ${promotion.code}`} aria-label={`Delete ${promotion.code}`} className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-rose-100 text-rose-600 transition hover:bg-rose-50 focus-visible:ring-4 focus-visible:ring-rose-500/20 disabled:opacity-50"><Trash2 size={17} /></button>
+                                                        <button type="button" onClick={() => setConfirmTarget({ kind: 'coupon', id: promotion._id, name: promotion.code })} disabled={pending} title={`Archive ${promotion.code}`} aria-label={`Archive ${promotion.code}`} className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-rose-100 text-rose-600 transition hover:bg-rose-50 focus-visible:ring-4 focus-visible:ring-rose-500/20 disabled:opacity-50"><Trash2 size={17} /></button>
                                                     </div>
                                                 </div>
                                             </article>;

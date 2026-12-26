@@ -11,7 +11,7 @@ const { generateStoreSeoSuggestion } = require('../services/storeSeoAiService');
 const { buildPublicProductQuery } = require('../services/products/publicProductQueryService');
 const {
     normalizeCustomDomain,
-    isValidCustomDomain,
+    parseCustomDomainAssignment,
     isPlatformDomain
 } = require('../utils/domainUtils');
 const {
@@ -34,6 +34,7 @@ const { logAudit } = require('../services/auditLogService');
 const {
     getStoreBuilderBootstrap,
     publishStoreBuilder,
+    resolveStoreBuilderRevision,
     restoreStoreBuilderRevision,
     saveStoreBuilderDraft
 } = require('../services/storeBuilder/storeBuilderService');
@@ -168,54 +169,50 @@ exports.updateStoreBuilderSettings = async (req, res) => {
             incomingTheme: theme,
             planAccess
         });
-        let nextCustomDomain = { ...(currentShopForPlan.customDomain || {}) };
+        let domainChange = null;
 
         if (customDomain !== undefined) {
-            const normalizedDomain = normalizeCustomDomain(customDomain);
+            if (isPlatformDomain(normalizeCustomDomain(customDomain))) {
+                return res.status(400).json({
+                    success: false,
+                    code: 'PLATFORM_DOMAIN_NOT_ALLOWED',
+                    message: 'Platform domains cannot be used as store custom domains.',
+                    error: 'Platform domains cannot be used as store custom domains.'
+                });
+            }
+            const normalizedDomain = parseCustomDomainAssignment(
+                customDomain && typeof customDomain === 'object' ? customDomain.domain : customDomain
+            );
             const currentDomain = normalizeCustomDomain(currentShopForPlan?.customDomain?.domain);
             domainCacheKeys = [currentDomain, normalizedDomain].filter(Boolean);
 
-            if (!normalizedDomain) {
-                nextCustomDomain = {
-                    domain: '', status: 'NotConfigured', verifiedAt: null, lastCheckedAt: new Date(), adminNote: '',
+            if (normalizedDomain) await assertCustomDomainAvailable(normalizedDomain, req.tenantId);
+            let assignment;
+            if (!normalizedDomain && currentDomain) {
+                assignment = {
+                    domain: null, status: 'NotConfigured', verifiedAt: null, lastCheckedAt: new Date(), adminNote: '',
                     verificationToken: '', verificationMethod: 'TXT', dnsTarget: '', expectedTxtValue: '',
                     ownershipVerified: false, routingVerified: false, manuallyVerifiedRouting: false,
                     lastDnsCheckStatus: '', lastDnsCheckError: '', lastOwnershipCheckStatus: '',
                     lastRoutingCheckStatus: '', lastDnsRecords: { txt: [], cname: [], a: [] }
                 };
-            } else {
-                if (isPlatformDomain(normalizedDomain)) {
-                    return res.status(400).json({
-                        success: false,
-                        code: 'PLATFORM_DOMAIN_NOT_ALLOWED',
-                        message: 'Platform domains cannot be used as store custom domains.',
-                        error: 'Platform domains cannot be used as store custom domains.'
-                    });
-                }
-
-                if (!isValidCustomDomain(normalizedDomain)) {
-                    return res.status(400).json({
-                        success: false,
-                        code: 'INVALID_CUSTOM_DOMAIN',
-                        message: 'Invalid custom domain.',
-                        error: 'Invalid custom domain.'
-                    });
-                }
-
-                await assertCustomDomainAvailable(normalizedDomain, req.tenantId);
-                nextCustomDomain.domain = normalizedDomain;
-
-                if (normalizedDomain !== currentDomain) {
-                    nextCustomDomain = {
-                        ...nextCustomDomain,
-                        domain: normalizedDomain,
-                        status: 'PendingVerification',
-                        verifiedAt: null,
-                        lastCheckedAt: new Date(),
-                        adminNote: '',
-                        ...buildCustomDomainVerificationFields(req.tenantId, normalizedDomain)
-                    };
-                }
+            } else if (normalizedDomain && normalizedDomain !== currentDomain) {
+                assignment = {
+                    ...currentShopForPlan.customDomain,
+                    domain: normalizedDomain,
+                    status: 'PendingVerification',
+                    verifiedAt: null,
+                    lastCheckedAt: new Date(),
+                    adminNote: '',
+                    ...buildCustomDomainVerificationFields(req.tenantId, normalizedDomain)
+                };
+            }
+            if (assignment) {
+                domainChange = {
+                    previousDomain: currentShopForPlan.customDomain?.domain ?? null,
+                    previousToken: currentShopForPlan.customDomain?.verificationToken ?? null,
+                    assignment
+                };
             }
         }
 
@@ -224,9 +221,10 @@ exports.updateStoreBuilderSettings = async (req, res) => {
             req,
             theme,
             searchAliases,
-            customDomain: nextCustomDomain,
+            domainChange,
             storewideDiscount,
-            expectedRevision,
+            expectedRevision: expectedRevision ?? Number(currentShopForPlan.themeRevision || 0),
+            expectedDraftUpdatedAt: req.body.expectedDraftUpdatedAt,
             audit: {
                 action: 'store_builder.published',
                 entityType: 'ShopTheme',
@@ -389,6 +387,7 @@ exports.getStoreBuilderSeoBootstrap = async (req, res) => {
 
 exports.saveStoreBuilderSeoDraft = async (req, res) => {
     try {
+        assertDraftTenant(req);
         const data = await saveStoreBuilderSeoDraft({
             shopId: req.tenantId,
             req,
@@ -405,6 +404,7 @@ exports.saveStoreBuilderSeoDraft = async (req, res) => {
 
 exports.deleteStoreBuilderSeoDraft = async (req, res) => {
     try {
+        assertDraftTenant(req);
         const data = await deleteStoreBuilderSeoDraft({ shopId: req.tenantId, req });
         if (!data) return res.status(404).json({ success: false, error: 'Shop not found' });
         return res.status(200).json({
@@ -419,6 +419,7 @@ exports.deleteStoreBuilderSeoDraft = async (req, res) => {
 
 exports.publishStoreBuilderSeo = async (req, res) => {
     try {
+        assertDraftTenant(req);
         const data = await publishStoreBuilderSeo({
             shopId: req.tenantId,
             req,
@@ -451,7 +452,8 @@ exports.getStoreBuilderReviews = async (req, res) => {
         const shopObjectId = new mongoose.Types.ObjectId(req.tenantId);
         const match = {
             shop_id: shopObjectId,
-            rating
+            rating,
+            ...Review.getEligibilityQuery()
         };
         if (selectedIds.length > 0) {
             match._id = { $in: selectedIds.map(id => new mongoose.Types.ObjectId(id)) };
@@ -473,18 +475,11 @@ exports.getStoreBuilderReviews = async (req, res) => {
                     from: 'products',
                     localField: 'product_id',
                     foreignField: '_id',
+                    pipeline: [{ $match: { shop_id: shopObjectId, isDeleted: false } }, { $project: { title: 1 } }],
                     as: 'product'
                 }
             },
             { $unwind: { path: '$product', preserveNullAndEmptyArrays: true } },
-            {
-                $match: {
-                    $or: [
-                        { product: null },
-                        { 'product.shop_id': shopObjectId }
-                    ]
-                }
-            },
             ...(searchMatch ? [{ $match: searchMatch }] : []),
             { $sort: { createdAt: -1, _id: -1 } },
             {
@@ -499,11 +494,8 @@ exports.getStoreBuilderReviews = async (req, res) => {
                                 rating: 1,
                                 comment: 1,
                                 createdAt: 1,
-                                product_id: 1,
-                                product: {
-                                    _id: '$product._id',
-                                    title: '$product.title'
-                                }
+                                product_id: '$product._id',
+                                product: { $ifNull: ['$product', null] }
                             }
                         }
                     ],
@@ -619,7 +611,8 @@ exports.saveStoreBuilderDraft = async (req, res) => {
             customDomain: req.body?.customDomain || {},
             storewideDiscount: req.body?.storewideDiscount,
             basedOnRevision: req.body?.basedOnRevision,
-            expectedDraftUpdatedAt: req.body?.expectedDraftUpdatedAt,
+            expectedDraftUpdatedAt: req.body?.expectedDraftUpdatedAt ?? null,
+            recoverFromRevision: req.body?.recoverFromRevision,
             planAccess: req.planAccess
         });
         if (!draft) return res.status(404).json({ success: false, error: 'Shop not found' });
@@ -639,8 +632,10 @@ exports.saveStoreBuilderDraft = async (req, res) => {
 exports.deleteStoreBuilderDraft = async (req, res) => {
     try {
         assertDraftTenant(req);
-        const result = await StoreBuilderDraft.deleteOne(draftWriteFilter(req.tenantId, req.body?.expectedDraftUpdatedAt));
-        if (req.body?.expectedDraftUpdatedAt !== undefined && !result.deletedCount
+        const version = req.body?.expectedDraftUpdatedAt;
+        const result = version == null ? { deletedCount: 0 } :
+            await StoreBuilderDraft.deleteOne(draftWriteFilter(req.tenantId, version));
+        if (!result.deletedCount
             && await StoreBuilderDraft.findOne({ shop_id: req.tenantId }).select('_id').lean()) throw draftConflict();
         res.status(200).json({ success: true, message: 'Draft discarded' });
     } catch (err) {
@@ -670,10 +665,11 @@ exports.getStoreBuilderRevisions = async (req, res) => {
 
 exports.getStoreBuilderRevision = async (req, res) => {
     try {
-        const revision = await StoreBuilderRevision.findOne({ _id: req.params.id, shop_id: req.tenantId }).select('-__v').lean();
+        const revision = await resolveStoreBuilderRevision({ revisionId: req.params.id, shopId: req.tenantId });
         if (!revision) return res.status(404).json({ success: false, error: 'Store Builder revision not found' });
         res.status(200).json({ success: true, data: revision });
     } catch (err) {
+        if (err.statusCode === 403) return sendStoreBuilderError(res, err, 'Access denied');
         res.status(400).json({ success: false, error: 'Invalid Store Builder revision' });
     }
 };
@@ -685,6 +681,7 @@ exports.restoreStoreBuilderRevision = async (req, res) => {
             shopId: req.tenantId,
             revisionId: req.params.id,
             expectedRevision: req.body?.expectedRevision,
+            expectedDraftUpdatedAt: req.body?.expectedDraftUpdatedAt,
             req
         });
         if (!restored) return res.status(404).json({ success: false, error: 'Store Builder revision not found' });
@@ -707,7 +704,7 @@ exports.restoreStoreBuilderRevision = async (req, res) => {
 exports.deleteStoreBuilderAsset = async (req, res) => {
     try {
         await deleteTemporaryAsset({ shopId: req.tenantId, assetId: req.params.id });
-        res.status(200).json({ success: true, message: 'Temporary asset deleted' });
+        res.status(200).json({ success: true, message: 'Unused temporary media will be removed after the recovery window.' });
     } catch (err) {
         const message = err.message || 'Failed to delete asset';
         res.status(err.statusCode || 400).json({ success: false, code: err.code, message, error: message });

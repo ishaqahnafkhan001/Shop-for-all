@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useMemo, useState } from 'react';
+import { useReturnPreviews } from '@/hooks/useReturnPreviews';
+import React, { useMemo, useRef, useState } from 'react';
 import {
     AlertTriangle,
     Box,
@@ -113,6 +114,10 @@ export default function TrackOrderPage({ params }) {
     const [phone, setPhone] = useState('');
     const [loading, setLoading] = useState(false);
     const [actionLoading, setActionLoading] = useState(false);
+    const [returnCounts, setReturnCounts] = useState({});
+    const operation = useRef(null);
+    const request = useRef(0);
+    const lock = useRef(false);
     const [order, setOrder] = useState(null);
     const [orderAccessToken, setOrderAccessToken] = useState('');
     const [accessOtpSent, setAccessOtpSent] = useState(false);
@@ -126,6 +131,7 @@ export default function TrackOrderPage({ params }) {
     const [returnDescription, setReturnDescription] = useState('');
     const [selectedReturnItems, setSelectedReturnItems] = useState([]);
     const [returnProofImages, setReturnProofImages] = useState([]);
+    const proofPreviews = useReturnPreviews(returnProofImages);
     const [returnProofVideo, setReturnProofVideo] = useState(null);
 
     const steps = ['Pending', 'Confirmed', 'Processing', 'Shipped', 'Delivered'];
@@ -134,7 +140,8 @@ export default function TrackOrderPage({ params }) {
     const address = order?.shippingAddress;
 
     const orderItems = useMemo(() => order?.items || [], [order]);
-    const canRequestReturn = Boolean(order?.returnEligibility?.canRequestReturn);
+    const availableItems = order?.returnEligibility?.available || [];
+    const canRequestReturn = order?.returnEligibility?.canRequestReturn && availableItems.length > 0;
     const returnStatusTone = order?.returnRequest?.status === 'Rejected'
         ? 'red'
         : order?.returnRequest?.status === 'Refunded'
@@ -142,6 +149,15 @@ export default function TrackOrderPage({ params }) {
             : 'amber';
 
     const resetOrderAccess = () => {
+        request.current++;
+        operation.current = null;
+        setLoading(false);
+        setReturnOpen(false);
+        setReturnDescription('');
+        setReturnProofImages([]);
+        setReturnProofVideo(null);
+        setCancelOpen(false);
+        setCancelNote('');
         setOrderAccessToken('');
         setAccessOtpSent(false);
         setAccessOtpMaskedPhone('');
@@ -160,20 +176,24 @@ export default function TrackOrderPage({ params }) {
             return null;
         }
 
+        const sequence = ++request.current;
         setLoading(true);
         try {
             const { data } = await API.get(`/storefront/${subdomain}/track-order/${cleanTrackingId}`, {
                 headers: { 'x-order-access-token': accessToken }
             });
+            if (sequence !== request.current) return null;
+            if (!data?._id) throw new Error('Missing order');
             setOrder(data);
             if (showSuccess) toast.success('Order found!');
             return data;
         } catch (error) {
+            if (sequence !== request.current) return null;
             setOrder(null);
             toast.error(error.response?.data?.error || 'Order not found.');
             return null;
         } finally {
-            setLoading(false);
+            if (sequence === request.current) setLoading(false);
         }
     };
 
@@ -189,12 +209,14 @@ export default function TrackOrderPage({ params }) {
             return;
         }
 
+        const sequence = ++request.current;
         setLoading(true);
         try {
             if (!accessOtpSent) {
                 const { data } = await API.post(`/storefront/${subdomain}/orders/${cleanTrackingId}/access/send-otp`, {
                     phone: cleanPhone
                 });
+                if (sequence !== request.current) return;
                 setAccessOtpSent(true);
                 setAccessOtpMaskedPhone(data.maskedPhone || '');
                 toast.success(data.message || 'Verification code sent.');
@@ -210,18 +232,21 @@ export default function TrackOrderPage({ params }) {
                 phone: cleanPhone,
                 otp: accessOtp.trim()
             });
+            if (sequence !== request.current) return;
             setOrderAccessToken(data.accessToken || '');
             await fetchTrackedOrder({ showSuccess: true, accessToken: data.accessToken });
         } catch (error) {
-            toast.error(error.response?.data?.error || 'Could not verify this order.');
+            if (sequence === request.current) toast.error(error.response?.data?.error || 'Could not verify this order.');
         } finally {
-            setLoading(false);
+            if (sequence === request.current) setLoading(false);
         }
     };
 
     const handleCancelOrder = async (event) => {
         event.preventDefault();
-        if (!order?.canCancel) return;
+        if (!order?.canCancel || lock.current || loading) return;
+        const sequence = ++request.current;
+        lock.current = true;
 
         setActionLoading(true);
         try {
@@ -232,19 +257,28 @@ export default function TrackOrderPage({ params }) {
             }, {
                 headers: { 'x-order-access-token': orderAccessToken }
             });
+            if (sequence !== request.current) return;
+            if (data?.success !== true || data.outcome !== 'completed' ||
+                data.data?.orderId !== order._id || data.data.status !== 'Cancelled') throw new Error('Unconfirmed');
             toast.success(data.message || 'Order cancelled successfully.');
             setCancelOpen(false);
             setCancelNote('');
             await fetchTrackedOrder();
         } catch (error) {
-            toast.error(error.response?.data?.message || error.response?.data?.error || 'Could not cancel this order.');
+            if (sequence !== request.current) return;
+            toast.error(error.response?.data?.error || 'Cancellation unconfirmed. Check the current status.');
+            setCancelOpen(false);
+            await fetchTrackedOrder();
         } finally {
+            lock.current = false;
             setActionLoading(false);
         }
     };
 
     const openReturnModal = () => {
-        setSelectedReturnItems(orderItems.map(getItemKey));
+        setSelectedReturnItems([]);
+        setReturnCounts({});
+        operation.current = null;
         setReturnProofImages([]);
         setReturnProofVideo(null);
         setReturnOpen(true);
@@ -259,7 +293,7 @@ export default function TrackOrderPage({ params }) {
 
     const handleSubmitReturn = async (event) => {
         event.preventDefault();
-        if (!canRequestReturn) return;
+        if (!canRequestReturn || lock.current || loading) return;
         if (selectedReturnItems.length === 0) {
             toast.error('Select at least one item to return.');
             return;
@@ -273,15 +307,17 @@ export default function TrackOrderPage({ params }) {
             return;
         }
 
-        const items = orderItems
+        const items = availableItems
             .filter(item => selectedReturnItems.includes(getItemKey(item)))
             .map(item => ({
                 productId: getProductId(item),
                 variantId: getVariantId(item),
-                quantity: item.quantity
+                quantity: Number(returnCounts[getItemKey(item)] ?? 1)
             }));
 
         const payload = new FormData();
+        operation.current ??= crypto.randomUUID();
+        payload.append('operationId', operation.current);
         payload.append('accessToken', orderAccessToken);
         payload.append('reason', returnReason);
         payload.append('description', returnDescription);
@@ -289,6 +325,8 @@ export default function TrackOrderPage({ params }) {
         returnProofImages.forEach(file => payload.append('proofImages', file));
         if (returnProofVideo) payload.append('proofVideo', returnProofVideo);
 
+        lock.current = true;
+        const sequence = ++request.current;
         setActionLoading(true);
         try {
             const { data } = await API.post(`/storefront/${subdomain}/orders/${order._id}/returns`, payload, {
@@ -297,6 +335,10 @@ export default function TrackOrderPage({ params }) {
                     'x-order-access-token': orderAccessToken
                 }
             });
+            if (sequence !== request.current) return;
+            if (data?.success !== true || !data.data?.returnRequestId ||
+                !['completed', 'already_completed'].includes(data.outcome)) throw new Error('Unconfirmed');
+            operation.current = null;
             toast.success(data.message || 'Return request submitted.');
             setReturnOpen(false);
             setReturnDescription('');
@@ -304,8 +346,15 @@ export default function TrackOrderPage({ params }) {
             setReturnProofVideo(null);
             await fetchTrackedOrder();
         } catch (error) {
-            toast.error(error.response?.data?.message || error.response?.data?.error || 'Could not submit return request.');
+            if (sequence !== request.current) return;
+            const status = error.response?.status;
+            toast.error(error.response?.data?.error || 'Return unconfirmed. Retry the same details or check your order.');
+            if (status === 409) {
+                setReturnOpen(false);
+                await fetchTrackedOrder();
+            }
         } finally {
+            lock.current = false;
             setActionLoading(false);
         }
     };
@@ -376,7 +425,7 @@ export default function TrackOrderPage({ params }) {
                         )}
                         <button
                             type="submit"
-                            disabled={loading}
+                            disabled={loading || actionLoading}
                             className="sf-btn sf-btn-primary w-full disabled:opacity-50"
                         >
                             {loading
@@ -669,10 +718,10 @@ export default function TrackOrderPage({ params }) {
                                         </div>
                                     </div>
 
-                                    {order.returnRequest ? (
+                                    {order.returnRequest && (
                                         <div className="mt-4 rounded-2xl border border-slate-200 bg-slate-50 p-4">
                                             <div className="flex items-center justify-between gap-3">
-                                                <span className="text-sm font-bold text-slate-600">Request status</span>
+                                                <span className="text-sm font-bold text-slate-600">Latest request status</span>
                                                 <StatusPill tone={returnStatusTone}>{order.returnRequest.status}</StatusPill>
                                             </div>
                                             <p className="mt-3 text-sm text-slate-600">{order.returnRequest.reason}</p>
@@ -717,7 +766,8 @@ export default function TrackOrderPage({ params }) {
                                                 </div>
                                             )}
                                         </div>
-                                    ) : canRequestReturn ? (
+                                    )}
+                                    {canRequestReturn ? (
                                         <button
                                             type="button"
                                             onClick={openReturnModal}
@@ -823,20 +873,22 @@ export default function TrackOrderPage({ params }) {
                 <ModalShell presentationVariant={presentationVariant} busy={actionLoading} title="Request return/refund" onClose={() => setReturnOpen(false)}>
                     <form onSubmit={handleSubmitReturn} className="space-y-4">
                         <div>
-                            <span className="text-sm font-black text-slate-700">Select item(s)</span>
+                            <span className="text-sm font-black text-slate-700">Choose items and quantities</span>
                             <div className="mt-2 space-y-2">
-                                {orderItems.map(item => (
-                                    <label key={getItemKey(item)} className="flex items-center gap-3 rounded-2xl border border-slate-200 p-3 text-sm hover:bg-slate-50">
-                                        <input
-                                            type="checkbox"
-                                            checked={selectedReturnItems.includes(getItemKey(item))}
-                                            onChange={() => toggleReturnItem(item)}
-                                            className="h-4 w-4 rounded border-slate-300"
-                                        />
-                                        <span className="min-w-0 flex-1 font-semibold text-slate-800">{item.title}</span>
-                                        <span className="text-xs text-slate-500">Qty {item.quantity}</span>
-                                    </label>
-                                ))}
+                                {availableItems.map(item => {
+                                    const key = getItemKey(item);
+                                    const selected = selectedReturnItems.includes(key);
+                                    return <div key={key} className="flex items-center gap-3 rounded-2xl border border-slate-200 p-3 text-sm">
+                                        <label className="flex flex-1 items-center gap-2 font-semibold">
+                                            <input type="checkbox" checked={selected} onChange={() => toggleReturnItem(item)} />
+                                            {item.title} · {item.sku} · {item.quantity} available
+                                        </label>
+                                        {selected && <input required type="number" min={1} max={item.quantity} step={1}
+                                            aria-label={'Units to return for ' + item.title} value={returnCounts[key] ?? 1}
+                                            onChange={event => setReturnCounts({ ...returnCounts, [key]: event.target.value })}
+                                            className="w-20 rounded border p-2" />}
+                                    </div>;
+                                })}
                             </div>
                         </div>
                         <label className="block">
@@ -885,7 +937,7 @@ export default function TrackOrderPage({ params }) {
                                     Add optional video
                                     <input
                                         type="file"
-                                        accept="video/mp4,video/quicktime"
+                                        accept="video/mp4"
                                         onChange={event => setReturnProofVideo(event.target.files?.[0] || null)}
                                         className="hidden"
                                     />
@@ -893,11 +945,11 @@ export default function TrackOrderPage({ params }) {
                             </div>
                             {(returnProofImages.length > 0 || returnProofVideo) && (
                                 <div className="mt-3 grid grid-cols-3 gap-2">
-                                    {returnProofImages.map((file, index) => (
+                                    {proofPreviews.map(({ file, url }, index) => (
                                         <div
                                             key={`${file.name}-${index}`}
                                             className="relative h-20 overflow-hidden rounded-xl border border-slate-200 bg-cover bg-center"
-                                            style={{ backgroundImage: `url(${URL.createObjectURL(file)})` }}
+                                            style={{ backgroundImage: `url(${url})` }}
                                             aria-label={file.name}
                                             role={atelier ? "group" : "img"}
                                         >

@@ -4,6 +4,7 @@ const homepageSeo = require('./homepage-seo.cjs');
 const { HOMEPAGE_COMPOSITIONS, getHomepageComposition, planHomepageComposition } = require('./composition.cjs');
 
 const THEME_SCHEMA_VERSION = 4;
+const MAX_THEME_DEPTH = 12;
 
 const structuralVariant = (defaultValue, values) => Object.freeze({
     default: defaultValue,
@@ -289,7 +290,7 @@ const sanitizeThemeUrl = (value = '') => {
 };
 
 const sanitizeThemeValue = (value, key = '', depth = 0) => {
-    if (depth > 12) return undefined;
+    if (depth > MAX_THEME_DEPTH) return undefined;
     if (value instanceof Date && !Number.isNaN(value.getTime())) return value.toISOString();
     if (Array.isArray(value)) {
         return value.slice(0, 100).map(item => sanitizeThemeValue(item, key, depth + 1)).filter(item => item !== undefined);
@@ -624,7 +625,7 @@ const normalizeHomepageSections = (sections = []) => (Array.isArray(sections) ? 
     .filter(section => section && section.type !== 'Hero' && !isLegacyAllProductsSection(section))
     .map((rawSection, index) => {
         const type = rawSection.type === 'BannerGrid' ? 'Banner' : rawSection.type;
-        if (!SECTION_REGISTRY[type]) return null;
+        if (typeof type !== 'string' || !Object.hasOwn(SECTION_REGISTRY, type)) return null;
         const { _id: databaseId, __v: databaseVersion, ...portableSection } = rawSection;
         void databaseVersion;
         const section = { ...portableSection, type };
@@ -754,7 +755,7 @@ const isThemePatchKey = key => !['__proto__', 'constructor', 'prototype'].includ
 // merchant values. This does not sanitize content or resolve presentation.
 const mergeThemePatch = (base = {}, patch = {}) => {
     const checkDepth = depth => {
-        if (depth > 12) throw new RangeError('Theme patch exceeds the supported nesting depth.');
+        if (depth > MAX_THEME_DEPTH) throw new RangeError('Theme patch exceeds the supported nesting depth.');
     };
     const copy = (value, depth) => {
         checkDepth(depth);
@@ -1006,17 +1007,32 @@ const validateTheme = (candidate = {}) => {
             errors.push({ path: 'preset.appliedAt', code: 'INVALID_PRESET', message: 'Theme preset applied time must be a valid ISO date.' });
         }
     }
+    if (candidate.homepageSections !== undefined && !Array.isArray(candidate.homepageSections)) {
+        errors.push({ path: 'homepageSections', code: 'INVALID_SECTION_LIST', message: 'Homepage sections must be an array.' });
+    }
     const rawSections = Array.isArray(candidate?.homepageSections) ? candidate.homepageSections : [];
     rawSections.forEach((section, index) => {
         const type = section?.type === 'BannerGrid' ? 'Banner' : section?.type;
-        if (!SECTION_REGISTRY[type]) {
-            errors.push({ path: `homepageSections.${index}.type`, code: 'UNSUPPORTED_SECTION', message: `Unsupported homepage section: ${type || 'unknown'}.`, sectionIndex: index });
+        if (typeof type !== 'string' || !Object.hasOwn(SECTION_REGISTRY, type)) {
+            const label = typeof type === 'string' && type ? type : 'unknown';
+            errors.push({ path: `homepageSections.${index}.type`, code: 'UNSUPPORTED_SECTION', message: `Unsupported homepage section: ${label}.`, sectionIndex: index });
         } else if (STRUCTURAL_VARIANTS.sections[type]) {
             validateVariant(section?.settings?.variant, STRUCTURAL_VARIANTS.sections[type], `homepageSections.${index}.settings.variant`);
         }
+        for (const key of ['settings', 'desktopSettings', 'mobileSettings']) {
+            if (section?.[key] !== undefined && !isPlainObject(section[key])) {
+                errors.push({ path: `homepageSections.${index}.${key}`, code: 'INVALID_SECTION_SETTINGS',
+                    message: 'Section settings must be an object.', sectionIndex: index });
+            }
+        }
     });
+    let depthExceeded = false;
     const checkUrls = (value, path = '', depth = 0) => {
-        if (depth > 12) return;
+        if (depth > MAX_THEME_DEPTH) {
+            if (!depthExceeded) errors.push({ path, code: 'MAX_DEPTH', message: 'Theme exceeds the supported nesting depth.' });
+            depthExceeded = true;
+            return;
+        }
         if (Array.isArray(value)) return value.forEach((item, index) => checkUrls(item, `${path}.${index}`, depth + 1));
         if (isPlainObject(value)) return Object.entries(value).forEach(([key, child]) => {
             const childPath = path ? `${path}.${key}` : key;
@@ -1090,7 +1106,7 @@ const getThemeCssVars = (themeCandidate = {}) => {
 const extractThemeAssetUrls = (theme = {}) => {
     const urls = new Set();
     const walk = (value, key = '', depth = 0) => {
-        if (depth > 12 || value === null || value === undefined) return;
+        if (depth > MAX_THEME_DEPTH || value === null || value === undefined) return;
         if (Array.isArray(value)) return value.forEach(item => walk(item, key, depth + 1));
         if (isPlainObject(value)) return Object.entries(value).forEach(([childKey, child]) => walk(child, childKey, depth + 1));
         if (typeof value === 'string' && URL_FIELD_PATTERN.test(key) && /^https?:\/\//i.test(value)) urls.add(value);

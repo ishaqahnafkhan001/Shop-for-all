@@ -1,0 +1,71 @@
+{
+  "revision": "247936c1a707ed47e27aaa881ed46cf0d43e766f",
+  "files": 1947,
+  "textFiles": 1825,
+  "binaries": 122,
+  "catalogSha256": "d22d4ebf7441f44b34fbf2d0eb14ce96f0ca9ccbe2f1a17a1f4473ccf928aacb",
+  "rules": [
+    "privateMaterial",
+    "cloudKey",
+    "vendorToken",
+    "databaseAuth",
+    "assignedSecret"
+  ],
+  "locks": [
+    {
+      "name": "ecommerce-admin/package-lock.json",
+      "sha256": "a9149d6796dfc60fb840e41455cb0a755f49aaf5b386d1b9753c3d751235c7d4",
+      "packages": 260,
+      "installHooks": [
+        "node_modules/fsevents"
+      ],
+      "deprecated": 0
+    },
+    {
+      "name": "ecommerce-backend/backend/package-lock.json",
+      "sha256": "c149b5607d03b0209693bd36856b2344cbc1c57994f58e4200900b16a80b8d53",
+      "packages": 218,
+      "installHooks": [
+        "node_modules/fsevents"
+      ],
+      "deprecated": 0
+    },
+    {
+      "name": "ecommerce-backend/package-lock.json",
+      "sha256": "a5091cf25c0ff4cded6669c97f75ee25d13eecc522c0268158f8aa263fe7bac4",
+      "packages": 0,
+      "installHooks": [],
+      "deprecated": 0
+    },
+    {
+      "name": "ecommerce-storefront/package-lock.json",
+      "sha256": "5d351a7e767623a0584dde976a5f4d32e15e859fda0927e613681435fbd70db8",
+      "packages": 438,
+      "installHooks": [
+        "node_modules/sharp",
+        "node_modules/unrs-resolver"
+      ],
+      "deprecated": 0
+    },
+    {
+      "name": "package-lock.json",
+      "sha256": "c0db0411051912fbd6e8d8188e770be4429792cb213e2342ff499d49431d6f6e",
+      "packages": 0,
+      "installHooks": [],
+      "deprecated": 0
+    },
+    {
+      "name": "scripts/verification/browser/package-lock.json",
+      "sha256": "1f678a6ff58453382671bab3f6b89bb078f7b15a0a3df05d8de8c990fb09794b",
+      "packages": 3,
+      "installHooks": [
+        "node_modules/fsevents"
+      ],
+      "deprecated": 0
+    }
+  ],
+  "findings": [],
+  "externalAdvisories": "NOT_RUN",
+  "daybreak": "NOT_RUN",
+  "scope": "Tracked current text and npm lockfiles only"
+}

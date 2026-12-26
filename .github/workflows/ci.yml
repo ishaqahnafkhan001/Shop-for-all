@@ -4,35 +4,42 @@ on:
   push:
     branches: ["main", "master", "develop"]
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   backend:
     name: Backend tests
     runs-on: ubuntu-22.04
-    timeout-minutes: 25
+    timeout-minutes: 90
     defaults:
       run:
         working-directory: ecommerce-backend/backend
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: '22.23.5'
           cache: npm
           cache-dependency-path: |
             ecommerce-backend/backend/package-lock.json
             ecommerce-admin/package-lock.json
             ecommerce-storefront/package-lock.json
+            scripts/verification/browser/package-lock.json
       - name: Install backend dependencies
-        run: npm ci
+        run: npm ci --no-audit --no-fund
       - name: Install admin dependencies for component tests
         working-directory: ecommerce-admin
-        run: npm ci
+        run: npm ci --no-audit --no-fund
       - name: Install storefront dependencies for component tests
         working-directory: ecommerce-storefront
-        run: npm ci
+        run: npm ci --no-audit --no-fund
       - name: Prepare disposable replica binary
         id: mongo
         shell: bash
@@ -48,59 +55,146 @@ jobs:
           echo "SFA_TEST_MONGOD=$RUNNER_TEMP/${archive%.tgz}/bin/mongod" >> "$GITHUB_ENV"
       - name: Backend and shared component tests
         if: ${{ !cancelled() }}
-        run: node ../../scripts/verification/check.cjs backend
+        run: bash ../../scripts/verification/build-offline.sh backend
       - name: Integration on a private replica
         if: ${{ !cancelled() && steps.mongo.outcome == 'success' }}
-        run: npm run test:integration:local
+        run: bash ../../scripts/verification/build-offline.sh integration
       - name: Fresh schema and index gate
         if: ${{ !cancelled() && steps.mongo.outcome == 'success' }}
-        run: npm run test:integration:indexes
+        run: bash ../../scripts/verification/build-offline.sh indexes
+      - name: Three-member checkout election
+        if: ${{ !cancelled() && steps.mongo.outcome == 'success' }}
+        run: bash ../../scripts/verification/build-offline.sh election
+      - name: Restricted MongoDB roles and protected plan guards
+        if: ${{ !cancelled() && steps.mongo.outcome == 'success' }}
+        run: bash ../../scripts/verification/build-offline.sh restricted
+      - name: Supervised worker recovery on a private replica
+        if: ${{ !cancelled() && steps.mongo.outcome == 'success' }}
+        run: bash ../../scripts/verification/build-offline.sh worker-recovery
+      - name: Checkout workload and effect reconciliation
+        if: ${{ !cancelled() && steps.mongo.outcome == 'success' }}
+        run: bash ../../scripts/verification/build-offline.sh workload
+      - name: Install locked browser runner and its Chromium binary
+        id: browser
+        if: ${{ !cancelled() }}
+        working-directory: scripts/verification/browser
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund
+          node node_modules/playwright/cli.js install --with-deps chromium
+          binary="$(node -p "require('playwright').chromium.executablePath()")"
+          test -x "$binary"
+          echo "SFA_TEST_CHROME=$binary" >> "$GITHUB_ENV"
+      - name: Storefront Webpack verification build for journeys
+        id: webpack
+        if: ${{ !cancelled() }}
+        run: bash ../../scripts/verification/build-offline.sh build-storefront
+      - name: Browser journeys on a separate private replica
+        if: ${{ !cancelled() && steps.mongo.outcome == 'success' && steps.browser.outcome == 'success' && steps.webpack.outcome == 'success' }}
+        run: bash ../../scripts/verification/build-offline.sh browser
+
+      - name: Identify the verification output
+        run: node ../../scripts/verification/release-identity.cjs webpack
+      - name: Disposable development bootstrap
+        run: bash ../../scripts/verification/build-offline.sh smoke
 
   admin:
     name: Admin build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
     defaults:
       run:
         working-directory: ecommerce-admin
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: '22.23.5'
           cache: npm
           cache-dependency-path: ecommerce-admin/package-lock.json
       - name: Install
-        run: npm ci
+        run: npm ci --no-audit --no-fund
       - name: Lint
-        run: node ../scripts/verification/check.cjs lint-admin
+        run: bash ../scripts/verification/build-offline.sh lint-admin
       - name: Admin regression tests
         if: ${{ !cancelled() }}
-        run: node ../scripts/verification/check.cjs admin
+        run: bash ../scripts/verification/build-offline.sh admin
       - name: Build
         if: ${{ !cancelled() }}
         run: bash ../scripts/verification/build-offline.sh build-admin
 
+      - name: Identify the admin output
+        run: node ../scripts/verification/release-identity.cjs admin
+
   storefront:
     name: Storefront build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
     defaults:
       run:
         working-directory: ecommerce-storefront
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: '22.23.5'
           cache: npm
           cache-dependency-path: ecommerce-storefront/package-lock.json
       - name: Install
-        run: npm ci
+        run: npm ci --no-audit --no-fund
       - name: Lint
-        run: node ../scripts/verification/check.cjs lint-storefront
-      - name: Build
+        run: bash ../scripts/verification/build-offline.sh lint-storefront
+      - name: Deployment build with default Next bundler
         if: ${{ !cancelled() }}
-        run: bash ../scripts/verification/build-offline.sh build-storefront
+        run: bash ../scripts/verification/build-offline.sh build-deployment
+      - name: Identify the default Next output
+        run: node ../scripts/verification/release-identity.cjs deployment
+
+  supply-chain:
+    name: Dependencies and tracked credentials
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Check tracked credentials, dependency origins and integrity metadata
+        run: node scripts/verification/supply-chain.cjs
+      - name: Check current advisories for all locked install graphs
+        env:
+          PRIVATE_REPOSITORY: ${{ github.event.repository.private }}
+        run: |
+          set -euo pipefail
+          test "$PRIVATE_REPOSITORY" = true
+          result=0
+          for dir in ecommerce-backend/backend ecommerce-admin ecommerce-storefront scripts/verification/browser; do
+            (cd "$dir" && npm audit --registry=https://registry.npmjs.org --ignore-scripts --audit-level=high) || result=1
+          done
+          exit "$result"
+
+  required:
+    name: Required release checks
+    if: ${{ always() }}
+    runs-on: ubuntu-22.04
+    needs: [backend, admin, storefront, supply-chain]
+    timeout-minutes: 5
+    steps:
+      - name: Reject failed, cancelled or skipped dependencies
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$RESULTS" | jq -e 'length == 4 and all(.[]; .result == "success")' >/dev/null

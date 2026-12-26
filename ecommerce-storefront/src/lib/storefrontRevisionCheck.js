@@ -1,3 +1,8 @@
+export function isCheckoutPath(pathname, subdomain) {
+    const path = pathname?.replace(/\/$/, '');
+    return path === '/checkout' || path === `/${subdomain}/checkout`;
+}
+
 // This requests an authoritative RSC refresh; it never applies client theme data.
 export function createStorefrontRevisionCheck({ shopId, revision, read, refresh, visible = () => true }) {
     let active = true;
@@ -8,7 +13,7 @@ export function createStorefrontRevisionCheck({ shopId, revision, read, refresh,
             checking = true;
             try {
                 const next = await read();
-                if (!active || String(next?.shopId) !== String(shopId)) return;
+                if (!active || !visible() || String(next?.shopId) !== String(shopId)) return;
                 if (Number.isSafeInteger(next.themeRevision) && next.themeRevision > revision) refresh();
             } catch { /* Keep the rendered snapshot on transient failures. */ }
             finally { checking = false; }

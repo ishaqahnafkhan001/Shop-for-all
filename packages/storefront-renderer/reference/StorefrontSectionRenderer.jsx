@@ -47,6 +47,7 @@ export const HomepageSection = memo(function HomepageSection({
     isProductWishlisted,
     LinkComponent,
     previewDevice,
+    catalogEnabled = true,
     editor,
 }) {
     const mobileSettings = section.mobileSettings || {};
@@ -87,7 +88,7 @@ export const HomepageSection = memo(function HomepageSection({
                         <h2 className="text-xl font-black tracking-tight sm:text-3xl" style={{ ...headingStyle, color: sectionColors.title || "var(--sf-section-title)" }}>{section.title || "Featured Products"}</h2>
                         <p className="mt-1 text-xs font-semibold sm:text-sm" style={{ color: sectionColors.subtitle || "var(--sf-section-subtitle)" }}>Handpicked products from this store</p>
                     </div>
-                    <LinkSlot LinkComponent={LinkComponent} href="#products" className="hidden rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-black text-slate-700 transition hover:border-[var(--sf-accent-soft)] hover:text-[var(--sf-accent)] sm:inline-flex">View all</LinkSlot>
+                    {catalogEnabled && <LinkSlot LinkComponent={LinkComponent} href="#products" className="hidden rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-black text-slate-700 transition hover:border-[var(--sf-accent-soft)] hover:text-[var(--sf-accent)] sm:inline-flex">View all</LinkSlot>}
                 </div>
                 <div className={`grid ${featuredGridClass} ${productGridGapClasses[featuredSpacing]} ${products.length === 1 ? "mx-auto w-full max-w-[20rem] sm:mx-0 sm:max-w-none" : ""}`}>
                     {products.map((product, index) => (
@@ -99,7 +100,7 @@ export const HomepageSection = memo(function HomepageSection({
     }
 
     if (section.type === "Banner") return frame(
-        <BannerVariantSection section={section} activeImage={activeImage} setActiveImage={setActiveImage} responsiveClass={responsiveVisibilityClass} sectionLayout={sectionLayout} colors={sectionColors} LinkComponent={LinkComponent} />
+        <BannerVariantSection previewDevice={previewDevice} catalogEnabled={catalogEnabled} section={section} activeImage={activeImage} setActiveImage={setActiveImage} responsiveClass={responsiveVisibilityClass} sectionLayout={sectionLayout} colors={sectionColors} LinkComponent={LinkComponent} />
     );
 
     if (section.type === "Reviews") return frame(

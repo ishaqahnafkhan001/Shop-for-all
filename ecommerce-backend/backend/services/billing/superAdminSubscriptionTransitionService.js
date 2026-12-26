@@ -1,6 +1,6 @@
 const Shop = require('../../models/Shop');
 const Subscription = require('../../models/Subscription');
-const { isVerificationSuspension } = require('../vendorVerificationService');
+const { termPredicate, resolveSubscriptionAccess } = require('./subscriptionAccessResolver');
 const { runCriticalGovernanceAction } = require('../platformAuditOutboxService');
 const { SUBSCRIPTION_EVENTS, emitSubscriptionEvent } = require('./subscriptionEvents');
 
@@ -26,7 +26,7 @@ const allowedActionsForSubscription = (subscription) => {
     if (['active', 'trialing', 'past_due', 'grace'].includes(status)) {
         actions.push(ACTIONS.suspend, ACTIONS.cancel);
     }
-    if (['active', 'grace'].includes(status)) actions.push(ACTIONS.extend);
+    if (status === 'active' && !subscription.pendingPlanEffectiveAt && !subscription.cancelEffectiveAt) actions.push(ACTIONS.extend);
     return [...new Set(actions)];
 };
 
@@ -65,7 +65,7 @@ const resolveExtensionEnd = ({ subscription, days, targetDate, now }) => {
         nextEnd.setUTCDate(nextEnd.getUTCDate() + extensionDays);
     }
 
-    if (Number.isNaN(nextEnd.getTime()) || nextEnd.getTime() <= currentEnd.getTime()) {
+    if (!(nextEnd > currentEnd) || !(nextEnd > now) || +nextEnd - currentEnd > 365 * 86400000) {
         throw transitionError(
             'INVALID_EXTENSION',
             'The new period end must be later than the current period end.',
@@ -80,6 +80,7 @@ const executeSubscriptionAction = async ({
     action,
     reason = '',
     expectedVersion,
+    atPeriodEnd = false,
     days,
     targetDate,
     req = null,
@@ -93,7 +94,7 @@ const executeSubscriptionAction = async ({
     if ([ACTIONS.suspend, ACTIONS.cancel, ACTIONS.extend].includes(action) && !cleanReason) {
         throw transitionError('REASON_REQUIRED', `A reason is required to ${action} a subscription.`, 400);
     }
-    if (expectedVersion !== undefined && Number(expectedVersion) !== Number(current.__v || 0)) {
+    if (!Number.isSafeInteger(expectedVersion) || expectedVersion !== (current.__v ?? 0)) {
         throw transitionError('STALE_SUBSCRIPTION', 'The subscription changed. Reload and try again.', 409);
     }
 
@@ -109,38 +110,47 @@ const executeSubscriptionAction = async ({
 
     const updated = await runCriticalGovernanceAction({
         mutate: async (session) => {
-            const query = {
-                _id: current._id,
-                status: current.status,
-                __v: current.__v
-            };
+            const query = termPredicate(current);
             const set = {};
             const unset = {};
-
             if (action === ACTIONS.reactivate) {
-                if (current.currentPeriodEnd && new Date(current.currentPeriodEnd).getTime() <= now.getTime()) {
-                    throw transitionError(
-                        'SUBSCRIPTION_PERIOD_EXPIRED',
-                        'This paid period has expired. Use renewal or an explicit extension.',
-                        409
-                    );
+                const prior = current.suspendedFrom;
+                if (!current.restrictions?.manual || !['trialing', 'active', 'past_due', 'grace'].includes(prior) ||
+                    !resolveSubscriptionAccess({ now, subscription: {
+                        ...current.toObject(), status: prior, restrictions: { ...current.restrictions, manual: false }
+                    } }).isOperational) {
+                    throw transitionError('SUBSCRIPTION_PERIOD_EXPIRED', 'No unexpired original term. Review before renewal.');
                 }
-                set.status = 'active';
+                set.status = prior;
+                set['restrictions.manual'] = false;
                 set.suspensionReason = '';
                 unset.suspendedAt = 1;
+                unset.suspendedFrom = 1;
             } else if (action === ACTIONS.suspend) {
                 set.status = 'suspended';
+                set['restrictions.manual'] = true;
+                set.suspendedFrom = current.status;
                 set.suspendedAt = now;
                 set.suspensionReason = cleanReason;
             } else if (action === ACTIONS.cancel) {
-                set.status = 'cancelled';
-                set.cancelledAt = now;
+                if (typeof atPeriodEnd !== 'boolean') throw transitionError('INVALID_CANCELLATION', 'Invalid cancellation mode.', 400);
+                if (atPeriodEnd) {
+                    if (!['active', 'trialing'].includes(current.status) ||
+                        !resolveSubscriptionAccess({ subscription: current, now }).isOperational ||
+                        current.pendingPlanEffectiveAt || current.cancelEffectiveAt) {
+                        throw transitionError('INVALID_CANCELLATION', 'Cannot schedule cancellation for this term.');
+                    }
+                    set.cancelEffectiveAt = current.status === 'trialing' ? current.trialEndsAt : current.currentPeriodEnd;
+                } else {
+                    set.status = 'cancelled';
+                    set.cancelledAt = now;
+                    set.cancelEffectiveAt = now;
+                }
             } else if (action === ACTIONS.extend) {
-                set.status = 'active';
+                if (!resolveSubscriptionAccess({ subscription: current, now }).isOperational) {
+                    throw transitionError('SUBSCRIPTION_PERIOD_EXPIRED', 'A current paid term is required.');
+                }
                 set.currentPeriodEnd = nextPeriodEnd;
-                set.suspensionReason = '';
-                unset.suspendedAt = 1;
-                unset.graceEndsAt = 1;
             }
 
             const subscription = await Subscription.findOneAndUpdate(
@@ -150,7 +160,7 @@ const executeSubscriptionAction = async ({
                     ...(Object.keys(unset).length ? { $unset: unset } : {}),
                     $inc: { entitlementVersion: 1, __v: 1 }
                 },
-                { new: true, runValidators: true, session }
+                { returnDocument: 'after', runValidators: true, session }
             );
             if (!subscription) {
                 throw transitionError(
@@ -160,19 +170,14 @@ const executeSubscriptionAction = async ({
                 );
             }
 
-            const shop = await Shop.findById(subscription.shopId).session(session);
-            if (shop && action === ACTIONS.suspend && !isVerificationSuspension(shop)) {
-                shop.approvalStatus = 'Suspended';
-                shop.isActive = false;
-                shop.suspensionReason = cleanReason;
-                await shop.save({ session });
-            }
-            if (shop && [ACTIONS.reactivate, ACTIONS.extend].includes(action) && !isVerificationSuspension(shop)) {
-                shop.approvalStatus = 'Approved';
-                shop.isActive = true;
-                shop.suspensionReason = '';
-                await shop.save({ session });
-            }
+            // Billing never releases a verification, security or platform
+            // restriction, nor changes shop approval or identity access.
+            const projection = { 'plan.status': ({
+                trialing: 'Trialing', active: 'Active', cancelled: 'Cancelled'
+            })[subscription.status] || 'PastDue' };
+            if (action === ACTIONS.extend) projection['plan.renewsAt'] = nextPeriodEnd;
+            const shop = await Shop.updateOne({ _id: subscription.shopId }, { $set: projection }, { session });
+            if (!shop.matchedCount) throw transitionError('SHOP_NOT_FOUND', 'Subscription shop missing.');
 
             return subscription;
         },
@@ -187,6 +192,7 @@ const executeSubscriptionAction = async ({
             severity: action === ACTIONS.suspend || action === ACTIONS.cancel ? 'warning' : 'info',
             metadata: {
                 previousStatus: before.status,
+                currentPeriodEnd: subscription.cancelEffectiveAt || null,
                 newStatus: subscription.status,
                 previousPeriodEnd: before.currentPeriodEnd,
                 newPeriodEnd: subscription.currentPeriodEnd || null
@@ -195,7 +201,7 @@ const executeSubscriptionAction = async ({
     });
 
     await emitSubscriptionEvent(
-        action === ACTIONS.cancel
+        action === ACTIONS.cancel && !atPeriodEnd
             ? SUBSCRIPTION_EVENTS.SUBSCRIPTION_CANCELLED
             : SUBSCRIPTION_EVENTS.SUBSCRIPTION_CHANGED,
         {

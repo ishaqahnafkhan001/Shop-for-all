@@ -37,7 +37,8 @@ const validateBulkUpdates = (updates) => {
     return value;
 };
 
-const adjustPrice = (price, percent) => Math.round(Number(price) * (1 + percent / 100) * 100) / 100;
+const { adjustPrice, parseTaka, discountedPrice } = require('../finance/money');
+const { updateProductPricing } = require('./productVariantService');
 
 const applyBulkProductUpdates = (product, updates) => {
     if (updates.category !== undefined) product.category = updates.category;
@@ -65,18 +66,26 @@ const applyBulkProductUpdates = (product, updates) => {
         product.seo = { ...(product.seo?.toObject?.() || product.seo || {}), ...updates.seo };
     }
 
-    if (updates.pricing) {
-        product.pricing = { ...(product.pricing?.toObject?.() || product.pricing || {}), ...updates.pricing };
-    }
+    if (!updates.pricing && updates.sellingPricePercent === undefined && updates.buyingPricePercent === undefined) return;
+    // Validate the final pair together. A combined cost and price change can
+    // otherwise appear below cost in an intermediate state.
+    const pricing = { ...updates.pricing };
+    if (updates.sellingPricePercent !== undefined) pricing.sellingPrice = adjustPrice(product.pricing.sellingPrice, updates.sellingPricePercent);
+    if (updates.buyingPricePercent !== undefined) pricing.buyingPrice = adjustPrice(product.pricing.buyingPrice, updates.buyingPricePercent);
+    const before = (product.variants || []).map(variant => ({
+        priceOverride: variant.priceOverride, price: variant.pricing?.price, cost: variant.pricing?.costPrice
+    }));
+    updateProductPricing(product, pricing);
+    discountedPrice(product.pricing.sellingPrice, product.pricing.discount ?? 0);
+    if (product.pricing.buyingPrice != null) parseTaka(product.pricing.buyingPrice);
 
     if (updates.sellingPricePercent !== undefined) {
-        product.pricing.sellingPrice = adjustPrice(product.pricing.sellingPrice, updates.sellingPricePercent);
-        for (const variant of product.variants || []) {
-            if (variant.priceOverride != null) {
-                variant.priceOverride = adjustPrice(variant.priceOverride, updates.sellingPricePercent);
+        for (const [i, variant] of (product.variants || []).entries()) {
+            if (before[i].priceOverride != null) {
+                variant.priceOverride = adjustPrice(before[i].priceOverride, updates.sellingPricePercent);
             }
-            if (variant.pricing?.price != null) {
-                variant.pricing.price = adjustPrice(variant.pricing.price, updates.sellingPricePercent);
+            if (before[i].price != null) {
+                variant.pricing.price = adjustPrice(before[i].price, updates.sellingPricePercent);
             }
             if (variant.pricing?.compareAtPrice != null) {
                 variant.pricing.compareAtPrice = adjustPrice(variant.pricing.compareAtPrice, updates.sellingPricePercent);
@@ -85,10 +94,9 @@ const applyBulkProductUpdates = (product, updates) => {
     }
 
     if (updates.buyingPricePercent !== undefined) {
-        product.pricing.buyingPrice = adjustPrice(product.pricing.buyingPrice, updates.buyingPricePercent);
-        for (const variant of product.variants || []) {
+        for (const [i, variant] of (product.variants || []).entries()) {
             if (variant.pricing?.costPrice != null) {
-                variant.pricing.costPrice = adjustPrice(variant.pricing.costPrice, updates.buyingPricePercent);
+                variant.pricing.costPrice = adjustPrice(before[i].cost, updates.buyingPricePercent);
             }
         }
     }

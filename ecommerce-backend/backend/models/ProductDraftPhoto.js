@@ -1,7 +1,7 @@
 const mongoose = require('mongoose');
 
 const schema = new mongoose.Schema({
-    shop_id: { type: mongoose.Schema.Types.ObjectId, required: true },
+    shop_id: { immutable: true, type: mongoose.Schema.Types.ObjectId, required: true },
     actor: { type: mongoose.Schema.Types.ObjectId, required: true },
     draftId: { type: String, required: true },
     photoKey: { type: String, required: true },

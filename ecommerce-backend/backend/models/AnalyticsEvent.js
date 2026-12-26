@@ -18,7 +18,10 @@ const getDefaultExpiry = () => {
 };
 
 const analyticsEventSchema = new Schema({
+    // Pre-policy observations have no origin and are excluded from trusted reports.
+    origin: { type: String, enum: ['storefront-v1'], immutable: true },
     shop_id: {
+        immutable: true,
         type: Schema.Types.ObjectId,
         ref: 'Shop',
         required: true,
@@ -107,8 +110,7 @@ const analyticsEventSchema = new Schema({
     },
     expiresAt: {
         type: Date,
-        default: getDefaultExpiry,
-        index: true
+        default: getDefaultExpiry
     }
 }, {
     timestamps: { createdAt: true, updatedAt: false }

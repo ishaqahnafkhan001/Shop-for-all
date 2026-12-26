@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 
-const PLATFORM_DOMAIN = 'scaleup.codes';
+import { platformDomain } from './lib/deployment.mjs';
+
+const PLATFORM_DOMAIN = platformDomain();
 const RESERVED_HOSTS = new Set([
     PLATFORM_DOMAIN,
     `www.${PLATFORM_DOMAIN}`,
@@ -28,6 +30,13 @@ export default function proxy(req) {
     // Always replace a caller-supplied value.
     requestHeaders.set('x-storefront-pathname', `${url.pathname}${url.search}`);
     const options = { request: { headers: requestHeaders } };
+    const rewrite = (tenant) => {
+        // Use the original internal origin, never a client-supplied host.
+        // Keep search parameters and avoid a trailing-slash redirect on /.
+        const destination = new URL(req.url);
+        destination.pathname = `/${tenant}${url.pathname === '/' ? '' : url.pathname}`;
+        return NextResponse.rewrite(destination, options);
+    };
 
     if (!hostname || RESERVED_HOSTS.has(hostname)) {
         return NextResponse.next(options);
@@ -36,18 +45,18 @@ export default function proxy(req) {
     if (hostname.endsWith('.localhost')) {
         const subdomain = hostname.slice(0, -'.localhost'.length);
         if (subdomain && !subdomain.includes('.')) {
-            return NextResponse.rewrite(new URL(`/${subdomain}${url.pathname}`, req.url), options);
+            return rewrite(subdomain);
         }
     }
 
     if (hostname.endsWith(`.${PLATFORM_DOMAIN}`)) {
         const subdomain = hostname.slice(0, -`.${PLATFORM_DOMAIN}`.length);
         if (subdomain && !subdomain.includes('.') && !RESERVED_SUBDOMAINS.has(subdomain)) {
-            return NextResponse.rewrite(new URL(`/${subdomain}${url.pathname}`, req.url), options);
+            return rewrite(subdomain);
         }
 
         return NextResponse.next(options);
     }
 
-    return NextResponse.rewrite(new URL(`/${hostname}${url.pathname}`, req.url), options);
+    return rewrite(hostname);
 }

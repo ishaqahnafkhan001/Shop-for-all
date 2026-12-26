@@ -43,8 +43,7 @@ async function main() {
     const uri = process.env.MONGO_URI || process.env.MONGODB_URI;
     if (!uri) throw new Error('Configure the production backend database connection first.');
     if (!process.stdin.isTTY || !process.stdout.isTTY) throw new Error('Open an interactive backend terminal to enter a password privately.');
-    await mongoose.connect(uri, { serverSelectionTimeoutMS: 10000 });
-    await Promise.all([Account.init(), User.init(), Audit.init()]);
+    await require('../config/db')();
     console.log('Creating the first Super Admin in ' + mongoose.connection.host + '/' + mongoose.connection.name);
     let hidden = false;
     const output = new Writable({ write(chunk, encoding, done) {

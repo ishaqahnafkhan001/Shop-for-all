@@ -1,3 +1,4 @@
+const { hasPlatformPermission } = require('../config/platformPermissions');
 const mongoose = require('mongoose');
 const { authorizePlanChange } = require('../middlewares/platformAuthorization');
 const Shop = require('../models/Shop');
@@ -21,9 +22,9 @@ const {
     sendVendorNotificationEmailSafe,
     buildVendorEventEmail
 } = require('../services/vendorNotificationEmailService');
-const { VERIFICATION_SUSPENSION_REASON, isVerificationSuspension } = require('../services/vendorVerificationService');
-const { getPlanBySlugOrNameOrDefault, getPlanSlug } = require('../services/billing/billingPlanService');
-const { ensureSubscriptionExists } = require('../services/billing/subscriptionService');
+const { isVerificationSuspension } = require('../services/vendorVerificationService');
+const { getPlanBySlugOrNameOrDefault, getPlanSlug, requirePurchasablePlan } = require('../services/billing/billingPlanService');
+const { termPredicate } = require('../services/billing/subscriptionAccessResolver');
 const {
     PLAN_CONFIG_VERSION,
     PLAN_DEFINITIONS,
@@ -265,22 +266,58 @@ const getEffectiveFeatureSnapshot = (shop, subscription) => {
     };
 };
 
-const serializeShop = (shop, ownerMap, subscriptionMap = new Map(), paymentMap = new Map()) => {
-    const subscription = subscriptionMap.get(String(shop._id)) || null;
-    const latestPayment = paymentMap.get(String(shop._id)) || null;
+const shopReader = role => {
+    const can = permission => hasPlatformPermission(role, permission);
     return {
-        ...serializeSuperAdminShopListItem(shop),
-        owner: serializeOwnerSummary(ownerMap.get(String(shop._id))),
-        billing: getBillingDisplay(subscription, latestPayment),
-        subscription: serializeSubscriptionSummary(subscription),
-        ...getEffectiveFeatureSnapshot(shop, subscription)
+        all: can('*'), management: can('platform.shops.manage'), billing: can('billing.read'),
+        verification: can('compliance.verification.read'), domain: can('platform.domains.view'),
+        abuse: can('platform.abuse.manage'), audit: can('audit.logs.view'), jobs: can('workers.jobs.view')
     };
 };
 
-const buildShopSearchIds = async (search) => {
+// The list, detail and mutation responses share a small shop directory.
+// A separate feature, domain or compliance grant can add its own fields.
+const projectShop = (shop, reader, detail = false) => {
+    if (reader.all) return detail ? serializeSuperAdminShopDetail(shop) : serializeSuperAdminShopListItem(shop);
+    const { _id, shopName, displayName, subdomain, approvalStatus, isActive, createdAt, updatedAt } = shop;
+    return {
+        _id, shopName, displayName, subdomain, approvalStatus, isActive, createdAt, updatedAt,
+        ...(reader.management ? { featureFlags: serializeSuperAdminShopListItem(shop).featureFlags } : {})
+    };
+};
+
+const projectDomain = (domain, reader) => {
+    const safe = serializeDomainSummary(domain);
+    if (reader.all) return safe;
+    const { domain: name, status, ownershipVerified, routingVerified, verifiedAt } = safe;
+    return { domain: name, status, ownershipVerified, routingVerified, verifiedAt };
+};
+
+const projectAudit = (event, reader) => {
+    if (reader.all) return serializePlatformAuditEvent(event);
+    const { _id, actorRole, action, severity, createdAt } = event;
+    return { _id, actorRole, action, severity, createdAt };
+};
+
+const serializeShop = (shop, ownerMap, subscriptionMap, paymentMap, reader) => {
+    const subscription = subscriptionMap.get(String(shop._id)) || null;
+    const latestPayment = paymentMap.get(String(shop._id)) || null;
+    return {
+        ...projectShop(shop, reader),
+        ...(reader.management ? { owner: serializeOwnerSummary(ownerMap.get(String(shop._id))) } : {}),
+        ...(reader.billing ? {
+            billing: getBillingDisplay(subscription, latestPayment),
+            subscription: serializeSubscriptionSummary(subscription),
+            ...getEffectiveFeatureSnapshot(shop, subscription)
+        } : {})
+    };
+};
+
+const buildShopSearchIds = async (search, allowOwner = false) => {
     if (!search) return null;
     const regex = safeSearchRegex(search);
     if (!regex) return null;
+    if (!allowOwner) return { regex, ownerShopIds: [] };
     const owners = await User.find({
         role: 'VendorAdmin',
         $or: [{ email: regex }, { fullName: regex }]
@@ -328,7 +365,7 @@ const getVerificationSummaryCounts = async () => {
         VendorVerification.countDocuments({ status: 'pending' }),
         VendorVerification.countDocuments({ status: 'approved' }),
         VendorVerification.countDocuments({ status: 'rejected' }),
-        Shop.countDocuments({ approvalStatus: 'Suspended', isActive: false, suspensionReason: VERIFICATION_SUSPENSION_REASON }),
+        Shop.countDocuments({ approvalStatus: 'Suspended', isActive: false, 'restrictions.verification': true }),
         VendorVerification.countDocuments({ status: { $ne: 'approved' }, verificationDeadline: { $lt: now } }),
         VendorVerification.countDocuments({ status: { $ne: 'approved' }, verificationDeadline: { $gte: now, $lte: soon } })
     ]);
@@ -354,7 +391,7 @@ const getPriorityAlerts = async () => {
         Shop.countDocuments({ $or: [{ isActive: false }, { approvalStatus: 'Suspended' }] }),
         Order.countDocuments({ 'payment.status': 'Failed' }),
         Shop.countDocuments({
-            'customDomain.domain': { $ne: '' },
+            'customDomain.domain': { $type: 'string', $gt: '' },
             'customDomain.status': { $in: ['PendingVerification', 'OwnershipVerified', 'RoutingPending'] }
         })
     ]);
@@ -372,8 +409,9 @@ const getPriorityAlerts = async () => {
 
 exports.getPlatformOverview = async (req, res) => {
     try {
+        const reader = shopReader(req.user.role);
         const reportTo = new Date();
-        const reportFrom = new Date(reportTo.getTime() - (30 * 24 * 60 * 60 * 1000));
+        const reportFrom = require('../services/orders/reportingMetrics').reportInterval({}, reportTo).from;
         const [
             shopCount,
             activeShopCount,
@@ -395,33 +433,12 @@ exports.getPlatformOverview = async (req, res) => {
             Shop.countDocuments({ $or: [{ isActive: false }, { approvalStatus: 'Suspended' }] }),
             User.countDocuments({ role: 'Customer' }),
             Order.estimatedDocumentCount(),
-            Order.aggregate([
-                {
-                    $match: {
-                        createdAt: { $gte: reportFrom, $lt: reportTo }
-                    }
-                },
-                {
-                    $group: {
-                        _id: null,
-                        orders: { $sum: 1 },
-                        revenue: { $sum: '$pricing.total' }
-                    }
-                }
-            ]),
+            require('../services/orders/salesReportService').platformBookings(reportFrom, reportTo),
             Order.countDocuments({ 'payment.status': 'Failed' }),
             getPriorityAlerts(),
             Subscription.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
             Subscription.aggregate([{ $group: { _id: '$activePlanSlug', count: { $sum: 1 } } }]),
-            PaymentTransaction.aggregate([
-                {
-                    $match: {
-                        status: { $in: ['approved', 'verified'] },
-                        verifiedAt: { $gte: reportFrom, $lt: reportTo }
-                    }
-                },
-                { $group: { _id: null, count: { $sum: 1 }, amount: { $sum: '$amount' } } }
-            ]),
+            reader.billing ? require('../services/billing/subscriptionReceipts').monthlyReport(reportFrom, reportTo) : undefined,
             getVerificationSummaryCounts(),
             Job.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
             PlatformAuditLog.find()
@@ -440,30 +457,39 @@ exports.getPlatformOverview = async (req, res) => {
                 suspendedShops: suspendedShopCount,
                 customers: customerCount,
                 orders: orderCount,
-                reportingWindowOrders: orderStats[0]?.orders || 0,
-                platformRevenue: orderStats[0]?.revenue || 0,
-                grossMerchandiseValue: orderStats[0]?.revenue || 0,
-                subscriptionRevenue: Number(paymentStats[0]?.amount) || 0,
-                approvedPayments: Number(paymentStats[0]?.count) || 0,
+                reportingWindowOrders: orderStats.orders,
+                bookedOrderValue: orderStats.amount,
+                bookingIncomplete: orderStats.bookingIncomplete,
+                subscriptionRevenue: reader.billing ? paymentStats.netCollected : undefined,
+                approvedPayments: reader.billing ? paymentStats.paidInvoiceCount : undefined,
                 reportingWindow: {
-                    type: 'rolling_days',
+                    type: 'calendar_days',
+                    timezone: 'Asia/Dhaka',
                     days: 30,
                     from: reportFrom,
                     to: reportTo
                 },
-                failedPayments,
-                alerts,
-                verification,
-                subscriptionsByStatus: Object.fromEntries(
+                failedPayments: reader.billing ? failedPayments : undefined,
+                alerts: {
+                    suspendedShops: reader.management ? alerts.suspendedShops : undefined,
+                    failedPayments: reader.billing ? alerts.failedPayments : undefined,
+                    pendingDomains: reader.domain ? alerts.pendingDomains : undefined,
+                    openAbuseReports: reader.abuse ? alerts.openAbuseReports : undefined,
+                    pendingVerifications: reader.verification ? alerts.pendingVerifications : undefined,
+                    expiredVerifications: reader.verification ? alerts.expiredVerifications : undefined,
+                    deadlineSoon: reader.verification ? alerts.deadlineSoon : undefined
+                },
+                verification: reader.verification ? verification : undefined,
+                subscriptionsByStatus: reader.billing ? Object.fromEntries(
                     subscriptionStatuses.map(row => [row._id || 'unknown', row.count])
-                ),
-                subscriptionsByPlan: Object.fromEntries(
+                ) : undefined,
+                subscriptionsByPlan: reader.billing ? Object.fromEntries(
                     subscriptionPlans.map(row => [row._id || 'unknown', row.count])
-                ),
-                jobsByStatus: Object.fromEntries(
+                ) : undefined,
+                jobsByStatus: reader.jobs ? Object.fromEntries(
                     jobHealth.map(row => [row._id || 'unknown', row.count])
-                ),
-                recentAudit: recentAudit.map(serializePlatformAuditEvent)
+                ) : undefined,
+                recentAudit: reader.audit ? recentAudit.map(event => projectAudit(event, reader)) : undefined
             }
         });
     } catch (err) {
@@ -474,12 +500,13 @@ exports.getPlatformOverview = async (req, res) => {
 
 exports.getShops = async (req, res) => {
     try {
+        const reader = shopReader(req.user.role);
         const { page, limit, skip } = getPagination(req.query);
         const query = {};
         if (req.query.status && req.query.status !== 'all') query.approvalStatus = req.query.status;
         addDateRange(query, req.query);
 
-        const searchData = await buildShopSearchIds(req.query.search);
+        const searchData = await buildShopSearchIds(req.query.search, reader.management);
         if (searchData) {
             query.$or = [
                 { shopName: searchData.regex },
@@ -490,16 +517,16 @@ exports.getShops = async (req, res) => {
 
         const [shops, total] = await Promise.all([
             Shop.find(query)
-                .select('shopName displayName subdomain approvalStatus isActive suspensionReason plan featureFlags verification badgeStatus createdAt updatedAt')
+                .select('shopName displayName subdomain approvalStatus isActive suspensionReason restrictions plan featureFlags verification badgeStatus createdAt updatedAt')
                 .sort(getSort(req.query, ['createdAt', 'updatedAt', 'shopName', 'approvalStatus']))
                 .skip(skip)
                 .limit(limit)
                 .lean(),
             Shop.countDocuments(query)
         ]);
-        const ownerMap = await getOwnerMap(shops);
+        const ownerMap = reader.management ? await getOwnerMap(shops) : new Map();
         const shopIds = shops.map(shop => shop._id);
-        const [subscriptions, payments] = await Promise.all([
+        const [subscriptions, payments] = reader.billing ? await Promise.all([
             Subscription.find({ shopId: { $in: shopIds } })
                 .populate('planId', 'name slug features limits storeBuilderAccess storeBuilderCapabilities')
                 .lean(),
@@ -509,7 +536,7 @@ exports.getShops = async (req, res) => {
                 { $group: { _id: '$shopId', latest: { $first: '$$ROOT' } } },
                 { $replaceRoot: { newRoot: '$latest' } }
             ])
-        ]);
+        ]) : [[], []];
         const subscriptionMap = new Map(subscriptions.map(item => [String(item.shopId), item]));
         const paymentMap = payments.reduce((acc, payment) => {
             const key = String(payment.shopId);
@@ -519,7 +546,7 @@ exports.getShops = async (req, res) => {
 
         res.status(200).json({
             success: true,
-            data: shops.map(shop => serializeShop(shop, ownerMap, subscriptionMap, paymentMap)),
+            data: shops.map(shop => serializeShop(shop, ownerMap, subscriptionMap, paymentMap, reader)),
             pagination: paginationPayload({ page, limit, total })
         });
     } catch (err) {
@@ -530,25 +557,26 @@ exports.getShops = async (req, res) => {
 
 exports.getShopDetail = async (req, res) => {
     try {
+        const reader = shopReader(req.user.role);
         const shopId = asObjectId(req.params.shopId);
         if (!shopId) return res.status(400).json({ success: false, error: 'Invalid shop id' });
 
         const [shop, owner, verification, abuseReports, recentAuditLogs, subscription, latestInvoice, latestPayment] = await Promise.all([
             Shop.findById(shopId)
-                .select('shopName displayName subdomain approvalStatus isActive suspensionReason plan featureFlags verification badgeStatus badgeType badgeApprovedAt badgeExpiresAt badgeRevokedAt badgeRevokedReason customDomain createdAt updatedAt')
+                .select('shopName displayName subdomain approvalStatus isActive suspensionReason restrictions plan featureFlags verification badgeStatus badgeType badgeApprovedAt badgeExpiresAt badgeRevokedAt badgeRevokedReason customDomain createdAt updatedAt')
                 .lean(),
-            User.findOne({ shop_id: shopId, role: 'VendorAdmin' }).select('fullName email status').lean(),
-            VendorVerification.findOne({ shop_id: shopId })
+            reader.management && User.findOne({ shop_id: shopId, role: 'VendorAdmin' }).select('fullName email status').lean(),
+            reader.verification && VendorVerification.findOne({ shop_id: shopId })
                 .select('shop_id owner_id reviewedBy status nidName +nidNumber verificationDeadline submittedAt approvedAt rejectedAt rejectionReason createdAt updatedAt')
                 .sort({ updatedAt: -1 })
                 .lean(),
-            AbuseReport.find({ shop_id: shopId }).sort({ createdAt: -1 }).limit(10).lean(),
-            PlatformAuditLog.find({ shop_id: shopId }).sort({ createdAt: -1 }).limit(10).lean(),
-            Subscription.findOne({ shopId })
+            reader.abuse && AbuseReport.find({ shop_id: shopId }).sort({ createdAt: -1 }).limit(10).lean(),
+            reader.audit && PlatformAuditLog.find({ shop_id: shopId }).sort({ createdAt: -1 }).limit(10).lean(),
+            reader.billing && Subscription.findOne({ shopId })
                 .populate('planId', 'name slug monthlyPrice yearlyPrice features limits storeBuilderAccess storeBuilderCapabilities')
                 .lean(),
-            Invoice.findOne({ shopId }).sort({ createdAt: -1 }).lean(),
-            PaymentTransaction.findOne({ shopId }).sort({ createdAt: -1 }).lean()
+            reader.billing && Invoice.findOne({ shopId }).sort({ createdAt: -1 }).lean(),
+            reader.billing && PaymentTransaction.findOne({ shopId }).sort({ createdAt: -1 }).lean()
         ]);
 
         if (!shop) return res.status(404).json({ success: false, error: 'Shop not found' });
@@ -562,11 +590,11 @@ exports.getShopDetail = async (req, res) => {
             success: true,
             data: {
                 shop: {
-                    ...serializeSuperAdminShopDetail(shop),
-                    ...getEffectiveFeatureSnapshot(shop, subscription)
+                    ...projectShop(shop, reader, true),
+                    ...(reader.billing ? getEffectiveFeatureSnapshot(shop, subscription) : {})
                 },
-                owner: serializeOwnerSummary(owner),
-                verification: verification ? serializeVerificationSummary(verification, {
+                owner: reader.management ? serializeOwnerSummary(owner) : undefined,
+                verification: !reader.verification ? undefined : verification ? serializeVerificationSummary(verification, {
                     daysLeft,
                     isExpired: deadline ? new Date(deadline).getTime() < Date.now() : false,
                     isVerificationSuspension: isVerificationSuspension(shop)
@@ -577,14 +605,14 @@ exports.getShopDetail = async (req, res) => {
                     isExpired: deadline ? new Date(deadline).getTime() < Date.now() : false,
                     isVerificationSuspension: isVerificationSuspension(shop)
                 },
-                domain: serializeDomainSummary(shop.customDomain),
-                billing: {
+                domain: reader.domain ? projectDomain(shop.customDomain, reader) : undefined,
+                billing: reader.billing ? {
                     ...getBillingDisplay(subscription, latestPayment),
                     subscription: serializeSubscriptionSummary(subscription),
                     latestInvoice: serializeInvoiceSummary(latestInvoice),
                     latestPayment: serializePaymentSummary(latestPayment)
-                },
-                abuseReports: abuseReports.map(report => ({
+                } : undefined,
+                abuseReports: reader.abuse ? abuseReports.map(report => ({
                     _id: report._id,
                     reason: report.reason,
                     details: report.details || '',
@@ -593,8 +621,8 @@ exports.getShopDetail = async (req, res) => {
                     resolutionReason: report.resolutionReason || '',
                     createdAt: report.createdAt,
                     updatedAt: report.updatedAt
-                })),
-                recentAuditLogs: recentAuditLogs.map(serializePlatformAuditEvent)
+                })) : undefined,
+                recentAuditLogs: reader.audit ? recentAuditLogs.map(event => projectAudit(event, reader)) : undefined
             }
         });
     } catch (err) {
@@ -614,8 +642,17 @@ const updateShopAndLog = async ({ req, shop, update, action, message, reason = '
                 error.statusCode = 409;
                 throw error;
             }
+            if (update.approvalStatus && update.approvalStatus !== 'Suspended' &&
+                (isVerificationSuspension(current) || current.restrictions?.security ||
+                    (update.approvalStatus === 'Pending' && current.restrictions?.manual))) {
+                throw new Error('An independent shop restriction requires review.');
+            }
             Object.entries(update).forEach(([key, value]) => current.set(key, value));
+            current.increment();
             await current.save({ session });
+            if (update.approvalStatus || update.featureFlags) {
+                await Subscription.updateOne({ shopId: shop._id }, { $inc: { entitlementVersion: 1, __v: 1 } }, { session });
+            }
             return current;
         },
         audit: (current) => ({
@@ -664,8 +701,10 @@ exports.updateShopStatus = async (req, res) => {
         };
 
         if (status === 'Suspended') {
+            update['restrictions.manual'] = true;
             update.suspensionReason = reason;
         } else if (status === 'Approved' && !isVerificationSuspension(shop)) {
+            update['restrictions.manual'] = false;
             update.suspensionReason = '';
         }
 
@@ -679,12 +718,8 @@ exports.updateShopStatus = async (req, res) => {
             metadata: { before: { approvalStatus: shop.approvalStatus, isActive: shop.isActive }, after: update },
             severity: status === 'Suspended' ? 'warning' : 'info'
         });
-        await Subscription.updateOne(
-            { shopId: shop._id },
-            { $inc: { entitlementVersion: 1 } }
-        );
 
-        res.status(200).json({ success: true, data: serializeSuperAdminShopDetail(updated) });
+        res.status(200).json({ success: true, data: projectShop(updated, shopReader(req.user.role), true) });
     } catch (err) {
         console.error('Update shop status error:', err);
         res.status(400).json({ success: false, error: err.message || 'Failed to update shop status' });
@@ -706,37 +741,41 @@ exports.updateShopPlan = (req, res) => authorizePlanChange(req, res, async () =>
         const reason = getReason(req.body);
         if (requireReason(res, reason, 'A reason is required for a forced plan change')) return;
         const planKey = resolveCanonicalPlanKey(incoming.slug || incoming.name);
-        const planDefinition = await getPlanBySlugOrNameOrDefault(planKey);
+        const planDefinition = await requirePurchasablePlan(planKey);
         const beforePlan = shop.plan?.toObject ? shop.plan.toObject() : shop.plan || {};
-        const plan = {
-            ...beforePlan,
-            name: planDefinition.name,
-            productLimit: planDefinition.limits?.productCount ?? planDefinition.productLimit ?? null,
-            activePlanName: planDefinition.name,
-            activePlanSlug: getPlanSlug(planDefinition)
-        };
-        const storedPlan = await VendorPlan.findOne({ slug: planKey }).select('_id name slug').lean();
-        const subscription = await ensureSubscriptionExists(shop);
+        const subscription = await Subscription.findOne({ shopId: shop._id });
+        if (!subscription) {
+            return res.status(409).json({ success: false, code: 'SUBSCRIPTION_REVIEW_REQUIRED',
+                error: 'Subscription missing. Controlled review is required.' });
+        }
         const changed = await runCriticalGovernanceAction({
             mutate: async (session) => {
                 const currentShop = await Shop.findOne({
                     _id: shop._id,
                     __v: shop.__v
                 }).session(session);
-                const currentSubscription = await Subscription.findOne({
-                    _id: subscription._id,
-                    __v: subscription.__v
-                }).session(session);
-                if (!currentShop || !currentSubscription) {
-                    const error = new Error('The shop or subscription changed. Reload and try again.');
-                    error.code = 'PLAN_CHANGE_CONFLICT';
-                    error.statusCode = 409;
-                    throw error;
+                const currentSubscription = await Subscription.findOne(termPredicate(subscription)).session(session);
+                if (!currentShop || !currentSubscription || currentSubscription.pendingPlanEffectiveAt ||
+                    currentSubscription.paymentReviewStatus === 'pending_approval' ||
+                    currentSubscription.cancelEffectiveAt ||
+                    !resolveSubscriptionAccess({ subscription: currentSubscription }).isOperational) {
+                    throw Object.assign(new Error('No current editable subscription. Resolve pending changes before switching plans.'),
+                        { code: 'PLAN_CHANGE_CONFLICT', statusCode: 409 });
                 }
-
-                currentShop.plan = plan;
+                const storedPlan = await requirePurchasablePlan(planDefinition._id, session, true);
+                if (storedPlan.configRevision !== planDefinition.configRevision || storedPlan.slug !== planKey) {
+                    throw Object.assign(new Error('Plan changed. Reload and try again.'), { statusCode: 409 });
+                }
+                currentShop.set('plan.name', storedPlan.name);
+                currentShop.set('plan.activePlanName', storedPlan.name);
+                currentShop.set('plan.activePlanSlug', storedPlan.slug);
+                currentShop.set('plan.productLimit', storedPlan.limits.productCount);
+                currentShop.increment();
                 await currentShop.save({ session });
-                currentSubscription.planId = storedPlan?._id || null;
+                currentSubscription.planWork = require('../services/billing/subscriptionReconciliationService').createPlanWork({
+                    plan: storedPlan, operationId: require('node:crypto').randomUUID(), reconciliationType: 'plan_change'
+                });
+                currentSubscription.planId = storedPlan._id;
                 currentSubscription.activePlanName = planDefinition.name;
                 currentSubscription.activePlanSlug = planKey;
                 currentSubscription.entitlementVersion = Number(currentSubscription.entitlementVersion || 0) + 1;
@@ -809,12 +848,12 @@ exports.updateShopPlan = (req, res) => authorizePlanChange(req, res, async () =>
 
         res.status(200).json({
             success: true,
-            data: serializeSuperAdminShopDetail(changed.shop),
+            data: projectShop(changed.shop, shopReader(req.user.role), true),
             reconciliation
         });
     } catch (err) {
         console.error('Update shop plan error:', err);
-        res.status(400).json({ success: false, error: err.message || 'Failed to update shop plan' });
+        res.status(err.statusCode || 400).json({ success: false, error: err.message || 'Failed to update shop plan' });
     }
 });
 
@@ -875,10 +914,6 @@ exports.updateShopFeatureFlags = async (req, res) => {
             metadata: { before: shop.featureFlags, after: nextFlags },
             severity: changedCriticalFlag ? 'warning' : 'info'
         });
-        await Subscription.updateOne(
-            { shopId: shop._id },
-            { $inc: { entitlementVersion: 1 } }
-        );
 
         await emitSubscriptionEvent(SUBSCRIPTION_EVENTS.FEATURE_OVERRIDE_CHANGED, {
             req,
@@ -891,7 +926,7 @@ exports.updateShopFeatureFlags = async (req, res) => {
             metadata: { changedFeatures: Object.keys(featureFlags) }
         });
 
-        res.status(200).json({ success: true, data: serializeSuperAdminShopDetail(updated) });
+        res.status(200).json({ success: true, data: projectShop(updated, shopReader(req.user.role), true) });
     } catch (err) {
         console.error('Update shop feature flags error:', err);
         res.status(400).json({ success: false, error: err.message || 'Failed to update feature flags' });
@@ -955,7 +990,11 @@ exports.upsertPlan = async (req, res) => {
     try {
         const planKey = resolveCanonicalPlanKey(req.body.slug || req.body.name);
         const current = await VendorPlan.findOne({ slug: planKey }).lean();
-        const limits = req.body.limits || {};
+        const { MAX_PRODUCT_COUNT, scheduleRollout } = require('../services/billing/subscriptionReconciliationService');
+        const limits = req.body.limits === undefined ? {} : req.body.limits;
+        if (!limits || typeof limits !== 'object' || Array.isArray(limits)) {
+            return res.status(400).json({ success: false, code: 'INVALID_PLAN_LIMIT', error: 'Supply a plan limits object.' });
+        }
         const incomingFeatures = req.body.features || {};
         const unknownFeatures = Object.keys(incomingFeatures).filter(key => !FEATURE_REGISTRY[key]);
         if (unknownFeatures.length) {
@@ -982,15 +1021,25 @@ exports.upsertPlan = async (req, res) => {
                 error: 'Capability values must be true or false.'
             });
         }
-        const numericFields = [
-            req.body.monthlyPrice,
-            req.body.yearlyPrice,
-            req.body.productLimit,
-            req.body.staffLimit,
-            ...Object.values(limits)
-        ].filter(value => value !== undefined && value !== null);
-        if (numericFields.some(value => !Number.isFinite(Number(value)) || Number(value) < 0)) {
+        const prices = [req.body.monthlyPrice, req.body.yearlyPrice].filter(value => value !== undefined && value !== null);
+        if (prices.some(value => !Number.isFinite(Number(value)) || Number(value) < 0)) {
             return res.status(400).json({ success: false, error: 'Plan prices and limits must be zero or positive numbers.' });
+        }
+        // Null explicitly means unlimited. Never coerce blanks, booleans or
+        // fractions into a count that cannot be applied by the rollout.
+        const countAllowed = (key, value) => value === null || (Number.isSafeInteger(value) && value >= 0 &&
+            (key !== 'productCount' || value <= MAX_PRODUCT_COUNT));
+        const proposedLimits = { ...PLAN_DEFINITIONS[planKey].limits, ...(current?.limits || {}), ...limits };
+        for (const [alias, key] of [['productLimit', 'productCount'], ['staffLimit', 'staffAccounts']]) {
+            if (!Object.hasOwn(req.body, alias)) continue;
+            if (Object.hasOwn(limits, key) && limits[key] !== req.body[alias]) {
+                return res.status(400).json({ success: false, code: 'INVALID_PLAN_LIMIT', error: 'Conflicting plan limits.' });
+            }
+            proposedLimits[key] = req.body[alias];
+        }
+        if (Object.entries(proposedLimits).some(([key, value]) => !countAllowed(key, value))) {
+            return res.status(400).json({ success: false, code: 'INVALID_PLAN_LIMIT',
+                error: 'Use nonnegative whole numbers or null for unlimited. The maximum finite product count is ' + MAX_PRODUCT_COUNT + '.' });
         }
         const storeBuilderAccess = req.body.storeBuilderAccess || current?.storeBuilderAccess || PLAN_DEFINITIONS[planKey].storeBuilderAccess;
         if (!STORE_BUILDER_CAPABILITIES[storeBuilderAccess]) {
@@ -1015,11 +1064,7 @@ exports.upsertPlan = async (req, res) => {
             monthlyPrice: req.body.monthlyPrice ?? current?.monthlyPrice ?? PLAN_DEFINITIONS[planKey].monthlyPrice,
             yearlyPrice: req.body.yearlyPrice ?? current?.yearlyPrice ?? PLAN_DEFINITIONS[planKey].yearlyPrice,
             currency: req.body.currency || current?.currency || PLAN_DEFINITIONS[planKey].currency,
-            limits: {
-                ...PLAN_DEFINITIONS[planKey].limits,
-                ...(current?.limits || {}),
-                ...limits
-            },
+            limits: proposedLimits,
             features,
             storeBuilderAccess,
             storeBuilderCapabilities: accessChanged
@@ -1033,15 +1078,20 @@ exports.upsertPlan = async (req, res) => {
             prioritySupport: req.body.prioritySupport ?? current?.prioritySupport ?? PLAN_DEFINITIONS[planKey].prioritySupport,
             isActive: req.body.isActive ?? current?.isActive ?? true
         };
+        if (payload.currency !== 'BDT' || typeof payload.isActive !== 'boolean') {
+            throw new Error('Use BDT and an explicit plan availability flag.');
+        }
+        const { amountInPaisa } = require('../services/billing/invoiceService');
+        amountInPaisa(payload.monthlyPrice);
+        amountInPaisa(payload.yearlyPrice);
         payload.planConfigVersion = PLAN_CONFIG_VERSION;
         payload.lastSyncedAt = new Date();
-        payload.productLimit = payload.limits.productCount ?? payload.productLimit ?? current?.productLimit ?? null;
-        payload.staffLimit = payload.limits.staffAccounts ?? payload.staffLimit ?? current?.staffLimit ?? null;
+        payload.productLimit = payload.limits.productCount;
+        payload.staffLimit = payload.limits.staffAccounts;
         const expectedVersion = req.body.expectedVersion;
         if (
             current &&
-            expectedVersion !== undefined &&
-            Number(expectedVersion) !== Number(current.__v || 0)
+            (!Number.isSafeInteger(expectedVersion) || expectedVersion !== (current.__v || 0))
         ) {
             return res.status(409).json({
                 success: false,
@@ -1050,6 +1100,7 @@ exports.upsertPlan = async (req, res) => {
             });
         }
 
+        payload.rollout = scheduleRollout((current?.configRevision || 0) + 1);
         const plan = await runCriticalGovernanceAction({
             mutate: async (session) => {
                 if (!current) {
@@ -1060,14 +1111,7 @@ exports.upsertPlan = async (req, res) => {
                     return created;
                 }
 
-                const updated = await VendorPlan.findOneAndUpdate(
-                    { _id: current._id, __v: current.__v || 0 },
-                    {
-                        $set: payload,
-                        $inc: { __v: 1, configRevision: 1 }
-                    },
-                    { new: true, runValidators: true, session }
-                );
+                const updated = await VendorPlan.writeDefinition(current, payload, session);
                 if (!updated) {
                     const conflict = new Error('This plan was changed by another administrator. Reload and try again.');
                     conflict.code = 'PLAN_CONFIG_CONFLICT';
@@ -1093,37 +1137,7 @@ exports.upsertPlan = async (req, res) => {
             })
         });
 
-        const affectedSubscriptions = await Subscription.find({
-            $or: [
-                { activePlanSlug: planKey },
-                { planId: plan._id },
-                ...(planKey === 'beginner' ? [{ status: 'trialing' }] : [])
-            ]
-        }).select('_id shopId').lean();
-        await Subscription.updateMany(
-            { _id: { $in: affectedSubscriptions.map(item => item._id) } },
-            { $inc: { entitlementVersion: 1 } }
-        );
-        const reconciliation = { processed: 0, failed: 0 };
-        for (const subscription of affectedSubscriptions) {
-            try {
-                const eventResult = await emitSubscriptionEvent(SUBSCRIPTION_EVENTS.QUOTA_LIMIT_CHANGED, {
-                    req,
-                    shopId: subscription.shopId,
-                    subscriptionId: subscription._id,
-                    planKey,
-                    oldValue: current ? { limits: current.limits, features: current.features } : null,
-                    newValue: { limits: plan.limits, features: plan.features },
-                    affectedResources: ['features', 'quotas'],
-                    metadata: { newPlanKey: planKey, planDefinitionUpdated: true }
-                });
-                const reconciliationError = eventResult.errors.find(item => item.subscriber === 'subscription.reconciliation');
-                if (reconciliationError) throw reconciliationError.error;
-                reconciliation.processed += 1;
-            } catch (_error) {
-                reconciliation.failed += 1;
-            }
-        }
+        const reconciliation = { status: 'pending', processed: 0, failed: 0, operationId: plan.rollout.operationId };
 
         res.status(200).json({
             success: true,
@@ -1144,7 +1158,7 @@ exports.upsertPlan = async (req, res) => {
 exports.getDomains = async (req, res) => {
     try {
         const { page, limit, skip } = getPagination(req.query);
-        const query = { 'customDomain.domain': { $ne: '' } };
+        const query = { 'customDomain.domain': { $type: 'string', $gt: '' } };
         if (req.query.status && req.query.status !== 'all') query['customDomain.status'] = req.query.status;
         addDateRange(query, req.query, 'customDomain.lastCheckedAt');
         const searchData = await buildShopSearchIds(req.query.search);
@@ -1246,7 +1260,7 @@ exports.updateDomain = async (req, res) => {
         const manuallyVerifiedRouting = status === 'Verified' && !shop.customDomain?.routingVerified;
         const customDomain = {
             ...(shop.customDomain?.toObject ? shop.customDomain.toObject() : shop.customDomain || {}),
-            domain: existingDomain,
+            domain: existingDomain || null,
             status,
             adminNote,
             ownershipVerified,
@@ -1287,7 +1301,7 @@ exports.updateDomain = async (req, res) => {
         res.status(200).json({
             success: true,
             data: {
-                ...serializeSuperAdminShopDetail(updated),
+                ...projectShop(updated, shopReader(req.user.role), true),
                 customDomain: serializeDomainSummary(updated.customDomain)
             }
         });
@@ -1322,7 +1336,7 @@ exports.getFailedPayments = async (req, res) => {
         const [orders, total] = await Promise.all([
             Order.find(query)
                 .populate('shop_id', 'shopName subdomain')
-                .populate('customer', 'fullName email')
+                .populate({ path: 'customer', select: 'fullName email', match: row => ({ shop_id: row.shop_id?._id || row.shop_id || null, role: 'Customer' }) })
                 .sort(getSort(req.query, ['createdAt', 'updatedAt']))
                 .skip(skip)
                 .limit(limit)
@@ -1525,7 +1539,7 @@ exports.updateAnnouncement = async (req, res) => {
                 const updated = await PlatformAnnouncement.findOneAndUpdate(
                     filter,
                     { $set: payload, $inc: { __v: 1 } },
-                    { new: true, runValidators: true, session }
+                    { returnDocument: 'after', runValidators: true, session }
                 );
                 if (!updated) {
                     const conflict = new Error('Announcement changed or was not found. Reload and try again.');
@@ -1562,7 +1576,7 @@ exports.publishAnnouncement = async (req, res) => {
                 const updated = await PlatformAnnouncement.findByIdAndUpdate(
                     req.params.id,
                     { isPublished: true, isActive: true, publishedAt: new Date(), archivedAt: null },
-                    { new: true, runValidators: true, session }
+                    { returnDocument: 'after', runValidators: true, session }
                 );
                 if (!updated) {
                     const notFound = new Error('Announcement not found');
@@ -1593,7 +1607,7 @@ exports.unpublishAnnouncement = async (req, res) => {
                 const updated = await PlatformAnnouncement.findByIdAndUpdate(
                     req.params.id,
                     { isPublished: false, isActive: false },
-                    { new: true, runValidators: true, session }
+                    { returnDocument: 'after', runValidators: true, session }
                 );
                 if (!updated) {
                     const notFound = new Error('Announcement not found');
@@ -1624,7 +1638,7 @@ exports.archiveAnnouncement = async (req, res) => {
                 const updated = await PlatformAnnouncement.findByIdAndUpdate(
                     req.params.id,
                     { isPublished: false, isActive: false, archivedAt: new Date() },
-                    { new: true, runValidators: true, session }
+                    { returnDocument: 'after', runValidators: true, session }
                 );
                 if (!updated) {
                     const notFound = new Error('Announcement not found');
@@ -1726,7 +1740,7 @@ exports.updateAbuseReportStatus = async (req, res) => {
                         },
                         $inc: { __v: 1 }
                     },
-                    { new: true, runValidators: true, session }
+                    { returnDocument: 'after', runValidators: true, session }
                 ).populate('shop_id', 'shopName subdomain');
                 if (!updated) {
                     const conflict = new Error('Abuse report changed or was not found. Reload and try again.');

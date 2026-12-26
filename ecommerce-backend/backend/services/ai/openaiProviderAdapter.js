@@ -1,6 +1,7 @@
 const { randomUUID } = require('node:crypto');
 const OpenAI = require('openai');
 const { getAiConfig } = require('../../config/ai');
+const { admitSpend, settleSpend } = require('./spendBudget');
 const { hashSnapshot } = require('./aiOperationIdentity');
 
 const providerError = (code, status) => Object.assign(new Error('AI generation is temporarily unavailable.'), { code, status });
@@ -19,11 +20,14 @@ const classifyProviderError = (error, signal) => {
     return error?.code?.startsWith('AI_') ? error.code : 'AI_PROVIDER_ERROR';
 };
 const tokens = (value) => Number.isSafeInteger(value) && value >= 0 ? value : null;
-const extractUsage = (response) => ({
-    inputTokens: tokens(response?.usage?.input_tokens),
-    outputTokens: tokens(response?.usage?.output_tokens),
-    totalTokens: tokens(response?.usage?.total_tokens)
-});
+const extractUsage = response => {
+    const inputTokens = tokens(response?.usage?.input_tokens);
+    const outputTokens = tokens(response?.usage?.output_tokens);
+    const reported = tokens(response?.usage?.total_tokens);
+    // A total smaller than its known components is not reliable usage.
+    const totalTokens = reported >= (inputTokens || 0) + (outputTokens || 0) ? reported : null;
+    return { inputTokens, outputTokens, totalTokens };
+};
 const extractText = (response) => {
     const content = (response?.output || []).filter(item => item.type === 'message').flatMap(item => item.content || []);
     if (content.some(item => item.type === 'refusal')) throw providerError('AI_RESPONSE_REFUSED');
@@ -85,16 +89,53 @@ const awaitWithAbort = (promise, signal) => new Promise((resolve, reject) => {
     if (signal.aborted) abort();
     Promise.resolve(promise).then(resolve, reject).finally(() => signal.removeEventListener('abort', abort));
 });
-const recordAttempt = async (operation, attempt, started = false) => {
+const reserveAttempt = async (operation, attempt, previous, policy) => {
+    if (!operation?.recordId || !operation?.reservation?.shopId) throw providerError('AI_ATTEMPT_NOT_AUTHORIZED');
+    const Ledger = require('../../models/AiGenerationRequest');
+    const expectedFeature = operation.feature === 'legacy.product_description' ? 'product.content' : operation.feature;
+    if (attempt.feature !== expectedFeature) throw providerError('AI_ATTEMPT_NOT_AUTHORIZED');
+    const { readReceipt } = require('../billing/planUsageService');
+    const receipt = await readReceipt(operation.reservation);
+    if (!receipt || String(receipt.owner) !== String(operation.recordId) ||
+        receipt.fence !== operation.fence || receipt.state !== 'reserved' || receipt.recovered) {
+        throw providerError('AI_ATTEMPT_NOT_AUTHORIZED');
+    }
+    const filter = {
+        _id: operation.recordId, shopId: operation.reservation.shopId, feature: operation.feature,
+        accountingVersion: 2, status: 'in_progress', fence: operation.fence,
+        $expr: { $gt: ['$deadline', '$$NOW'] },
+        attemptBudget: { $elemMatch: { phase: attempt.phase,
+            maxOutputTokens: { $gte: attempt.reservedOutputTokens },
+            maxToolCalls: { $gte: attempt.reservedToolCalls } } },
+        ['attempts.' + (attempt.epoch - 1)]: { $exists: false },
+        'attempts.phase': { $ne: attempt.phase }
+    };
+    if (previous) {
+        // Missing usage or an unacknowledged write leaves the earlier
+        // reservation intact. It cannot fund another provider request.
+        const prefix = 'attempts.' + (previous.epoch - 1) + '.';
+        filter[prefix + 'attemptId'] = previous.attemptId;
+        filter[prefix + 'outcome'] = 'response';
+        filter[prefix + 'inputTokens'] = { $gte: 0 };
+        filter[prefix + 'totalTokens'] = { $gte: 0 };
+        filter[prefix + 'outputTokens'] = { $gte: 0, $lte: previous.reservedOutputTokens };
+        filter[prefix + 'reportedToolCalls'] = { $gte: 0, $lte: previous.reservedToolCalls };
+    }
+    await admitSpend({ shopId: operation.reservation.shopId, attempt, policy, claim: async session => {
+        const result = await Ledger.updateOne(filter, { $push: { attempts: attempt } }, { session });
+        if (result.modifiedCount !== 1) throw providerError('AI_ATTEMPT_NOT_AUTHORIZED');
+    } });
+};
+
+const recordAttempt = async (operation, attempt) => {
     if (!operation?.recordId || !operation?.reservation?.shopId) return;
-    try {
-        const Ledger = require('../../models/AiGenerationRequest');
-        const identity = { _id: operation.recordId, shopId: operation.reservation.shopId, accountingVersion: 2 };
-        if (started) await Ledger.updateOne({ ...identity, status: 'in_progress', fence: operation.fence }, {
-            $push: { attempts: { $each: [attempt], $slice: -4 } }
-        });
-        else await Ledger.updateOne({ ...identity, 'attempts.attemptId': attempt.attemptId }, { $set: { 'attempts.$': attempt } });
-    } catch (_) { /* Observability cannot change the durable accounting decision. */ }
+    const Ledger = require('../../models/AiGenerationRequest');
+    await settleSpend({ shopId: operation.reservation.shopId, attempt, record: async session => {
+        const result = await Ledger.updateOne({ _id: operation.recordId, shopId: operation.reservation.shopId,
+            accountingVersion: 2, attempts: { $elemMatch: { attemptId: attempt.attemptId, endedAt: null } } },
+        { $set: { 'attempts.$': attempt } }, { session });
+        return result.modifiedCount === 1;
+    } });
 };
 
 const bindContext = async (operation, snapshot) => {
@@ -107,9 +148,9 @@ const bindContext = async (operation, snapshot) => {
     if (write.matchedCount !== 1) throw providerError('AI_RESULT_NOT_ACCEPTED');
 };
 
-const createProviderSession = ({ operation, signal, config = getAiConfig(), clientFactory = key => new OpenAI({ apiKey: key, maxRetries: 0, logLevel: 'off', baseURL: 'https://api.openai.com/v1' }),
+const createProviderSession = ({ operation, signal, config = getAiConfig(), clientFactory, transport,
     onAttempt = attempt => recordAttempt(operation, attempt),
-    onAttemptStarted = attempt => recordAttempt(operation, attempt, true) } = {}) => {
+    onAttemptStarted = () => {} } = {}) => {
     signal = signal || operation?.signal;
     const controller = new AbortController();
     const deadline = Math.min(Number(new Date(operation?.deadline || Date.now() + config.operationTimeoutMs)), Date.now() + config.operationTimeoutMs);
@@ -122,16 +163,26 @@ const createProviderSession = ({ operation, signal, config = getAiConfig(), clie
         if (controller.signal.aborted) throw controller.signal.reason;
         if (deadline - Date.now() < minimumMs) throw providerError('AI_PROVIDER_TIMEOUT');
     };
-    const generate = async ({ prompt, imagePart, imageParts, schema, temperature, topP, maxOutputTokens, feature, research = false, listingContext }) => {
+    const generate = async ({ prompt, imagePart, imageParts, schema, temperature, topP, maxOutputTokens, feature, research = false, repair = false, listingContext }) => {
         check();
         if (!config.apiKey) throw providerError('AI_NOT_CONFIGURED');
-        if (research && (feature !== 'product.content' || attempts.length)) throw providerError('AI_ATTEMPT_LIMIT');
-        if (attempts.length >= (feature === 'product.content' ? (attempts[0]?.research ? 3 : 2) : 1)) throw providerError('AI_ATTEMPT_LIMIT');
+        const previous = attempts.at(-1);
+        const phase = research ? 'research' : repair ? 'repair' : 'draft';
+        const validStep = research ? !previous && !repair : repair ? previous?.phase === 'draft' : !previous || previous.phase === 'research';
+        if (!validStep || ((research || repair) && feature !== 'product.content') ||
+            (previous && previous.outcome !== 'response')) throw providerError('AI_ATTEMPT_LIMIT');
+        const reservedOutputTokens = Math.min(maxOutputTokens || config.outputTokens, config.outputTokens);
+        if (!Number.isSafeInteger(reservedOutputTokens) || reservedOutputTokens <= 0) throw providerError('AI_ATTEMPT_LIMIT');
         const images = (Array.isArray(imageParts) ? imageParts : imagePart ? [imagePart] : []).slice(0, 3);
-        const attempt = { attemptId: randomUUID(), epoch: attempts.length + 1, feature, ...(research && { research: true }), model: config.model,
+        const attempt = { attemptId: randomUUID(), epoch: attempts.length + 1, feature, phase, model: config.model,
+            reservedOutputTokens, reservedToolCalls: research ? 3 : 0, reportedToolCalls: null,
             provider: 'openai', modality: images.length ? 'image' : 'text', startedAt: new Date(), endedAt: null,
             outcome: 'unknown', latencyMs: null, statusClass: null, inputTokens: null, outputTokens: null, totalTokens: null };
+        // Only explicitly injected clients/transports may run standalone.
+        // Normal SDK dispatch always requires a tenant ledger and live quota.
+        if (!operation?.recordId && !clientFactory && !transport) throw providerError('AI_ATTEMPT_NOT_AUTHORIZED');
         attempts.push(attempt);
+        let admitted = false;
         const attemptController = new AbortController();
         const onAbort = () => attemptController.abort(controller.signal.reason);
         controller.signal.addEventListener('abort', onAbort, { once: true });
@@ -142,31 +193,41 @@ const createProviderSession = ({ operation, signal, config = getAiConfig(), clie
                 contract: 5, provider: 'openai', feature, model: config.model, prompt, images,
                 schema, temperature, topP, maxOutputTokens, research, listingContext
             }), attemptController.signal);
-            await awaitWithAbort(Promise.resolve().then(() => onAttemptStarted({ ...attempt })), attemptController.signal).catch(() => {});
-            const client = clientFactory(config.apiKey);
+            if (operation?.recordId) {
+                await awaitWithAbort(reserveAttempt(operation, attempt, previous, config.spendingPolicy), attemptController.signal);
+            }
+            admitted = true;
+            await awaitWithAbort(Promise.resolve().then(() => onAttemptStarted({ ...attempt })), attemptController.signal);
+            const client = clientFactory ? clientFactory(config.apiKey) : new OpenAI({
+                apiKey: config.apiKey, maxRetries: 0, logLevel: 'off', baseURL: 'https://api.openai.com/v1',
+                ...(transport && { fetch: transport })
+            });
             check();
             if (attemptController.signal.aborted) throw attemptController.signal.reason;
             const content = [{ type: 'input_text', text: prompt }, ...images.map(image => ({ type: 'input_image',
                 image_url: `data:${image.mimeType};base64,${image.data}`, detail: 'auto' }))];
             const result = await awaitWithAbort(client.responses.create({ model: config.model, store: false,
                 input: [{ role: 'user', content }],
-                max_output_tokens: Math.min(maxOutputTokens || config.outputTokens, config.outputTokens),
+                max_output_tokens: reservedOutputTokens,
                 // These short, schema-constrained generations used no reasoning on GPT-4.1 mini.
                 ...(!research && config.model === 'gpt-6-luna' ? { reasoning: { effort: 'none' } } : {}),
                 ...(research ? {
                     tools: [{ type: 'web_search', search_context_size: 'medium' }],
-                    tool_choice: 'required', max_tool_calls: 3
+                    tool_choice: 'required', max_tool_calls: attempt.reservedToolCalls
                 } : { text: { format: { type: 'json_schema', name: feature.replace(/[^a-zA-Z0-9_-]/g, '_'), strict: true, schema: toStrictSchema(schema) } } }),
                 // Reasoning models do not all support sampling controls. Preserve them only for GPT-4 models.
                 ...(/^gpt-4/.test(config.model) ? { temperature, top_p: topP } : {})
             }, { signal: attemptController.signal, timeout: Math.max(1, Math.min(config.attemptTimeoutMs, deadline - Date.now())), maxRetries: 0 }), attemptController.signal);
             check();
             Object.assign(attempt, extractUsage(result), { outcome: 'response', statusClass: '2xx' });
+            attempt.reportedToolCalls = Array.isArray(result?.output)
+                ? result.output.filter(item => item?.type === 'web_search_call').length : research ? null : 0;
             const text = extractText(result);
             if (!text) throw providerError('AI_RESPONSE_EMPTY');
             return research ? extractCitedFacts(result) : text;
         } catch (error) {
             const code = classifyProviderError(error, attemptController.signal);
+            attempt.failureCode = code;
             attempt.outcome = ['AI_PROVIDER_TIMEOUT', 'AI_OPERATION_CANCELLED', 'AI_PROVIDER_CONNECTION_FAILED'].includes(code) ? 'unknown' : 'failed';
             if (Number(error?.status)) attempt.statusClass = `${Math.floor(error.status / 100)}xx`;
             throw providerError(code, Number(error?.status) || undefined);
@@ -175,8 +236,10 @@ const createProviderSession = ({ operation, signal, config = getAiConfig(), clie
             controller.signal.removeEventListener('abort', onAbort);
             attempt.endedAt = new Date();
             attempt.latencyMs = attempt.endedAt - attempt.startedAt;
-            // Bound telemetry waiting too; a failed write is recovered/observed separately.
-            await awaitWithAbort(Promise.resolve().then(() => onAttempt({ ...attempt })), controller.signal).catch(() => {});
+            // A denied dispatch is not a provider call. If completion telemetry
+            // fails, the durable unknown reservation blocks subsequent calls.
+            if (!admitted) attempts.pop();
+            else await awaitWithAbort(Promise.resolve().then(() => onAttempt({ ...attempt })), controller.signal).catch(() => {});
         }
     };
     return { generate, check, signal: controller.signal, deadline, attempts,

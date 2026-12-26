@@ -4,6 +4,7 @@ const { Schema } = mongoose;
 const bannerSchema = new Schema({
     // ✅ Ties the banner to a specific shop
     shop_id: {
+        immutable: true,
         type: Schema.Types.ObjectId,
         ref: 'Shop',
         required: [true, 'A banner must belong to a shop'],

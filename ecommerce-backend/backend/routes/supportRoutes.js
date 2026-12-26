@@ -1,11 +1,15 @@
 const express = require('express');
-const rateLimit = require('express-rate-limit');
+const { trafficLimit } = require('../middlewares/trafficLimit');
 const { protect } = require('../middlewares/auth');
+const { requireRecentAuthentication } = require('../middlewares/platformAuthorization');
+const {
+    updateSupportStaffProfile, setSupportAvailability, setSupportCapacity
+} = require('../controllers/identityTransitionController');
 const {
     requirePlatformSupportRole,
     requireSupportPermission
 } = require('../middlewares/supportAuth');
-const { supportUpload } = require('../config/cloudinary');
+const { supportUpload } = require('../middlewares/privateUploads');
 const {
     getPlatformSupportDashboard,
     getPlatformTickets,
@@ -20,7 +24,6 @@ const {
     closePlatformTicket,
     getSupportStaff,
     createSupportStaffInvitation,
-    updateSupportStaffProfile,
     getKnownIssuesPlatform,
     createKnownIssuePlatform,
     updateKnownIssuePlatform
@@ -28,7 +31,7 @@ const {
 
 const router = express.Router();
 
-const supportActionLimiter = rateLimit({
+const supportActionLimiter = trafficLimit('supportActionLimiter', {
     windowMs: 15 * 60 * 1000,
     max: process.env.NODE_ENV === 'production' ? 120 : 1200,
     standardHeaders: true,
@@ -57,8 +60,8 @@ router.get('/queue', requireSupportPermission('support.tickets.readAll'), getPla
 router.post('/queue/assign-next', supportActionLimiter, requireSupportPermission('support.tickets.assign'), assignNextPlatformTicket);
 
 router.get('/tickets/:ticketNumber', requireSupportPermission('support.tickets.readAssigned'), getPlatformTicketByNumber);
-router.post('/tickets/:ticketNumber/messages', supportActionLimiter, uploadAttachments, requireSupportPermission('support.tickets.reply'), addPlatformTicketMessage);
-router.post('/tickets/:ticketNumber/internal-notes', supportActionLimiter, uploadAttachments, requireSupportPermission('support.tickets.internalNote'), addPlatformTicketMessage);
+router.post('/tickets/:ticketNumber/messages', supportActionLimiter, requireSupportPermission('support.tickets.reply'), uploadAttachments, addPlatformTicketMessage);
+router.post('/tickets/:ticketNumber/internal-notes', supportActionLimiter, requireSupportPermission('support.tickets.internalNote'), uploadAttachments, addPlatformTicketMessage);
 router.patch('/tickets/:ticketNumber/status', supportActionLimiter, requireSupportPermission('support.tickets.changeStatus'), updatePlatformTicketStatus);
 router.patch('/tickets/:ticketNumber/priority', supportActionLimiter, requireSupportPermission('support.tickets.changePriority'), updatePlatformTicketPriority);
 router.post('/tickets/:ticketNumber/assign', supportActionLimiter, requireSupportPermission('support.tickets.assign'), assignPlatformTicket);
@@ -69,9 +72,9 @@ router.post('/tickets/:ticketNumber/close', supportActionLimiter, requireSupport
 
 router.get('/staff', requireSupportPermission('support.staff.read'), getSupportStaff);
 router.post('/staff/invitations', supportActionLimiter, requireSupportPermission('support.staff.manage'), createSupportStaffInvitation);
-router.patch('/staff/:id', supportActionLimiter, requireSupportPermission('support.staff.manageCapacity'), updateSupportStaffProfile);
-router.patch('/staff/:id/availability', supportActionLimiter, requireSupportPermission('support.staff.manageAvailability'), updateSupportStaffProfile);
-router.patch('/staff/:id/capacity', supportActionLimiter, requireSupportPermission('support.staff.manageCapacity'), updateSupportStaffProfile);
+router.patch('/staff/:id', supportActionLimiter, requireSupportPermission('support.staff.manage'), requireRecentAuthentication, updateSupportStaffProfile);
+router.patch('/staff/:id/availability', supportActionLimiter, requireSupportPermission('support.staff.manageAvailability'), setSupportAvailability);
+router.patch('/staff/:id/capacity', supportActionLimiter, requireSupportPermission('support.staff.manageCapacity'), setSupportCapacity);
 
 router.get('/known-issues', requireSupportPermission('support.knownIssues.read'), getKnownIssuesPlatform);
 router.post('/known-issues', supportActionLimiter, requireSupportPermission('support.knownIssues.manage'), createKnownIssuePlatform);

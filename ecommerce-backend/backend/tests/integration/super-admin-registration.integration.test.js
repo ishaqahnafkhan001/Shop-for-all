@@ -30,6 +30,11 @@ test('first-admin setup permits exactly one creation and produces a working plat
 test('Super Admin registration enforces a current single-use invitation for a new email', async t => {
     const ctx = await createLaunchSafetyContext(t);
     const admin = ctx.superAdminClient();
+    assert.equal((await admin.unsafePost('/api/super-admin/registration-invitations',
+        { email: 'requires-auth@launch.example.com' })).status, 403);
+    assert.equal((await admin.unsafePost('/api/auth/step-up', {
+        password: ctx.data.identities.superAdmin.password
+    })).status, 200);
     const guest = ctx.client();
     const issue = '/api/super-admin/registration-invitations';
     const register = '/api/auth/super-admin-registration';

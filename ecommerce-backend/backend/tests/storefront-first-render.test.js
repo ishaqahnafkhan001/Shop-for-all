@@ -81,6 +81,13 @@ test('all nine published presets are styled in the initial HTML and survive seri
         const fromPayload = html(JSON.parse(JSON.stringify(shop)));
         assert.equal(first, fromPayload, preset.id);
         const style = ui.getReferenceThemeStyle(shop.theme);
+        const { contrastRatio } = require('@scaleup/storefront-theme');
+        for (const [ink, surface] of [
+            ['--sf-accent-title', style['--sf-accent-bg']],
+            ['--sf-accent-subtitle', style['--sf-accent-bg']],
+            ['--sf-add-outline', '#ffffff'],
+            ['--sf-add-ghost', style['--sf-card-bg']]
+        ]) assert.ok(contrastRatio(style[ink], surface) >= 4.5, preset.id + ' ' + ink);
         for (const [key, value] of Object.entries(style)) {
             if (key.startsWith('--') && value != null) assert.ok(first.includes(`${key}:${String(value).replaceAll('"', '&quot;')}`), `${preset.id}: ${key}`);
         }

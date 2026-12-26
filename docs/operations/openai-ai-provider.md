@@ -4,9 +4,13 @@ The backend uses one OpenAI Responses adapter for Product content (including sup
 
 ## Environment
 
+**Production BLOCKED.** Keep paid generation closed until the [accounting and spending approvals](ai-accounting-cutover.md) are complete. A provider credential alone cannot authorize generation. The historical verification notes below do not establish the current account, budget, runtime or live readiness.
+
 Set these in `ecommerce-backend/backend/.env` for local development, and in the deployment environment for API/worker processes:
 
 ```dotenv
+AI_ACCOUNTING_VERSION=0
+AI_SPENDING_POLICY=
 OPENAI_API_KEY=
 OPENAI_MODEL=gpt-6-luna
 OPENAI_MAX_OUTPUT_TOKENS=2400
@@ -24,7 +28,7 @@ The overall generation deadline remains `AI_OPERATION_TIMEOUT_MS=60000`; the att
 
 1. Use Node.js 22 or newer and run `npm ci` inside `ecommerce-backend/backend`. The lockfile pins `openai@7.32.0`; the Google provider SDK has been removed.
 2. Set OpenAI variables on the backend and keep API/worker configuration consistent. A model-access check only establishes that the key can retrieve that model; it does not establish generation quota, output quality or image behavior.
-3. For this working tree, `AI_ACCOUNTING_VERSION=0` remains intentional. Complete the reviewed [accounting cutover](ai-accounting-cutover.md) before setting `AI_ACCOUNTING_VERSION=2`. The key alone will not enable new AI operations. Merchant history/draft writes also require the existing content indexes in that runbook.
+3. Keep the template default `AI_ACCOUNTING_VERSION=0` for new unapproved installations. Complete the reviewed [accounting cutover](ai-accounting-cutover.md) before activating version 2 with a separately approved `AI_SPENDING_POLICY`. Preserve existing version 2 recovery while admissions are paused. Merchant history and draft writes also require the verified content indexes in that runbook.
 4. Drain active requests before replacing old binaries, then restart all API and worker instances. Configuration is cached per process; editing `.env` cannot update a running process by itself. Deployments using platform environment settings must update those settings separately from local `.env`.
 5. On an approved fixture store, verify Product text/image, Collection, SEO and Growth generation, same-operation retry, tenant boundaries and quota settlement. Review language quality and fallback messages before enabling merchant traffic.
 

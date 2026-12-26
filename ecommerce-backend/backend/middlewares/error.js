@@ -1,46 +1,33 @@
 const logger = require('../services/logger');
 
+const classify = (err, res) => {
+    if (err.type === 'entity.parse.failed') return [400, 'INVALID_JSON', 'Invalid JSON request.'];
+    if (err.type === 'entity.too.large' || err.code === 'LIMIT_FILE_SIZE') {
+        return [413, 'REQUEST_TOO_LARGE', 'The request is too large.'];
+    }
+    if (err.name === 'CastError' && err.kind === 'ObjectId') return [404, 'NOT_FOUND', 'Resource not found.'];
+    if (err.code === 11000) return [400, 'DUPLICATE_VALUE', 'This value is already in use.'];
+    if (err.name === 'ValidationError' || err.name === 'MulterError') {
+        return [400, 'INVALID_REQUEST', 'Please check the supplied fields.'];
+    }
+    const status = err.statusCode ?? err.status ?? res.statusCode;
+    if (status === 409) return [409, 'CONFLICT', 'The request conflicts with the current state.'];
+    if (Number.isInteger(status) && status >= 400 && status < 500) {
+        return [status, 'REQUEST_REJECTED', 'The request could not be accepted.'];
+    }
+    return [500, 'INTERNAL_ERROR', 'Internal server error.'];
+};
+
 exports.errorHandler = (err, req, res, next) => {
-    // FIX: err.stack.red crashes the handler itself if the `colors` package is not
-    // installed or not imported. Use err.stack directly — terminal colouring belongs
-    // in the logger layer, not in error handling middleware.
+    const [status, code, error] = classify(err, res);
     logger.error('unhandled_error', {
         requestId: req.id,
         method: req.method,
-        path: req.originalUrl || req.url,
-        status: res.statusCode,
-        userId: req.user?._id || req.user?.id || null,
-        role: req.user?.role || null,
-        shopId: req.tenantId || req.user?.shop_id || null,
-        error: err
+        route: typeof req.route?.path === 'string' ? req.route.path : '[unmatched]',
+        status, code, error: err
     });
-
-    let statusCode = res.statusCode === 200 ? 500 : res.statusCode;
-    let message = err.message || "Internal Server Error";
-
-    // Catch Mongoose bad ObjectId errors (e.g., someone types a random ID in the URL)
-    if (err.name === 'CastError' && err.kind === 'ObjectId') {
-        statusCode = 404;
-        message = "Resource not found. Invalid ID format.";
-    }
-
-    // Catch Mongoose duplicate key errors
-    if (err.code === 11000) {
-        statusCode = 400;
-        message = "Duplicate field value entered. Please use another value.";
-    }
-
-    // FIX: Mongoose validation failures (e.g. required field missing, enum mismatch)
-    // were falling through to the default 500. They are client errors and must return 400.
-    if (err.name === 'ValidationError') {
-        statusCode = 400;
-        message = Object.values(err.errors).map(e => e.message).join(', ');
-    }
-
-    res.status(statusCode).json({
-        error: message,
-        requestId: req.id,
-        // Only show the stack trace in development
-        stack: process.env.NODE_ENV === 'production' ? null : err.stack,
-    });
+    // No second response is possible and passing a driver error into the
+    // framework's fallback handler would print the original stack.
+    if (res.headersSent) return res.destroy();
+    return res.status(status).json({ success: false, code, error, requestId: req.id });
 };

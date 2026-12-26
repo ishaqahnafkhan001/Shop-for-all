@@ -1,10 +1,10 @@
-const { createHash, randomBytes } = require('node:crypto');
+const { randomBytes } = require('node:crypto');
 const bcrypt = require('bcryptjs');
 const Joi = require('joi');
 const mongoose = require('mongoose');
 const Invitation = require('../models/SuperAdminInvitation');
-const Account = require('../models/Account');
-const User = require('../models/User');
+const { currentInviter, authenticatedInviter, InvitationError } = require('../services/staff/invitations');
+const { mac, candidates } = require('../services/identity/keys');
 const PlatformAuditLog = require('../models/PlatformAuditLog');
 
 const { identityFields, ensureNewEmail, createSuperAdminIdentity } = require('../services/superAdmin/registrationIdentity');
@@ -15,7 +15,7 @@ const credentials = Joi.object({
     fullName: identityFields.fullName,
     password: identityFields.password
 }).required();
-const digest = token => createHash('sha256').update(token).digest('hex');
+const digest = token => mac('platform-registration', token);
 const invalid = 'This invitation is invalid or expired. Ask a Super Admin for a new link.';
 const fail = (status, message) => Object.assign(new Error(message), { status });
 
@@ -33,8 +33,9 @@ exports.issue = async (req, res) => {
     const expiresAt = new Date(Date.now() + 60 * 60 * 1000);
     try {
         await mongoose.connection.transaction(async session => {
+            const { inviterAccount, inviterVersion, accountRevision } = await authenticatedInviter(req, session);
             await ensureNewEmail(value.email, session);
-            await Invitation.findOneAndUpdate({ _id: value.email }, { tokenHash: digest(token), issuedBy: req.user._id, expiresAt }, { upsert: true, session });
+            await Invitation.findOneAndUpdate({ _id: value.email }, { tokenHash: digest(token), issuedBy: req.user._id, inviterAccount, inviterVersion, accountRevision, expiresAt }, { upsert: true, session });
             await PlatformAuditLog.create([{
                 actorModel: 'User', actor_id: req.user._id, actorRole: req.user.role, actorEmail: req.user.email,
                 action: 'platform.super_admin.invited', entityType: 'SuperAdminInvitation', entityLabel: value.email,
@@ -45,7 +46,7 @@ exports.issue = async (req, res) => {
     } catch (err) { return respondError(res, err); }
 };
 
-const activeToken = token => ({ tokenHash: digest(token), expiresAt: { $gt: new Date() } });
+const activeToken = token => ({ tokenHash: { $in: candidates('platform-registration', token) }, expiresAt: { $gt: new Date() } });
 
 exports.inspect = async (req, res) => {
     if (tokenSchema.validate(req.body?.token).error) return res.status(400).json({ error: invalid });
@@ -65,14 +66,19 @@ exports.register = async (req, res) => {
         await mongoose.connection.transaction(async session => {
             const invitation = await Invitation.findOneAndDelete(activeToken(value.token), { session });
             if (!invitation) throw fail(410, invalid);
-            const issuer = await User.findOne({ _id: invitation.issuedBy, role: 'SuperAdmin', status: 'Active' }).session(session);
-            if (!issuer || !await Account.exists({ _id: issuer.account_id, platformRole: 'SuperAdmin', status: 'Active' }).session(session)) throw fail(410, invalid);
+            try {
+                await currentInviter(invitation.issuedBy, null, session,
+                    { ...invitation.toObject(), invitedBy: invitation.issuedBy });
+            } catch (error) {
+                if (error instanceof InvitationError) throw fail(410, invalid);
+                throw error;
+            }
             const email = invitation._id;
             const account = await createSuperAdminIdentity({ fullName: value.fullName, email, passwordHash }, session);
             await PlatformAuditLog.create([{
                 actorModel: 'Account', actor_id: account._id, actorEmail: email, actorRole: 'SuperAdmin',
                 action: 'platform.super_admin.registered', entityType: 'Account', entityId: account._id, entityLabel: email,
-                metadata: { invitedBy: issuer._id }, severity: 'critical', message: 'Completed invited Super Admin registration.'
+                metadata: { invitedBy: invitation.issuedBy }, severity: 'critical', message: 'Completed invited Super Admin registration.'
             }], { session });
         });
         return res.status(201).json({ success: true });

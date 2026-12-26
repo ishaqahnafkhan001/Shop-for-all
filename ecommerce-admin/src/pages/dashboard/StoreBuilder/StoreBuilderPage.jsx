@@ -1,17 +1,13 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { liveStoreUrl as buildLiveStoreUrl } from '../../../utils/liveStoreUrl';
 import {
     contrastRatio,
     getThemeCapabilities,
     getThemeEditorRestriction,
-    extractThemeAssetUrls,
     suggestAccessibleForeground,
-    summarizeThemeChanges,
     validateTheme
 } from '@scaleup/storefront-theme';
-import {
-    Lock,
-    X
-} from 'lucide-react';
+import { Lock } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import API from '../../../api/api';
 import { BuilderButton } from './builderUi.jsx';
@@ -34,8 +30,12 @@ import {
 import { useStoreBuilderDirtyState } from './hooks/useStoreBuilderDirtyState.js';
 import { useMobileWorkspace } from './hooks/useMobileWorkspace.js';
 import { useStoreBuilderBootstrap } from './hooks/useStoreBuilderBootstrap.js';
-import { useAutosaveRecovery } from './hooks/useAutosaveRecovery.js';
-import { useThemeMedia } from './hooks/useThemeMedia.js';
+import { readLocalDraft, useAutosaveRecovery } from './hooks/useAutosaveRecovery.js';
+import { draftChoices } from './draftChoices.js';
+import { DraftRecovery } from './DraftRecovery.jsx';
+import { publicationChanges, publicationWarnings } from './publicationReview.js';
+import { PublishReviewDialog } from './shell/PublishReviewDialog.jsx';
+import { getBuilderLinkIssues } from './storeBuilderLinks.js';
 import {
     HERO_SLIDE_LIMIT,
     HISTORY_LIMIT,
@@ -114,7 +114,7 @@ const StoreBuilderPage = () => {
     const [shopSubdomain, setShopSubdomain] = useState('');
     const [planAccess, setPlanAccess] = useState(DEFAULT_PLAN_ACCESS);
     const [theme, setTheme] = useState(defaultTheme);
-    const [savedTheme, setSavedTheme] = useState(defaultTheme);
+    const [publishWarnings, setPublishWarnings] = useState([]);
     const [searchAliases, setSearchAliases] = useState([]);
     const [hydratedShopKey, setHydratedShopKey] = useState('');
     const [availableProducts, setAvailableProducts] = useState([]);
@@ -133,7 +133,6 @@ const StoreBuilderPage = () => {
     const [mobileWorkspace, setMobileWorkspace] = useMobileWorkspace();
     const [initialSnapshot, setInitialSnapshot] = useState('');
     const [editorHistory, setEditorHistory] = useState({ past: [], future: [] });
-    const [lastSavedAt, setLastSavedAt] = useState('');
     const [lastPublishedAt, setLastPublishedAt] = useState('');
     const [themeRevision, setThemeRevision] = useState(0);
     const [revisions, setRevisions] = useState([]);
@@ -151,11 +150,11 @@ const StoreBuilderPage = () => {
     const historyModeRef = useRef('record');
     const lastHistorySnapshotRef = useRef('');
     const dirtyRef = useRef(false);
-    const {
-        rememberTemporaryAsset,
-        discardTemporaryAsset,
-        clearTemporaryAssets
-    } = useThemeMedia({ theme });
+    const [resolvingDraft, setResolvingDraft] = useState(false);
+    const hydratedBootstrap = useRef(null);
+    const reloadRequested = useRef(false);
+    const busy = saving || resolvingDraft;
+    const uploading = uploadingLogo || uploadingThemeImage;
 
     const {
         currentSnapshot,
@@ -172,13 +171,14 @@ const StoreBuilderPage = () => {
     const canRedo = editorHistory.future.length > 0;
     const autosave = useAutosaveRecovery({
         shopKey: hydratedShopKey,
-        enabled: hasUnsavedChanges && !saving,
+        enabled: hasUnsavedChanges && !busy && !recoveryDraft,
         currentSnapshot,
         theme,
         searchAliases,
         customDomain,
         storewideDiscount,
         basedOnRevision: themeRevision,
+        onConflict: setThemeConflict,
         initialDraftVersion: bootstrap?.draft?.updatedAt ?? null
     });
     const { resetVersion: resetDraftVersion } = autosave;
@@ -207,7 +207,6 @@ const StoreBuilderPage = () => {
                     });
                     return;
                 }
-                setHydratedShopKey('');
                 await reloadBootstrap({ keepCurrent: true });
             } catch {
                 // Keep the current editor state when the background status check fails.
@@ -218,16 +217,6 @@ const StoreBuilderPage = () => {
         window.addEventListener('focus', refreshSeoStatus);
         return () => { active = false; window.removeEventListener('focus', refreshSeoStatus); };
     }, [reloadBootstrap, themeRevision]);
-
-    useEffect(() => {
-        const local = autosave.localRecovery;
-        if (!local?.snapshot || recoveryDraft || Number(local.basedOnRevision || 0) !== themeRevision) return;
-        if (local.snapshot !== initialSnapshot) {
-            const timer = window.setTimeout(() => setRecoveryDraft({ ...local, source: 'local' }), 0);
-            return () => window.clearTimeout(timer);
-        }
-        return undefined;
-    }, [autosave.localRecovery, initialSnapshot, recoveryDraft, themeRevision]);
 
     const selectedLabel = useMemo(() => {
         const selectionTheme = { homepageSections: theme.homepageSections, navigation: theme.navigation };
@@ -274,15 +263,12 @@ const StoreBuilderPage = () => {
         collectionCount: storeSeoSignals.collectionCount,
         imageAltCoverage: storeSeoSignals.imageAltCoverage
     }), [customDomain, searchAliases, shopName, storeSeoSignals, theme]);
-    const publishChangeSummary = useMemo(
-        () => summarizeThemeChanges(savedTheme, theme),
-        [savedTheme, theme]
-    );
+    const publishChangeSummary = useMemo(() => publicationChanges(safeParseSnapshot(initialSnapshot) || {}, {
+        theme, searchAliases, storewideDiscount
+    }), [initialSnapshot, theme, searchAliases, storewideDiscount]);
     const liveStoreUrl = useMemo(() => {
         if (isCustomDomainConnected(customDomain)) return `https://${customDomain.domain}`;
-        if (!shopSubdomain) return '';
-        const configuredBase = String(import.meta.env.VITE_API_DOMAIN || 'localhost:3000').replace(/^https?:\/\//, '').replace(/^www\./, '');
-        return `${configuredBase.includes('localhost') ? 'http' : 'https'}://${shopSubdomain}.${configuredBase}`;
+        return buildLiveStoreUrl(shopSubdomain);
     }, [customDomain, shopSubdomain]);
 
     const selectEditorTarget = (target) => {
@@ -360,7 +346,7 @@ const StoreBuilderPage = () => {
                         : 'brand'
         }));
 
-        return [...contractErrors, ...colorErrors, ...nestedColorErrors, ...discountErrors, ...navErrors, ...navChildErrors, ...productColorErrors];
+        return [...contractErrors, ...colorErrors, ...nestedColorErrors, ...discountErrors, ...getBuilderLinkIssues(theme), ...navErrors, ...navChildErrors, ...productColorErrors];
     }, [theme, storewideDiscount]);
     const validation = useMemo(() => validationDetails.map(error => error.message), [validationDetails]);
 
@@ -455,13 +441,15 @@ const StoreBuilderPage = () => {
     };
 
     useEffect(() => {
-        if (!bootstrap?.shop) return;
+        if (!bootstrap?.shop || hydratedBootstrap.current === bootstrap) return;
         const shop = bootstrap.shop;
         const shopKey = String(shop._id || shop.id || shop.subdomain || '');
         const nextRevision = Number(bootstrap.publication?.revision ?? shop.themeRevision ?? 0);
         const sameShop = hydratedShopKey && hydratedShopKey === shopKey;
 
-        if (sameShop && dirtyRef.current) return;
+        if (sameShop && dirtyRef.current && !reloadRequested.current) return;
+        reloadRequested.current = false;
+        hydratedBootstrap.current = bootstrap;
 
         const nextTheme = loadBuilderTheme(shop.theme || {});
         const nextSearchAliases = Array.isArray(shop.searchAliases) ? shop.searchAliases : [];
@@ -473,7 +461,7 @@ const StoreBuilderPage = () => {
         setShopSubdomain(shop.subdomain || '');
         setPlanAccess(bootstrap.planAccess || shop.planAccess || DEFAULT_PLAN_ACCESS);
         setHydratedShopKey(shopKey);
-        setSavedTheme(nextTheme);
+
         setTheme(nextTheme);
         setSearchAliases(nextSearchAliases);
         setAvailableProducts(initialProducts);
@@ -486,7 +474,7 @@ const StoreBuilderPage = () => {
         setStorewideDiscount(nextDiscount);
         setThemeRevision(nextRevision);
         setRevisions(bootstrap.revisions || []);
-        setLastSavedAt(shop.lastPublishedAt || shop.updatedAt || '');
+
         setLastPublishedAt(bootstrap.publication?.lastPublishedAt || shop.lastPublishedAt || '');
         const loadedSnapshot = stableStringify({ theme: nextTheme, searchAliases: nextSearchAliases, customDomain: nextDomain, storewideDiscount: nextDiscount });
         setInitialSnapshot(loadedSnapshot);
@@ -495,17 +483,7 @@ const StoreBuilderPage = () => {
 
         const serverDraft = bootstrap.draft;
         resetDraftVersion(serverDraft?.updatedAt ?? null);
-        if (serverDraft?.theme && !serverDraft.stale) {
-            const draftSnapshot = stableStringify({
-                theme: loadBuilderTheme(serverDraft.theme),
-                searchAliases: serverDraft.searchAliases || nextSearchAliases,
-                customDomain: serverDraft.customDomain || nextDomain,
-                storewideDiscount: Number(serverDraft.storewideDiscount) || 0
-            });
-            if (draftSnapshot !== loadedSnapshot) {
-                window.setTimeout(() => setRecoveryDraft({ ...serverDraft, snapshot: draftSnapshot, source: 'server' }), 0);
-            }
-        }
+        setRecoveryDraft(draftChoices(serverDraft, readLocalDraft(shopKey), loadedSnapshot, nextRevision));
     }, [bootstrap, hydratedShopKey, resetDraftVersion]);
 
     useEffect(() => {
@@ -678,8 +656,6 @@ const StoreBuilderPage = () => {
     };
 
     const removeHeroSlide = (index) => {
-        const slide = getBuilderHeroSlides(theme.hero)[index];
-        [slide?.desktopImage, slide?.mobileImage].filter(Boolean).forEach(url => discardTemporaryAsset(url));
         updateHeroSlides(slides => slides.filter((_, i) => i !== index));
     };
 
@@ -802,26 +778,25 @@ const StoreBuilderPage = () => {
         ].slice(0, 5);
     };
 
-    const updateBannerImages = (index, key, images) => {
+    const updateBannerImages = (index, key, images, append = false) => {
+        const id = theme.homepageSections?.[index]?.id;
+        if (!id) return;
         const fallbackKey = key === 'desktopImages' ? 'desktopImage' : 'mobileImage';
-        const nextImages = [...new Set((images || []).filter(Boolean).map(String))].slice(0, 5);
         setTheme(prev => ({
             ...prev,
-            homepageSections: (prev.homepageSections || []).map((section, i) => (
-                i === index && !isHomepageSectionLocked(section)
-                    ? {
-                        ...section,
-                        settings: {
-                            ...(section.settings || {}),
-                            [key]: nextImages,
-                            [fallbackKey]: nextImages[0] || ''
-                        },
-                        mobileSettings: key === 'mobileImages'
-                            ? { ...(section.mobileSettings || {}), image: nextImages[0] || '' }
-                            : section.mobileSettings
-                    }
-                    : section
-            ))
+            homepageSections: (prev.homepageSections || []).map(section => {
+                if (section.id !== id || section.type !== 'Banner' || isHomepageSectionLocked(section)) return section;
+                // A delayed upload can finish after a reorder or an image removal.
+                const urls = append ? [...getBannerImages(section, key), ...images] : images;
+                const nextImages = [...new Set(urls.filter(Boolean).map(String))].slice(0, 5);
+                return {
+                    ...section,
+                    settings: { ...section.settings, [key]: nextImages, [fallbackKey]: nextImages[0] || '' },
+                    mobileSettings: key === 'mobileImages'
+                        ? { ...section.mobileSettings, image: nextImages[0] || '' }
+                        : section.mobileSettings
+                };
+            })
         }));
     };
 
@@ -839,7 +814,7 @@ const StoreBuilderPage = () => {
     const removeBannerImage = (index, key, imageIndex) => {
         const section = theme.homepageSections?.[index];
         const images = getBannerImages(section || {}, key);
-        discardTemporaryAsset(images[imageIndex]);
+
         updateBannerImages(index, key, images.filter((_, i) => i !== imageIndex));
     };
 
@@ -852,7 +827,10 @@ const StoreBuilderPage = () => {
         updateBannerImages(index, key, images);
     };
 
-    const normalizeSectionOrder = (sections) => normalizeHomepageSections(sections).map((section, index) => ({ ...section, sortOrder: index }));
+    // Assign the UI order before normalizing, which sorts persisted snapshots by sortOrder.
+    const normalizeSectionOrder = sections => normalizeHomepageSections(
+        sections.map((section, sortOrder) => ({ ...section, sortOrder }))
+    );
 
     const moveHomepageSection = (index, direction) => {
         if (!themeCapabilities.sectionStructure.editable) return;
@@ -860,7 +838,9 @@ const StoreBuilderPage = () => {
             const sections = [...(prev.homepageSections || [])];
             const targetIndex = index + direction;
             if (targetIndex < 0 || targetIndex >= sections.length) return prev;
-            if (isHomepageSectionLocked(sections[index]) || isHomepageSectionLocked(sections[targetIndex])) return prev;
+            if ([sections[index], sections[targetIndex]].some(section =>
+                !section || isHomepageSectionLocked(section) || !themeCapabilities.sections[section.type]?.editable
+            )) return prev;
             [sections[index], sections[targetIndex]] = [sections[targetIndex], sections[index]];
             return { ...prev, homepageSections: normalizeSectionOrder(sections) };
         });
@@ -892,10 +872,6 @@ const StoreBuilderPage = () => {
 
     const removeHomepageSection = (index) => {
         if (!themeCapabilities.sectionStructure.editable) return;
-        const section = theme.homepageSections?.[index];
-        if (section && !isHomepageSectionLocked(section)) {
-            extractThemeAssetUrls({ homepageSections: [section] }).forEach(url => discardTemporaryAsset(url));
-        }
         setTheme(prev => ({
             ...prev,
             homepageSections: normalizeSectionOrder((prev.homepageSections || []).filter((section, i) => i !== index || isHomepageSectionLocked(section)))
@@ -1115,24 +1091,25 @@ const StoreBuilderPage = () => {
     };
 
     const resetStyling = () => {
+        // Reset styling by allowlist. Leave search verification, commercial
+        // settings, merchant content and opaque extensions untouched.
         setTheme(prev => loadBuilderTheme({
-            logoUrl: prev.logoUrl,
-            faviconUrl: prev.faviconUrl,
-            hero: prev.hero,
-            navigation: prev.navigation,
-            footer: prev.footer,
-            policies: prev.policies,
-            allProducts: prev.allProducts,
-            homepageSections: prev.homepageSections,
+            ...prev,
+            preset: defaultTheme.preset,
+            presentationVariant: defaultTheme.presentationVariant,
+            fontFamily: defaultTheme.fontFamily,
+            productGridStyle: defaultTheme.productGridStyle,
+            colors: defaultTheme.colors,
+            header: defaultTheme.header,
+            typography: defaultTheme.typography,
+            layout: defaultTheme.layout,
+            productCard: defaultTheme.productCard,
+            mobile: defaultTheme.mobile,
             checkoutBranding: {
-                ...defaultTheme.checkoutBranding,
-                logoUrl: prev.checkoutBranding?.logoUrl || '',
-                bannerText: prev.checkoutBranding?.bannerText || '',
-                trustMessage: prev.checkoutBranding?.trustMessage || defaultTheme.checkoutBranding.trustMessage
-            },
-            paymentSettings: prev.paymentSettings
+                ...prev.checkoutBranding,
+                buttonStyle: defaultTheme.checkoutBranding.buttonStyle
+            }
         }));
-        setStorewideDiscount(0);
         toast.success('Default styling restored. Save changes to publish it.');
     };
 
@@ -1171,47 +1148,61 @@ const StoreBuilderPage = () => {
         }));
     };
 
-    const restorePublishedVersion = () => {
-        if (!hasUnsavedChanges) return;
-        const snapshot = initialSnapshot || stableStringify({
-            theme: savedTheme,
-            searchAliases,
-            customDomain,
-            storewideDiscount: Number(storewideDiscount) || 0
-        });
-        if (applyBuilderSnapshot(snapshot)) {
-            toast.success('Draft restored to the last published version.');
-        }
-    };
-
-    const restoreRecoveryVersion = () => {
-        if (!recoveryDraft) return;
-        const snapshot = recoveryDraft.snapshot || stableStringify({
-            theme: recoveryDraft.theme,
-            searchAliases: recoveryDraft.searchAliases || searchAliases,
-            customDomain: recoveryDraft.customDomain || customDomain,
-            storewideDiscount: Number(recoveryDraft.storewideDiscount) || 0
-        });
-        if (applyBuilderSnapshot(snapshot)) {
-            setRecoveryDraft(null);
-            toast.success('Recovered Store Builder draft. Review it before publishing.');
-        }
-    };
-
-    const discardRecoveryVersion = async () => {
+    const discardDraft = async () => {
+        if (busy || uploading || (!hasUnsavedChanges && !recoveryDraft)) return;
+        if (!window.confirm('Discard the saved draft and this device’s recovery copy? Your live store will stay unchanged.')) return;
+        setResolvingDraft(true);
         try {
-            await autosave.clearRecovery();
+            await autosave.clearRecovery({ localSnapshot: recoveryDraft?.localSnapshot });
+            applyBuilderSnapshot(initialSnapshot);
+            lastHistorySnapshotRef.current = initialSnapshot;
+            setEditorHistory({ past: [], future: [] });
             setRecoveryDraft(null);
-            toast.success('Recovered draft discarded.');
-        } catch (error) { toast.error(error.response?.data?.error || 'Could not discard the draft.'); }
+            setThemeConflict(null);
+            toast.success('Unpublished changes discarded.');
+        } catch (error) {
+            if (error.response?.status === 409) setThemeConflict(error.response.data);
+            toast.error(error.response?.data?.error || 'Could not discard the draft. Your copy is still here.');
+        } finally {
+            setResolvingDraft(false);
+        }
+    };
+
+    const restoreRecoveryVersion = async (choice, recovered) => {
+        if (!recoveryDraft || busy) return;
+        const { server, choices, localSnapshot } = recoveryDraft;
+        const snapshot = stableStringify(recovered);
+        const replace = choice.stale || choice.source === 'local';
+        if (choices.length > 1 && !window.confirm('Use this copy as the working draft and replace the other recovery copy?')) return;
+        setResolvingDraft(true);
+        try {
+            let receipt = server;
+            if (replace) {
+                receipt = await autosave.recover({
+                    ...recovered, basedOnRevision: themeRevision,
+                    ...(server?.stale ? { recoverFromRevision: server.basedOnRevision } : {})
+                }, snapshot);
+            }
+            if (applyBuilderSnapshot(snapshot)) {
+                autosave.acknowledgeServerDraft(snapshot, receipt.updatedAt, localSnapshot);
+                setRecoveryDraft(null);
+                setThemeConflict(null);
+                toast.success('Draft restored. Review your changes before publishing.');
+            }
+        } catch (error) {
+            if (error.response?.status === 409) setThemeConflict(error.response.data);
+            toast.error(error.response?.data?.error || 'Draft recovery failed. Your original copy is still available.');
+        } finally {
+            setResolvingDraft(false);
+        }
     };
 
     const saveDraftNow = async () => {
-        if (!hasUnsavedChanges || saving) return;
+        if (!hasUnsavedChanges || busy || recoveryDraft) return;
         try {
             const saved = await autosave.saveNow();
             if (!saved) return;
-            setLastSavedAt(new Date().toISOString());
+
             toast.success('Draft saved. Your live store is unchanged.');
         } catch (err) {
             toast.error(err.response?.data?.error || 'Draft could not be saved. Keep this page open and retry.');
@@ -1219,24 +1210,22 @@ const StoreBuilderPage = () => {
     };
 
     const reloadPublishedVersion = async () => {
-        if (hasUnsavedChanges && !window.confirm('Discard your unsaved Store Builder draft and reload the published version?')) return;
-        try { await autosave.clearRecovery(); }
-        catch (error) {
-            if (error.response?.status !== 409) {
-                toast.error(error.response?.data?.error || 'Could not discard the draft.'); return;
-            }
-            // A newer shared draft belongs to the other session. Reload without deleting it.
-            await autosave.clearRecovery({ clearServer: false });
-        }
-        setRecoveryDraft(null);
-        setThemeConflict(null);
-        clearTemporaryAssets();
-        setHydratedShopKey('');
+        if (busy || uploading) return;
+        if (hasUnsavedChanges && !window.confirm('Reload the live store? Saved drafts and recovery copies will be kept.')) return;
+        setResolvingDraft(true);
         try {
-            await reloadBootstrap();
+            await autosave.pause();
+            reloadRequested.current = true;
+            const refreshed = await reloadBootstrap({ keepCurrent: true });
+            if (!refreshed) return;
+            setThemeConflict(null);
             toast.success('Published Store Builder settings reloaded.');
         } catch {
+            reloadRequested.current = false;
             toast.error('Could not reload the published Store Builder settings.');
+        } finally {
+            autosave.resume();
+            setResolvingDraft(false);
         }
     };
 
@@ -1259,10 +1248,15 @@ const StoreBuilderPage = () => {
     };
 
     const previewRevision = async (revisionId) => {
+        if (recoveryDraft || busy || uploading) return;
         if (hasUnsavedChanges && !window.confirm('Replace the current draft with this historical revision for preview?')) return;
         try {
             const { data } = await API.get(`/store-builder/admin/revisions/${revisionId}`);
             const revision = data.data;
+            if (revision.basedOnRevision !== themeRevision) {
+                setThemeConflict({ latestRevision: revision.basedOnRevision });
+                return;
+            }
             applyBuilderSnapshot(stableStringify({
                 theme: revision.theme,
                 searchAliases: revision.searchAliases || [],
@@ -1276,19 +1270,28 @@ const StoreBuilderPage = () => {
     };
 
     const restoreRevision = async (revisionId) => {
-        if (saving) return;
-        if (!window.confirm('Publish this historical revision as a new storefront revision?')) return;
+        if (busy || recoveryDraft || uploading) return;
         setSaving(true);
         try {
-            await autosave.pause();
-            const { data } = await API.post(`/store-builder/admin/revisions/${revisionId}/restore`, { expectedRevision: themeRevision, expectedShopId: hydratedShopKey });
+            const { data: historical } = await API.get(`/store-builder/admin/revisions/${revisionId}`);
+            if (historical.data.basedOnRevision !== themeRevision) {
+                setThemeConflict({ latestRevision: historical.data.basedOnRevision });
+                return;
+            }
+            const summary = publicationChanges(safeParseSnapshot(initialSnapshot), historical.data)
+                .map(change => `${change.area} · ${change.message}`).join('\n');
+            if (!window.confirm(`Publish revision ${historical.data.revision} immediately as a new live version? This replaces the current draft.\n\n${summary}`)) return;
+            const expectedDraftUpdatedAt = await autosave.pause();
+            const { data } = await API.post(`/store-builder/admin/revisions/${revisionId}/restore`, {
+                expectedRevision: themeRevision, expectedShopId: hydratedShopKey, expectedDraftUpdatedAt
+            });
             const savedShop = data.data;
             const nextTheme = loadBuilderTheme(savedShop.theme || {});
             const nextSearchAliases = Array.isArray(savedShop.searchAliases) ? savedShop.searchAliases : [];
             const nextDomain = savedShop.customDomain || { domain: '' };
             const nextDiscount = Number(savedShop.storewideDiscount) || 0;
             const snapshot = stableStringify({ theme: nextTheme, searchAliases: nextSearchAliases, customDomain: nextDomain, storewideDiscount: nextDiscount });
-            setSavedTheme(nextTheme);
+
             setTheme(nextTheme);
             setSearchAliases(nextSearchAliases);
             setCustomDomain(nextDomain);
@@ -1296,12 +1299,14 @@ const StoreBuilderPage = () => {
             setThemeRevision(Number(savedShop.themeRevision || themeRevision + 1));
             setInitialSnapshot(snapshot);
             setLastPublishedAt(savedShop.lastPublishedAt || new Date().toISOString());
-            clearTemporaryAssets();
+
             lastHistorySnapshotRef.current = snapshot;
             setEditorHistory({ past: [], future: [] });
             await autosave.clearRecovery({ clearServer: false });
+            if (savedShop.revisionRecord?._id) setRevisions(prev => [savedShop.revisionRecord, ...prev].slice(0, 20));
             const refreshed = await reloadBootstrap({ keepCurrent: true }).catch(() => null);
             if (refreshed?.revisions) setRevisions(refreshed.revisions);
+            setPublishWarnings(publicationWarnings(savedShop));
             toast.success('Historical revision restored and published as a new revision.');
         } catch (err) {
             if (err.response?.status === 409) {
@@ -1331,16 +1336,16 @@ const StoreBuilderPage = () => {
             });
             const url = data.data?.url;
             if (!url) throw new Error('Upload did not return a logo URL');
-            rememberTemporaryAsset(data.data);
+
 
             if (target === 'checkout') {
-                discardTemporaryAsset(theme.checkoutBranding?.logoUrl);
+
                 setThemeGroup('checkoutBranding', 'logoUrl', url);
             } else if (target === 'favicon') {
-                discardTemporaryAsset(theme.faviconUrl);
+
                 setTheme(prev => ({ ...prev, faviconUrl: url }));
             } else {
-                discardTemporaryAsset(theme.logoUrl);
+
                 setTheme(prev => ({ ...prev, logoUrl: url }));
             }
             toast.success(target === 'favicon' ? 'Browser icon uploaded' : 'Logo uploaded');
@@ -1352,7 +1357,7 @@ const StoreBuilderPage = () => {
         }
     };
 
-    const handleThemeImageUpload = async (event, onUploaded, previousUrl = '') => {
+    const handleThemeImageUpload = async (event, onUploaded) => {
         const file = event.target.files?.[0];
         if (!file) return;
 
@@ -1366,8 +1371,7 @@ const StoreBuilderPage = () => {
             });
             const url = data.data?.url;
             if (!url) throw new Error('Upload did not return an image URL');
-            rememberTemporaryAsset(data.data);
-            if (previousUrl && previousUrl !== url) discardTemporaryAsset(previousUrl);
+
             onUploaded(url, data.data || {});
             toast.success('Image uploaded');
         } catch (err) {
@@ -1408,10 +1412,9 @@ const StoreBuilderPage = () => {
                 return data.data;
             }));
             const uploadedAssets = results.filter(result => result.status === 'fulfilled').map(result => result.value);
-            uploadedAssets.forEach(rememberTemporaryAsset);
             const uploadedUrls = uploadedAssets.map(asset => asset.url);
             const failedCount = results.length - uploadedUrls.length;
-            updateBannerImages(sectionIndex, key, [...currentImages, ...uploadedUrls]);
+            updateBannerImages(sectionIndex, key, uploadedUrls, true);
             if (uploadedUrls.length > 0) toast.success(`${uploadedUrls.length} banner image${uploadedUrls.length === 1 ? '' : 's'} uploaded`);
             if (failedCount > 0) toast.error(`${failedCount} image upload${failedCount === 1 ? '' : 's'} failed. Successful uploads were kept in this draft.`);
         } catch (err) {
@@ -1423,6 +1426,7 @@ const StoreBuilderPage = () => {
     };
 
     const handleSave = () => {
+        if (recoveryDraft || busy || uploading) return;
         if (validation.length > 0) {
             toast.error(validation[0]);
             return;
@@ -1445,7 +1449,7 @@ const StoreBuilderPage = () => {
                 expectedRevision: themeRevision,
                 expectedShopId: hydratedShopKey
             };
-            await autosave.pause();
+            payload.expectedDraftUpdatedAt = await autosave.pause();
             const { data } = await API.patch('/store-builder/admin', payload);
             const savedShop = data.data || {};
             const hasSavedTheme = savedShop.theme && Object.keys(savedShop.theme).length > 0;
@@ -1454,7 +1458,7 @@ const StoreBuilderPage = () => {
             const nextDomain = savedShop.customDomain || customDomain;
             const nextDiscount = Number(savedShop.storewideDiscount ?? payload.storewideDiscount) || 0;
             const nextShopKey = String(savedShop._id || savedShop.id || savedShop.subdomain || hydratedShopKey || '');
-            setSavedTheme(nextTheme);
+
             if (savedShop.planAccess) setPlanAccess(savedShop.planAccess);
             setHydratedShopKey(nextShopKey);
             setTheme(nextTheme);
@@ -1465,28 +1469,35 @@ const StoreBuilderPage = () => {
             const publishedAt = savedShop.lastPublishedAt || new Date().toISOString();
             const nextRevision = Number(savedShop.themeRevision ?? themeRevision + 1);
             setInitialSnapshot(publishedSnapshot);
-            setLastSavedAt(publishedAt);
+
             setLastPublishedAt(publishedAt);
             setThemeRevision(nextRevision);
-            setRevisions(prev => [{
-                _id: `revision-${nextRevision}`,
-                revision: nextRevision,
-                source: 'publish',
-                changeSummary: savedShop.changeSummary || publishChangeSummary,
-                createdAt: publishedAt
-            }, ...prev.filter(item => Number(item.revision) !== nextRevision)].slice(0, 10));
+            if (savedShop.revisionRecord?._id) {
+                setRevisions(prev => [savedShop.revisionRecord,
+                    ...prev.filter(item => Number(item.revision) !== nextRevision)].slice(0, 20));
+            } else {
+                const refreshed = await reloadBootstrap({ keepCurrent: true }).catch(() => null);
+                if (refreshed?.revisions) setRevisions(refreshed.revisions);
+            }
             lastHistorySnapshotRef.current = publishedSnapshot;
             setEditorHistory({ past: [], future: [] });
             setPublishReviewOpen(false);
             setThemeConflict(null);
-            clearTemporaryAssets();
+
             await autosave.clearRecovery({ clearServer: false });
+            setPublishWarnings(publicationWarnings(savedShop));
             if (!hasSavedTheme) {
                 toast('Store design published, but the server did not return the full theme. Keeping your current preview visible.');
             } else {
                 toast.success('Store design published. Your preview is up to date.');
             }
         } catch (err) {
+            if (err.response?.status === 409 && err.response?.data?.code === 'DRAFT_CONFLICT') {
+                setThemeConflict(err.response.data);
+                setPublishReviewOpen(false);
+                toast.error('Another editor changed this draft. Reload to review it before publishing.');
+                return;
+            }
             if (err.response?.status === 409 && err.response?.data?.code === 'THEME_CONFLICT') {
                 setThemeConflict({
                     latestRevision: err.response.data.latestRevision,
@@ -1495,6 +1506,11 @@ const StoreBuilderPage = () => {
                 });
                 setPublishReviewOpen(false);
                 toast.error('A newer storefront version was published. Your draft is still safe.');
+                return;
+            }
+            if (!err.response || err.response.status >= 500) {
+                setPublishReviewOpen(false);
+                setThemeConflict({ message: 'Publication status is uncertain. Reload and check version history before retrying.' });
                 return;
             }
             toast.error(err.response?.data?.error || 'Failed to save store builder');
@@ -1506,7 +1522,7 @@ const StoreBuilderPage = () => {
 
     useEffect(() => {
         const handleShortcuts = (event) => {
-            if (saving) return;
+            if (busy || recoveryDraft || publishReviewOpen || historyOpen || issuesOpen || themeGalleryOpen) return;
             const target = event.target;
             const isEditable = target?.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target?.tagName);
             const commandKey = event.metaKey || event.ctrlKey;
@@ -1592,6 +1608,7 @@ const StoreBuilderPage = () => {
             case 'navigation':
                 return (
                     <NavigationEditor
+                        collections={bootstrap?.collections}
                         theme={theme}
                         setTheme={setTheme}
                         uploadingLogo={uploadingLogo}
@@ -1676,7 +1693,7 @@ const StoreBuilderPage = () => {
                 );
             case 'footer':
                 return (
-                    <FooterEditor theme={theme} updateFooter={updateFooter} addFooterLink={addFooterLink} removeFooterLink={removeFooterLink} updateFooterLink={updateFooterLink} />
+                    <FooterEditor collections={bootstrap?.collections} theme={theme} updateFooter={updateFooter} addFooterLink={addFooterLink} removeFooterLink={removeFooterLink} updateFooterLink={updateFooterLink} />
                 );
             case 'policies':
                 return (
@@ -1711,20 +1728,22 @@ const StoreBuilderPage = () => {
     }
 
     return (
-        <StoreBuilderShell busy={saving}>
+        <StoreBuilderShell busy={busy}>
             <StoreBuilderHeader
                 hasUnsavedChanges={hasUnsavedChanges}
                 statusLabel={hasUnsavedChanges ? 'Unsaved changes' : 'Published'}
-                lastSavedLabel={formatBuilderDate(lastSavedAt) || 'Current session'}
+                lastSavedLabel={formatBuilderDate(autosave.lastSavedAt)}
+                recoveryPending={Boolean(recoveryDraft)}
                 lastPublishedLabel={formatBuilderDate(lastPublishedAt) || publishedVersionLabel}
                 canUndo={canUndo}
                 canRedo={canRedo}
-                saving={saving}
+                saving={busy}
+                uploading={uploading}
                 validationCount={validation.length}
                 onUndo={undoBuilderChange}
                 onRedo={redoBuilderChange}
                 onResetStyling={resetStyling}
-                onRestorePublished={restorePublishedVersion}
+                onRestorePublished={discardDraft}
                 onSaveDraft={saveDraftNow}
                 onReload={reloadPublishedVersion}
                 onSave={handleSave}
@@ -1739,41 +1758,37 @@ const StoreBuilderPage = () => {
                 onWorkspaceChange={setMobileWorkspace}
             />
 
-            {recoveryDraft && (
-                <div className="mx-auto max-w-[1600px] px-4 pt-4">
-                    <div className="flex flex-col gap-3 rounded-lg border border-blue-200 bg-blue-50 p-4 sm:flex-row sm:items-center sm:justify-between">
-                        <div>
-                            <p className="text-sm font-black text-blue-950">Unpublished draft found</p>
-                            <p className="mt-1 text-xs leading-5 text-blue-800">
-                                A {recoveryDraft.source === 'server' ? 'server' : 'local'} recovery copy from {formatBuilderDate(recoveryDraft.updatedAt || recoveryDraft.savedAt) || 'an earlier session'} is available. Your live store is unchanged.
-                            </p>
-                        </div>
-                        <div className="flex shrink-0 gap-2">
-                            <BuilderButton type="button" variant="secondary" onClick={discardRecoveryVersion}>Discard</BuilderButton>
-                            <BuilderButton type="button" onClick={restoreRecoveryVersion}>Restore draft</BuilderButton>
-                        </div>
-                    </div>
+            {publishWarnings.length > 0 && (
+                <div role="alert" className="m-4 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+                    <strong>Published with warnings</strong>
+                    {publishWarnings.map(warning => <p key={warning}>{warning}</p>)}
+                    <button type="button" className="mt-2 underline" onClick={() => setPublishWarnings([])}>Dismiss warnings</button>
                 </div>
             )}
 
+            {recoveryDraft && (
+                <DraftRecovery key={recoveryDraft.server?.updatedAt || themeRevision} recovery={recoveryDraft}
+                    revision={themeRevision} onRestore={restoreRecoveryVersion} onDiscard={discardDraft} />
+            )}
+
             {themeConflict && (
-                <div className="mx-auto max-w-[1600px] px-4 pt-4">
+                <div className={`mx-auto max-w-[1600px] px-4 pt-4 ${inspectorOpen ? 'xl:pr-[396px] 2xl:pr-4' : ''}`}>
                     <div className="flex flex-col gap-3 rounded-lg border border-amber-300 bg-amber-50 p-4 sm:flex-row sm:items-center sm:justify-between">
                         <div>
-                            <p className="text-sm font-black text-amber-950">A newer storefront revision exists</p>
+                            <p className="text-sm font-black text-amber-950">{themeConflict.latestRevision != null ? 'A newer storefront revision exists' : 'Review before publishing'}</p>
                             <p className="mt-1 text-xs leading-5 text-amber-800">
-                                Revision {themeConflict.latestRevision} was published elsewhere. Your draft is safe; reload only when you are ready to discard or reconcile it.
+                                {themeConflict.message || themeConflict.error || 'Reload to compare your draft with the current storefront.'}
                             </p>
                         </div>
                         <div className="flex shrink-0 gap-2">
                             <BuilderButton type="button" variant="secondary" onClick={() => setThemeConflict(null)}>Keep editing</BuilderButton>
-                            <BuilderButton type="button" onClick={reloadPublishedVersion}>Discard and reload</BuilderButton>
+                            <BuilderButton type="button" onClick={reloadPublishedVersion}>Reload published version</BuilderButton>
                         </div>
                     </div>
                 </div>
             )}
 
-            <div className={`mx-auto grid max-w-[1800px] grid-cols-1 gap-4 p-4 xl:grid-cols-[280px_minmax(0,1fr)] 2xl:grid-cols-[280px_minmax(520px,1fr)_380px] ${
+            <div inert={Boolean(recoveryDraft)} className={`mx-auto grid max-w-[1800px] grid-cols-1 gap-4 p-4 xl:grid-cols-[280px_minmax(0,1fr)] 2xl:grid-cols-[280px_minmax(520px,1fr)_380px] ${
                 inspectorOpen ? 'xl:pr-[396px] 2xl:pr-4' : ''
             }`}>
                 <StoreBuilderSidebar
@@ -1821,7 +1836,7 @@ const StoreBuilderPage = () => {
                     </Suspense>
                     <StoreBuilderEditorPanel
                         mobileWorkspace={mobileWorkspace}
-                        inspectorOpen={inspectorOpen}
+                        inspectorOpen={inspectorOpen && !recoveryDraft}
                         selectedLabel={selectedLabel}
                         selectedIsLockedLayout={selectedIsLockedLayout}
                         planRestriction={selectedPlanRestriction}
@@ -1844,7 +1859,7 @@ const StoreBuilderPage = () => {
             <HistoryDrawer
                 open={historyOpen}
                 revisions={revisions}
-                busy={saving}
+                busy={busy || Boolean(recoveryDraft) || uploading}
                 onClose={() => setHistoryOpen(false)}
                 onPreview={revisionId => {
                     setHistoryOpen(false);
@@ -1879,38 +1894,8 @@ const StoreBuilderPage = () => {
             )}
 
             {publishReviewOpen && (
-                <div className="fixed inset-0 z-[80] flex items-end justify-center bg-slate-950/50 p-0 sm:items-center sm:p-4" role="presentation" onMouseDown={event => {
-                    if (event.target === event.currentTarget && !saving) setPublishReviewOpen(false);
-                }}>
-                    <section role="dialog" aria-modal="true" aria-labelledby="publish-store-title" className="max-h-[92vh] w-full overflow-y-auto rounded-t-2xl bg-white p-5 shadow-2xl sm:max-w-lg sm:rounded-xl sm:p-6">
-                        <div className="flex items-start justify-between gap-4">
-                            <div>
-                                <p className="text-xs font-black uppercase tracking-wide text-indigo-600">Revision {themeRevision + 1}</p>
-                                <h2 id="publish-store-title" className="mt-1 text-xl font-black text-slate-950">Publish storefront changes?</h2>
-                                <p className="mt-2 text-sm leading-6 text-slate-600">These draft changes will become visible on your live store. Temporary media used by the draft will be promoted only after this publish succeeds.</p>
-                            </div>
-                            <button type="button" aria-label="Close publish review" onClick={() => setPublishReviewOpen(false)} disabled={saving} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500">
-                                <X size={20} />
-                            </button>
-                        </div>
-                        <div className="mt-5 rounded-lg border border-slate-200 bg-slate-50 p-4">
-                            <p className="text-xs font-black uppercase tracking-wide text-slate-500">Change summary</p>
-                            {publishChangeSummary.length > 0 ? (
-                                <ul className="mt-3 space-y-2 text-sm font-semibold text-slate-700">
-                                    {publishChangeSummary.map(change => <li key={`${change.area}-${change.message}`} className="flex gap-2"><span className="text-indigo-600">•</span><span><strong>{change.area}:</strong> {change.message}</span></li>)}
-                                </ul>
-                            ) : (
-                                <p className="mt-2 text-sm text-slate-500">The draft differs from the published snapshot.</p>
-                            )}
-                        </div>
-                        <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-                            <BuilderButton type="button" variant="secondary" onClick={() => setPublishReviewOpen(false)} disabled={saving}>Continue editing</BuilderButton>
-                            <BuilderButton type="button" onClick={publishChanges} disabled={saving}>
-                                {saving ? 'Publishing...' : 'Publish to live store'}
-                            </BuilderButton>
-                        </div>
-                    </section>
-                </div>
+                <PublishReviewDialog revision={themeRevision + 1} changes={publishChangeSummary} saving={saving}
+                    onClose={() => setPublishReviewOpen(false)} onPublish={publishChanges} />
             )}
         </StoreBuilderShell>
     );

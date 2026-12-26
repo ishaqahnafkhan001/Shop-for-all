@@ -34,6 +34,7 @@ const createBoundedContent = async (Model, data) => {
     throw error('AI_CONTENT_CAPACITY', 'Another item is being saved. Please retry.', 409);
 };
 const provenance = (row, meta = {}) => ({ source: row.source, provider: row.provenance?.provider || 'unknown_legacy', operationId: row.requestId, promptId: row.provenance?.promptId,
-    promptVersion: row.provenance?.promptVersion, language: meta.language || 'auto', preferenceVersion: meta.preferenceVersion || 0,
+    promptVersion: row.provenance?.promptVersion, language: meta.language || 'auto', tone: meta.tone || 'auto',
+    preferenceVersion: meta.preferenceVersion || 0,
     generatedAt: row.createdAt, fieldOrigins: meta.fieldOrigins || {} });
 module.exports = { LIMIT, error, cleanText, textFields, createBoundedContent, provenance, requireContentIndexes };

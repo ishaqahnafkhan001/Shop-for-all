@@ -9,11 +9,11 @@ if (process.env.REDIS_URL) {
             enableOfflineQueue: false
         });
 
-        redisClient.on('error', (error) => {
-            console.error('Redis cache error:', error.message);
+        redisClient.on('error', () => {
+            console.error('redis_cache_error');
         });
-    } catch (error) {
-        console.error('Redis cache initialization failed:', error.message);
+    } catch {
+        console.error('redis_cache_initialization_failed');
     }
 }
 
@@ -23,8 +23,8 @@ const get = async (key) => {
         try {
             const value = await redisClient.get(key);
             return value ? JSON.parse(value) : null;
-        } catch (error) {
-            console.error('Redis cache read failed:', error.message);
+        } catch {
+            console.error('redis_cache_read_failed');
             return null;
         }
     }
@@ -44,8 +44,8 @@ const set = async (key, value, ttlSeconds = 60) => {
         try {
             await redisClient.set(key, JSON.stringify(value), 'EX', ttlSeconds);
             return;
-        } catch (error) {
-            console.error('Redis cache write failed:', error.message);
+        } catch {
+            console.error('redis_cache_write_failed');
             return;
         }
     }
@@ -62,8 +62,8 @@ const del = async (key) => {
         try {
             await redisClient.del(key);
             return;
-        } catch (error) {
-            console.error('Redis cache delete failed:', error.message);
+        } catch {
+            console.error('redis_cache_delete_failed');
         }
     }
 
@@ -90,8 +90,8 @@ const delPattern = async (pattern) => {
 
             if (count > 0) await pipeline.exec();
             return;
-        } catch (error) {
-            console.error('Redis cache pattern delete failed:', error.message);
+        } catch {
+            console.error('redis_cache_pattern_delete_failed');
         }
     }
 

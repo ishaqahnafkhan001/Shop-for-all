@@ -8,6 +8,8 @@ import PaginationBar from '../../../components/ui/PaginationBar.jsx';
 import PageRefreshButton from '../../../components/ui/PageRefreshButton.jsx';
 import { isAbortError, useAbortableRequest } from '../../../hooks/useAbortableRequest.js';
 import useDebouncedValue from '../../../hooks/useDebouncedValue.js';
+import { hasStaffPermission } from '../../../utils/staffPermissions.js';
+import CustomerRecord from './CustomerRecord.jsx';
 
 // 👇 1. Import your auth hook (adjust the path if necessary)
 import { useAuth } from '../../../context/AuthContext';
@@ -24,6 +26,7 @@ const CustomerList = () => {
     const [customers, setCustomers] = useState([]);
     const [statusAsOf, setStatusAsOf] = useState(() => Date.now());
     const [loading, setLoading] = useState(true);
+    const [changingAccess, setChangingAccess] = useState(null);
     const [searchQuery, setSearchQuery] = useState('');
     const [statusFilter, setStatusFilter] = useState('');
     const [pagination, setPagination] = useState({ page: 1, totalPages: 1, pages: 1, total: 0, limit: 25 });
@@ -35,6 +38,8 @@ const CustomerList = () => {
     const [isMailModalOpen, setIsMailModalOpen] = useState(false);
     const [selectedCustomer, setSelectedCustomer] = useState(null);
     const [campaignMode, setCampaignMode] = useState(null);
+    const [record, setRecord] = useState(null);
+    const canSeeOrders = hasStaffPermission(user, 'orders');
 
     // --- Fetch Data ---
     const fetchCustomers = useCallback(async (page = 1) => {
@@ -71,6 +76,23 @@ const CustomerList = () => {
     }, [fetchCustomers]);
 
     // --- Handlers ---
+    const changeAccess = async (customer, status) => {
+        const action = status === 'Suspended' ? 'Suspend' : 'Reactivate';
+        if (changingAccess || !window.confirm(`${action} access for ${customer.email} in this shop only?`)) return;
+        setChangingAccess(customer._id);
+        try {
+            await API.patch(`/admin/customers/${customer._id}/status`, {
+                status, expectedRevision: customer.statusRevision
+            });
+            toast.success(status === 'Suspended' ? 'Shop access suspended.' : 'Shop access restored.');
+        } catch (error) {
+            toast.error(error.response?.data?.error || 'Could not change shop access. Check the latest status.');
+        } finally {
+            await fetchCustomers(pagination.page);
+            setChangingAccess(null);
+        }
+    };
+
     const openMailModal = (customer) => {
         setSelectedCustomer(customer);
         setIsMailModalOpen(true);
@@ -112,6 +134,7 @@ const CustomerList = () => {
                         <p className={`text-sm font-medium ${row.status === 'Suspended' ? 'text-gray-400 line-through' : 'text-gray-900'}`}>
                             {row.fullName}
                         </p>
+                        {row.customerLabel && <p className="max-w-52 truncate text-xs text-indigo-700">{row.customerLabel}</p>}
                     </div>
                 </div>
             )
@@ -152,6 +175,20 @@ const CustomerList = () => {
 
     const renderActions = (row) => (
         <div className="flex justify-end space-x-2">
+            {canSeeOrders && <button type="button" onClick={() => setRecord(row)}
+                aria-label={`View customer record for ${row.fullName}`}
+                className="rounded px-2 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-50">View</button>}
+            {user?.role === 'VendorAdmin' && Number.isSafeInteger(row.statusRevision) && ['Active', 'Suspended'].includes(row.status) && (
+                <button
+                    type="button"
+                    disabled={Boolean(changingAccess)}
+                    onClick={() => changeAccess(row, row.status === 'Active' ? 'Suspended' : 'Active')}
+                    aria-label={`${row.status === 'Active' ? 'Suspend' : 'Reactivate'} shop access for ${row.fullName}`}
+                    className="rounded px-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+                >
+                    {changingAccess === row._id ? 'Saving…' : row.status === 'Active' ? 'Suspend' : 'Reactivate'}
+                </button>
+            )}
             <button
                 onClick={() => openMailModal(row)}
                 disabled={marketingStatus(row) !== 'Subscribed'}
@@ -178,7 +215,7 @@ const CustomerList = () => {
             {/* Header */}
             <div>
                 <h1 className="text-2xl font-bold text-gray-900">Customers</h1>
-                <p className="mt-1 text-sm text-gray-500">View shop customers, contact them, and suspend accounts only when necessary.</p>
+                <p className="mt-1 text-sm text-gray-500">View and contact your customers. Changes to customer access apply only to this shop.</p>
             </div>
 
             {/* Search Bar */}
@@ -187,7 +224,7 @@ const CustomerList = () => {
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search customers by name or email..."
+                    placeholder="Search by name, shop label, phone or email…"
                     className="flex-1 px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
                 <select
@@ -260,6 +297,7 @@ const CustomerList = () => {
                                                 <p className={`text-sm font-bold ${cust.status === 'Suspended' ? 'text-gray-400 line-through' : 'text-gray-900'}`}>
                                                     {cust.fullName}
                                                 </p>
+                                                {cust.customerLabel && <p className="truncate text-xs text-indigo-700">{cust.customerLabel}</p>}
                                                 <p className="text-xs text-gray-500">{cust.email}</p>
                                                 <p className="text-xs text-slate-500">Marketing: {marketingStatus(cust)}</p>
                                             </div>
@@ -294,7 +332,9 @@ const CustomerList = () => {
                 </>
             )}
 
-            {/* Email Modal Component */}
+            {record && canSeeOrders && <CustomerRecord key={record._id} customer={record}
+                canEdit={user?.role === 'VendorAdmin'} onClose={() => setRecord(null)}
+                onSaved={() => { setRecord(null); fetchCustomers(pagination.page); }} />}
             {(isMailModalOpen || campaignMode) && (
                 <Suspense fallback={null}>
                     {isMailModalOpen && (
@@ -306,11 +346,14 @@ const CustomerList = () => {
                     )}
                     {campaignMode && (
                         <CustomerCampaignModal
+                            key={`${user?.shopId || user?.shop_id}:${user?.id || user?._id}:${campaignMode}`}
                             isOpen={Boolean(campaignMode)}
                             onClose={() => setCampaignMode(null)}
                             mode={campaignMode || 'plain'}
                             recipientCount={pagination.total}
                             shopName={user?.shopName}
+                            shopId={user?.shopId || user?.shop_id}
+                            userId={user?.id || user?._id}
                         />
                     )}
                 </Suspense>

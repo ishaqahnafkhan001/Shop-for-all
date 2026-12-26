@@ -1,7 +1,8 @@
+const { existingOrder } = require('../services/billing/orderAccess');
 const express = require('express');
 const router = express.Router();
 const multer = require('multer');
-const rateLimit = require('express-rate-limit');
+const { trafficLimit } = require('../middlewares/trafficLimit');
 
 // =========================
 // Middlewares
@@ -19,7 +20,6 @@ const {
 const {
     cloudinary,
     upload,
-    nidUpload,
     brandUpload,
     essentialBrandingUpload
 } = require('../config/cloudinary');
@@ -28,8 +28,7 @@ const { SUBSCRIPTION_EVENTS, emitSubscriptionEvent } = require('../services/bill
 const Product = require('../models/Product');
 const { claimProductSubmission, getProductSubmission, interruptedUploadMessage, recordInterruptedProductUpload } = require('../services/products/productSubmissionService');
 const {
-    reserveQuota,
-    releaseQuotaSafely
+    reserveQuota
 } = require('../services/billing/planQuotaReservationService');
 const { getUniqueProductImageSources } = require('../services/products/productMediaService');
 const { checkPhotoScope, listDraftPhotos, replayDraftPhoto, stageDraftPhoto } = require('../services/products/productDraftPhotos');
@@ -58,6 +57,7 @@ const {
 // Order Controllers
 const {
     getShopOrders,
+    cancelOrder,
     updateOrderStatus,
     getDashboardStats,
     getDashboardOverview,
@@ -65,11 +65,11 @@ const {
 } = require('../controllers/orderController');
 
 // User / Customer Controllers
+const { setCustomerStatus } = require('../controllers/identityTransitionController');
 const {
     getShopCustomers,
     getShopUsers,
     createShopUser,
-    toggleCustomerStatus,
     updateShopUserPermissions,
     updateShopUser,
     removeShopStaff,
@@ -104,6 +104,7 @@ const {
     createCustomerEmailCampaign,
     createProductEmailCampaign,
     listCustomerEmailCampaigns,
+    cancelCustomerEmailCampaign,
     getCustomerEmailCampaignRecipients,
     setCustomerMarketingSuppression
 } = require('../controllers/emailController');
@@ -267,9 +268,8 @@ const reserveProductImageCapacity = async (req, res, next) => {
         });
         const requested = uploadedSources.length;
 
-        let reservation;
         try {
-            reservation = await reserveQuota({
+            await reserveQuota({
                 shopId: req.tenantId,
                 resource: `images:${req.params.id}`,
                 requested,
@@ -291,9 +291,6 @@ const reserveProductImageCapacity = async (req, res, next) => {
             return res.status(403).json(payload);
         }
 
-        req.planImageQuotaReservation = reservation;
-        res.once('finish', () => releaseQuotaSafely(reservation));
-        res.once('close', () => releaseQuotaSafely(reservation));
         return next();
     } catch (error) {
         await cleanupUploadedProductMedia(req);
@@ -344,7 +341,7 @@ const productAiImageUpload = (req, res, next) => {
         next();
     });
 };
-const productAiLimiter = rateLimit({
+const productAiLimiter = trafficLimit('productAiLimiter', {
     windowMs: 15 * 60 * 1000,
     max: process.env.NODE_ENV === 'production' ? 30 : 120,
     standardHeaders: true,
@@ -354,7 +351,7 @@ const productAiLimiter = rateLimit({
         message: 'Too many AI suggestion requests. Please try again later.'
     }
 });
-const brandingMutationLimiter = rateLimit({
+const brandingMutationLimiter = trafficLimit('brandingMutationLimiter', {
     windowMs: 15 * 60 * 1000,
     max: 30,
     standardHeaders: true,
@@ -382,14 +379,7 @@ const uploadEssentialBrandingAsset = (req, res, next) => {
         });
     });
 };
-const returnProofUpload = upload.fields([
-    { name: 'proofImages', maxCount: 3 },
-    { name: 'proofVideo', maxCount: 1 }
-]);
-const vendorNidUpload = nidUpload.fields([
-    { name: 'nidFront', maxCount: 1 },
-    { name: 'nidBack', maxCount: 1 }
-]);
+const { returnProofUpload, vendorNidUpload } = require('../middlewares/privateUploads');
 
 // ======================================================
 // VENDOR ONBOARDING
@@ -522,7 +512,7 @@ router.get(
 router.post(
     '/vendor-verification/submit',
     protect,
-    authorize('VendorAdmin', 'VendorStaff'),
+    authorize('VendorAdmin'),
     requirePermission('settings'),
     vendorNidUpload,
     submitVendorVerification
@@ -531,7 +521,7 @@ router.post(
 router.get(
     '/vendor-verification/document/:type',
     protect,
-    authorize('VendorAdmin', 'VendorStaff'),
+    authorize('VendorAdmin'),
     requirePermission('settings'),
     getVendorVerificationDocument
 );
@@ -557,7 +547,6 @@ router.get(
     protect,
     authorize('VendorAdmin', 'VendorStaff'),
     requirePermission('privacyRequests'),
-    requireShopFeature('privacyRequests'),
     getAdminDataRequests
 );
 
@@ -566,9 +555,11 @@ router.patch(
     protect,
     authorize('VendorAdmin', 'VendorStaff'),
     requirePermission('privacyRequests'),
-    requireShopFeature('privacyRequests'),
     updateAdminDataRequest
 );
+
+router.post('/privacy/data-requests/:id/export', protect, authorize('VendorAdmin'),
+    requirePermission('privacyRequests'), require('../controllers/privacyController').prepareExport);
 
 // ======================================================
 // EMAIL ROUTES
@@ -598,6 +589,9 @@ router.post(
 
 router.get('/customers/email-campaigns', protect, authorize('VendorAdmin', 'VendorStaff'),
     requirePermission('customers'), requireShopFeature('customerSection'), listCustomerEmailCampaigns);
+router.post('/customers/email-campaigns/:id/cancel', protect, authorize('VendorAdmin', 'VendorStaff'),
+    requirePermission('customers'), requireShopFeature('customerSection'),
+    requireShopFeature('emailCampaigns'), cancelCustomerEmailCampaign);
 router.get('/customers/email-campaigns/:id/recipients', protect, authorize('VendorAdmin', 'VendorStaff'),
     requirePermission('customers'), requireShopFeature('customerSection'), getCustomerEmailCampaignRecipients);
 router.patch('/customers/:id/marketing-suppression', protect, authorize('VendorAdmin'),
@@ -674,6 +668,9 @@ router.get(
     getReturns
 );
 
+router.get('/returns/available/:orderId', protect, authorize('VendorAdmin', 'VendorStaff'),
+    requirePermission('returns'), existingOrder('return'), require('../controllers/returnController').returnAvailability);
+
 router.get(
     '/returns/:id',
     protect,
@@ -687,7 +684,7 @@ router.post(
     protect,
     authorize('VendorAdmin', 'VendorStaff'),
     requirePermission('returns'),
-    blockBillingSuspendedShop,
+    existingOrder('return'),
     returnProofUpload,
     createReturn
 );
@@ -697,7 +694,7 @@ router.patch(
     protect,
     authorize('VendorAdmin', 'VendorStaff'),
     requirePermission('returns'),
-    blockBillingSuspendedShop,
+    existingOrder('return'),
     updateReturnStatus
 );
 
@@ -706,7 +703,7 @@ router.patch(
     protect,
     authorize('VendorAdmin', 'VendorStaff'),
     requirePermission('returns'),
-    blockBillingSuspendedShop,
+    existingOrder('refund'),
     updateReturnRefund
 );
 
@@ -943,6 +940,7 @@ router.post(
         try {
             const previous = typeof req.body?.operationId === 'string' && await require('../models/CatalogImport').exists({ shop_id: req.tenantId, operationId: req.body.operationId });
             if (previous || req.body?.mode === 'update' || req.body?.dryRun === true) return next();
+            if (req.body?.products?.some?.(row => row?.status === 'Archived')) return next();
             return requireProductLimit((request) => Array.isArray(request.body?.products) ? request.body.products.length : 1)(req, res, next);
         } catch (error) { next(error); }
     },
@@ -1031,11 +1029,21 @@ router.get(
 );
 
 router.patch(
+    '/orders/:id/cancel',
+    protect,
+    authorize('VendorAdmin', 'VendorStaff'),
+    requirePermission('orders'),
+    existingOrder('cancellation'),
+    blockVerificationSuspendedShop,
+    cancelOrder
+);
+
+router.patch(
     '/orders/:id/status',
     protect,
     authorize('VendorAdmin', 'VendorStaff'),
     requirePermission('orders'),
-    blockBillingSuspendedShop,
+    existingOrder('fulfillment'),
     blockVerificationSuspendedShop,
     updateOrderStatus
 );
@@ -1045,7 +1053,7 @@ router.post(
     protect,
     authorize('VendorAdmin', 'VendorStaff'),
     requirePermission('orders'),
-    blockBillingSuspendedShop,
+    existingOrder('fulfillment'),
     blockVerificationSuspendedShop,
     syncOrderToPathao
 );
@@ -1055,7 +1063,7 @@ router.post(
     protect,
     authorize('VendorAdmin', 'VendorStaff'),
     requirePermission('orders'),
-    blockBillingSuspendedShop,
+    existingOrder('fulfillment'),
     blockVerificationSuspendedShop,
     createCourierShipment
 );
@@ -1089,12 +1097,20 @@ router.get(
     getShopCustomers
 );
 
+const customerRecords = require('../controllers/customerRecordController');
+router.get('/customers/:id/purchases', protect, authorize('VendorAdmin', 'VendorStaff'),
+    requirePermission('customers'), requirePermission('orders'), requireShopFeature('customerSection'),
+    customerRecords.purchases);
+router.patch('/customers/:id/label', protect, authorize('VendorAdmin'),
+    requirePermission('customers'), requireShopFeature('customerSection'),
+    blockVerificationSuspendedShop, customerRecords.updateLabel);
+
 router.patch(
     '/customers/:id/status',
     protect,
     authorize('VendorAdmin'),
     requireShopFeature('customerSection'),
-    toggleCustomerStatus
+    setCustomerStatus
 );
 
 // ======================================================

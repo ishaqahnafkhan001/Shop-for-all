@@ -1,9 +1,7 @@
-const { CollectionHold, shipmentAmount } = require('./orders/codPolicy');
-const { loadShipmentOrder, holdSync, confirmPendingShipment } = require('./orders/dispatchOrderService');
+const { shipmentAmount } = require('./orders/codPolicy');
 const Shop = require('../models/Shop');
 const { getPathaoToken, createPathaoOrder } = require('./pathaoService');
 const { toLocalBDPhone } = require('../utils/phoneUtils');
-const { assertJobEntitlementStillValid } = require('./workers/jobEntitlementService');
 const { COURIER_CREDENTIAL_SELECT } = require('./courierConfigService');
 
 const normalizePathaoPhone = (phone) => {
@@ -30,87 +28,20 @@ const buildPathaoPayload = ({ order, shop, payload = {} }) => ({
     amount_to_collect: shipmentAmount(order, payload.amount_to_collect)
 });
 
-const processPathaoSyncJob = async (job) => {
-    if (job.name !== 'pathao.sync_order') {
-        throw new Error(`Unsupported courier job: ${job.name}`);
-    }
+const loadPathaoShop = (shopId, session) =>
+    Shop.findById(shopId).select(COURIER_CREDENTIAL_SELECT).session(session);
 
-    let order = await loadShipmentOrder(job);
-    if (order.isPathaoSynced) return;
-    const payload = job.payload?.request || {};
-    shipmentAmount(order, payload.amount_to_collect);
+async function preparePathao(shop) {
+    if (!shop.pathaoStoreId) throw new Error('Pathao location missing');
+    const saved = shop.pathaoCredentials;
+    const credentials = saved && (saved.client_id || saved.client_secret || saved.username || saved.password) ? saved : null;
+    return { token: await getPathaoToken(credentials, shop._id), isLive: credentials ? Boolean(credentials.isLive) : null };
+}
 
-    const shop = await Shop.findById(job.shop_id).select(COURIER_CREDENTIAL_SELECT);
-    if (!shop) throw new Error('Shop not found for Pathao sync');
-    if (!shop.pathaoStoreId) throw new Error('Pathao store location is not configured');
+async function sendPathao({ order, shop, payload }, authentication) {
+    const request = buildPathaoPayload({ order, shop, payload: payload.request });
+    const response = await createPathaoOrder(authentication.token, request, authentication.isLive);
+    return response?.type === 'success' ? response.data?.consignment_id : null;
+}
 
-    const startedAt = new Date();
-    order.pathaoSyncStatus = 'syncing';
-    order.pathaoLastError = '';
-    order.shippingProvider = 'pathao';
-    order.courierShipment = {
-        ...(order.courierShipment || {}),
-        provider: 'pathao',
-        status: 'syncing',
-        trackingId: order.pathaoConsignmentId || '',
-        lastError: '',
-        lastSyncedAt: startedAt
-    };
-    await order.save();
-
-    try {
-        await assertJobEntitlementStillValid({ job });
-        order = await loadShipmentOrder(job);
-        shipmentAmount(order, payload.amount_to_collect);
-        const customCreds = shop.pathaoCredentials && shop.pathaoCredentials.client_id ? shop.pathaoCredentials : null;
-        const token = await getPathaoToken(customCreds);
-        const isLive = customCreds ? Boolean(customCreds.isLive) : null;
-        // Payment, cancellation or job ownership may have changed while acquiring the token.
-        await assertJobEntitlementStillValid({ job });
-        order = await loadShipmentOrder(job);
-        const pathaoPayload = buildPathaoPayload({ order, shop, payload });
-        const pathaoRes = await createPathaoOrder(token, pathaoPayload, isLive);
-
-        if (pathaoRes.type !== 'success') {
-            throw new Error('Pathao sync failed');
-        }
-
-        order.pathaoConsignmentId = pathaoRes.data.consignment_id;
-        order.isPathaoSynced = true;
-        order.pathaoSyncStatus = 'synced';
-        order.pathaoLastError = '';
-        order.shippingProvider = 'pathao';
-        order.shipping.courier = 'Pathao';
-        order.shipping.trackingId = pathaoRes.data.consignment_id || '';
-        order.courierShipment = {
-            provider: 'pathao',
-            trackingId: pathaoRes.data.consignment_id || '',
-            status: 'synced',
-            charge: Number(pathaoRes.data.charge || 0),
-            createdAt: new Date(),
-            lastSyncedAt: new Date(),
-            lastError: '',
-            rawResponse: pathaoRes.data || pathaoRes
-        };
-        await order.save();
-    } catch (error) {
-        if (error instanceof CollectionHold) return holdSync(order, 'pathao', startedAt, error);
-        order.pathaoSyncStatus = 'failed';
-        order.pathaoLastError = String(error.message || error).slice(0, 1000);
-        order.shippingProvider = 'pathao';
-        order.courierShipment = {
-            ...(order.courierShipment || {}),
-            provider: 'pathao',
-            status: 'failed',
-            lastError: order.pathaoLastError,
-            lastSyncedAt: new Date()
-        };
-        await order.save();
-        throw error;
-    }
-    await confirmPendingShipment(order);
-};
-
-module.exports = {
-    processPathaoSyncJob
-};
+module.exports = { loadPathaoShop, preparePathao, sendPathao };

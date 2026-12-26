@@ -1,8 +1,8 @@
 const express = require('express');
 const router = express.Router();
 
-const { trackAnalyticsEvent } = require('../controllers/analyticsEventController');
+const { selectAnalyticsTenant, trackAnalyticsEvent } = require('../controllers/analyticsEventController');
 
-router.post('/event', trackAnalyticsEvent);
+router.post('/event', selectAnalyticsTenant, trackAnalyticsEvent);
 
 module.exports = router;

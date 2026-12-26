@@ -11,6 +11,11 @@ const { verifyManualPayment, rejectManualPayment } = require('../../services/bil
 async function setup(t) {
     const ctx = await createLaunchSafetyContext(t);
     await Promise.all([Payment.createIndexes(), Invoice.createIndexes(), Subscription.createIndexes()]);
+    // This suite exercises same-tier renewal. A Pro → Starter invoice is
+    // now rejected and has separate negative coverage.
+    await require('../helpers/launchSafetyHarness').setShopPlan({
+        shopId: ctx.data.shops.shopA._id, plan: ctx.data.plans.starter
+    });
     const client = ctx.vendorAClient();
     const create = (body = {}) => client.unsafePost('/api/admin/billing/invoices', { planName: 'Starter', billingCycle: 'monthly', ...body });
     const submit = (invoice, body = {}) => client.unsafePost(`/api/admin/billing/invoices/${invoice.id}/submit-payment`, { provider: 'manual_bkash', amount: invoice.amount, transactionId: `ref-${invoice.id}`, ...body });

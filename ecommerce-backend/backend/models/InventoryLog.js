@@ -4,6 +4,7 @@ const {Schema} = mongoose;
 const inventoryLogSchema = new Schema({
 
     shop_id: {
+        immutable: true,
         type: Schema.Types.ObjectId,
         ref: 'Shop',
         required: true,

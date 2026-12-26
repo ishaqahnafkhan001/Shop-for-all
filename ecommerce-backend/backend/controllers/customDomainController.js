@@ -29,6 +29,21 @@ const assertCustomDomainAvailable = async (domain, shopId) => {
     }
 };
 
+// An asynchronous DNS reply belongs to exactly one domain and challenge.
+// A concurrent replacement must not acquire the previous hostname's proof.
+const updateCurrentVerification = async (shop, fields) => {
+    const updated = await Shop.findOneAndUpdate({
+        _id: shop._id,
+        'customDomain.domain': shop.customDomain.domain,
+        'customDomain.verificationToken': shop.customDomain.verificationToken || { $in: [null, ''] }
+    }, { $set: fields }, { returnDocument: 'after', runValidators: true })
+        .select('shopName subdomain customDomain');
+    if (!updated) throw Object.assign(new Error('Domain changed. Refresh and check again.'), {
+        statusCode: 409, code: 'DOMAIN_CHANGED'
+    });
+    return updated;
+};
+
 const ensureDomainVerificationFields = async (shop) => {
     const domain = normalizeCustomDomain(shop?.customDomain?.domain);
     if (!domain) return shop;
@@ -37,13 +52,9 @@ const ensureDomainVerificationFields = async (shop) => {
     if (current.verificationToken && current.expectedTxtValue) return shop;
 
     const verificationFields = buildCustomDomainVerificationFields(shop._id, domain);
-    shop.customDomain = {
-        ...current,
-        domain,
-        ...verificationFields
-    };
-    await shop.save();
-    return shop;
+    return updateCurrentVerification(shop, Object.fromEntries(
+        Object.entries(verificationFields).map(([key, value]) => ['customDomain.' + key, value])
+    ));
 };
 
 const clearExpiredCooldowns = (now = Date.now()) => {
@@ -123,13 +134,12 @@ const runDomainDnsCheck = async ({ req, shop, actor = 'vendor' }) => {
 
     await assertCustomDomainAvailable(domain, shop._id);
     enforceCooldown(shop._id, domain);
-    await ensureDomainVerificationFields(shop);
+    shop = await ensureDomainVerificationFields(shop);
 
     const result = await checkDomainDns(domain, shop.customDomain || {});
     const now = new Date();
     const nextStatus = getDomainStatusFromDnsResult(result);
     const update = {
-        'customDomain.domain': domain,
         'customDomain.status': nextStatus,
         'customDomain.ownershipVerified': Boolean(result.ownershipVerified),
         'customDomain.routingVerified': Boolean(result.routingVerified),
@@ -145,11 +155,7 @@ const runDomainDnsCheck = async ({ req, shop, actor = 'vendor' }) => {
         'customDomain.lastDnsRecords': result.records || { txt: [], cname: [], a: [] }
     };
 
-    const updated = await Shop.findByIdAndUpdate(
-        shop._id,
-        { $set: update },
-        { new: true, runValidators: true }
-    ).select('shopName subdomain customDomain');
+    const updated = await updateCurrentVerification(shop, update);
 
     await invalidateShopDomainCache(updated, previousDomain);
 
@@ -199,7 +205,7 @@ exports.checkVendorCustomDomainDns = async (req, res) => {
     } catch (err) {
         return res.status(err.statusCode || 500).json({
             success: false,
-            code: err.statusCode === 429 ? 'DNS_CHECK_COOLDOWN' : 'DNS_VERIFICATION_ERROR',
+            code: err.code === 'DOMAIN_CHANGED' ? err.code : err.statusCode === 429 ? 'DNS_CHECK_COOLDOWN' : 'DNS_VERIFICATION_ERROR',
             error: err.message || 'Failed to check domain DNS.'
         });
     }
@@ -228,7 +234,7 @@ exports.checkSuperAdminCustomDomainDns = async (req, res) => {
     } catch (err) {
         return res.status(err.statusCode || 500).json({
             success: false,
-            code: err.statusCode === 429 ? 'DNS_CHECK_COOLDOWN' : 'DNS_VERIFICATION_ERROR',
+            code: err.code === 'DOMAIN_CHANGED' ? err.code : err.statusCode === 429 ? 'DNS_CHECK_COOLDOWN' : 'DNS_VERIFICATION_ERROR',
             error: err.message || 'Failed to check domain DNS.'
         });
     }

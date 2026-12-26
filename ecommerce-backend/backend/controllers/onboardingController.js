@@ -36,7 +36,7 @@ exports.getVendorOnboarding = async (req, res) => {
             Product.countDocuments({ shop_id: shopId, isDeleted: false }),
             Product.countDocuments({ shop_id: shopId, isDeleted: false, 'images.0': { $exists: true } }),
             Promotion.countDocuments({ shop_id: shopId }),
-            AnalyticsEvent.exists({ shop_id: shopId })
+            AnalyticsEvent.exists({ shop_id: shopId, origin: 'storefront-v1' })
         ]);
 
         if (!shop) {

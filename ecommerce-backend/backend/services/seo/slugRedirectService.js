@@ -40,7 +40,7 @@ const recordSlugRedirect = async ({ shopId, resourceType, resourceId, oldSlug, n
     const redirect = await SlugRedirect.findOneAndUpdate(
         { shop_id: shopId, resourceType, oldSlug: normalizedOld },
         { $set: { resourceId } },
-        { new: true, upsert: true, runValidators: true, session: session || undefined }
+        { returnDocument: 'after', upsert: true, runValidators: true, session: session || undefined }
     );
     const stale = await SlugRedirect.find({ shop_id: shopId, resourceType, resourceId })
         .sort({ createdAt: -1, _id: -1 })
@@ -49,7 +49,7 @@ const recordSlugRedirect = async ({ shopId, resourceType, resourceId, oldSlug, n
         .session(session || null)
         .lean();
     if (stale.length) {
-        await SlugRedirect.deleteMany({ _id: { $in: stale.map(item => item._id) } }).session(session || null);
+        await SlugRedirect.deleteMany({ shop_id: shopId, resourceType, resourceId, _id: { $in: stale.map(item => item._id) } }).session(session || null);
     }
     return redirect;
 };

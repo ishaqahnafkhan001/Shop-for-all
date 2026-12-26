@@ -2,6 +2,7 @@ const mongoose = require('mongoose');
 
 const storeBuilderAssetSchema = new mongoose.Schema({
     shop_id: {
+        immutable: true,
         type: mongoose.Schema.Types.ObjectId,
         ref: 'Shop',
         required: true,
@@ -21,7 +22,7 @@ const storeBuilderAssetSchema = new mongoose.Schema({
     height: { type: Number, min: 0, default: 0 },
     status: {
         type: String,
-        enum: ['temporary', 'active', 'retired', 'deleted', 'failed'],
+        enum: ['temporary', 'active', 'retired', 'deleting', 'deleted', 'failed'],
         default: 'temporary',
         index: true
     },

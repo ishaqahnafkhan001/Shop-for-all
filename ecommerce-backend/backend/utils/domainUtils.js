@@ -90,6 +90,26 @@ const isValidCustomDomain = (hostname = '') => {
     return isValidHostname(clean) && !isPlatformDomain(clean);
 };
 
+// Assignment is stricter than extracting a hostname from a forwarded header.
+// Keep the builder's existing HTTP(S) URL input, but reject malformed authority
+// components instead of silently dropping them or clearing the previous domain.
+const parseCustomDomainAssignment = value => {
+    if (value === null || value === '') return null;
+    const invalid = () => {
+        throw Object.assign(new Error('Invalid custom domain.'), {
+            code: 'INVALID_CUSTOM_DOMAIN', statusCode: 400
+        });
+    };
+    if (typeof value !== 'string') invalid();
+    const raw = value.trim();
+    if (!raw) return null;
+    const match = /^(?:https?:\/\/)?([a-z0-9-]+(?:\.[a-z0-9-]+)+)\.?(?::([0-9]{1,5}))?(?:[/?#][^\s\\]*)?$/i.exec(raw);
+    if (!match || (match[2] && (Number(match[2]) < 1 || Number(match[2]) > 65535))) invalid();
+    const domain = normalizeCustomDomain(match[1]);
+    if (!isValidCustomDomain(domain) || /^\d+$/.test(domain.split('.').at(-1))) invalid();
+    return domain;
+};
+
 const getPlatformSubdomainFromHostname = (hostname = '') => {
     const clean = getHostnameFromHostHeader(hostname);
 
@@ -151,6 +171,7 @@ module.exports = {
     PLATFORM_ROOT_DOMAIN,
     RESERVED_PLATFORM_HOSTS,
     normalizeCustomDomain,
+    parseCustomDomainAssignment,
     isValidCustomDomain,
     isValidHostname,
     isPlatformDomain,

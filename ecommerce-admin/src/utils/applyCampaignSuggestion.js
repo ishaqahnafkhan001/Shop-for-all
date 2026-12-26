@@ -16,7 +16,8 @@ export function applyCampaignSuggestion(draft, suggestion, selected, now = Date.
     const interval = suggestion.meta?.evidenceWindow;
     return { fields, draft: { ...draft, content, provenance: { fieldOrigins: origins },
         evidence: { ...draft.evidence, interval, product: suggestion.meta?.productSnapshot,
-            language: suggestion.meta?.language, generatedAt: suggestion.meta?.generatedAt,
+            language: suggestion.meta?.language, channel: suggestion.meta?.channel, tone: suggestion.meta?.tone,
+            generatedAt: suggestion.meta?.generatedAt,
             advisoryAudience: suggestion.targetedCustomer || '', interests: suggestion.suggestedInterests || [],
             locations: suggestion.suggestedLocationFocus || [], activitySufficiency: suggestion.confidence || 'limited',
             limitations: suggestion.meta?.limitations || [] },

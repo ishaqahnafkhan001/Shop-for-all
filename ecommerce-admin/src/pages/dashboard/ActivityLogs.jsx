@@ -4,34 +4,49 @@ import toast from 'react-hot-toast';
 import API from '../../api/api';
 import Table from '../../components/ui/Table';
 import Button from '../../components/ui/Button';
+import { isAbortError, useAbortableRequest } from '../../hooks/useAbortableRequest';
 
 const ActivityLogs = () => {
     const [logs, setLogs] = useState([]);
     const [loading, setLoading] = useState(true);
-    const [filters, setFilters] = useState({ entityType: '', severity: '' });
+    const [search, setSearch] = useState('');
+    const [filters, setFilters] = useState({ entityType: '', severity: '', search: '' });
+    const runAbortable = useAbortableRequest();
     const [pagination, setPagination] = useState({ page: 1, pages: 1, total: 0 });
     const [retention, setRetention] = useState(null);
 
-    const fetchLogs = useCallback(async (page = 1) => {
+    useEffect(() => {
+        const term = search.trim();
+        if (term === filters.search) return;
+        const timer = window.setTimeout(() => setFilters(current => ({ ...current, search: term })), 300);
+        return () => window.clearTimeout(timer);
+    }, [search, filters.search]);
+
+    const fetchLogs = useCallback((page = 1) => runAbortable(async ({ signal, isLatest }) => {
         setLoading(true);
         try {
             const { data } = await API.get('/admin/audit-logs', {
+                signal,
                 params: {
                     page,
                     limit: 25,
+                    ...(filters.search ? { search: filters.search } : {}),
                     ...(filters.entityType ? { entityType: filters.entityType } : {}),
                     ...(filters.severity ? { severity: filters.severity } : {})
                 }
             });
+            if (!isLatest()) return;
             setLogs(data.data || []);
             setPagination(data.pagination || { page, pages: 1, total: 0 });
             setRetention(data.retention || null);
         } catch (err) {
-            toast.error(err.response?.data?.error || 'Failed to load activity logs');
+            if (isLatest() && !isAbortError(err)) {
+                toast.error(err.response?.data?.error || 'Failed to load activity logs');
+            }
         } finally {
-            setLoading(false);
+            if (isLatest()) setLoading(false);
         }
-    }, [filters]);
+    }), [filters, runAbortable]);
 
     useEffect(() => {
         const timer = window.setTimeout(() => fetchLogs(1), 0);
@@ -105,8 +120,12 @@ const ActivityLogs = () => {
             </div>
 
             <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-                <div className="grid gap-3 sm:grid-cols-[180px_180px_auto]">
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_180px_180px_auto]">
+                    <input type="search" aria-label="Search actor or action" placeholder="Search actor or action"
+                        maxLength={80} value={search} onChange={event => setSearch(event.target.value)}
+                        className="min-w-0 rounded-lg border border-slate-200 px-3 py-2.5 text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100" />
                     <select
+                        aria-label="Entity type"
                         value={filters.entityType}
                         onChange={(event) => setFilters(prev => ({ ...prev, entityType: event.target.value }))}
                         className="rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
@@ -115,6 +134,7 @@ const ActivityLogs = () => {
                         {['Product', 'Order', 'User', 'ReturnRequest'].map(item => <option key={item}>{item}</option>)}
                     </select>
                     <select
+                        aria-label="Severity"
                         value={filters.severity}
                         onChange={(event) => setFilters(prev => ({ ...prev, severity: event.target.value }))}
                         className="rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
@@ -132,8 +152,9 @@ const ActivityLogs = () => {
                 <Table
                     columns={columns}
                     data={logs}
-                    emptyTitle="No activity logs yet"
-                    emptyDescription="Product, order, customer, return, and refund actions will appear here."
+                    emptyTitle={filters.search ? 'No matching activity' : 'No activity logs yet'}
+                    emptyDescription={filters.search ? 'Try a different actor, role or action, or clear your filters.' :
+                        'Product, order, customer, return, and refund actions will appear here.'}
                 />
             )}
 

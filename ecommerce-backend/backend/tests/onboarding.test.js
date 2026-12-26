@@ -19,7 +19,7 @@ test('vendor onboarding controller returns tenant-scoped setup signals only', ()
     assert.match(controller, /Shop\.findById\(shopId\)/);
     assert.match(controller, /Product\.countDocuments\(\{\s*shop_id:\s*shopId/);
     assert.match(controller, /Promotion\.countDocuments\(\{\s*shop_id:\s*shopId/);
-    assert.match(controller, /AnalyticsEvent\.exists\(\{\s*shop_id:\s*shopId/);
+    assert.match(controller, /AnalyticsEvent\.exists\(\{\s*shop_id:\s*shopId, origin: 'storefront-v1'/);
     assert.match(controller, /signals:\s*\{/);
     assert.match(controller, /profileComplete/);
     assert.match(controller, /storefrontPublished/);

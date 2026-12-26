@@ -24,10 +24,7 @@ const EMPTY_SETTINGS = {
         tiktokUrl: ''
     },
     policies: { refund: '', shipping: '', privacy: '', terms: '' },
-    paymentSettings: {
-        additionalMethodsEnabled: false,
-        providers: { bkash: false, nagad: false, rocket: false }
-    }
+
 };
 
 const ShopSettings = () => {
@@ -203,26 +200,7 @@ const ShopSettings = () => {
 
             <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
                 <h2 className="text-lg font-bold text-slate-900">Payment information</h2>
-                <label className="mt-4 flex min-h-11 items-center gap-3 rounded-lg border border-slate-200 px-4">
-                    <input
-                        type="checkbox"
-                        checked={Boolean(settings.paymentSettings?.additionalMethodsEnabled)}
-                        onChange={event => updateField('paymentSettings.additionalMethodsEnabled', event.target.checked)}
-                    />
-                    <span className="text-sm font-semibold text-slate-700">Show configured mobile payment choices</span>
-                </label>
-                <div className="mt-3 grid gap-3 sm:grid-cols-3">
-                    {['bkash', 'nagad', 'rocket'].map(provider => (
-                        <label key={provider} className="flex min-h-11 items-center gap-3 rounded-lg border border-slate-200 px-4">
-                            <input
-                                type="checkbox"
-                                checked={Boolean(settings.paymentSettings?.providers?.[provider])}
-                                onChange={event => updateField(`paymentSettings.providers.${provider}`, event.target.checked)}
-                            />
-                            <span className="text-sm font-bold capitalize text-slate-700">{provider}</span>
-                        </label>
-                    ))}
-                </div>
+                <p className="mt-2 text-sm text-slate-600">Customers pay cash on delivery. The amount is confirmed before each order.</p>
             </section>
 
             {isBeginner && (

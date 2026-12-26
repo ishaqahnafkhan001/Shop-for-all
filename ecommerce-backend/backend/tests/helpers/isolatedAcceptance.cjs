@@ -28,6 +28,9 @@ globalThis.fetch = (input, ...args) => {
 };
 // Fail closed by default. Individual tests install deterministic transport
 // responses on these same SDK boundaries for successful and uncertain effects.
+const dispatch = require('../../services/orders/dispatchAdapter');
+dispatch.available = () => true;
+dispatch.submit = async send => send();
 require('axios').defaults.adapter = deny; // Pathao and REDX, including axios.create()
 require('openai/resources/responses/responses').Responses.prototype.create = deny;
 const { uploader } = require('cloudinary').v2;

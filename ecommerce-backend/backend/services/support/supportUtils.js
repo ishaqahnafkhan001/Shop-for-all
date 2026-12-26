@@ -59,23 +59,6 @@ const buildDiagnostics = (input = {}) => {
     return diagnostics;
 };
 
-const toAttachmentMeta = (file = {}) => ({
-    publicId: file.public_id || file.filename || '',
-    url: file.secure_url || file.path || '',
-    resourceType: String(file.mimetype || '').startsWith('video/') ? 'video' : (file.mimetype === 'application/pdf' ? 'raw' : 'image'),
-    mimeType: file.mimetype || '',
-    sizeBytes: Number(file.size || 0),
-    originalFilename: cleanText(file.originalname || '', 180)
-});
-
-const getUploadedAttachments = (req) => {
-    const files = Array.isArray(req.files)
-        ? req.files
-        : Object.values(req.files || {}).flat();
-
-    return files.map(toAttachmentMeta).filter(item => item.url || item.publicId);
-};
-
 const hashOpaqueToken = (token) => crypto
     .createHash('sha256')
     .update(String(token || ''), 'utf8')
@@ -88,16 +71,15 @@ const generateTicketNumber = async () => {
     const counter = await SupportSequence.findOneAndUpdate(
         { key: `support-ticket:${year}` },
         { $inc: { seq: 1 } },
-        { upsert: true, new: true, setDefaultsOnInsert: true }
+        { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
     ).lean();
 
     return `SUP-${year}-${String(counter.seq).padStart(6, '0')}`;
 };
 
-const buildInvitationUrl = (token) => {
-    const base = process.env.ADMIN_APP_URL || process.env.ADMIN_URL || process.env.CLIENT_URL || 'http://localhost:5173';
-    return `${String(base).replace(/\/$/, '')}/support-invite/${token}`;
-};
+
+const prioritySupportFor = access => access?.isOperational === true &&
+    access.shopOperational === true && access.plan?.prioritySupport === true;
 
 const getPublicTicketFields = (ticket = {}) => ({
     _id: ticket._id,
@@ -107,6 +89,7 @@ const getPublicTicketFields = (ticket = {}) => ({
     subject: ticket.subject,
     description: ticket.description,
     priority: ticket.priority,
+    prioritySupport: ticket.prioritySupport === true,
     status: ticket.status,
     assignedTo: ticket.assignedTo ? {
         name: ticket.assignedTo.fullName || 'Support staff'
@@ -130,11 +113,10 @@ module.exports = {
     normalizeCategory,
     normalizePriority,
     derivePriority,
+    prioritySupportFor,
     buildDiagnostics,
-    getUploadedAttachments,
     hashOpaqueToken,
     createOpaqueToken,
     generateTicketNumber,
-    buildInvitationUrl,
     getPublicTicketFields
 };

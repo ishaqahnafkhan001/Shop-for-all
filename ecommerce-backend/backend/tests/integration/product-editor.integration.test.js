@@ -133,7 +133,11 @@ test('membership denial overrides stale legacy permissions for stocked removals 
     const product = ctx.data.products.productA.product;
     product.variants.push({ attributes: [{ name: 'Size', value: 'Second' }], stock: 1 });
     await product.save();
-    const client = ctx.staffAClient();
+    assert.equal((await ctx.staffAClient().get('/api/admin/products')).status, 401);
+    const client = ctx.client();
+    assert.equal((await client.post('/api/auth/login', {
+        email: staff.email, password: staff.password, audience: 'admin'
+    })).status, 200);
     const removed = await client.unsafePatch(`/api/admin/products/${product._id}`, { removeVariants: [String(product.variants[0]._id)] });
     assert.equal(removed.status, 403);
     assert.equal((await Product.findById(product._id)).variants.length, 2);

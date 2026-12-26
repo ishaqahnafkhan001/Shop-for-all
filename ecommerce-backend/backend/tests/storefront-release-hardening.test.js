@@ -293,7 +293,9 @@ test('checkout refresh ignores late tenant response and unmounted completion', a
   }));
   view();
   tenant = 'tenant-b';
-  assert.deepEqual(view(), {});
+  const pendingView = view();
+  assert.equal(pendingView.pending, true);
+  assert.deepEqual(pendingView.products, {});
   pending[1].resolve({
     data: {
       data: [{
@@ -303,7 +305,7 @@ test('checkout refresh ignores late tenant response and unmounted completion', a
     }
   });
   await Promise.resolve();
-  assert.equal(view().p.sellingPrice, 0);
+  assert.equal(view().products.p.sellingPrice, 0);
   pending[0].resolve({
     data: {
       data: [{
@@ -313,7 +315,7 @@ test('checkout refresh ignores late tenant response and unmounted completion', a
     }
   });
   await Promise.resolve();
-  assert.equal(view().p.sellingPrice, 0);
+  assert.equal(view().products.p.sellingPrice, 0);
   runtime.unmount();
 });
 test('checkout totals and coupon payload keep zero with multiple items', async t => {
@@ -628,7 +630,7 @@ test('active OTP dialog exposes resend states, sanitizes pasted input and preser
     setOtp: v => {
       value = v;
     }
-  });
+  }).props.render();
   find(node, n => n.props?.id === 'checkout-modal-otp').props.onChange({
     target: {
       value: '12a3456z'
@@ -639,7 +641,7 @@ test('active OTP dialog exposes resend states, sanitizes pasted input and preser
     ...base,
     presentationVariant: 'default',
     sending: true
-  });
+  }).props.render();
   let enabled = 0;
   walk(busy, n => {
     if (n.type === 'button' && !n.props.disabled) enabled++;
@@ -661,12 +663,31 @@ function sourceFunction(relative, name, context) {
   }
   throw Error('Missing actual function ' + name);
 }
-for (const audience of ['guest', 'customer']) for (const [override, expected] of [[undefined, 1080], [null, 1080], [0, 0], [200, 180]]) test(audience + ' actual order controller ignores client prices; override ' + override, async () => {
+for (const audience of ['guest', 'customer']) for (const [override, expected] of [[undefined, 1080], [null, 1080], [0, 0], [200, 180]]) test(audience + ' actual order controller ignores client prices; override ' + override, async t => {
+    const originalSecret = process.env.JWT_SECRET;
+    const originalCheckoutKeys = process.env.SFA_CHECKOUT_KEYS;
+    const originalProof = process.env.SFA_PROOF_KEYS;
+    process.env.SFA_PROOF_KEYS = JSON.stringify({ active: 'proof', keys: {
+        proof: require('node:crypto').randomBytes(32).toString('hex')
+    } });
+    process.env.SFA_CHECKOUT_KEYS = JSON.stringify({ active: 'fixture', keys: {
+        fixture: require('node:crypto').randomBytes(32).toString('hex')
+    } });
+    process.env.JWT_SECRET = require('node:crypto').randomBytes(32).toString('hex');
+    t.after(() => {
+        if (originalProof == null) delete process.env.SFA_PROOF_KEYS;
+        else process.env.SFA_PROOF_KEYS = originalProof;
+        if (originalCheckoutKeys == null) delete process.env.SFA_CHECKOUT_KEYS;
+        else process.env.SFA_CHECKOUT_KEYS = originalCheckoutKeys;
+        if (originalSecret == null) delete process.env.JWT_SECRET;
+        else process.env.JWT_SECRET = originalSecret;
+    });
   const shopId = 'ccccccccccccccccccccccc1';
   const product = fixture(override);
   product.isActive = true;
   product.status = 'Published';
   product.shop_id = shopId;
+  product.variants[0].inventory = { reservedStock: 0 };
   product.variants.id = id => product.variants.find(v => v._id === id);
   const user = {
     _id: 'ddddddddddddddddddddddd1',
@@ -684,7 +705,18 @@ for (const audience of ['guest', 'customer']) for (const [override, expected] of
       committed = true;
     },
     async abortTransaction() {},
-    endSession() {}
+    inTransaction: () => !committed,
+    async endSession() {}
+  };
+  const writeMethod = audience === 'guest' ? 'insertMany' : 'create';
+  const assertWrite = (records, options) => {
+    assert.equal(records.length, 1);
+    assert.equal(options.session, session);
+    assert.ok(session.inTransaction());
+    if (audience === 'guest') {
+      assert.equal(options.ordered, true);
+      assert.ok(!options.lean);
+    }
   };
   const query = value => ({
     session: async () => value,
@@ -707,15 +739,38 @@ for (const audience of ['guest', 'customer']) for (const [override, expected] of
       findOne: () => query(user),
       findById: () => query(user)
     },
-    Product: {
-      findOne: filter => {
-        queries.push(filter);
-        return query(filter.shop_id === shopId && filter._id === product._id ? product : null);
-      }
+    require(id) {
+      if (id === '../services/billing/orderAccess') return { authorizeSale: async (tenant, tx) => {
+        assert.equal(tenant, shopId);
+        assert.equal(tx, session);
+        return { scheduledSales: true, assertCurrent: () => assert.equal(committed, false), fence: async () => assert.equal(committed, false) };
+      } };
+      assert.equal(id, '../services/checkout/checkoutCatalog');
+      const catalog = { exports:{} };
+      vm.runInNewContext(fs.readFileSync(require.resolve(id), 'utf8'), {
+        module: catalog,
+        require(name) {
+          assert.equal(name, '../../models/Product');
+          return { base: require('mongoose'), hydrate: row => row, find(filter, projection, options) {
+            assert.equal(options.lean, true);
+            assert.match(projection, /variants/);
+            queries.push(filter);
+            assert.ok(options.timeoutMS > 0);
+            assert.equal(filter.isDeleted, false);
+            assert.deepEqual(Array.from(filter._id.$in), [product._id]);
+            return { session: async tx => {
+              assert.equal(tx, session);
+              return filter.shop_id === shopId ? [product] : [];
+            } };
+          } };
+        }
+      });
+      return catalog.exports;
     },
     Order: {
       findOne: () => query(null),
-      create: async records => {
+      [writeMethod]: async (records, options) => {
+        assertWrite(records, options);
         writes.push(...records);
         return records.map(r => ({
           ...r,
@@ -727,23 +782,40 @@ for (const audience of ['guest', 'customer']) for (const [override, expected] of
       insertMany: async () => {}
     },
     ConsentLog: {
-      create: async () => {}
+      [writeMethod]: async (records, options) => {
+        assertWrite(records, options);
+        assert.equal(records[0].order_id, 'eeeeeeeeeeeeeeeeeeeeeee1');
+      }
     },
     consumeCheckoutPhoneProof: async () => {
       proofConsumed = true;
+      return { proofUntil: new Date(Date.now() + 10000) };
     },
-    decrementVariantStockAtomically: async () => {
+    decrementCheckoutStock: async args => {
       assert.equal(proofConsumed, true);
-      return {
-        beforeStock: 5,
-        afterStock: 3
-      };
+      assert.equal(args.session, session);
+      assert.equal(args.cart.lines.length, 1);
+      return [{ beforeStock: 5, afterStock: 3 }];
     },
     getScheduledSaleLinePrice: async () => null,
     enqueueOrderReceipt: async () => {},
     enqueueLowStockAlertsForLogs: async () => {},
     reportingCache: { delPattern: async () => {} },
     notifyNewOrder() {},
+    ...require('../services/checkout/checkoutExecution'),
+    ...require('../services/checkout/checkoutIdentity'),
+    executeCheckout: require('../services/checkout/checkoutExecution').execution({
+      start: async () => session,
+      find: async () => null,
+      notify: async ({ session: tx }) => assert.equal(tx, session),
+      reserve: async (id, order) => assert.equal(order._id, 'eeeeeeeeeeeeeeeeeeeeeee1'),
+      beginCommit: async id => assert.ok(id.operationId),
+      confirm: async () => {},
+      checkBuyer: async () => user
+    }).run,
+    checkAuthenticatedBuyer: async () => user,
+    createGuestCustomer: async () => user,
+    buildCheckoutIdentity: () => ({ mode: audience === 'guest' ? 'guest' : 'account' }),
     notifyOrderCreated() {},
     logAudit: async () => {},
     sanitizeOrderForCustomer: o => o,
@@ -760,6 +832,24 @@ for (const audience of ['guest', 'customer']) for (const [override, expected] of
     guestPaymentSchema: require('../validations/orderValidation').guestPaymentSchema,
     createOrderSchema: require('../validations/orderValidation').createOrderSchema
   };
+  const file = require.resolve('../services/checkout/agreement');
+  const commerce = { exports: {} };
+  const local = require('node:module').createRequire(file);
+  vm.runInNewContext(fs.readFileSync(file, 'utf8'), {
+    module: commerce, Buffer, require(name) {
+      if (name === '../billing/orderAccess' || name === './checkoutCatalog') return context.require('../services/' +
+        (name === './checkoutCatalog' ? 'checkout/checkoutCatalog' : 'billing/orderAccess'));
+      if (name === '../sales/scheduledSaleService') return context;
+      return local(name);
+    }
+  });
+  context.destination = commerce.exports.destination;
+  context.agreement = async args => {
+    const preview = await commerce.exports.agreement({ ...args, preview: true });
+    assert.equal(preview.totalPaisa, (expected * 2 + 80) * 100);
+    return commerce.exports.agreement({ ...args, body: { ...args.body, checkoutQuote: preview.token } });
+  };
+  context.redeemPromotion = async ({ promotionSnapshot }) => assert.equal(promotionSnapshot, null);
   const body = {
     subdomain: 'tenant-a',
     customer: {
@@ -905,6 +995,7 @@ test('checkout cooldown metadata is forwarded without changing provider or OTP l
       if (id === '../services/auditLogService') return {
         logAudit: async () => {}
       };
+      if (id === '../services/identity/apiConfiguration') return { validateCheckoutConfiguration() {} };
       if (id === '../services/checkout/checkoutOtpService') return {
         ...otpModule.exports,
         sendCheckoutPhoneOtp: async () => {
@@ -947,23 +1038,17 @@ test('verification retry is bounded, tenant-scoped, and rechecks suspension inst
       error() {}
     },
     require: () => ({
-      ensureShopVerificationStatus: async (tenant, options) => {
+      current: () => ({shopId: req.tenantId}),
+      findById: tenant => ({select: () => ({lean: async () => {
         assert.equal(tenant, req.tenantId);
-        assert.equal(options.owner, req.user);
-        calls++;
-        if (calls === 1) throw Object.assign(new Error('Stale'), {
-          name: 'VersionError'
-        });
-        return {
-          shop: {
-            suspended: true
-          },
-          status: {
-            blocked: true
-          }
-        };
-      },
-      isVerificationSuspension: shop => shop.suspended
+        if (++calls === 1) throw Object.assign(new Error('Stale'), {name: 'VersionError'});
+        return {suspended:true};
+      }})}),
+      findOne: scope => ({select: () => ({lean: async () => {
+        assert.equal(scope.shop_id, req.tenantId);
+        return null;
+      }})}),
+      verificationBlocked: shop => shop.suspended
     })
   });
   const res = {
@@ -987,20 +1072,25 @@ test('verification retry is bounded, tenant-scoped, and rechecks suspension inst
       error() {}
     },
     require: () => ({
-      ensureShopVerificationStatus: async () => {
+      current: () => ({shopId: req.tenantId}),
+      findOne: () => ({select: () => ({lean: async () => null})}),
+      findById: () => ({select: () => ({lean: async () => {
         calls++;
-        throw Object.assign(new Error('Still stale'), {
-          name: 'VersionError'
-        });
-      }
+        throw Object.assign(new Error('Still stale'), {name: 'VersionError'});
+      }})})
     })
   });
   await fail.blockVerificationSuspendedShop(req, res, () => next++);
   assert.equal(calls, 2);
-  assert.equal(res.code, 500);
+  assert.equal(res.code, 503);
   assert.equal(next, 0);
 });
-for (const audience of ['guest', 'customer']) test(audience + ' checkout: verification gates order, reopen retains cooldown, duplicate verification places once', async t => {
+for (const audience of ['guest', 'customer']) test(audience + ' checkout: verification gates order, reopen retains cooldown, duplicate verification places once',
+  t => checkoutConfirmation(t, audience));
+test('FE-02 final rejection removes a free delivery estimate without losing the typed code or cart',
+  t => checkoutConfirmation(t, 'guest', true));
+
+async function checkoutConfirmation(t, audience, expiredCoupon = false) {
   const product = fixture(0);
   const cartItems = [{
     ...product,
@@ -1060,8 +1150,15 @@ for (const audience of ['guest', 'customer']) test(audience + ' checkout: verifi
         expiresAt: new Date(Date.now() + 600000).toISOString()
       }
     };
+    if (expiredCoupon && url.endsWith('/validate')) {
+      return { data: { data: { discountAmount: 0, freeShipping: true } } };
+    }
+    if (url.endsWith('/checkout/quote' + (audience === 'customer' ? '/account' : ''))) {
+      return { data: { quote: { token: 'agreed', totalPaisa: expiredCoupon ? 0 : 8000, expiresAt: Date.now() + 60000 } } };
+    }
     if (url.endsWith('/orders')) return new Promise(resolve => {
-      finishOrder = () => resolve({
+      finishOrder = () => resolve(expiredCoupon ? { status: 400, data: { code: 'INVALID_PROMOTION' } } : {
+        status: 201,
         data: {
           orderId: 'order-id'
         }
@@ -1111,29 +1208,50 @@ for (const audience of ['guest', 'customer']) test(audience + ' checkout: verifi
   modal = find(view(), n => typeof n.props?.onVerifyCode === 'function');
   assert.equal(modal.props.state, 'otp_input');
   assert.equal(modal.props.cooldownSeconds, 60);
+  const summary = () => find(view(), n => typeof n.props?.onApplyPromotion === 'function').props;
+  if (expiredCoupon) {
+    summary().setPromotionCode('SHIP');
+    await summary().onApplyPromotion();
+    assert.equal(summary().finalShippingCost, 0);
+    assert.equal(summary().totalAmount, 0);
+    assert.equal(summary().promotionMessage.type, 'success');
+  }
   modal.props.setOtp('123456');
   modal = find(view(), n => typeof n.props?.onVerifyCode === 'function');
   const first = modal.props.onVerifyCode();
   const duplicate = modal.props.onVerifyCode();
   await duplicate;
-  await Promise.resolve();
-  await Promise.resolve();
-  await Promise.resolve();
+  await first;
+  assert.equal(requests.filter(r => r.url.includes('/checkout/quote')).length, 1);
+  assert.equal(requests.filter(r => r.url.endsWith('/orders')).length, 0);
+  const review = find(view(), n => n.props?.agreement?.quote?.token === 'agreed');
+  const confirmed = review.props.onConfirm();
+  await review.props.onConfirm();
   const orders = requests.filter(r => r.url.endsWith('/orders'));
   assert.equal(orders.length, 1);
+  assert.equal(orders[0].payload.checkoutQuote, 'agreed');
   assert.equal(orders[0].payload.phoneVerificationToken, 'mock-proof');
   assert.equal(orders[0].payload.shipping.quoteToken, 'fixture-quote');
   assert.equal(orders[0].payload.shipping.address.city, 'Dhaka');
   assert.equal(orders[0].payload.consent.marketingEmailOptIn, false);
   if (audience === 'guest') {
     assert.equal(orders[0].payload.items[0].price, 0);
-    assert.equal(orders[0].payload.totalAmount, 80);
+    assert.equal(orders[0].payload.totalAmount, expiredCoupon ? 0 : 80);
   } else assert.equal(orders[0].payload.items[0].price, undefined);
   assert.equal(clears, 0);
   finishOrder();
-  await first;
+  await confirmed;
+  if (expiredCoupon) {
+    assert.equal(clears, 0);
+    assert.equal(summary().promotionCode, 'SHIP');
+    assert.equal(summary().finalShippingCost, 80);
+    assert.equal(summary().totalAmount, 80);
+    assert.equal(summary().promotionMessage, null);
+    assert.equal(requests.filter(r => r.url.endsWith('/orders')).length, 1);
+    return;
+  }
   assert.equal(clears, 1);
-});
+}
 test('OTP responses from a previous tenant are ignored even with identical checkout reset keys', async t => {
   const x = otpSetup(t);
   const pending = x.send();
@@ -1144,4 +1262,83 @@ test('OTP responses from a previous tenant are ignored even with identical check
   assert.equal(x.view().codeSent, false);
   assert.equal(x.view().phoneVerificationToken, '');
   x.runtime.unmount();
+});
+
+test('FE-01 Quick Add waits for a choice and adds exactly the selected eligible option', async t => {
+  const added = [];
+  const runtime = hooks(t, ctx => ctx._currentValue || { addToCart: p => added.push(p) });
+  const view = () => runtime.render(() => h.ui.useStorefrontProductActions({ subdomain: 'tenant-a' }));
+  const product = fixture(200);
+  product.variants[0].attributes = [{ name: 'Colour', value: 'Blue' }];
+  product.variants.push({ ...fixture(0).variants[0], _id: 'bbbbbbbbbbbbbbbbbbbbbbb2',
+    attributes: [{ name: 'Colour', value: 'Gold' }] });
+  await view().addProductToCart(product);
+  assert.equal(added.length, 0);
+  const picker = view().variantPicker.props;
+  assert.equal(picker.open, true);
+  picker.onSelectVariant(picker.product.variants[1]);
+  assert.equal(added.length, 1);
+  assert.equal(added[0].variantId, product.variants[1]._id);
+  assert.equal(added[0].selectedVariant.attributes[0].value, 'Gold');
+  assert.equal(added[0].cartPrice, 0);
+  assert.equal(view().variantPicker.props.open, false);
+  runtime.unmount();
+});
+
+test('FE-02 edited email, code and cart invalidate estimates and late preview responses', async t => {
+  globalValue(t, 'sessionStorage', { getItem: () => null });
+  const runtime = hooks(t);
+  let email = 'a@example.invalid', quantity = 1, finish;
+  t.mock.method(h.ui.API, 'post', () => new Promise(resolve => {
+    finish = () => resolve({ data: { data: { discountAmount: 2, identityPending: true } } });
+  }));
+  const view = () => runtime.render(() => h.ui.useCheckoutCoupon({
+    cartItems: [{ _id: 'a', variantId: 'b', cartPrice: 20, quantity }],
+    subtotal: 20 * quantity, customerEmail: email, subdomain: 'tenant-a'
+  }));
+  view().setPromotionCode('FIRST');
+  const apply = async () => {
+    const pending = view().handleApplyPromotion();
+    finish();
+    await pending;
+    assert.equal(view().promotionPreview.discountAmount, 2);
+  };
+  await apply();
+  email = 'b@example.invalid';
+  assert.equal(view().promotionPreview, null);
+  email = 'a@example.invalid';
+  assert.equal(view().promotionPreview, null);
+  await apply();
+  quantity = 2;
+  assert.equal(view().promotionPreview, null);
+  const late = view().handleApplyPromotion();
+  view().setPromotionCode('OTHER');
+  finish();
+  await late;
+  assert.equal(view().promotionPreview, null);
+  runtime.unmount();
+});
+
+test('FE-03 a missing batch response or missing option blocks checkout until verified', async t => {
+  const runtime = hooks(t);
+  let response;
+  t.mock.method(h.ui.API, 'get', async () => ({ data: { data: response } }));
+  const product = fixture(0);
+  const view = () => runtime.render(() => h.ui.useCheckoutCartProducts({
+    subdomain: 'tenant-a', cartItems: [{ _id: product._id, variantId: product.variants[0]._id, quantity: 1 }]
+  }));
+  assert.equal(view().pending, true);
+  await Promise.resolve();
+  assert.match(view().error, /verify/);
+  response = [];
+  view().refresh();
+  assert.equal(view().pending, true);
+  await Promise.resolve();
+  assert.match(view().error, /unavailable/);
+  response = [product];
+  view().refresh();
+  assert.equal(view().pending, true);
+  await Promise.resolve();
+  assert.ok(!view().error && !view().pending);
+  runtime.unmount();
 });

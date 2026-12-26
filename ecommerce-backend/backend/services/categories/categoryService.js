@@ -66,7 +66,36 @@ const mergeCategoryDetails = ({ names = [], metadata = [], counts = new Map() } 
         }, name));
 };
 
+
+// Product-derived covers are pointers. Downgrading, hiding or removing the
+// product must revoke that secondary use on the next uncached read.
+async function publicCategoryMetadata(rows, shopId) {
+    const { visibleMedia, classifyPublicMedia } = require('../assets/publicMedia');
+    const candidates = rows.filter(row => row.coverImage?.url && !row.coverImage.publicId);
+    const approved = new Set();
+    if (candidates.length) {
+        const urls = [...new Set(candidates.map(row => row.coverImage.url))];
+        const sources = await require('../../models/Product').find({
+            shop_id: shopId, status: 'Published', isActive: true, isDeleted: false,
+            $or: [{ images: { $in: urls } }, { 'variants.image': { $in: urls } }]
+        }).select('category images variants.image entitlementMedia').lean();
+        for (const source of sources) {
+            const { images, visible } = visibleMedia(source);
+            for (const url of [...images, ...(source.variants || []).map(variant => variant.image).filter(visible)]) {
+                approved.add(JSON.stringify([normalizeCategoryKey(source.category), url]));
+            }
+        }
+    }
+    return rows.map(row => {
+        const cover = row.coverImage;
+        const owned = cover?.publicId || approved.has(JSON.stringify([normalizeCategoryKey(row.name), cover?.url]));
+        if (owned && classifyPublicMedia(cover?.url)) return row;
+        return { ...row, coverImage: null, image: '' };
+    });
+}
+
 module.exports = {
+    publicCategoryMetadata,
     cleanCategoryName,
     normalizeCategoryKey,
     serializeCategoryDetail,

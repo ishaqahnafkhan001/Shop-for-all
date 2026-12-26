@@ -1,3 +1,4 @@
+const { displayPrice } = require('../finance/money');
 const mongoose = require('mongoose');
 const Product = require('../../models/Product');
 const { assertHistoricalSlugAvailable } = require('../seo/slugRedirectService');
@@ -74,6 +75,7 @@ const normalizeSearchText = (value = '') => (
 );
 
 const addComputedProductFields = (product) => {
+    if (product.pricingHold) return { ...product, finalPrice: null };
     if (product.finalPrice !== undefined || product.salePrice !== undefined || product.pricing?.salePrice !== undefined) {
         return {
             ...product,
@@ -86,7 +88,7 @@ const addComputedProductFields = (product) => {
 
     return {
         ...product,
-        finalPrice: Math.round(sellingPrice - ((sellingPrice * discount) / 100))
+        finalPrice: displayPrice(sellingPrice, discount)
     };
 };
 
@@ -143,10 +145,10 @@ const buildProductListQuery = ({ shopId, filters, isStorefrontRequest }) => {
     if (filters.minRating) query.averageRating = { $gte: Math.min(Math.max(Number(filters.minRating) || 0, 0), 5) };
     if (filters.rating) query.averageRating = { $gte: Math.min(Math.max(Number(filters.rating) || 0, 0), 5) };
     if (isStorefrontRequest && filters.stock === 'in') {
-        query.$expr = { $gt: [{ $sum: '$variants.stock' }, 0] };
+        query.$expr = { $gt: [PUBLIC_PRODUCT_CARD_PROJECT.totalStock, 0] };
     }
     if (isStorefrontRequest && filters.stock === 'out') {
-        query.$expr = { $lte: [{ $sum: '$variants.stock' }, 0] };
+        query.$expr = { $lte: [PUBLIC_PRODUCT_CARD_PROJECT.totalStock, 0] };
     }
     if (filters.lowStock === 'true') {
         const lowStockExpr = { $gt: [lowStockVariantCountExpression, 0] };

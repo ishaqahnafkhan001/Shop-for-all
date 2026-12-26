@@ -3,7 +3,9 @@ const { createNotification } = require('../notificationService');
 const { createPlatformNotification } = require('../platformNotificationService');
 const { getVendorAdminEmails } = require('../vendorNotificationEmailService');
 const { sendMail } = require('../mail/mailService');
-const { escapeHtml, safeHttpUrl } = require('../mail/templates/escapeHtml');
+const { platformIdentity } = require('../identity/session');
+const { SUPPORT_ROLES } = require('./supportConstants');
+const Account = require('../../models/Account');
 const User = require('../../models/User');
 const SupportTicket = require('../../models/SupportTicket');
 const { assertJobEntitlementStillValid } = require('../workers/jobEntitlementService');
@@ -41,11 +43,7 @@ const notifyVendorTicketEvent = async ({ ticket, title, message, eventName }) =>
         shop_id: ticket.shop_id,
         idempotencyKey: `support.vendor:${eventName}:${ticket._id}:${ticket.updatedAt?.getTime?.() || Date.now()}`,
         payload: {
-            ticketId: ticket._id,
-            subject: `${title} - ${ticket.ticketNumber}`,
-            message,
-            ticketNumber: ticket.ticketNumber,
-            url: getAdminUrl(`/dashboard/support?ticket=${encodeURIComponent(ticket.ticketNumber)}`)
+            ticketId: ticket._id
         }
     });
 };
@@ -66,93 +64,46 @@ const notifyStaffAssigned = async ({ ticket, staffUserId }) => {
 
     await queueSupportEmail({
         name: 'support.staff_email',
+        shop_id: ticket.shop_id,
         idempotencyKey: `support.staff.assigned:${ticket._id}:${staffUserId}:${ticket.assignedAt?.getTime?.() || Date.now()}`,
         payload: {
-            userId: staffUserId,
-            subject: `Ticket assigned: ${ticket.ticketNumber}`,
-            message: `${ticket.subject}\n\nPriority: ${ticket.priority}`,
-            url: getAdminUrl(`/support/tickets/${encodeURIComponent(ticket.ticketNumber)}`)
+            userId: staffUserId, ticketId: ticket._id
         }
     });
 };
 
 const processSupportJob = async (job) => {
-    if (job.name === 'support.vendor_email') {
-        const ticket = await SupportTicket.findOne({ _id: job.payload?.ticketId, shop_id: job.shop_id })
-            .select('shop_id ticketNumber').lean();
-        if (!ticket) throw new Error('Support ticket not found for vendor email');
-        const recipients = await getVendorAdminEmails(ticket.shop_id);
-        if (recipients.length === 0) return;
-        await assertJobEntitlementStillValid({
-            job,
-            allowInactive: true,
-            expectedEntitlementVersion: null
-        });
-        await sendMail({
-            type: 'admin',
-            to: recipients,
-            senderName: 'ScaleUp Support',
-            subject: job.payload?.subject || `Support update ${ticket.ticketNumber}`,
-            text: `${job.payload?.message || 'Your support ticket was updated.'}\n\n${job.payload?.url || ''}`,
-            html: `
-                <div style="font-family:Arial,sans-serif;color:#0f172a;line-height:1.6;">
-                    <h2>${escapeHtml(job.payload?.subject || 'Support update')}</h2>
-                    <p style="white-space:pre-wrap">${escapeHtml(job.payload?.message || 'Your support ticket was updated.')}</p>
-                    ${safeHttpUrl(job.payload?.url) ? `<p><a href="${safeHttpUrl(job.payload.url)}">Open ticket</a></p>` : ''}
-                </div>
-            `
-        });
+    if (['support.vendor_email', 'support.staff_email'].includes(job.name)) {
+        const targetStaff = job.name === 'support.staff_email';
+        const { ticketId, userId } = job.payload || {};
+        const cancel = { cancelled: true, reason: 'Support recipient or scope unavailable' };
+        if (!job.shop_id || !ticketId || (targetStaff && !userId)) return cancel;
+        const ticket = await SupportTicket.findOne({ _id: ticketId, shop_id: job.shop_id,
+            ...(targetStaff && { assignedTo: userId }) }).select('shop_id ticketNumber').lean();
+        if (!ticket) return cancel;
+        let to;
+        if (targetStaff) {
+            const recipient = await User.findOne({ _id: userId, status: 'Active', role: { $in: SUPPORT_ROLES } })
+                .select('account_id').lean();
+            if (!recipient?.account_id) return cancel;
+            const account = await Account.findById(recipient.account_id).select('email platformRole status').lean();
+            const actor = account && await platformIdentity(account);
+            if (!actor?.profileId || String(actor._id) !== String(userId)) return cancel;
+            to = actor.email;
+        } else {
+            to = await getVendorAdminEmails(ticket.shop_id);
+            if (!to.length) return cancel;
+        }
+        await assertJobEntitlementStillValid({ job, allowInactive: true, expectedEntitlementVersion: null });
+        await sendMail({ type: 'admin', to, senderName: 'ScaleUp Support',
+            subject: 'Support ticket update',
+            text: 'Please sign in to view your current support tickets.',
+            html: '<p>Please sign in to view your current support tickets.</p>' });
         return;
     }
 
-    if (job.name === 'support.staff_email') {
-        const user = await User.findById(job.payload?.userId).select('email fullName status').lean();
-        if (!user || user.status !== 'Active' || !user.email) return;
-        await assertJobEntitlementStillValid({
-            job,
-            allowInactive: true,
-            expectedEntitlementVersion: null
-        });
-        await sendMail({
-            type: 'admin',
-            to: user.email,
-            senderName: 'ScaleUp Support',
-            subject: job.payload?.subject || 'Support ticket update',
-            text: `${job.payload?.message || 'A support ticket needs your attention.'}\n\n${job.payload?.url || ''}`,
-            html: `
-                <div style="font-family:Arial,sans-serif;color:#0f172a;line-height:1.6;">
-                    <h2>${escapeHtml(job.payload?.subject || 'Support ticket update')}</h2>
-                    <p style="white-space:pre-wrap">${escapeHtml(job.payload?.message || '')}</p>
-                    ${safeHttpUrl(job.payload?.url) ? `<p><a href="${safeHttpUrl(job.payload.url)}">Open support workspace</a></p>` : ''}
-                </div>
-            `
-        });
-        return;
-    }
-
-    if (job.name === 'support.invitation_email') {
-        await assertJobEntitlementStillValid({
-            job,
-            allowInactive: true,
-            expectedEntitlementVersion: null
-        });
-        await sendMail({
-            type: 'admin',
-            to: job.payload?.email,
-            senderName: 'ScaleUp Support',
-            subject: 'You are invited to join ScaleUp Support',
-            text: `Open this one-time invitation link to activate your support account:\n${job.payload?.url}`,
-            html: `
-                <div style="font-family:Arial,sans-serif;color:#0f172a;line-height:1.6;">
-                    <h2>ScaleUp Support invitation</h2>
-                    <p>You have been invited as ${escapeHtml(job.payload?.supportRole || 'support staff')}.</p>
-                    ${safeHttpUrl(job.payload?.url) ? `<p><a href="${safeHttpUrl(job.payload.url)}">Activate support account</a></p>` : ''}
-                    <p>This one-time link expires soon.</p>
-                </div>
-            `
-        });
-        return;
-    }
+    // Legacy queued links are retired. Never deliver their URL payloads.
+    if (job.name === 'support.invitation_email') return;
 
     throw new Error(`Unsupported support job: ${job.name}`);
 };

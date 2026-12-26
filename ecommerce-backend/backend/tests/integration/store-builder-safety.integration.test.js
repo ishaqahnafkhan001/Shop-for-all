@@ -13,8 +13,8 @@ const StoreBuilderDraft = require('../../models/StoreBuilderDraft');
 const StoreBuilderRevision = require('../../models/StoreBuilderRevision');
 const { cloudinary } = require('../../config/cloudinary');
 const { cleanupExpiredStoreBuilderAssets } = require('../../services/storeBuilder/storeBuilderAssetService');
-const { normalizeTheme } = require('@scaleup/storefront-theme');
-const { resolvePrebuiltTheme } = require('@scaleup/storefront-theme/prebuilt');
+const { mergeThemePatch, normalizeTheme } = require('@scaleup/storefront-theme');
+const { getPrebuiltTheme, resolvePrebuiltTheme } = require('@scaleup/storefront-theme/prebuilt');
 
 test('vendor can load and save only their own Store Builder theme', async (t) => {
     const ctx = await createLaunchSafetyContext(t);
@@ -298,10 +298,15 @@ test('full-plan prebuilt blueprint and merchant content survive draft and publis
     const vendorA = ctx.vendorAClient();
     await setShopPlan({ shopId: shopA._id, plan: ctx.data.plans.growth });
 
+    // Feed the preset resolver the editor's JSON, without Mongoose document-array parent links.
+    const bootstrap = await vendorA.get('/api/store-builder/admin');
+    assert.equal(bootstrap.status, 200);
+    const editorTheme = bootstrap.body.data.theme;
+    assert.equal(editorTheme.navigation[0].label, 'Home');
     let sectionIndex = 0;
     const resolvedTheme = resolvePrebuiltTheme({
         currentTheme: normalizeTheme({
-            ...(shopA.theme || {}),
+            ...editorTheme,
             homepageSections: [
                 { id: 'merchant-story', type: 'BrandStory', title: 'Our real story', settings: { text: 'Merchant-authored story.' } },
                 { id: 'merchant-featured', type: 'FeaturedProducts', title: 'Merchant picks', settings: { productIds: [], source: { type: 'manual', productIds: [] } } },
@@ -337,12 +342,16 @@ test('full-plan prebuilt blueprint and merchant content survive draft and publis
     assert.equal(published.body.data.theme.homepageSections[0].settings.text, 'Merchant-authored story.');
     assert.deepEqual(published.body.data.theme.preset, {
         id: 'editorial-fashion',
-        version: 2,
+        version: getPrebuiltTheme('editorial-fashion').version,
         appliedAt: '2026-08-05T00:00:00.000Z'
     });
 
     const persisted = await Shop.findById(shopA._id).lean();
     assert.deepEqual(persisted.theme.homepageSections.filter(section => section.isEnabled !== false).map(section => section.type), expectedTypes);
+    assert.equal(persisted.theme.navigation[0].label, 'Home');
+    const featured = persisted.theme.homepageSections.find(section => section.id === 'merchant-featured');
+    assert.equal(featured.settings.source.type, 'manual');
+    assert.deepEqual(featured.settings.source.productIds, []);
 });
 
 test('Store Builder bootstrap hydrates selected products beyond the first page and scopes SEO totals', async (t) => {
@@ -441,12 +450,28 @@ test('Store Builder draft autosave enforces the same limited-plan boundary as pu
     const vendorA = ctx.vendorAClient();
     await setShopPlan({ shopId: shopA._id, plan: ctx.data.plans.starter });
 
+    const bootstrap = await vendorA.get('/api/store-builder/admin');
+    assert.equal(bootstrap.status, 200);
+    const editorTheme = bootstrap.body.data.theme;
+    assert.deepEqual(editorTheme.homepageSections, []);
+    const typographyEdit = { typography: { headingFont: 'Arial', bodyFont: 'Inter', headingWeight: '700' } };
+    // Autosave sends the whole editor snapshot. A sparse replacement would
+    // silently install the default FeaturedProducts section on this empty page.
+    const sparseReset = await vendorA.unsafePut('/api/store-builder/admin/draft', {
+        basedOnRevision: 0, theme: typographyEdit
+    });
+    assert.equal(sparseReset.status, 403);
+    assert.equal(sparseReset.body.code, 'STORE_BUILDER_CAPABILITY_REQUIRED');
+    assert.equal(await StoreBuilderDraft.countDocuments({ shop_id: shopA._id }), 0);
     const allowedDraft = await vendorA.unsafePut('/api/store-builder/admin/draft', {
         basedOnRevision: 0,
-        theme: { typography: { headingFont: 'Arial', bodyFont: 'Inter', headingWeight: '700' } }
+        theme: mergeThemePatch(editorTheme, typographyEdit)
     });
     assert.equal(allowedDraft.status, 200);
     assert.equal(allowedDraft.body.data.theme.typography.headingFont, 'Arial');
+    assert.deepEqual(allowedDraft.body.data.theme.homepageSections, []);
+    assert.equal(allowedDraft.body.data.theme.hero.title, 'Shop A Hero');
+    const storedDraft = await StoreBuilderDraft.findOne({ shop_id: shopA._id }).lean();
 
     const blockedDraft = await vendorA.unsafePut('/api/store-builder/admin/draft', {
         basedOnRevision: 0,
@@ -461,6 +486,57 @@ test('Store Builder draft autosave enforces the same limited-plan boundary as pu
     });
     assert.equal(blockedHeroVariant.status, 403);
     assert.equal(blockedHeroVariant.body.code, 'STORE_BUILDER_CAPABILITY_REQUIRED');
+
+    const allowed = allowedDraft.body.data.theme;
+    for (const change of [
+        { layout: { containerWidth: 'Full Width' } },
+        { hero: { variant: 'split' } },
+        { homepageSections: [{ id: 'extra', type: 'BrandStory', settings: { text: 'Added section' } }] }
+    ]) {
+        const theme = mergeThemePatch(allowed, change);
+        const draft = await vendorA.unsafePut('/api/store-builder/admin/draft', { basedOnRevision: 0, theme });
+        const publish = await vendorA.unsafePatch('/api/store-builder/admin', { expectedRevision: 0, theme });
+        for (const result of [draft, publish]) {
+            assert.equal(result.status, 403);
+            assert.equal(result.body.code, 'STORE_BUILDER_CAPABILITY_REQUIRED');
+        }
+    }
+    assert.equal(await StoreBuilderRevision.countDocuments({ shop_id: shopA._id }), 0);
+    assert.deepEqual(await StoreBuilderDraft.findOne({ shop_id: shopA._id }).lean(), storedDraft);
+    const published = await vendorA.unsafePatch('/api/store-builder/admin', { expectedRevision: 0, theme: allowed });
+    assert.equal(published.status, 200);
+    assert.equal(published.body.data.theme.typography.headingFont, 'Arial');
+    assert.deepEqual(published.body.data.theme.homepageSections, []);
+    assert.deepEqual(published.body.data.theme.layout, editorTheme.layout);
+});
+
+test('malformed section snapshots are rejected by draft and publish before any theme write', async t => {
+    const ctx = await createLaunchSafetyContext(t);
+    const { shopA } = ctx.data.shops;
+    const vendor = ctx.vendorAClient();
+    const publishedState = () => Shop.findById(shopA._id)
+        .select('theme themeRevision lastPublishedAt lastPublishedBy').lean();
+    const before = await publishedState();
+    const story = { id: 'story', type: 'BrandStory' };
+    const nested = Array.from({ length: 9 }).reduce(value => ({ child: value }), 'end');
+    for (const [homepageSections, reason] of [
+        [{ story }, 'INVALID_SECTION_LIST'],
+        [[{ ...story, settings: ['wrong shape'] }], 'INVALID_SECTION_SETTINGS'],
+        [[{ ...story, mobileSettings: false }], 'INVALID_SECTION_SETTINGS'],
+        [[{ ...story, settings: { nested } }], 'MAX_DEPTH']
+    ]) {
+        const theme = { homepageSections };
+        const draft = await vendor.unsafePut('/api/store-builder/admin/draft', { basedOnRevision: 0, theme });
+        const publish = await vendor.unsafePatch('/api/store-builder/admin', { expectedRevision: 0, theme });
+        for (const response of [draft, publish]) {
+            assert.equal(response.status, 400);
+            assert.equal(response.body.code, 'INVALID_THEME');
+            assert.equal(response.body.validation[0].code, reason);
+        }
+    }
+    assert.deepEqual(await publishedState(), before);
+    assert.equal(await StoreBuilderDraft.countDocuments({ shop_id: shopA._id }), 0);
+    assert.equal(await StoreBuilderRevision.countDocuments({ shop_id: shopA._id }), 0);
 });
 
 test('Store Builder asset ownership and lifecycle protect published media', async (t) => {

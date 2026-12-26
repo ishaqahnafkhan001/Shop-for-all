@@ -10,6 +10,7 @@ import {
     X,
     XCircle
 } from 'lucide-react';
+import { shipmentControls as getCourierStatus, shipmentReviewNotice } from '../../../utils/shipmentControls';
 import { toast } from 'react-hot-toast';
 import API from '../../../api/api';
 import Table from '../../../components/ui/Table';
@@ -32,7 +33,7 @@ const OrderList = () => {
     const [searchQuery, setSearchQuery] = useState('');
     const [pagination, setPagination] = useState({ page: 1, pages: 1, total: 0 });
     const [courierSettings, setCourierSettings] = useState(null);
-    const [retryingOrderId, setRetryingOrderId] = useState(null);
+    const [shipmentNotice, setShipmentNotice] = useState('');
     const [statusUpdatingOrderId, setStatusUpdatingOrderId] = useState(null);
     const [pathaoModalOpen, setPathaoModalOpen] = useState(false);
     const [orderToSync, setOrderToSync] = useState(null);
@@ -41,6 +42,37 @@ const OrderList = () => {
 
     const runAbortable = useAbortableRequest();
     const fetchIdRef = useRef(0);
+    const mutation = useRef(false);
+    const [warning, setWarning] = useState('');
+    const begin = id => {
+        if (mutation.current || warning || loading) return false;
+        mutation.current = true;
+        setStatusUpdatingOrderId(id);
+        return true;
+    };
+    const confirm = (data, id, status) => {
+        if (data?.success !== true || !['completed', 'already_completed'].includes(data.outcome) ||
+            data.data?._id !== id || data.data.status !== status) throw new Error('Unconfirmed order change.');
+        fetchIdRef.current++;
+        setLoading(false);
+        setShipmentNotice('');
+    };
+    const failure = (orderId, error) => {
+        const { status, data } = error.response || {};
+        if (status === 409 && data?.code !== 'ORDER_CONFLICT') {
+            onShipmentConflict(orderId, data?.code);
+            return;
+        }
+        if (status === 400 || status === 403 || status === 422) {
+            toast.error(data?.error || 'Order change rejected.');
+            return;
+        }
+        fetchIdRef.current++;
+        setLoading(false);
+        setSelectedOrder(null);
+        setWarning(status === 409 ? 'Order changed. Refresh orders before taking another action.' :
+            'Order change unconfirmed. Refresh orders to check the current status.');
+    };
     const debouncedSearchQuery = useDebouncedValue(searchQuery, 350);
 
     const fetchOrders = useCallback(async (page = 1) => {
@@ -61,7 +93,9 @@ const OrderList = () => {
 
                 if (!isLatest() || fetchId !== fetchIdRef.current) return;
 
-                setOrders(data.data || []);
+                if (!Array.isArray(data?.data) || data.success === false) throw new Error('Invalid order list.');
+                setWarning('');
+                setOrders(data.data);
                 setPagination(data.pagination || {
                     page,
                     pages: 1,
@@ -87,63 +121,72 @@ const OrderList = () => {
             .catch(() => setCourierSettings(null));
     }, []);
 
-    const getCourierStatus = (order) => {
-        const shipment = order?.courierShipment || {};
-
-        if (shipment.trackingId || shipment.status) {
-            return {
-                provider: shipment.provider || order.shippingProvider || 'courier',
-                status: shipment.trackingId ? 'synced' : shipment.status,
-                hasShipment: Boolean(shipment.trackingId),
-                error: shipment.lastError || order.pathaoLastError || ''
-            };
+    const onShipmentConflict = (orderId, code) => {
+        let notice = shipmentReviewNotice;
+        if (code === 'SHIPMENT_UNAVAILABLE') {
+            notice = 'Courier dispatch is unavailable. No new shipment was queued. Check the current order status before arranging delivery.';
+        } else if (code === 'SHIPMENT_CONFLICT') {
+            notice = 'Another courier request already exists for this order. Check the recorded shipment before taking further action.';
+        } else if (code === 'ORDER_CANCEL_NOT_ALLOWED') {
+            notice = 'The order cannot be cancelled. Review its current status and inventory.';
         }
+        setShipmentNotice(notice);
+        // Disable actions on stale rows even if the authoritative refresh fails.
+        setOrders(previous => previous.map(row => row._id === orderId
+            ? { ...row, shipmentState: 'reconciliation_required' } : row));
+        setSelectedOrder(null);
+        fetchOrders(pagination.page);
+    };
 
-        if (order?.isPathaoSynced) {
-            return {
-                provider: 'pathao',
-                status: 'synced',
-                hasShipment: true,
-                error: ''
-            };
+    const cancelOrder = async (orderId, reason) => {
+        if (!begin(orderId)) return;
+        try {
+            const { data } = await API.patch(`/admin/orders/${orderId}/cancel`, { reason, expectedStatus: selectedOrder.status });
+            confirm(data, orderId, 'Cancelled');
+            setSelectedOrder(null);
+            setShipmentNotice('');
+            setOrders(previous => previous.map(row => row._id === orderId
+                ? { ...row, status: 'Cancelled', shipmentState: 'cancelled' } : row));
+            toast.success('Order cancelled');
+            fetchOrders(pagination.page);
+        } catch (error) {
+            failure(orderId, error);
+        } finally {
+            mutation.current = false;
+            setStatusUpdatingOrderId(null);
         }
-
-        return {
-            provider: order?.shippingProvider || 'pathao',
-            status: order?.pathaoSyncStatus || '',
-            hasShipment: Boolean(order?.isPathaoSynced),
-            error: order?.pathaoLastError || ''
-        };
     };
 
     const updateStatusInDB = async (orderId, newStatus, options = {}) => {
+        if (!begin(orderId)) return null;
         try {
-            setStatusUpdatingOrderId(orderId);
-            setOrders((previous) => previous.map((order) => (
-                order._id === orderId ? { ...order, status: newStatus } : order
-            )));
 
             const { data } = await API.patch(`/admin/orders/${orderId}/status`, {
                 status: newStatus,
                 ...options
             });
 
+            confirm(data, orderId, newStatus);
             if (data?.data) {
                 setOrders((previous) => previous.map((order) => (
                     order._id === orderId ? data.data : order
                 )));
+                // Only the scoped list includes eligible historical activity.
+                // Refresh it before unlocking details for this order.
+                await fetchOrders(pagination.page);
             }
 
-            toast.success(`Order status updated to ${newStatus}`);
+            if (data.outcome === 'already_completed') toast('Order already ' + newStatus);
+            else toast.success(`Order status updated to ${newStatus}`);
             if (data?.notification?.sent) toast.success('Customer email accepted by provider');
-            else if (options.notifyCustomer) toast.error('Order status changed, but the customer email was not accepted. Check your email settings.');
+            else if (options.notifyCustomer && data.outcome === 'completed') toast.error('Order status changed, but the customer email was not accepted. Check your email settings.');
 
             return data?.data || true;
         } catch (error) {
-            toast.error(error.response?.data?.error || 'Failed to update status');
-            fetchOrders(pagination.page);
+            failure(orderId, error);
             return null;
         } finally {
+            mutation.current = false;
             setStatusUpdatingOrderId(null);
         }
     };
@@ -158,7 +201,7 @@ const OrderList = () => {
         }
 
         if (newStatus === 'Confirmed') {
-            updateStatusInDB(order._id, newStatus, { notifyCustomer: true });
+            updateStatusInDB(order._id, newStatus, { notifyCustomer: true, expectedStatus: order.status });
             return;
         }
 
@@ -173,51 +216,22 @@ const OrderList = () => {
         if (!order || !newStatus) return;
 
         await updateStatusInDB(order._id, newStatus, {
-            notifyCustomer: shouldSendEmail,
+            notifyCustomer: shouldSendEmail, expectedStatus: order.status,
             emailSubject: emailData?.subject,
             emailMessage: emailData?.message
         });
     };
 
     const handlePathaoSuccess = (updatedOrder) => {
+        setShipmentNotice('');
         if (!updatedOrder?._id) {
             fetchOrders(pagination.page);
             return;
         }
 
         setOrders((previous) => previous.map((order) => (
-            order._id === updatedOrder._id ? updatedOrder : order
+            order._id === updatedOrder._id ? { ...order, ...updatedOrder } : order
         )));
-    };
-
-    const handleRetryCourierQueue = async (order) => {
-        const courierStatus = getCourierStatus(order);
-        setRetryingOrderId(order._id);
-
-        try {
-            const { data } = courierStatus.provider === 'redx'
-                ? await API.post(`/admin/orders/${order._id}/courier`, {
-                    provider: 'redx',
-                    retry: true
-                })
-                : await API.post(`/admin/orders/${order._id}/pathao`, {
-                    retry: true
-                });
-
-            toast.success(data.message || 'Courier retry queued');
-
-            if (data.data?._id) {
-                setOrders((previous) => previous.map((currentOrder) => (
-                    currentOrder._id === data.data._id ? data.data : currentOrder
-                )));
-            } else {
-                fetchOrders(pagination.page);
-            }
-        } catch (error) {
-            toast.error(error.response?.data?.error || 'Failed to retry courier queue');
-        } finally {
-            setRetryingOrderId(null);
-        }
     };
 
     const getStatusStyle = (status) => {
@@ -248,20 +262,15 @@ const OrderList = () => {
     const getCourierStatusStyle = (status) => {
         switch (status) {
             case 'queued': return 'border-amber-200 bg-amber-50 text-amber-700';
-            case 'syncing': return 'border-blue-200 bg-blue-50 text-blue-700';
-            case 'synced': return 'border-emerald-200 bg-emerald-50 text-emerald-700';
-            case 'failed': return 'border-rose-200 bg-rose-50 text-rose-700';
+            case 'claimed':
+            case 'submitting': return 'border-blue-200 bg-blue-50 text-blue-700';
+            case 'accepted':
+            case 'in_transit':
+            case 'delivered': return 'border-emerald-200 bg-emerald-50 text-emerald-700';
+            case 'unknown':
+            case 'reconciliation_required':
+            case 'confirmed_failed': return 'border-rose-200 bg-rose-50 text-rose-700';
             default: return 'border-slate-200 bg-slate-50 text-slate-600';
-        }
-    };
-
-    const getCourierStatusLabel = (status) => {
-        switch (status) {
-            case 'queued': return 'Queued';
-            case 'syncing': return 'Syncing';
-            case 'synced': return 'Synced';
-            case 'failed': return 'Failed';
-            default: return '';
         }
     };
 
@@ -274,7 +283,7 @@ const OrderList = () => {
 
     const renderCourierBadge = (order) => {
         const courierStatus = getCourierStatus(order);
-        const label = getCourierStatusLabel(courierStatus.status);
+        const label = courierStatus.label;
         if (!label) return null;
 
         const providerLabel = courierStatus.provider === 'redx'
@@ -285,10 +294,10 @@ const OrderList = () => {
 
         return (
             <span
-                title={courierStatus.error || `${providerLabel} ${label.toLowerCase()}`}
+                title={courierStatus.review ? shipmentReviewNotice : `${providerLabel} ${label.toLowerCase()}`}
                 className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.08em] ${getCourierStatusStyle(courierStatus.status)}`}
             >
-                {courierStatus.status === 'synced' && <CheckCircle size={11} aria-hidden="true" />}
+                {courierStatus.accepted && <CheckCircle size={11} aria-hidden="true" />}
                 {providerLabel} {label}
             </span>
         );
@@ -301,10 +310,8 @@ const OrderList = () => {
 
     const renderActions = (row, compact = false) => {
         const courierStatus = getCourierStatus(row);
-        const courierQueued = courierStatus.status === 'queued';
-        const courierSyncing = courierStatus.status === 'syncing';
-        const courierFailed = courierStatus.status === 'failed';
-        const busy = statusUpdatingOrderId === row._id;
+        const courierFailed = courierStatus.status === 'confirmed_failed';
+        const busy = !!statusUpdatingOrderId || !!warning || loading;
 
         return (
             <div className={compact
@@ -312,42 +319,21 @@ const OrderList = () => {
                 : 'flex min-w-max flex-wrap items-center justify-end gap-2'}
             >
                 {row.status === 'Confirmed' && !courierStatus.hasShipment && (
-                    courierQueued ? (
-                        <button
-                            type="button"
-                            onClick={() => handleRetryCourierQueue(row)}
-                            disabled={retryingOrderId === row._id || busy}
-                            className={`${compact ? 'col-span-2' : ''} inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-700 transition hover:bg-amber-100 focus:outline-none focus:ring-2 focus:ring-amber-400 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50`}
-                            title="Retry this queued courier job"
-                        >
-                            <Clock size={14} aria-hidden="true" />
-                            {retryingOrderId === row._id ? 'Retrying…' : 'Retry courier'}
-                        </button>
-                    ) : courierSyncing ? (
-                        <button
-                            type="button"
-                            disabled
-                            className={`${compact ? 'col-span-2' : ''} inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700 opacity-80`}
-                        >
-                            <Clock size={14} className="animate-pulse" aria-hidden="true" />
-                            Courier {getCourierStatusLabel(courierStatus.status)}
-                        </button>
-                    ) : (
                         <button
                             type="button"
                             onClick={() => openCourierModal(row)}
+                            disabled={busy}
                             className={`${compact ? 'col-span-2' : ''} inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 transition hover:bg-rose-100 focus:outline-none focus:ring-2 focus:ring-rose-400 focus:ring-offset-2`}
-                            title={courierFailed ? courierStatus.error || 'Retry courier sync' : 'Create a courier delivery'}
+                            title={courierFailed ? 'Create a replacement after confirmed failure' : 'Create a courier delivery'}
                         >
                             <Send size={14} aria-hidden="true" />
                             {courierFailed ? 'Retry courier' : 'Create parcel'}
                         </button>
-                    )
                 )}
 
                 <button
                     type="button"
-                    onClick={() => setSelectedOrder(row)}
+                    disabled={busy} onClick={() => setSelectedOrder(row)}
                     className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
                     title="View customer, items, payment, and delivery details"
                     aria-label={`View order ${row._id.slice(-6).toUpperCase()}`}
@@ -361,12 +347,12 @@ const OrderList = () => {
                     <select
                         value={row.status}
                         onChange={(event) => handleStatusChangeClick(row, event.target.value)}
-                        disabled={['Cancelled', 'Returned', 'Delivered'].includes(row.status) || busy}
+                        disabled={courierStatus.statusLocked || busy}
                         title="Changing status can notify the customer and affect dashboard revenue"
                         className="min-h-10 w-full cursor-pointer rounded-lg border border-slate-200 bg-white py-2 pl-3 pr-8 text-xs font-semibold text-slate-700 shadow-sm outline-none transition hover:border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400"
                     >
                         {STATUS_OPTIONS.map((status) => (
-                            <option key={status} value={status}>{status}</option>
+                            <option key={status} value={status} disabled={courierStatus.accepted && !['Shipped', 'Delivered'].includes(status)}>{status}</option>
                         ))}
                         {row.status === 'Cancelled' && <option value="Cancelled">Cancelled</option>}
                         {row.status === 'Returned' && <option value="Returned">Returned</option>}
@@ -489,6 +475,12 @@ const OrderList = () => {
                 )}
             </div>
 
+            {warning && <p role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm">{warning}</p>}
+            {shipmentNotice && (
+                <p role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm font-semibold text-amber-950">
+                    {shipmentNotice}
+                </p>
+            )}
             {loading && orders.length === 0 ? (
                 <AdminLoadingState
                     title="Loading orders"
@@ -578,6 +570,8 @@ const OrderList = () => {
                     {selectedOrder && (
                         <OrderDetailsModal
                             order={selectedOrder}
+                            onCancelOrder={cancelOrder}
+                            cancelling={statusUpdatingOrderId === selectedOrder._id}
                             onClose={() => setSelectedOrder(null)}
                         />
                     )}
@@ -591,6 +585,7 @@ const OrderList = () => {
                             }}
                             order={orderToSync}
                             onSyncSuccess={handlePathaoSuccess}
+                            onShipmentConflict={onShipmentConflict}
                             onConfirmBeforeSync={() => updateStatusInDB(orderToSync._id, 'Confirmed', { notifyCustomer: true })}
                             courierSettings={courierSettings}
                             onJustConfirm={async () => {

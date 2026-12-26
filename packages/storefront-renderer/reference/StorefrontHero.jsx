@@ -15,6 +15,7 @@ import {
     LinkSlot,
     normalizeHeroSlide,
     optimizeCloudinaryImage,
+    resolveCatalogLink,
     resolveHeroOverlayOpacity,
 } from "./referenceCore";
 
@@ -49,6 +50,7 @@ const HeroMedia = ({ model, cover = true, eager = true, className = "" }) => {
                 fetchPriority={eager ? "high" : undefined}
                 decoding="async"
                 onError={(event) => { event.currentTarget.style.visibility = "hidden"; }}
+                onLoad={(event) => { event.currentTarget.style.visibility = ""; }}
                 className={`${cover ? "h-full w-full object-cover" : "h-full w-full object-contain"} ${previewDevice ? "" : "[object-position:var(--hero-mobile-position)] md:[object-position:var(--hero-desktop-position)]"} ${className}`}
                 style={previewDevice
                     ? { objectPosition: forcedMobilePreview ? heroMobilePosition : heroDesktopPosition }
@@ -180,15 +182,15 @@ const FullBleedHero = ({ model, LinkComponent, centered = false }) => {
     const frameClass = previewDevice
         ? (forcedMobilePreview ? "rounded-[1.25rem] shadow-xl shadow-slate-300/50" : "rounded-[2rem] shadow-2xl shadow-slate-300/60")
         : "rounded-[1.25rem] shadow-xl shadow-slate-300/50 sm:rounded-[2rem] sm:shadow-2xl sm:shadow-slate-300/60";
-    const scrimStrength = Math.min(Math.max(Number(heroOverlayOpacity) || 0, 0.24), 0.78);
-    const scrimMidpoint = Math.max(scrimStrength * 0.58, 0.16);
+    const scrimStrength = heroOverlayOpacity;
+    const scrimMidpoint = scrimStrength * 0.58;
     const centeredScrim = `radial-gradient(ellipse at center, rgba(2, 6, 23, ${scrimStrength}) 0%, rgba(2, 6, 23, ${scrimMidpoint}) 46%, rgba(2, 6, 23, 0.06) 82%)`;
     const mobileScrim = `linear-gradient(to top, rgba(2, 6, 23, ${scrimStrength}) 0%, rgba(2, 6, 23, ${scrimMidpoint}) 58%, rgba(2, 6, 23, 0.04) 100%)`;
     const desktopScrim = `linear-gradient(90deg, rgba(2, 6, 23, ${scrimStrength}) 0%, rgba(2, 6, 23, ${scrimMidpoint}) 48%, rgba(2, 6, 23, 0.04) 84%)`;
     return (
         <section data-hero-composition={centered ? "centered" : "fullBleed"} className={`relative isolate overflow-hidden ${frameClass} ${heroHeightClass} ${activeHeroImage ? "text-white" : "border border-slate-200 bg-slate-50"}`} style={{ backgroundColor: activeHeroImage ? "var(--sf-hero-background)" : "#f8fafc" }}>
             <HeroMedia model={model} className="absolute inset-0 h-full w-full" />
-            {activeHeroImage && (
+            {activeHeroImage && heroOverlayOpacity > 0 && (
                 <>
                     <div className="pointer-events-none absolute inset-0" style={{ backgroundColor: "var(--sf-hero-overlay)", opacity: heroOverlayOpacity * 0.12 }} aria-hidden="true" />
                     {centered ? (
@@ -246,8 +248,12 @@ const PanelHero = ({ model, LinkComponent, variant }) => {
                     <HeroDots model={model} onSelect={model.onSelect} />
                 </div>
             </div>
-            <div data-hero-part="media" className={`${mediaOrder} relative min-h-[280px] overflow-hidden bg-slate-100 ${emptyMediaVisibility} ${isMinimal ? (forcedMobilePreview ? "m-4 rounded-2xl" : forcedTabletPreview ? "m-6 rounded-2xl" : "m-4 rounded-2xl sm:m-6") : ""} ${previewDevice && forcedNarrowPreview ? "order-2" : ""}`}>
+            <div data-hero-part="media" className={`${mediaOrder} relative ${activeHeroImage ? model.heroHeightClass : "min-h-[280px]"} overflow-hidden bg-slate-100 ${emptyMediaVisibility} ${isMinimal ? (forcedMobilePreview ? "m-4 rounded-2xl" : forcedTabletPreview ? "m-6 rounded-2xl" : "m-4 rounded-2xl sm:m-6") : ""} ${previewDevice && forcedNarrowPreview ? "order-2" : ""}`}>
                 <HeroMedia model={model} eager className="absolute inset-0 h-full w-full" />
+                {activeHeroImage && model.heroOverlayOpacity > 0 && (
+                    <div className="pointer-events-none absolute inset-0" aria-hidden="true"
+                        style={{ backgroundColor: "var(--sf-hero-overlay)", opacity: model.heroOverlayOpacity }} />
+                )}
                 <HeroArrows model={model} onPrevious={model.onPrevious} onNext={model.onNext} />
             </div>
         </section>
@@ -261,7 +267,13 @@ export function StorefrontHero({ theme, shopName, storewideDiscount = 0, LinkCom
     const [heroPaused, setHeroPaused] = useState(false);
     const [manuallyPaused, setManuallyPaused] = useState(false);
     const atelier = getStorefrontPresentationVariant(theme) === 'atelier-editorial';
-    const activeHeroSlide = heroSlides[activeHeroIndex % heroSlides.length] || normalizeHeroSlide({}, 0, hero);
+    const slide = heroSlides[activeHeroIndex % heroSlides.length] || normalizeHeroSlide({}, 0, hero);
+    const catalogEnabled = theme.allProducts?.isEnabled !== false;
+    const activeHeroSlide = {
+        ...slide,
+        primaryCtaLink: resolveCatalogLink(slide.primaryCtaLink, catalogEnabled),
+        secondaryCtaLink: resolveCatalogLink(slide.secondaryCtaLink, catalogEnabled)
+    };
     const activeHeroImage = activeHeroSlide.desktopImage || activeHeroSlide.mobileImage;
     const activeMobileHeroImage = activeHeroSlide.mobileImage || activeHeroImage;
     const hasMultipleHeroSlides = heroSlides.length > 1;

@@ -6,6 +6,7 @@ const DATA_REQUEST_STATUSES = ['requested', 'processing', 'completed', 'rejected
 
 const dataRequestSchema = new Schema({
     shop_id: {
+        immutable: true,
         type: Schema.Types.ObjectId,
         ref: 'Shop',
         required: true,
@@ -57,6 +58,12 @@ const dataRequestSchema = new Schema({
         type: Date,
         default: null
     },
+    requesterAccount: { type: Schema.Types.ObjectId, immutable: true, select: false },
+    reviewNote: { type: String, maxlength: 500 },
+    disposition: { type: String, enum: ['review', 'profile_prepared', 'profile_delivered', 'retention_hold', 'declined'] },
+    exportPreparedAt: Date,
+    exportDigest: { type: String, select: false },
+    deliveryReference: { type: String, select: false },
     handledBy: {
         type: Schema.Types.ObjectId,
         ref: 'User',

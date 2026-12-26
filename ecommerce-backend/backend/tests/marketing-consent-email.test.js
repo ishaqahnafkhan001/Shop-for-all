@@ -27,7 +27,7 @@ test('consent email uses the tenant shop name and escapes it in HTML', async () 
             queries.user = query;
             return { select: () => ({ lean: async () => ({
                 _id: job.payload.customerId, email: 'buyer@example.test',
-                fullName: 'Buyer', marketingEmail: { pendingAt: new Date() }
+                fullName: 'Buyer', marketingEmail: { pendingAt: new Date(), pendingIntentId: '507f1f77bcf86cd799439014' }
             }) }) };
         };
         Shop.findOne = query => {

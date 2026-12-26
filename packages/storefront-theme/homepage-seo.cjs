@@ -533,7 +533,13 @@ const evaluateHomepageSeo = (resolvedSeo = {}, context = {}) => {
     };
 };
 
+// Both the merchant preview and the server-rendered homepage require a
+// production runtime. A preview deployment remains private, even after a build.
+const homepageEnvironmentAllowsIndexing = (runtime, deployment) =>
+    runtime === 'production' && (!deployment || deployment === 'production');
+
 module.exports = {
+    homepageEnvironmentAllowsIndexing,
     normalizeAcceptedSeoProvenance,
     applySeoSuggestion,
     editSeoField,

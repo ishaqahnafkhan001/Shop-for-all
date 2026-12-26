@@ -38,7 +38,12 @@ test.before(async () => {
     await connectTestDatabase();
     assert.ok((await mongoose.connection.db.admin().command({ hello: 1 })).setName,
         'Welcome transaction tests require a MongoDB replica set.');
-    await Promise.all([Job.init(), RegistrationWelcomeDelivery.init(), EmailWebhookEvent.init()]);
+    // Wait for every transaction target before the first write. Fresh index
+    // builds may otherwise hold the collection lock past Mongo's 5 ms limit.
+    await Promise.all([
+        Shop.init(), Account.init(), ShopMembership.init(),
+        Job.init(), RegistrationWelcomeDelivery.init(), EmailWebhookEvent.init()
+    ]);
 });
 test.beforeEach(clearCollections);
 test.after(closeTestDatabase);

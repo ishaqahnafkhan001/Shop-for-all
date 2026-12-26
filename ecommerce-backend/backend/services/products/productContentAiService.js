@@ -1,10 +1,11 @@
 const { withBrandVoice } = require('../ai/aiPreferencesService');
+const { matchesCopyScript, containsUnsupportedOffer } = require('../ai/aiCopyValidation');
 const { withProviderSession, classifyProviderError } = require('../ai/openaiProviderAdapter');
 const { getAiConfig } = require('../../config/ai');
 
 const { buildImagePart, isTrustedImageUrl } = require('./productAiImageService');
 const PROMPT_ID = 'product.content';
-const PROMPT_VERSION = '6.1.0';
+const PROMPT_VERSION = '6.2.0';
 const emptyProviderSuggestions = new WeakSet();
 
 const stringSchema = (description = '') => ({
@@ -438,7 +439,14 @@ const buildFallbackSuggestion = (context = {}, { usedImage = false } = {}) => {
         facts.dimensions && `Dimensions: ${facts.dimensions}.`,
         facts.packageContents && `Package contents: ${facts.packageContents}.`
     ].filter(Boolean);
-    const description = truncate([seoName + '.', ...details].join(' '), 700);
+    // Localized templates use only supplied facts and preserve names and units.
+    const lead = {
+        bn: 'পণ্যের বিবরণ দেখুন।',
+        mixed: 'Product details. পণ্যের বিবরণ দেখুন।',
+        banglish: 'Ponner biboron dekhun.',
+        en: 'Product details.'
+    }[context.languageHint];
+    const description = truncate([lead, seoName + '.', ...details].filter(Boolean).join(' '), 700);
     const seoDescription = truncate(description, 170);
     const specifications = [
         ...[
@@ -506,7 +514,7 @@ const buildPrompt = (context = {}, imageCount = 0, { strictRetry = false } = {})
     '- In imageAnalysis, separate observed image details from uncertain or unsupported details.',
     '- Do not claim uncertain materials, dimensions, brands, medical benefits, purity, waterproofing, warranty, certifications, authenticity, or guarantees.',
     '- Do not say #1, best in Bangladesh, guaranteed, or use keyword stuffing.',
-    '- Preserve Bangla, English, or mixed tone based on the product title and existing content.',
+    '- Follow the selected language and tone in voice_preferences. Only when language is auto, match the public listing language. Preserve the product name and factual units.',
     '- SEO title target: 50-70 characters.',
     '- SEO description target: 120-160 characters.',
     '- Write a concise description. When facts are sparse, one or two specific sentences are enough.',
@@ -537,11 +545,11 @@ const buildPrompt = (context = {}, imageCount = 0, { strictRetry = false } = {})
 
 const getProviderFailureCode = error => classifyProviderError(error);
 
-const callProvider = ({ prompt, imageParts, session, sections }) => {
+const callProvider = ({ prompt, imageParts, session, sections, repair = false }) => {
     const fields = [...new Set(sections.flatMap(section => section === 'seo' ? ['seoTitle', 'seoDescription'] : section === 'sellingPoints' ? ['whyBuy'] : [section]))];
     const schema = { ...PRODUCT_CONTENT_RESPONSE_SCHEMA, required: fields,
         properties: Object.fromEntries([...fields, 'imageAnalysis', 'confidenceNotes'].map(key => [key, PRODUCT_CONTENT_RESPONSE_SCHEMA.properties[key]])) };
-    return session.generate({ prompt: `${prompt}\nReturn only the requested sections: ${fields.join(', ')}. Other content must be omitted, except optional imageAnalysis and confidenceNotes.`, imageParts, schema, temperature: .25, topP: .8, maxOutputTokens: getAiConfig().productOutputTokens, feature: PROMPT_ID });
+    return session.generate({ prompt: `${prompt}\nReturn only the requested sections: ${fields.join(', ')}. Other content must be omitted, except optional imageAnalysis and confidenceNotes.`, imageParts, schema, temperature: .25, topP: .8, maxOutputTokens: getAiConfig().productOutputTokens, feature: PROMPT_ID, repair });
 };
 
 const hasUsefulSellingPoints = (suggestion = {}, context = {}) => {
@@ -592,6 +600,29 @@ const fillSupportedFields = (suggestion, context) => {
     };
 };
 
+function validateProviderCopy(text, context) {
+    const copy = parseAndCleanProviderText(text);
+    const prose = [];
+    const requested = new Set(context.requestedSections);
+    if (requested.has('description')) prose.push(copy.description);
+    if (requested.has('seo') || requested.has('seoDescription')) prose.push(copy.seoDescription);
+    if (requested.has('sellingPoints')) prose.push(...copy.sellingPoints.map(point => point.reason));
+    if (requested.has('extraNotes')) prose.push(...copy.extraNotes);
+    // A translated note cannot make an unrelated English description Bangla.
+    const wording = requested.has('description') && copy.description
+        ? copy.description : prose.filter(Boolean).join(' ');
+    if (wording && !matchesCopyScript(wording, context.languageHint, context.title)) {
+        throw Object.assign(new Error('Check the requested product language.'), { code: 'AI_RESPONSE_LANGUAGE' });
+    }
+    const customerFields = [copy.productTitle, copy.description, copy.seoTitle, copy.seoDescription, copy.imageAlt,
+        ...copy.extraNotes, ...copy.sellingPoints.flatMap(point => [point.point, point.reason]),
+        ...copy.specifications.flatMap(spec => [spec.label, spec.value])];
+    if (customerFields.some(containsUnsupportedOffer)) {
+        throw Object.assign(new Error('Unsupported offer in product copy.'), { code: 'AI_RESPONSE_UNSUPPORTED_OFFER' });
+    }
+    return fillSupportedFields(copy, context);
+}
+
 const getImageInputs = ({ body = {}, file = null, files = [] } = {}) => {
     const uploaded = Array.isArray(files) ? files.slice(0, 3) : [];
     const urls = parseJsonField(body.imageUrls, []);
@@ -621,6 +652,9 @@ const matchesSellerModel = (sourceModel, { model, brand }) => {
 
 const generateProductContentSuggestion = async ({ body = {}, file = null, files = [], operation, signal, providerOptions = {} } = {}) => withProviderSession({ ...providerOptions, operation, signal }, async session => {
     const context = buildContext(body);
+    if (operation?.preferences?.language) context.languageHint = operation.preferences.language;
+    const generationMeta = options => ({ ...buildGenerationMeta(options),
+        tone: operation?.preferences?.tone || 'neutral', requestedSections: context.requestedSections });
     const imageInputs = [];
     for (const input of getImageInputs({ body, file, files })) {
         imageInputs.push(await buildImagePart({ ...input, shopId: operation?.reservation?.shopId, signal: session.signal }));
@@ -635,7 +669,8 @@ const generateProductContentSuggestion = async ({ body = {}, file = null, files 
     if (!context.title && !usedImage) {
         throw Object.assign(new Error('Add a readable product photo or enter a product title.'), { code: 'INSUFFICIENT_PRODUCT_CONTEXT' });
     }
-    const searchEnabled = body.webSearchEnabled === undefined || body.webSearchEnabled === true || body.webSearchEnabled === 'true';
+    // Omission and legacy description requests authorize writing only.
+    const searchEnabled = body.webSearchEnabled === true || body.webSearchEnabled === 'true';
     const researchRequested = searchEnabled && Boolean(context.title || context.sellerFacts.model) && context.requestedSections.some(section => section !== 'imageAlt');
     let researchStatus = 'skipped';
     let webFacts = [];
@@ -652,14 +687,10 @@ const generateProductContentSuggestion = async ({ body = {}, file = null, files 
                 'For a generic item, mismatched identity, or absent official documentation, return NO_MATCH. Otherwise give up to five useful exact-model facts. On each separate line output: Exact model | One short supported fact followed immediately by an inline web citation. Never invent a citation.',
                 JSON.stringify(identity)
             ].join('\n');
-            try {
-                webFacts = await session.generate({ prompt: researchPrompt, imageParts, feature: PROMPT_ID, research: true, listingContext: context, maxOutputTokens: 900 });
-                webFacts = webFacts.filter(entry => matchesSellerModel(entry.model, context.sellerFacts));
-                researchStatus = webFacts.length ? 'cited' : 'no_match';
-            } catch (error) {
-                if (session.signal.aborted || ['AI_NOT_CONFIGURED', 'AI_PROVIDER_AUTH_FAILED', 'AI_MODEL_NOT_FOUND', 'AI_PROVIDER_RATE_LIMITED'].includes(error.code)) throw error;
-                researchStatus = 'unavailable';
-            }
+            // A failed or ambiguous call cannot authorize another dispatch.
+            webFacts = await session.generate({ prompt: researchPrompt, imageParts, feature: PROMPT_ID, research: true, listingContext: context, maxOutputTokens: 900 });
+            webFacts = webFacts.filter(entry => matchesSellerModel(entry.model, context.sellerFacts));
+            researchStatus = webFacts.length ? 'cited' : 'no_match';
         }
         context.webFacts = webFacts;
         const prompt = buildPrompt(context, imageCount);
@@ -679,18 +710,19 @@ const generateProductContentSuggestion = async ({ body = {}, file = null, files 
     let cleaned;
     let parseErrorCode = '';
     try {
-        cleaned = fillSupportedFields(parseAndCleanProviderText(text), context);
+        cleaned = validateProviderCopy(text, context);
     } catch (error) {
         parseErrorCode = error.code || 'AI_RESPONSE_PARSE_FAILED';
     }
 
-    if ((!cleaned || !hasUsefulSellingPoints(cleaned, context)) && session.remainingMs() >= 3000) {
+    if (operation?.feature !== 'legacy.product_description' &&
+        (!cleaned || !hasUsefulSellingPoints(cleaned, context)) && session.remainingMs() >= 3000) {
         try {
             const retryText = await callProvider({
                 prompt: withBrandVoice(buildPrompt(context, imageCount, { strictRetry: true }), operation?.preferences),
-                imageParts, session, sections: context.requestedSections
+                imageParts, session, sections: context.requestedSections, repair: true
             });
-            const retryCleaned = fillSupportedFields(parseAndCleanProviderText(retryText), context);
+            const retryCleaned = validateProviderCopy(retryText, context);
             if (hasUsefulSellingPoints(retryCleaned, context)) {
                 return {
                     usedImage,
@@ -698,12 +730,18 @@ const generateProductContentSuggestion = async ({ body = {}, file = null, files 
                     imageSource,
                     imageDiagnostics,
                     fallback: false,
-                    meta: { ...buildGenerationMeta(), requestedSections: context.requestedSections },
+                    meta: generationMeta(),
                     data: { ...retryCleaned, webFacts, researchStatus }
                 };
             }
             cleaned = retryCleaned;
         } catch (error) {
+            if (['AI_PROVIDER_TIMEOUT', 'AI_OPERATION_CANCELLED', 'AI_PROVIDER_CONNECTION_FAILED',
+                'AI_PROVIDER_UNAVAILABLE', 'AI_PROVIDER_ERROR'].includes(error.code)) {
+                throw Object.assign(new Error('Product repair outcome is uncertain.'), {
+                    code: 'AI_PROVIDER_FAILED', causeCode: error.code
+                });
+            }
             parseErrorCode = parseErrorCode || error.code || 'AI_RESPONSE_PARSE_FAILED';
         }
     }
@@ -715,7 +753,7 @@ const generateProductContentSuggestion = async ({ body = {}, file = null, files 
             imageSource,
             imageDiagnostics,
             fallback: false,
-            meta: { ...buildGenerationMeta(), requestedSections: context.requestedSections },
+            meta: generationMeta(),
             data: { ...cleaned, webFacts, researchStatus }
         };
     }
@@ -730,7 +768,7 @@ const generateProductContentSuggestion = async ({ body = {}, file = null, files 
             imageDiagnostics,
             fallback: true,
             errorCode: parseErrorCode || 'AI_WEAK_OUTPUT',
-            meta: { ...buildGenerationMeta({ fallback: true, errorCode: parseErrorCode || 'AI_WEAK_OUTPUT' }), requestedSections: context.requestedSections },
+            meta: generationMeta({ fallback: true, errorCode: parseErrorCode || 'AI_WEAK_OUTPUT' }),
             data: { ...fallback, webFacts: [], researchStatus: 'listing_only' }
         };
     } catch (fallbackError) {

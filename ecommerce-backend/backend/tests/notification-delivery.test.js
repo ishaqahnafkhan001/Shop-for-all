@@ -1,3 +1,4 @@
+process.env.SFA_PROOF_KEYS = JSON.stringify({ active: 'test', keys: { test: require('node:crypto').randomBytes(32).toString('hex') } });
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
@@ -256,8 +257,8 @@ test('failed OTP delivery invalidates only its issued hash and preserves a retry
         await markOtpDeliveryFailed({ identifier: '+8801712345678', channel: 'sms', purpose: 'customer_order_phone', metadata, otp: '123456' });
         const key = buildOtpKey({ identifier: '+8801712345678', channel: 'sms', purpose: 'customer_order_phone', metadata });
         assert.equal(filter.key, key);
-        assert.equal(filter.otpHash, hashValue(key, '123456'));
-        assert.notEqual(update.$set.otpHash, filter.otpHash);
+        assert.deepEqual(filter.otpHash.$in, [hashValue(key, '123456')]);
+        assert.notEqual(update.$set.otpHash, filter.otpHash.$in[0]);
         assert.ok(update.$set.resendAvailableAt.getTime() - Date.now() <= 10000);
     } finally { OTP.updateOne = old; }
 });

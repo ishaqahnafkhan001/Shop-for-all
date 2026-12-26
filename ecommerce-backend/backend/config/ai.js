@@ -13,7 +13,27 @@ const modelName = value => {
     return model;
 };
 
+// Values are cumulative ceiling amounts in integer micro-USD. The operator
+// must qualify a worst-case charge for each phase, including model input,
+// image detail, web tools and output. There are deliberately no defaults.
+const spendingPolicy = (env) => {
+    if (!env.AI_SPENDING_POLICY) return null;
+    const invalid = () => { throw new Error('Invalid AI_SPENDING_POLICY.'); };
+    let policy;
+    try { policy = JSON.parse(env.AI_SPENDING_POLICY); } catch { invalid(); }
+    if (policy?.model !== modelName(env.OPENAI_MODEL) || policy?.approved !== true) invalid();
+    const keys = ['tenantMicros', 'platformMicros', 'tenantConcurrency', 'platformConcurrency',
+        'draftMicros', 'researchMicros', 'repairMicros'];
+    for (const key of keys) {
+        if (!Number.isSafeInteger(policy[key]) || policy[key] < 1) invalid();
+    }
+    if (policy.tenantMicros > policy.platformMicros || policy.tenantConcurrency > policy.platformConcurrency ||
+        policy.platformConcurrency > 256 || policy.tenantConcurrency > 16) invalid();
+    return Object.freeze(policy);
+};
+
 const readAiConfig = (env = process.env) => Object.freeze({
+    spendingPolicy: spendingPolicy(env),
     accountingVersion: integer(env, 'AI_ACCOUNTING_VERSION', 0, 0, 2),
     concurrency: integer(env, 'AI_TENANT_CONCURRENCY', 2, 1, 16),
     receiptCapacity: integer(env, 'AI_RECEIPT_CAPACITY', 128, 16, 256),
@@ -41,5 +61,14 @@ const readAiConfig = (env = process.env) => Object.freeze({
 });
 
 let config;
-const getAiConfig = () => config || (config = readAiConfig());
+const getAiConfig = () => {
+    if (!config) {
+        try { config = readAiConfig(); }
+        catch {
+            // An optional integration must not crash commerce or other queues.
+            config = Object.freeze({ ...readAiConfig({}), invalid: true });
+        }
+    }
+    return config;
+};
 module.exports = { getAiConfig, readAiConfig };

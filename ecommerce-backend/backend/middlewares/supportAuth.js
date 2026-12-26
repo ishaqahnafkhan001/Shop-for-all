@@ -44,7 +44,8 @@ const isPlatformSupportRole = (role) => PLATFORM_SUPPORT_ROLES.includes(role);
 const hasSupportPermission = (role, permission) => {
     const permissions = ROLE_PERMISSIONS[role];
     if (!permissions) return false;
-    return permissions.has('*') || permissions.has(permission);
+    return permissions.has('*') || permissions.has(permission) ||
+        (permission === 'support.tickets.readAssigned' && permissions.has('support.tickets.readAll'));
 };
 
 const requirePlatformSupportRole = (req, res, next) => {

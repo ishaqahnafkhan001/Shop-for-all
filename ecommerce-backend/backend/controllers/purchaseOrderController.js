@@ -186,7 +186,7 @@ exports.getPOs = async (req, res) => {
     const shopId = getShopId(req);
     const pos = await PurchaseOrder.find({
         shop_id: shopId
-    }).populate('supplier');
+    }).populate({ path: 'supplier', match: { shop_id: shopId } });
 
     res.json(pos);
 };

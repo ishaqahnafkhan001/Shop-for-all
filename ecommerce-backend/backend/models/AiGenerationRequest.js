@@ -51,8 +51,17 @@ const aiGenerationRequestSchema = new mongoose.Schema({
     settlement: { type: String, enum: ['consumed', 'released'] },
     providerOutcome: { type: String, enum: ['known', 'unknown', 'not_started'] },
     cooldownUntil: { type: Date },
+    // One allowance for merchant-visible success. Each possible paid dispatch
+    // separately consumes a single-use step in this immutable operation budget.
+    attemptBudget: { type: [new mongoose.Schema({
+        phase: { type: String, enum: ['research', 'draft', 'repair'], required: true },
+        maxOutputTokens: { type: Number, required: true, min: 1 },
+        maxToolCalls: { type: Number, required: true, min: 0 }
+    }, { _id: false })], immutable: true, default: undefined },
     attempts: { type: [new mongoose.Schema({
         attemptId: String, epoch: Number, feature: String, provider: String, model: String,
+        phase: String, reservedOutputTokens: Number, reservedToolCalls: Number, reservedMicros: Number,
+        reportedToolCalls: Number, failureCode: String,
         modality: String, startedAt: Date, endedAt: Date, outcome: String,
         latencyMs: Number, statusClass: String,
         inputTokens: { type: Number, default: null },

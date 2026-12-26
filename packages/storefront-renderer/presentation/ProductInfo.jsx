@@ -66,7 +66,7 @@ const ProductInfo = memo(function ProductInfo({
                 <div className="flex flex-col">
                     <span className="mb-1 text-sm font-bold text-slate-500">Price</span>
                     <p className="text-3xl font-black text-slate-950 sm:text-4xl">
-                        ৳ {displayFinalPrice}
+                        {displayFinalPrice == null ? 'Price unavailable' : <>৳ {displayFinalPrice}</>}
                     </p>
                 </div>
                 {displayDiscount > 0 && (

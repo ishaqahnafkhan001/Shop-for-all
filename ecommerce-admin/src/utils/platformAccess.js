@@ -9,6 +9,10 @@ export const PLATFORM_ROLES = Object.freeze([
 
 export const isPlatformRole = role => PLATFORM_ROLES.includes(String(role || ''));
 
+// Navigation only. A successful server-side grant check is still required
+// before any financial data or proposal controls are shown.
+export const isFinanceRole = user => ['BillingAdmin', 'SuperAdmin'].includes(user?.role);
+
 export const hasPlatformPermission = (user, permission) => {
     const permissions = Array.isArray(user?.platformPermissions)
         ? user.platformPermissions

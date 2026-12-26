@@ -1,18 +1,34 @@
+const { existingOrder } = require('../services/billing/orderAccess');
 // storefrontRoutes.js
 
 const express = require('express');
 const router = express.Router();
 const deliveryRates = require('../controllers/deliveryRatesController');
 
-const rateLimit = require('express-rate-limit');
+const { trafficLimit } = require('../middlewares/trafficLimit');
 
 // =========================
 // Middlewares
 // =========================
 const { resolveTenant } = require('../middlewares/tenant');
+const { withCheckoutRead } = require('../services/checkout/checkoutWindow');
+const { rejectCheckout } = require('../services/checkout/checkoutExecution');
+
+// Release the lookup slot before Express continues into authentication or
+// checkout. The existing middleware still verifies each request from storage.
+async function resolveCheckoutTenant(req, res, next) {
+    let verified = false;
+    try {
+        await withCheckoutRead(res, () => resolveTenant(req, res, () => { verified = true; }));
+    } catch (error) {
+        if (!res.destroyed && !res.headersSent) return rejectCheckout(req, res, error);
+        return;
+    }
+    if (verified && !res.destroyed) next();
+}
 const { protect } = require('../middlewares/auth');
 const { otpRateLimiter } = require('../middlewares/otpRateLimiter');
-const { upload } = require('../config/cloudinary');
+const { returnProofUpload } = require('../middlewares/privateUploads');
 
 // =========================
 // Controllers
@@ -61,6 +77,7 @@ const {
     createTrackedReturnRequest
 } = require('../controllers/publicController');
 const {
+    getCustomerDataRequests,
     createCustomerDataRequest
 } = require('../controllers/privacyController');
 const {
@@ -68,25 +85,21 @@ const {
     getPublicCollectionBySlug
 } = require('../controllers/collectionController');
 
-const returnProofUpload = upload.fields([
-    { name: 'proofImages', maxCount: 3 },
-    { name: 'proofVideo', maxCount: 1 }
-]);
 
-const publicOrderLookupLimiter = rateLimit({
+const publicOrderLookupLimiter = trafficLimit('publicOrderLookupLimiter', {
     windowMs: 15 * 60 * 1000,
     max: process.env.NODE_ENV === 'production' ? 30 : 300,
     standardHeaders: true,
     legacyHeaders: false,
-    message: { success: false, error: 'Too many order access attempts. Please try again later.' }
+    message: req => ({ success: false, code: 'ORDER_RATE_LIMITED', requestId: req.id, error: 'Too many order access attempts. Please try again later.' })
 });
 
-const publicOrderActionLimiter = rateLimit({
+const publicOrderActionLimiter = trafficLimit('publicOrderActionLimiter', {
     windowMs: 15 * 60 * 1000,
     max: process.env.NODE_ENV === 'production' ? 20 : 200,
     standardHeaders: true,
     legacyHeaders: false,
-    message: { success: false, error: 'Too many order actions. Please try again later.' }
+    message: req => ({ success: false, code: 'ORDER_RATE_LIMITED', requestId: req.id, error: 'Too many order actions. Please try again later.' })
 });
 
 // ======================================================
@@ -180,6 +193,7 @@ router.post(
     '/:subdomain/products/:id/reviews',
     resolveTenant,
     protect,
+    require('../middlewares/role').authorize('Customer'),
     addProductReview
 );
 
@@ -201,9 +215,27 @@ router.post(
     verifyCheckoutOtp
 );
 
+const { quoteHandler } = require('../services/checkout/agreement');
+router.post('/:subdomain/checkout/quote', resolveCheckoutTenant, quoteHandler(true));
+router.post('/:subdomain/checkout/quote/account', resolveCheckoutTenant, protect, quoteHandler(false));
+
+const discovery = require('../services/checkout/checkoutDiscovery');
+router.post('/:subdomain/checkout/recovery/send-otp', resolveTenant, otpRateLimiter, discovery.send);
+router.post('/:subdomain/checkout/recovery/verify-otp', resolveTenant, otpRateLimiter, discovery.verify);
+router.post('/:subdomain/checkout/recovery', resolveTenant,
+    (req, res, next) => req.cookies?.token || req.headers.authorization ? protect(req, res, next) : next(),
+    discovery.recent);
+
+router.post(
+    '/:subdomain/checkout/status',
+    resolveTenant,
+    (req, res, next) => req.cookies?.token || req.headers.authorization ? protect(req, res, next) : next(),
+    require('../services/checkout/checkoutExecution').checkoutStatus
+);
+
 router.post(
     '/:subdomain/orders',
-    resolveTenant,
+    resolveCheckoutTenant,
     protect,
     createOrder
 );
@@ -211,6 +243,7 @@ router.post(
 router.get(
     '/:subdomain/my-orders',
     resolveTenant,
+    existingOrder('tracking'),
     protect,
     getMyOrders
 );
@@ -218,6 +251,7 @@ router.get(
 router.get(
     '/:subdomain/my-orders/:orderId',
     resolveTenant,
+    existingOrder('tracking'),
     protect,
     getOrderById
 );
@@ -229,6 +263,7 @@ router.get(
 router.get(
     '/:subdomain/track-order/:orderId',
     resolveTenant,
+    existingOrder('tracking'),
     publicOrderLookupLimiter,
     trackPublicOrder
 );
@@ -236,6 +271,7 @@ router.get(
 router.post(
     '/:subdomain/orders/:orderId/access/send-otp',
     resolveTenant,
+    existingOrder('tracking'),
     publicOrderLookupLimiter,
     sendTrackedOrderAccessOtp
 );
@@ -243,6 +279,7 @@ router.post(
 router.post(
     '/:subdomain/orders/:orderId/access/verify-otp',
     resolveTenant,
+    existingOrder('tracking'),
     publicOrderLookupLimiter,
     verifyTrackedOrderAccessOtp
 );
@@ -250,6 +287,7 @@ router.post(
 router.post(
     '/:subdomain/orders/:orderId/cancel',
     resolveTenant,
+    existingOrder('cancellation'),
     publicOrderActionLimiter,
     cancelTrackedOrder
 );
@@ -257,15 +295,25 @@ router.post(
 router.post(
     '/:subdomain/orders/:orderId/returns',
     resolveTenant,
+    existingOrder('return'),
     publicOrderActionLimiter,
     returnProofUpload,
     createTrackedReturnRequest
+);
+
+router.get(
+    '/:subdomain/privacy/data-requests',
+    resolveTenant,
+    protect,
+    require('../middlewares/role').authorize('Customer'),
+    getCustomerDataRequests
 );
 
 router.post(
     '/:subdomain/privacy/data-requests',
     resolveTenant,
     protect,
+    require('../middlewares/role').authorize('Customer'),
     createCustomerDataRequest
 );
 

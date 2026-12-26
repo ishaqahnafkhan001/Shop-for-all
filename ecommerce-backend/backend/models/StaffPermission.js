@@ -61,4 +61,6 @@ const staffPermissionSchema = new Schema({
     }
 }, { timestamps: true });
 
+require('../services/identity/revisions')(staffPermissionSchema, ["permissions","account_id","legacyUser_id","membership_id","shop_id"]);
+
 module.exports = mongoose.model('StaffPermission', staffPermissionSchema);

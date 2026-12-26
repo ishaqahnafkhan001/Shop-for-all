@@ -1,6 +1,6 @@
 const crypto = require('crypto');
 
-const { PURPOSES, consumeVerifiedOtpProof, createOtp, verifyOtp, markOtpDeliveryFailed } = require('../otpService');
+const { PURPOSES, buildOtpKey, consumeVerifiedOtpProof, createOtp, verifyOtp, markOtpDeliveryFailed } = require('../otpService');
 const { sendSms, SmsProviderError } = require('../sms/smsProviderService');
 const { maskPhone, normalizeBDPhone } = require('../../utils/phoneUtils');
 
@@ -130,7 +130,13 @@ const verifyCheckoutPhoneOtp = async ({ shopId, phone, checkoutSessionId, items,
     };
 };
 
-const consumeCheckoutPhoneProof = async ({ shopId, phone, checkoutSessionId, items, verificationToken, session }) => {
+// Cart contents are bound by the metadata check during consumption, not by the lookup key.
+const checkoutPhoneProofKey = ({ shopId, phone, checkoutSessionId }) => buildOtpKey({
+    identifier: normalizeBDPhone(phone), channel: 'sms', purpose: PURPOSES.customerOrderPhone,
+    metadata: getCheckoutMetadata({ shopId, checkoutSessionId })
+});
+
+const consumeCheckoutPhoneProof = async ({ shopId, phone, checkoutSessionId, items, verificationToken, session, route, readOnly = false }) => {
     const normalizedPhone = normalizeBDPhone(phone);
     const cartHash = buildCheckoutItemsHash(items);
 
@@ -144,7 +150,7 @@ const consumeCheckoutPhoneProof = async ({ shopId, phone, checkoutSessionId, ite
         purpose: PURPOSES.customerOrderPhone,
         verificationToken,
         metadata: getCheckoutMetadata({ shopId, checkoutSessionId, cartHash }),
-        session
+        session, route, readOnly
     });
 
     if (!result.success) {
@@ -153,6 +159,7 @@ const consumeCheckoutPhoneProof = async ({ shopId, phone, checkoutSessionId, ite
 
     return {
         phone: normalizedPhone,
+        proofUntil: result.proofUntil,
         cartHash
     };
 };
@@ -160,6 +167,7 @@ const consumeCheckoutPhoneProof = async ({ shopId, phone, checkoutSessionId, ite
 module.exports = {
     CheckoutOtpError,
     buildCheckoutItemsHash,
+    checkoutPhoneProofKey,
     consumeCheckoutPhoneProof,
     sendCheckoutPhoneOtp,
     verifyCheckoutPhoneOtp

@@ -791,8 +791,8 @@ export function CheckoutMobileStickyBar({ loading, phoneVerified, policyAccepted
     );
 }
 
-// Keep the original modal callable without React hooks; only Atelier needs focus management.
-function AtelierCheckoutDialog({ open, onClose, busy, render }) {
+// Share the focus boundary across every presentation.
+function CheckoutDialog({ open, onClose, busy, render }) {
     const dialogRef = useAtelierDialog({ enabled: true, open, onClose, busy });
     return render(dialogRef);
 }
@@ -831,7 +831,7 @@ export function CheckoutOtpModal({
     };
 
     const renderModal = (dialogRef) => (
-        <div ref={dialogRef} aria-busy={atelier && isBusy ? true : undefined} data-atelier-dialog={atelier ? "checkout-otp" : undefined} className="fixed inset-0 z-[120] flex items-end bg-slate-950/55 p-0 backdrop-blur-sm sm:items-center sm:justify-center sm:p-4" role="dialog" aria-modal="true" aria-labelledby="checkout-otp-title">
+        <div ref={dialogRef} aria-busy={isBusy || undefined} data-atelier-dialog={atelier ? "checkout-otp" : undefined} className="fixed inset-0 z-[120] flex items-end bg-slate-950/55 p-0 backdrop-blur-sm sm:items-center sm:justify-center sm:p-4" role="dialog" aria-modal="true" aria-labelledby="checkout-otp-title">
             <form onSubmit={handleSubmit} className="w-full overflow-hidden rounded-t-[2rem] border border-slate-200 bg-[var(--sf-checkout-card-background)] shadow-2xl shadow-slate-950/20 sm:max-w-md sm:rounded-[2rem]">
                 <div className="flex items-start justify-between gap-4 border-b border-slate-200 p-5 sm:p-6">
                     <div className="flex items-start gap-3">
@@ -877,8 +877,8 @@ export function CheckoutOtpModal({
                             <input
                                 id="checkout-modal-otp"
                                 autoFocus={atelier || undefined}
-                                aria-invalid={atelier && error ? true : undefined}
-                                aria-describedby={atelier && error ? "checkout-otp-error" : undefined}
+                                aria-invalid={error ? true : undefined}
+                                aria-describedby={error ? "checkout-otp-error" : undefined}
                                 value={otp}
                                 onChange={(event) => setOtp(event.target.value.replace(/\D/g, "").slice(0, 6))}
                                 placeholder="000000"
@@ -908,7 +908,7 @@ export function CheckoutOtpModal({
                     )}
 
                     {error && (
-                        <p id={atelier ? "checkout-otp-error" : undefined} role={atelier ? "alert" : undefined} className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-bold text-[var(--sf-checkout-error)]">
+                        <p id="checkout-otp-error" role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-bold text-[var(--sf-checkout-error)]">
                             {error}
                         </p>
                     )}
@@ -939,7 +939,7 @@ export function CheckoutOtpModal({
                                 className="sf-btn sf-btn-primary justify-center py-3 disabled:opacity-50"
                             >
                                 {verifying || state === "placing_order" ? <Loader2 size={17} className="animate-spin" /> : <ShieldCheck size={17} />}
-                                {state === "placing_order" ? "Placing order" : "Verify & place order"}
+                                {state === "placing_order" ? "Placing order" : "Verify & review total"}
                             </button>
                         )}
                     </div>
@@ -947,7 +947,5 @@ export function CheckoutOtpModal({
             </form>
         </div>
     );
-    return atelier
-        ? <AtelierCheckoutDialog open={open} onClose={onCancel} busy={isBusy} render={renderModal}/>
-        : renderModal();
+    return <CheckoutDialog open={open} onClose={onCancel} busy={isBusy} render={renderModal}/>;
 }

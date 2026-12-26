@@ -7,6 +7,7 @@ import { getBuilderHeroSlides } from '../storeBuilderThemeUtils.js';
 
 export function HeroEditor({ theme, uploadingThemeImage, setThemeGroup, addHeroSlide, updateHeroSlide, moveHeroSlide, removeHeroSlide, handleThemeImageUpload, capabilities = getThemeCapabilities(theme) }) {
     const heroSlides = getBuilderHeroSlides(theme.hero);
+    const hasImage = heroSlides.some(item => item.desktopImage || item.mobileImage);
     const [selectedSlideId, setSelectedSlideId] = useState(heroSlides[0]?.id || 'slide-0');
     const matchedIndex = heroSlides.findIndex((item, index) => String(item.id || `slide-${index}`) === String(selectedSlideId));
     const selectedIndex = matchedIndex >= 0 ? matchedIndex : 0;
@@ -35,17 +36,19 @@ export function HeroEditor({ theme, uploadingThemeImage, setThemeGroup, addHeroS
                 >
                     {heroVariantOptions.filter(option => capabilities.hero.allowed.includes(option.value)).map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
                 </BuilderSelect>
-                <BuilderSelect label="Hero height" value={theme.hero?.height || 'Medium'} onChange={event => setThemeGroup('hero', 'height', event.target.value)}>
+                <BuilderSelect label="Hero height" value={theme.hero?.height || 'Medium'} onChange={event => setThemeGroup('hero', 'height', event.target.value)}
+                    disabled={!hasImage} help={hasImage ? 'Sets the minimum height for slides with an image.' : 'Add a slide image to adjust the height and overlay.'}>
                     <option>Compact</option><option>Medium</option><option>Tall</option>
                 </BuilderSelect>
                 <BuilderInput
                     label="Image overlay"
+                    disabled={!hasImage}
                     type="number"
                     min="0"
                     max="80"
                     value={theme.hero?.overlayOpacity ?? 25}
                     onChange={event => setThemeGroup('hero', 'overlayOpacity', Math.min(80, Math.max(0, Number(event.target.value) || 0)))}
-                    help="Darkens banner images without fading the headline or buttons. Use 0 for no overlay."
+                    help="Shades images without fading text or buttons. Full Bleed and Centered use a gradient for readability. Use 0 for no overlay."
                 />
 
                 <div className="space-y-2" role="tablist" aria-label="Hero slides">
@@ -130,7 +133,7 @@ export function HeroEditor({ theme, uploadingThemeImage, setThemeGroup, addHeroS
                         </div>
                     </section>
 
-                    <details className="rounded-lg border border-slate-200 bg-white">
+                    {(slide.desktopImage || slide.mobileImage) && <details className="rounded-lg border border-slate-200 bg-white">
                         <summary className="cursor-pointer px-3 py-3 text-sm font-black text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500">Advanced image positioning</summary>
                         <div className="grid gap-3 border-t border-slate-200 p-3 sm:grid-cols-2">
                             {[['desktopFocalPoint', 'Desktop'], ['mobileFocalPoint', 'Mobile']].map(([pointKey, label]) => (
@@ -143,7 +146,7 @@ export function HeroEditor({ theme, uploadingThemeImage, setThemeGroup, addHeroS
                                 </div>
                             ))}
                         </div>
-                    </details>
+                    </details>}
                 </BuilderCard>
             )}
         </div>

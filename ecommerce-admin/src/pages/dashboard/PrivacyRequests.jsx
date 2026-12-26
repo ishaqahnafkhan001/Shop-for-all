@@ -1,140 +1,142 @@
-import { useCallback, useEffect, useState } from 'react';
-import { toast } from 'react-hot-toast';
-import { FileText, RefreshCw } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import toast from 'react-hot-toast';
 import API from '../../api/api';
+import { useAuth } from '../../context/AuthContext';
+import Modal from '../../components/ui/Modal';
+import { useAbortableRequest, isAbortError } from '../../hooks/useAbortableRequest';
 
-const statusOptions = ['requested', 'processing', 'completed', 'rejected'];
+const inbox = '/admin/privacy/data-requests';
+const actions = { processing: 'Review', prepare: 'Prepare profile', completed: 'Record delivery', rejected: 'Decline' };
+const button = 'rounded-lg border bg-white px-3 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-50 disabled:opacity-50';
+const initial = { type: 'all', status: 'all', page: 1 };
 
-const PrivacyRequests = () => {
-    const [items, setItems] = useState([]);
-    const [loading, setLoading] = useState(true);
-    const [filter, setFilter] = useState({ status: 'all', type: 'all' });
+function downloadProfile(data) {
+    const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = 'profile-' + data.requestId + '.json';
+    anchor.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
+export default function PrivacyRequests() {
+    const { user } = useAuth();
+    const owner = user?.role === 'VendorAdmin';
+    const [query, setQuery] = useState(initial);
+    const [result, setResult] = useState(null);
+    const [pending, setPending] = useState(null);
+    const [busy, setBusy] = useState(false);
+    const lock = useRef(false);
+    const run = useAbortableRequest();
     const load = useCallback(async () => {
-        setLoading(true);
+        setResult(null);
         try {
-            const { data } = await API.get('/admin/privacy/data-requests', {
-                params: {
-                    status: filter.status,
-                    type: filter.type
+            await run(async ({ signal, isLatest }) => {
+                const { data } = await API.get(inbox, { params: { ...query, limit: 20 }, signal });
+                if (!isLatest()) return;
+                if (!data?.success || !Array.isArray(data.data) || data.pagination?.page !== query.page) {
+                    throw new Error('Unexpected page.');
                 }
+                setResult(data);
             });
-            setItems(data.data || []);
-        } catch {
-            toast.error('Failed to load privacy requests');
-        } finally {
-            setLoading(false);
+        } catch (error) {
+            if (!isAbortError(error)) setResult({ error: true });
         }
-    }, [filter.status, filter.type]);
-
+    }, [query, run]);
     useEffect(() => {
         const timer = window.setTimeout(load, 0);
         return () => window.clearTimeout(timer);
     }, [load]);
 
-    const updateStatus = async (id, status) => {
+    const review = async event => {
+        event.preventDefault();
+        if (lock.current) return;
+        lock.current = true;
+        setBusy(true);
+        const { row, action } = pending;
+        const url = inbox + '/' + row._id;
+        const fields = { ...Object.fromEntries(new FormData(event.currentTarget)), expectedVersion: row.__v };
         try {
-            await API.patch(`/admin/privacy/data-requests/${id}`, { status });
-            toast.success('Privacy request updated');
+            const prepare = action === 'prepare';
+            const { data } = prepare ? await API.post(url + '/export', fields) :
+                await API.patch(url, { ...fields, status: action });
+            const value = data?.data;
+            if (data?.success !== true || value?.version !== row.__v + 1 ||
+                (prepare ? value.requestId !== row._id || value.scope !== 'shop_profile' || !value.profile :
+                    value._id !== row._id || value.status !== action)) throw new Error('Unexpected response.');
+            if (prepare) downloadProfile(value);
+            toast.success(prepare ? 'Profile prepared. Verify delivery separately.' : 'Review recorded');
+        } catch (error) {
+            toast.error(error.response?.data?.error || 'Review unconfirmed. Check the refreshed request.');
+        } finally {
+            setPending(null);
             await load();
-        } catch (err) {
-            toast.error(err.response?.data?.error || 'Failed to update request');
+            setBusy(false);
+            lock.current = false;
         }
     };
-
+    const page = result?.pagination;
     return (
-        <div className="mx-auto max-w-7xl space-y-6 p-4 sm:p-6 lg:p-8">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-                <div>
-                    <p className="text-xs font-black uppercase tracking-[0.18em] text-indigo-500">Privacy</p>
-                    <h1 className="mt-1 text-2xl font-black text-slate-950">Data Requests</h1>
-                    <p className="mt-1 text-sm text-slate-500">Track customer export and deletion requests for this shop.</p>
-                </div>
-                <button
-                    type="button"
-                    onClick={load}
-                    className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 shadow-sm transition hover:bg-slate-50"
-                >
-                    <RefreshCw className="h-4 w-4" />
-                    Refresh
-                </button>
+        <div className="mx-auto max-w-6xl space-y-5 p-6">
+            <header>
+                <p className="text-xs font-bold uppercase tracking-widest text-indigo-600">Privacy</p>
+                <h1 className="my-1 text-2xl font-bold">Data Requests</h1>
+                <p className="text-sm text-slate-600">Review requests for this shop. Deletion requests stay on hold during retention review.
+                    No customer accounts or financial records are erased here.</p>
+            </header>
+            <div className="flex flex-wrap gap-2">
+                {Object.entries({ status: ['all', 'requested', 'processing', 'completed', 'rejected'],
+                    type: ['all', 'export', 'delete'] }).map(([key, options]) => (
+                    <select aria-label={'Filter by ' + key} key={key} className={button} value={query[key]} disabled={busy}
+                        onChange={event => setQuery({ ...query, [key]: event.target.value, page: 1 })}>
+                        {options.map(value => <option key={value} value={value}>{value === 'all' ? 'Any ' + key : value}</option>)}
+                    </select>
+                ))}
+                <button className={button} disabled={busy} onClick={load}>Refresh requests</button>
             </div>
-
-            <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-                <div className="grid gap-3 sm:grid-cols-2">
-                    <select
-                        value={filter.status}
-                        onChange={event => setFilter(prev => ({ ...prev, status: event.target.value }))}
-                        className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100"
-                    >
-                        <option value="all">All statuses</option>
-                        {statusOptions.map(status => <option key={status} value={status}>{status}</option>)}
-                    </select>
-                    <select
-                        value={filter.type}
-                        onChange={event => setFilter(prev => ({ ...prev, type: event.target.value }))}
-                        className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100"
-                    >
-                        <option value="all">All types</option>
-                        <option value="export">Export</option>
-                        <option value="delete">Delete</option>
-                    </select>
-                </div>
-            </section>
-
-            <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-                <div className="border-b border-slate-100 px-5 py-4">
-                    <div className="flex items-center gap-2 font-black text-slate-950">
-                        <FileText className="h-5 w-5 text-indigo-600" />
-                        Requests
-                    </div>
-                </div>
-                <div className="overflow-auto">
-                    <table className="min-w-full text-left text-sm">
-                        <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
-                            <tr>
-                                <th className="px-4 py-3">Customer</th>
-                                <th className="px-4 py-3">Type</th>
-                                <th className="px-4 py-3">Status</th>
-                                <th className="px-4 py-3">Requested</th>
-                                <th className="px-4 py-3 text-right">Update</th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100">
-                            {loading ? (
-                                <tr><td colSpan={5} className="px-4 py-10 text-center text-slate-500">Loading requests...</td></tr>
-                            ) : items.length === 0 ? (
-                                <tr><td colSpan={5} className="px-4 py-10 text-center text-slate-500">No privacy requests found.</td></tr>
-                            ) : items.map(item => (
-                                <tr key={item._id} className="hover:bg-slate-50">
-                                    <td className="px-4 py-3">
-                                        <p className="font-bold text-slate-950">{item.customer_id?.fullName || item.email || '-'}</p>
-                                        <p className="text-xs text-slate-500">{item.customer_id?.email || item.email || item.phone || '-'}</p>
-                                    </td>
-                                    <td className="px-4 py-3 font-semibold capitalize text-slate-700">{item.type}</td>
-                                    <td className="px-4 py-3">
-                                        <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold capitalize text-slate-700 ring-1 ring-slate-200">
-                                            {item.status}
-                                        </span>
-                                    </td>
-                                    <td className="px-4 py-3 text-slate-500">{item.requestedAt ? new Date(item.requestedAt).toLocaleString() : '-'}</td>
-                                    <td className="px-4 py-3 text-right">
-                                        <select
-                                            value={item.status}
-                                            onChange={event => updateStatus(item._id, event.target.value)}
-                                            className="rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100"
-                                        >
-                                            {statusOptions.map(status => <option key={status} value={status}>{status}</option>)}
-                                        </select>
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
-            </section>
+            {!result && <p role="status">Loading requests…</p>}
+            {result?.error && <p role="alert">Could not load requests. Check your access and refresh.</p>}
+            {page && <nav aria-label="Privacy inbox" className="flex flex-wrap items-center gap-3 text-sm">
+                <span>Page {page.page} of {page.pages} · {page.total} requests · {page.remaining} remaining</span>
+                <button className={button} disabled={busy || page.page <= 1}
+                    onClick={() => setQuery({ ...query, page: page.page - 1 })}>Previous</button>
+                <button className={button} disabled={busy || !page.remaining}
+                    onClick={() => setQuery({ ...query, page: page.page + 1 })}>Next</button>
+            </nav>}
+            {page && !result.data.length && <p>No requests on this page.</p>}
+            <div className="divide-y rounded-xl border bg-white">
+                {result?.data?.map(row => (
+                    <article key={row._id} className="flex flex-wrap items-center justify-between gap-4 p-4 text-sm">
+                        <div>
+                            <h2 className="font-bold capitalize">{row.type} · {row.status}</h2>
+                            <p>{row.customer_id?.fullName || 'Verify requester'} {row.customer_id?.email}</p>
+                            <p className="text-slate-600">{new Date(row.requestedAt).toLocaleString()} · {row.handledBy?.fullName || 'Unassigned'}
+                                {row.disposition && ' · ' + row.disposition.replaceAll('_', ' ')}</p>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                            {(row.status === 'requested' ? ['processing'] : row.status === 'processing' && owner ? [
+                                ...(row.type === 'export' ? ['prepare'] : []),
+                                ...(row.disposition === 'profile_prepared' ? ['completed'] : []), 'rejected'
+                            ] : []).map(action => <button className={button} key={action} disabled={busy}
+                                onClick={() => setPending({ row, action })}>{actions[action]}</button>)}
+                        </div>
+                    </article>
+                ))}
+            </div>
+            <Modal isOpen={!!pending} onClose={() => !busy && setPending(null)} title={actions[pending?.action]}>
+                {pending && <form className="space-y-4 text-sm" onSubmit={review}>
+                    <p>{pending.row.type} request · {pending.row.customer_id?.email || 'Verify requester'}</p>
+                    {pending.action !== 'processing' && <p>The shop owner must have signed in within 15 minutes. Verify identity before sharing any information.</p>}
+                    {pending.action === 'prepare' && <p>This downloads the shop profile only. Keep it private. Review other records and delivery obligations separately.</p>}
+                    <label className="block">Review reason
+                        <textarea required name="reason" minLength={3} maxLength={500} className="mt-1 block w-full rounded border p-2" />
+                    </label>
+                    {pending.action === 'completed' && <label className="block">Verified delivery record ID
+                        <input required name="deliveryReference" pattern="(?:[A-Za-z0-9_]|-){6,100}" className="mt-1 block w-full rounded border p-2" />
+                    </label>}
+                    <button className={button} disabled={busy}>{actions[pending.action]}</button>
+                </form>}
+            </Modal>
         </div>
     );
-};
-
-export default PrivacyRequests;
+}

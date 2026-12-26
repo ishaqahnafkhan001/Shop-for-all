@@ -31,6 +31,7 @@ const userSchema = new mongoose.Schema({
         enum: ['Active', 'Suspended'],
         default: 'Active'
     },
+    statusRevision: { type: Number, min: 0, default: 0, validate: Number.isSafeInteger },
     sessionVersion: {
         type: Number,
         min: 0,
@@ -107,11 +108,21 @@ const userSchema = new mongoose.Schema({
         default: false
     },
     emailVerifiedAt: Date,
+    // Guest order owners are isolated per purchase and never login accounts.
+    checkoutGuest: { type: Boolean, immutable: true },
+    // Shop-local annotations are separate from a buyer's verified identity.
+    customerLabel: { type: String, trim: true, maxlength: 80, select: false },
+    customerLabelRevision: { type: Number, min: 0, select: false },
+    guestMarketingEmail: {
+        type: String, lowercase: true, trim: true, select: false,
+        transform: () => undefined
+    },
     marketingEmail: {
         consentedAt: { type: Date, default: null },
         consentSource: { type: String, trim: true, maxlength: 80, default: '' },
         pendingAt: { type: Date, default: null },
         pendingOrderId: { type: mongoose.Schema.Types.ObjectId, ref: 'Order', default: null },
+        pendingIntentId: { type: mongoose.Schema.Types.ObjectId },
         unsubscribedAt: { type: Date, default: null },
         suppressedAt: { type: Date, default: null },
         suppressionReason: { type: String, trim: true, maxlength: 80, default: '' }
@@ -142,5 +153,7 @@ userSchema.index(
         partialFilterExpression: { shop_id: { $exists: true } }
     }
 );
+
+require('../services/identity/revisions')(userSchema, ["password","status","role","permissions","account_id","shop_id","membership_id","email"], 'sessionVersion');
 
 module.exports = mongoose.model('User', userSchema);

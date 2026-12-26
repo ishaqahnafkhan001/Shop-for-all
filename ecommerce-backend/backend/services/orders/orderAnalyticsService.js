@@ -3,6 +3,7 @@ const Order = require('../../models/Order');
 const Product = require('../../models/Product');
 const User = require('../../models/User');
 const InventoryLog = require('../../models/InventoryLog');
+const { manualAdjustmentFilter, restockLabel } = require('../inventoryQuantity');
 const cache = require('../cacheService');
 const { getSalesReport, getComparedSalesReport } = require('./salesReportService');
 const { ACTIVE_ORDER_STATUSES, reportInterval } = require('./reportingMetrics');
@@ -32,7 +33,7 @@ const buildLowStockRows = (products = []) => {
     for (const product of products) {
         for (const variant of product.variants || []) {
             const stock = Number(variant.stock || 0);
-            const threshold = getVariantThreshold(product, variant);
+            const threshold = product.threshold ?? getVariantThreshold(product, variant);
             if (stock <= threshold) {
                 rows.push({
                     productId: product._id,
@@ -60,7 +61,7 @@ const buildRecentMovementRows = (logs = []) => logs.map((log) => {
     const variant = (product.variants || []).find(item => String(item._id) === String(log.variantId)) || {};
     const productTitle = product.title || 'Unknown product';
     const variantLabel = formatVariantLabel(variant);
-    const orderShortId = log.referenceId ? `#${String(log.referenceId).slice(-6).toUpperCase()}` : '';
+    const orderShortId = log.referenceId && log.type !== 'RESTOCK' ? `#${String(log.referenceId).slice(-6).toUpperCase()}` : '';
     const stockDirection = Number(log.change || 0) > 0 ? 'increased' : 'decreased';
     const absChange = Math.abs(Number(log.change || 0));
 
@@ -68,7 +69,7 @@ const buildRecentMovementRows = (logs = []) => logs.map((log) => {
         ORDER: 'Order stock movement',
         CANCEL: 'Order cancellation stock restore',
         RETURN: 'Return stock restore',
-        RESTOCK: 'Product stock added',
+        RESTOCK: restockLabel(log),
         MANUAL: 'Product stock updated'
     };
 
@@ -91,7 +92,7 @@ const buildRecentMovementRows = (logs = []) => logs.map((log) => {
 
 const getDashboardStatsData = async (tenantId) => {
     const [report, activeOrders, totalProducts, totalCustomers] = await Promise.all([
-        getSalesReport({ tenantId }),
+        getSalesReport({ tenantId, ...reportInterval() }),
         Order.countDocuments({ shop_id: tenantId, isDeleted: false, status: { $in: ACTIVE_ORDER_STATUSES } }),
         Product.countDocuments({ shop_id: tenantId, isDeleted: false }),
         User.countDocuments({ shop_id: tenantId, role: 'Customer' })
@@ -100,18 +101,42 @@ const getDashboardStatsData = async (tenantId) => {
         netProfit: report.summary.profit, activeOrders, totalProducts, totalCustomers };
 };
 
-const getLowStockRows = async tenantId => {
+const getLowStockRows = async (tenantId, threshold) => {
     const products = await Product.aggregate([
-        { $match: { shop_id: new mongoose.Types.ObjectId(String(tenantId)), isDeleted: false } },
+        { $match: { shop_id: new mongoose.Types.ObjectId(String(tenantId)), isDeleted: false, status: { $ne: 'Archived' } } },
         { $unwind: '$variants' },
         { $match: { 'variants.isActive': { $ne: false }, 'variants.status': { $ne: 'archived' } } },
-        { $set: { threshold: { $ifNull: ['$variants.inventory.lowStockThreshold', { $ifNull: ['$lowStockThreshold', 5] }] } } },
+        { $set: { threshold: threshold ?? { $ifNull: ['$variants.inventory.lowStockThreshold', { $ifNull: ['$lowStockThreshold', 5] }] } } },
         { $match: { $expr: { $lte: ['$variants.stock', '$threshold'] } } },
         { $sort: { 'variants.stock': 1, _id: 1, 'variants._id': 1 } },
         { $limit: 15 },
-        { $project: { title: 1, lowStockThreshold: 1, variants: ['$variants'] } }
+        { $project: { title: 1, lowStockThreshold: 1, threshold: 1, variants: ['$variants'] } }
     ]);
     return buildLowStockRows(products);
+};
+
+function rankedProducts(report) {
+    return report.products.filter(row => row.quantity > 0)
+        .sort((a, b) => b.quantity - a.quantity || b.revenue - a.revenue || a._id.localeCompare(b._id))
+        .slice(0, 10);
+}
+function topProductsFor(report) {
+    return rankedProducts(report).map(row => ({
+        productId: row._id, title: row.title, totalSold: row.quantity, revenue: row.revenue,
+        price: (row.paisa.gross - row.paisa.discount) % row.quantity ? null :
+            (row.paisa.gross - row.paisa.discount) / row.quantity / 100
+    }));
+}
+
+const businessPeriod = (query = {}) => {
+    const { month, year } = query;
+    if (month === undefined && year === undefined) return reportInterval(query);
+    if (!/^(0?[1-9]|1[0-2])$/.test(month) || !/^[1-9]\d{3}$/.test(year) || query.from || query.to || query.range)
+        throw Object.assign(new Error('Choose one valid month and year.'), { statusCode: 400 });
+    return reportInterval({
+        from: `${year}-${String(month).padStart(2, '0')}-01`,
+        to: new Date(Date.UTC(Number(year), Number(month), 1) - 6 * 3600000).toISOString()
+    });
 };
 
 const getDashboardOverviewResponse = async (
@@ -135,7 +160,7 @@ const getDashboardOverviewResponse = async (
     if (cached) return cached;
 
     const report = await getComparedSalesReport({ tenantId, ...interval });
-    const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    const movementPeriod = { $gte: interval.from, $lt: interval.to };
     const orderMatch = { shop_id: shopId, isDeleted: false };
 
     const [
@@ -159,7 +184,7 @@ const getDashboardOverviewResponse = async (
             : Promise.resolve(0),
         Promise.resolve(revenueTrendsEnabled ? report.salesByMonth.slice(-12) : []),
         InventoryLog.aggregate([
-            { $match: { shop_id: shopId, createdAt: { $gte: thirtyDaysAgo } } },
+            { $match: { shop_id: shopId, createdAt: movementPeriod } },
             {
                 $group: {
                     _id: { date: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt', timezone: 'Asia/Dhaka' } } },
@@ -170,13 +195,14 @@ const getDashboardOverviewResponse = async (
             { $project: { _id: 0, date: '$_id.date', stockIn: 1, stockOut: 1 } },
             { $sort: { date: 1 } }
         ]),
-        InventoryLog.find({ shop_id: shopId, createdAt: { $gte: thirtyDaysAgo } })
-            .populate('productId', 'title variants lowStockThreshold')
+        InventoryLog.find({ shop_id: shopId, createdAt: movementPeriod })
+            .select('productId variantId referenceId change type beforeStock afterStock createdAt user reason idempotencyKey')
+            .populate({ path: 'productId', match: { shop_id: shopId }, select: 'title variants lowStockThreshold' })
             .sort({ createdAt: -1 })
             .limit(12)
             .lean(),
         InventoryLog.aggregate([
-            { $match: { shop_id: shopId, type: 'MANUAL', createdAt: { $gte: thirtyDaysAgo } } },
+            { $match: { shop_id: shopId, ...manualAdjustmentFilter(), createdAt: movementPeriod } },
             { $group: { _id: '$productId', totalAdjustment: { $sum: '$change' } } },
             { $sort: { totalAdjustment: -1 } },
             { $limit: 10 },
@@ -185,16 +211,14 @@ const getDashboardOverviewResponse = async (
                     from: 'products',
                     localField: '_id',
                     foreignField: '_id',
+                    pipeline: [{ $match: { shop_id: shopId } }],
                     as: 'product'
                 }
             },
             { $unwind: '$product' },
             { $project: { _id: 0, productId: '$_id', title: '$product.title', totalAdjustment: 1 } }
         ]),
-        Promise.resolve(topProductsEnabled ? [...report.products].sort((a, b) => b.quantity - a.quantity).slice(0, 10).map(row => ({
-            productId: row._id, title: row.title, totalSold: row.quantity, revenue: row.revenue,
-            price: row.quantity ? (row.gross - row.discount) / row.quantity : 0
-        })) : []),
+        Promise.resolve(topProductsEnabled ? topProductsFor(report) : []),
         lowStockEnabled ? getLowStockRows(shopId) : Promise.resolve([])
     ]);
 
@@ -236,18 +260,15 @@ const getDashboardOverviewResponse = async (
     return response;
 };
 
-const getRevenueAnalyticsData = async ({ tenantId, month, year }) => {
-    const interval = month && year ? reportInterval({
-        from: `${year}-${String(month).padStart(2, '0')}-01`,
-        to: new Date(Date.UTC(Number(year), Number(month), 1) - 6 * 3600000).toISOString()
-    }) : {};
-    const report = await getSalesReport({ tenantId, ...interval });
+const getRevenueAnalyticsData = async ({ tenantId, ...query }) => {
+    const report = await getSalesReport({ tenantId, ...businessPeriod(query) });
     return { overview: { totalRevenue: report.summary.revenue, totalCost: report.summary.cost,
-        totalItemsSold: report.summary.units, netProfit: report.summary.profit }, monthlyData: report.salesByMonth, meta: report.meta };
+        totalOrders: report.summary.orders, totalItemsSold: report.summary.units, netProfit: report.summary.profit },
+        monthlyData: report.salesByMonth, meta: report.meta };
 };
 
 module.exports = {
-    getLowStockRows,
+    businessPeriod, rankedProducts, topProductsFor, getLowStockRows,
     getDashboardStatsData,
     getDashboardOverviewResponse,
     getRevenueAnalyticsData

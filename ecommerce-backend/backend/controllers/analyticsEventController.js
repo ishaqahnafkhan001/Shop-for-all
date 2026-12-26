@@ -1,122 +1,45 @@
-const mongoose = require('mongoose');
+'use strict';
+
+const Joi = require('joi');
 const AnalyticsEvent = require('../models/AnalyticsEvent');
-const Shop = require('../models/Shop');
-const {
-    normalizeCustomDomain,
-    getHostnameFromHostHeader,
-    getPlatformSubdomainFromHostname,
-    isPlatformRootHost,
-    isValidCustomDomain,
-    buildVerifiedCustomDomainQuery
-} = require('../utils/domainUtils');
+const Product = require('../models/Product');
+const { resolveTenant } = require('../middlewares/tenant');
 
-const isObjectId = (value) => mongoose.Types.ObjectId.isValid(String(value || ''));
+// Observations only. A browser cannot attest to a sale, a customer or a monetary value.
+const observation = Joi.object({
+    subdomain: Joi.string().trim().lowercase().max(253).pattern(/^[a-z0-9.-]+$/).required(),
+    eventType: Joi.string().valid('product_view', 'add_to_cart', 'begin_checkout', 'search').required(),
+    sessionId: Joi.string().pattern(/^[A-Za-z0-9_-]{8,120}$/).required(),
+    product_id: Joi.when('eventType', { is: 'search', then: Joi.forbidden(), otherwise: Joi.string().hex().length(24).required() }),
+    variant_id: Joi.when('eventType', { is: 'search', then: Joi.forbidden(), otherwise: Joi.string().hex().length(24) }),
+    metadata: Joi.when('eventType', {
+        is: 'search', then: Joi.object({
+            query: Joi.string().trim().max(120).required(),
+            resultCount: Joi.number().integer().strict().min(0).max(1000000)
+        }).unknown(false).required(),
+        otherwise: Joi.forbidden()
+    })
+}).unknown(false).required();
 
-const toObjectIdOrNull = (value) => (
-    isObjectId(value) ? new mongoose.Types.ObjectId(String(value)) : null
-);
-
-const cleanText = (value, max = 1000) => String(value || '').trim().slice(0, max);
-
-const getSubdomainFromRequest = (req) => {
-    const explicitSubdomain = req.body?.subdomain || req.query?.subdomain || req.headers['x-shop-subdomain'] || req.headers['x-storefront-host'];
-    if (explicitSubdomain) return normalizeCustomDomain(cleanText(explicitSubdomain, 120));
-
-    const origin = req.headers.origin || req.headers.referer || '';
-    try {
-        const hostname = getHostnameFromHostHeader(new URL(origin).hostname);
-        const platformSubdomain = getPlatformSubdomainFromHostname(hostname);
-        if (platformSubdomain) return platformSubdomain;
-        if (!isPlatformRootHost(hostname) && isValidCustomDomain(hostname)) return hostname;
-    } catch {
-        return '';
+exports.selectAnalyticsTenant = (req, res, next) => {
+    const { error, value } = observation.validate(req.body);
+    if (error || !AnalyticsEvent.EVENT_TYPES.includes(value.eventType)) {
+        return res.status(400).json({ success: false, error: 'Invalid storefront observation.' });
     }
-
-    return '';
+    req.params.subdomain = value.subdomain;
+    req.observation = value;
+    return resolveTenant(req, res, next);
 };
 
-const normalizeUtm = (utm = {}) => ({
-    source: cleanText(utm.source || utm.utm_source, 120),
-    medium: cleanText(utm.medium || utm.utm_medium, 120),
-    campaign: cleanText(utm.campaign || utm.utm_campaign, 160),
-    content: cleanText(utm.content || utm.utm_content, 160),
-    term: cleanText(utm.term || utm.utm_term, 160)
-});
-
-const normalizeDevice = (device = {}) => ({
-    type: cleanText(device.type, 40),
-    browser: cleanText(device.browser, 80),
-    os: cleanText(device.os, 80)
-});
-
 exports.trackAnalyticsEvent = async (req, res) => {
-    try {
-        const eventType = cleanText(req.body?.eventType, 60);
+    const shop_id = req.tenantId;
+    if (!shop_id || !req.observation) return res.status(400).json({ error: 'Store required.' });
+    const { eventType, sessionId, product_id, variant_id, metadata } = req.observation;
+    if (product_id && !await Product.exists({
+        _id: product_id, shop_id, isActive: true, isDeleted: false, status: 'Published',
+        ...(variant_id && { 'variants._id': variant_id })
+    })) return res.status(404).json({ error: 'Product not found.' });
 
-        if (!AnalyticsEvent.EVENT_TYPES.includes(eventType)) {
-            return res.status(400).json({
-                success: false,
-                error: 'Invalid analytics event type'
-            });
-        }
-
-        const subdomain = getSubdomainFromRequest(req);
-        if (!subdomain) {
-            return res.status(400).json({
-                success: false,
-                error: 'Valid shop subdomain is required'
-            });
-        }
-
-        const shopQuery = subdomain.includes('.')
-            ? {
-                ...buildVerifiedCustomDomainQuery(subdomain),
-                isActive: true
-            }
-            : {
-                subdomain,
-                isActive: true
-            };
-
-        const shop = await Shop.findOne(shopQuery).select('_id').lean();
-
-        if (!shop) {
-            return res.status(404).json({
-                success: false,
-                error: 'Store not found'
-            });
-        }
-
-        const metadata = req.body?.metadata && typeof req.body.metadata === 'object'
-            ? req.body.metadata
-            : {};
-
-        const sessionId = cleanText(req.body?.sessionId, 120) || `anonymous:${Date.now()}`;
-
-        await AnalyticsEvent.create({
-            shop_id: shop._id,
-            sessionId,
-            customer_id: toObjectIdOrNull(req.body?.customer_id || req.body?.customerId),
-            eventType,
-            product_id: toObjectIdOrNull(req.body?.product_id || req.body?.productId),
-            variant_id: toObjectIdOrNull(req.body?.variant_id || req.body?.variantId),
-            order_id: toObjectIdOrNull(req.body?.order_id || req.body?.orderId),
-            value: Number.isFinite(Number(req.body?.value)) ? Number(req.body.value) : 0,
-            currency: cleanText(req.body?.currency || 'BDT', 8).toUpperCase(),
-            source: cleanText(req.body?.source || req.body?.utm?.source || 'direct', 120),
-            utm: normalizeUtm(req.body?.utm),
-            device: normalizeDevice(req.body?.device),
-            pageUrl: cleanText(req.body?.pageUrl),
-            referrer: cleanText(req.body?.referrer),
-            metadata
-        });
-
-        return res.status(201).json({ success: true });
-    } catch (err) {
-        console.error('Analytics event tracking error:', err);
-        return res.status(500).json({
-            success: false,
-            error: 'Failed to save analytics event'
-        });
-    }
+    await AnalyticsEvent.create({ shop_id, eventType, sessionId, product_id, variant_id, metadata, origin: 'storefront-v1' });
+    return res.status(201).json({ success: true });
 };

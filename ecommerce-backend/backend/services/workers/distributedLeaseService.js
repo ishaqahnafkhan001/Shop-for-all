@@ -43,7 +43,7 @@ const acquireLease = async ({
             },
             $inc: { attempts: 1 }
         },
-        { new: true }
+        { returnDocument: 'after' }
     );
 
     return lease ? { key, ownerId, lease } : null;

@@ -1,7 +1,7 @@
 // routes/authRoutes.js
 
 const express = require('express');
-const rateLimit = require('express-rate-limit');
+const { trafficLimit } = require('../middlewares/trafficLimit');
 const router = express.Router();
 
 // =========================
@@ -79,7 +79,7 @@ router.post(
 router.post(
     '/step-up',
     protect,
-    rateLimit({
+    trafficLimit('stepUp', {
         windowMs: 15 * 60 * 1000,
         max: process.env.NODE_ENV === 'production' ? 8 : 80,
         standardHeaders: true,
@@ -89,31 +89,46 @@ router.post(
     stepUpAuthentication
 );
 
-router.get(
-    '/support-invitations/:token',
-    getSupportInvitation
-);
+const { inspectStaff, acceptStaff } = require('../services/staff/invitations');
+const invitationLimiter = trafficLimit('invitationLimiter', {
+    windowMs: 15 * 60 * 1000,
+    max: process.env.NODE_ENV === 'production' ? 10 : 200,
+    standardHeaders: true, legacyHeaders: false,
+    message: { success: false, error: 'Too many attempts. Please try again later.' }
+});
+router.post('/staff-invitations/inspect', invitationLimiter, inspectStaff);
+router.post('/staff-invitations/accept', invitationLimiter, acceptStaff);
+router.post('/support-invitations/inspect', invitationLimiter, getSupportInvitation);
+router.post('/support-invitations/accept', invitationLimiter, acceptSupportInvitation);
+// Retire old path proofs without disclosing whether they were ever valid.
+router.get('/support-invitations/:token', (_req, res) => res.status(404).json({ error: 'Request a new invitation.' }));
 
-router.post(
-    '/support-invitations/:token/accept',
-    acceptSupportInvitation
-);
+const recoveryLimit = trafficLimit('recoveryLimit', {
+    windowMs: 15 * 60 * 1000,
+    max: 60,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'Too many attempts. Please try again later.' }
+});
 
 // Request password reset OTP
 router.post(
     '/forgot-password',
+    recoveryLimit,
     forgotPassword
 );
 
 // Verify password reset OTP
 router.post(
     '/verify-reset-otp',
+    recoveryLimit,
     verifyResetOtp
 );
 
 // Complete password reset
 router.post(
     '/reset-password',
+    recoveryLimit,
     resetPassword
 );
 
@@ -127,6 +142,7 @@ router.put(
 // Logout
 router.post(
     '/logout',
+    optionalAuth,
     logout
 );
 
@@ -140,4 +156,6 @@ router.get(
 // =========================
 // Export Router
 // =========================
+router.get('/private-assets/:token', protect, require('../services/assets/privateAssets').serve);
+
 module.exports = router;

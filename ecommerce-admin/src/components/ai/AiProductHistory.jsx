@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import API from '../../api/api.js';
 import { aiSourceLabel } from '../../utils/aiSourceLabel.js';
 
+const languages = { auto: 'Automatic', en: 'English', bn: 'Bangla', mixed: 'Bangla and English', banglish: 'Banglish' };
+
 export default function AiProductHistory({ entityId, operationId, onReview }) {
     const [items, setItems] = useState([]), [message, setMessage] = useState(''), [busy, setBusy] = useState(false);
     const enabled = /^[a-f0-9]{24}$/i.test(entityId || '');
@@ -32,6 +34,9 @@ export default function AiProductHistory({ entityId, operationId, onReview }) {
             })}>Save latest generated wording</button>
             {items.map(item => <article key={item._id} className="mt-3 border-t pt-3">
                 <p className="text-xs">{new Date(item.createdAt).toLocaleString()} · {aiSourceLabel(item.provenance.source)} · {item.application?.state === 'saved' ? 'Saved to product' : item.application?.state === 'applied_to_form' ? 'Applied to form; product save pending' : 'Saved suggestion'}</p>
+                {item.provenance.tone && <p className="text-xs text-slate-600">
+                    Requested wording · {languages[item.provenance.language] || 'Store default'} · {item.provenance.tone}
+                </p>}
                 <div className="flex flex-wrap gap-3">
                     <button type="button" disabled={busy} className="min-h-10 underline" onClick={() => action(async options => {
                         const response = await API.get(`/admin/ai/history/${item._id}/review`, options);

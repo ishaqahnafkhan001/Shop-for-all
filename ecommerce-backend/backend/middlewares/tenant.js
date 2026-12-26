@@ -1,5 +1,4 @@
 const Shop = require('../models/Shop');
-const crypto = require('crypto');
 const cache = require('../services/cacheService');
 const { ensureShopVerificationStatus } = require('../services/vendorVerificationService');
 const {
@@ -15,6 +14,7 @@ const {
 
 const unavailableResponse = (res, extra = {}) => res.status(423).json({
     success: false,
+    requestId: res.req?.id,
     code: 'STORE_UNAVAILABLE',
     error: 'This store is temporarily unavailable.',
     ...extra
@@ -22,36 +22,9 @@ const unavailableResponse = (res, extra = {}) => res.status(423).json({
 
 const normalizeSubdomain = (subdomain = '') => String(subdomain || '').trim().toLowerCase();
 
-const safeEqual = (left, right) => {
-    const a = Buffer.from(String(left || ''));
-    const b = Buffer.from(String(right || ''));
-    return a.length === b.length && crypto.timingSafeEqual(a, b);
-};
-
-const getTrustedStorefrontHost = (req) => {
-    const forwardedHost = getHostnameFromHostHeader(req.get('x-storefront-host') || '');
-    if (!forwardedHost) return '';
-
-    const secret = process.env.STOREFRONT_PROXY_SECRET;
-    if (!secret) {
-        return process.env.NODE_ENV === 'production' ? '' : forwardedHost;
-    }
-
-    const timestamp = Number(req.get('x-storefront-timestamp') || 0);
-    const signature = String(req.get('x-storefront-signature') || '');
-    if (!timestamp || Math.abs(Date.now() - timestamp) > 5 * 60 * 1000 || !signature) return '';
-
-    const expected = crypto
-        .createHmac('sha256', secret)
-        .update(`${forwardedHost}.${timestamp}`)
-        .digest('hex');
-
-    return safeEqual(signature, expected) ? forwardedHost : '';
-};
-
 const getRequestedTenant = (req) => {
     const routeValue = normalizeSubdomain(req.params.subdomain);
-    const forwardedHost = getTrustedStorefrontHost(req) || getHostnameFromHostHeader(req.get('host') || '');
+    const forwardedHost = req.storefrontHost || (process.env.NODE_ENV === 'production' ? '' : getHostnameFromHostHeader(req.get('host') || ''));
 
     if (!routeValue) return null;
 
@@ -72,6 +45,7 @@ const getRequestedTenant = (req) => {
             !isPlatformDomain(customDomainFromHost) &&
             isValidCustomDomain(customDomainFromHost)
         ) {
+            if (routeValue !== customDomainFromHost) return { invalid: true };
             return {
                 key: customDomainFromHost,
                 tenantType: 'customDomain',
@@ -102,7 +76,7 @@ const getRequestedTenant = (req) => {
 const readVerifiedTenant = async (query) => {
     // Domain ownership and availability must come from the database on each attempt.
     const shop = await Shop.findOne(query)
-        .select('_id shopName subdomain customDomain isActive approvalStatus suspensionReason verification createdAt');
+        .select('_id shopName subdomain customDomain isActive approvalStatus suspensionReason restrictions verification createdAt');
     if (!shop) return null;
     const checked = await ensureShopVerificationStatus(shop);
     return checked.shop;
@@ -141,11 +115,11 @@ exports.resolveTenant = async (req, res, next) => {
         const requestedTenant = getRequestedTenant(req);
 
         if (!requestedTenant) {
-            return res.status(400).json({ error: "Subdomain is required to fetch store data." });
+            return res.status(400).json({ success: false, code: 'STORE_REQUIRED', requestId: req.id, error: "Subdomain is required to fetch store data." });
         }
 
         if (requestedTenant.invalid) {
-            return res.status(404).json({ error: "Store not found." });
+            return res.status(404).json({ success: false, code: 'STORE_NOT_FOUND', requestId: req.id, error: "Store not found." });
         }
 
         const { key: tenantKey, query, tenantType } = requestedTenant;
@@ -159,7 +133,7 @@ exports.resolveTenant = async (req, res, next) => {
         }
 
         if (!shop) {
-            return res.status(404).json({ error: "Store not found." });
+            return res.status(404).json({ success: false, code: 'STORE_NOT_FOUND', requestId: req.id, error: "Store not found." });
         }
 
         const blocked = await attachActiveTenant({ req, res, shop, cacheKey, tenantType });
@@ -167,8 +141,7 @@ exports.resolveTenant = async (req, res, next) => {
 
         next();
     } catch (err) {
-        console.error("Tenant Resolution Error:", err);
-        res.status(500).json({ error: "Server error resolving store data." });
+        res.status(500).json({ success: false, code: 'STORE_RESOLUTION_FAILED', requestId: req.id, error: "Server error resolving store data." });
     }
 };
 

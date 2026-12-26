@@ -2,7 +2,7 @@ const mongoose = require('mongoose');
 
 // Kept after product deletion too: a late retry must never recreate a deleted product.
 const schema = new mongoose.Schema({
-    shop_id: { type: mongoose.Schema.Types.ObjectId, required: true, ref: 'Shop' },
+    shop_id: { immutable: true, type: mongoose.Schema.Types.ObjectId, required: true, ref: 'Shop' },
     actor: { type: mongoose.Schema.Types.ObjectId, required: true, ref: 'User' },
     key: { type: String, required: true },
     fingerprint: { type: String, required: true },
@@ -14,6 +14,7 @@ const schema = new mongoose.Schema({
     httpStatus: Number,
     assets: [{
         publicId: String,
+        url: String,
         resourceType: String,
         owner: String,
         keep: { type: Boolean, default: false },

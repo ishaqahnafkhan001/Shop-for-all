@@ -18,20 +18,15 @@ const {
 const MAX_CATEGORY_PRODUCT_IMAGES = 60;
 const escapeRegex = (value = '') => String(value || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-const isSafeRemoteImageUrl = (value = '') => {
-    try {
-        const url = new URL(String(value || '').trim());
-        return url.protocol === 'https:' || url.protocol === 'http:';
-    } catch {
-        return false;
-    }
-};
+const { classifyPublicMedia, visibleMedia } = require('../services/assets/publicMedia');
+const isSafeRemoteImageUrl = value => Boolean(classifyPublicMedia(value));
 
 const getProductImageSources = (product = {}) => {
+    const { visible } = visibleMedia(product);
     const images = [
         ...(Array.isArray(product.images) ? product.images : []),
         ...(Array.isArray(product.variants) ? product.variants.map(variant => variant?.image) : [])
-    ].map(value => String(value || '').trim()).filter(isSafeRemoteImageUrl);
+    ].map(value => String(value || '').trim()).filter(isSafeRemoteImageUrl).filter(visible);
     const cover = String(product.coverMediaId || '').trim();
     const ordered = images.includes(cover) ? [cover, ...images] : images;
     const seen = new Set();
@@ -111,7 +106,7 @@ exports.getCategoryProductImages = async (req, res) => {
             isDeleted: false,
             category: { $regex: `^${escapedName}$`, $options: 'i' }
         })
-            .select('title category images coverMediaId imageAltText variants.image status updatedAt')
+            .select('title category images coverMediaId imageAltText entitlementMedia variants.image status updatedAt')
             .sort({ status: -1, updatedAt: -1, _id: 1 })
             .limit(100)
             .lean();
@@ -154,6 +149,10 @@ exports.saveCategoryCover = async (req, res) => {
         let coverPublicId = uploadedPublicId;
         let coverAltText = cleanCategoryName(req.body?.altText || `${name} category`);
 
+        if (coverUrl && !isSafeRemoteImageUrl(coverUrl)) {
+            await destroyImage(uploadedPublicId);
+            return res.status(400).json({ success: false, error: 'Choose a public image.' });
+        }
         if (!coverUrl) {
             const sourceProductId = String(req.body?.sourceProductId || '').trim();
             const requestedImageUrl = String(req.body?.imageUrl || '').trim();
@@ -165,7 +164,7 @@ exports.saveCategoryCover = async (req, res) => {
                 _id: sourceProductId,
                 shop_id: req.tenantId,
                 isDeleted: false
-            }).select('title category images coverMediaId imageAltText variants.image').lean();
+            }).select('title category images coverMediaId imageAltText entitlementMedia variants.image').lean();
             if (!sourceProduct || normalizeCategoryKey(sourceProduct.category) !== normalizedName) {
                 return res.status(404).json({ success: false, error: 'Product photo not found in this category.' });
             }
@@ -208,7 +207,7 @@ exports.saveCategoryCover = async (req, res) => {
                     }
                 }
             },
-            { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true }
+            { returnDocument: 'after', upsert: true, runValidators: true, setDefaultsOnInsert: true }
         ).select('+coverImage.publicId');
 
         if (previousPublicId && previousPublicId !== coverPublicId) await destroyImage(previousPublicId);
@@ -267,7 +266,7 @@ exports.saveCategorySeo = async (req, res) => {
                     }
                 }
             },
-            { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true }
+            { returnDocument: 'after', upsert: true, runValidators: true, setDefaultsOnInsert: true }
         );
         await invalidateCategoryCaches(req.tenantId);
         return res.status(200).json({ success: true, data: serializeCategoryDetail(category.toObject()) });

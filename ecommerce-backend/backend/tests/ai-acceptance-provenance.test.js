@@ -8,6 +8,59 @@ const theme = require('@scaleup/storefront-theme');
 const options = (output, timeout = 10000) => ({ config: { apiKey: 'mock', model: 'mock-model', operationTimeoutMs: timeout, attemptTimeoutMs: timeout, outputTokens: 2400 },
     clientFactory: () => ({ responses: { create: async () => ({ status: 'completed', output_text: JSON.stringify(output) }) } }) });
 
+test('explicit product prose in the wrong script or containing unsupported claims is not accepted as provider copy', async () => {
+    for (const [language, description] of [['bn', 'Blue cotton dress.'], ['en', 'নীল পোশাক।'],
+        ['banglish', 'নিজের সাজ বেছে নিন।'], ['mixed', 'A simple outfit.'],
+        ['bn', 'আজই কিনুন। ফ্রি ডেলিভারি পাবেন।'], ['en', 'Save 25% today with free shipping.']]) {
+        const result = await product.generateProductContentSuggestion({
+            body: { title: 'Blue Dress', requestedSections: ['description'] },
+            operation: { preferences: { language, tone: 'friendly' } }, providerOptions: options({ description })
+        });
+        assert.equal(result.meta.source, 'deterministic_fallback', description);
+        assert.equal(result.meta.tone, 'friendly');
+        assert.equal(result.meta.attemptCount, 2);
+        assert.doesNotMatch(result.data.description, /ফ্রি|shipping|25%/);
+        if (['bn', 'mixed'].includes(language)) assert.match(result.data.description, /[অ-হ]/);
+    }
+});
+
+test('an exact product name and borrowed words do not disqualify Bangla copy', async () => {
+    const output = { description: 'Petal Premium দেখুন। নিজের style বেছে নিন।' };
+    const result = await product.generateProductContentSuggestion({ body: { title: 'Petal Premium', requestedSections: ['description'] },
+        operation: { preferences: { language: 'bn' } }, providerOptions: options(output) });
+    assert.equal(result.meta.source, 'provider');
+    assert.equal(result.data.description, output.description);
+});
+
+test('secondary text cannot mask a wrong-script caption or product description', async () => {
+    const operation = { preferences: { language: 'bn' } };
+    const description = 'Browse this collection.';
+    const result = await product.generateProductContentSuggestion({
+        body: { title: 'Bangle', requestedSections: ['description', 'seo'] }, operation,
+        providerOptions: options({ description, seoDescription: 'নকশাটি দেখুন।', seoTitle: 'চুড়ি' })
+    });
+    assert.equal(result.meta.source, 'deterministic_fallback');
+    const ad = await growth.generateAdInsight({ product: { title: 'Bangle' }, operation,
+        providerOptions: options({ primaryText: description, headline: 'চুড়ি', description: 'নকশাটি দেখুন।', callToAction: 'Shop Now' }) });
+    assert.equal(ad.meta.source, 'deterministic_fallback');
+});
+
+test('ad regeneration rejects wrong-script copy and claim-only text, keeps valid wording within editor limits', async () => {
+    const generate = (language, output) => growth.generateAdInsight({ product: { title: 'Premium Gold Plated Bangle' },
+        operation: { preferences: { language } }, requestedFields: Object.keys(output), providerOptions: options(output) });
+    for (const [language, primaryText] of [['bn', 'Try the look.'], ['mixed', 'শুধু বাংলা।'], ['en', 'Save 30% today.'], ['bn', '৫০% অফ।']]) {
+        const result = await generate(language, { primaryText });
+        assert.equal(result.meta.source, 'deterministic_fallback', primaryText);
+        assert.doesNotMatch(result.primaryText, /%/);
+    }
+    const title = await generate('en', { headline: 'Limited stock' });
+    assert.ok(title.headline.trim());
+    const result = await generate('en', { headline: 'Look '.repeat(50), description: 'Style '.repeat(100) });
+    assert.ok(result.headline.length <= 160 && result.description.length <= 500);
+    const localized = await generate('bn', { callToAction: 'Learn More' });
+    assert.equal(localized.meta.source, 'provider');
+});
+
 test('empty Product output is never chargeable; every requested section is checked', async () => {
     for (const section of ['description', 'seo', 'sellingPoints', 'specifications', 'extraNotes', 'imageAlt']) {
         const result = await product.generateProductContentSuggestion({ body: { title: 'Blue shirt', category: 'clothing', requestedSections: [section] }, providerOptions: options({}) });

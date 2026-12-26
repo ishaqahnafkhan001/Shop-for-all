@@ -1,7 +1,7 @@
 const { notifyNewOrder } = require('../shopEventNotificationService');
 const Shop = require('../../models/Shop');
 const Order = require('../../models/Order');
-const User = require('../../models/User');
+const { verifiedOrderRecipient } = require('../checkout/checkoutIdentity');
 const { enqueueJob } = require('../jobQueueService');
 const { sendMail } = require('../mail/mailService');
 const { getOrderStatusMessage } = require('../mail/templates/orderStatusTemplate');
@@ -67,7 +67,7 @@ Thank you for shopping with us.`
     };
 };
 
-const notifyCustomerOrderStatus = async ({
+const deliverStatus = async ({
     shopId,
     order,
     status,
@@ -99,9 +99,29 @@ const notifyCustomerOrderStatus = async ({
     return { sent: true, status: 'accepted' };
 };
 
-const enqueueOrderReceipt = async ({ shopId, order, customer, session = null }, enqueue = enqueueJob) => {
+const loadOrderForDelivery = async ({ shopId, orderId, customerId }) => {
+    const order = await Order.findOne({
+        _id: orderId, shop_id: shopId, customer: customerId, isDeleted: false
+    }).select('+checkoutIdentity').lean();
+    if (order) {
+        order.customer = await verifiedOrderRecipient(order);
+        delete order.checkoutIdentity;
+    }
+    return order;
+};
+
+const notifyCustomerOrderStatus = async input => {
+    const order = await loadOrderForDelivery({
+        shopId: input.shopId, orderId: input.order._id,
+        customerId: input.order.customer?._id || input.order.customer
+    });
+    if (!order?.customer) return { sent: false, reason: 'unverified_recipient' };
+    return deliverStatus({ ...input, order });
+};
+
+const orderReceiptRequest = ({ shopId, order, customer, session = null }) => {
     if (!customer?.email) return null;
-    return enqueue({
+    return {
         queue: ORDER_RECEIPT_QUEUE,
         name: ORDER_RECEIPT_JOB,
         shop_id: shopId,
@@ -109,18 +129,21 @@ const enqueueOrderReceipt = async ({ shopId, order, customer, session = null }, 
         idempotencyKey: `order.placed_receipt:${order._id}`,
         maxAttempts: 3,
         session
-    });
+    };
 };
 
-const processOrderReceiptJob = async (job, notify = notifyCustomerOrderStatus) => {
+const enqueueOrderReceipt = async (options, enqueue = enqueueJob) => {
+    const request = orderReceiptRequest(options);
+    return request ? enqueue(request) : null;
+};
+
+const processOrderReceiptJob = async (job, notify = deliverStatus) => {
     if (job.name !== ORDER_RECEIPT_JOB) throw new Error('Unsupported order receipt job');
-    const order = await Order.findOne({ _id: job.payload?.orderId, shop_id: job.shop_id,
-        customer: job.payload?.customerId, isDeleted: false }).lean();
+    const order = await loadOrderForDelivery({
+        shopId: job.shop_id, orderId: job.payload?.orderId, customerId: job.payload?.customerId
+    });
     if (!order) throw new Error('Order receipt cannot find its tenant-scoped order');
-    const customer = await User.findOne({ _id: job.payload.customerId,
-        shop_id: job.shop_id, role: 'Customer' }).select('fullName email').lean();
-    if (!customer?.email) return { skipped: true };
-    order.customer = customer;
+    if (!order.customer) return { skipped: true };
     return notify({ shopId: job.shop_id, order, status: 'Placed',
         idempotencyKey: `order/placed/${job.shop_id}/${order._id}` });
 };
@@ -129,7 +152,7 @@ module.exports = {
     ORDER_RECEIPT_QUEUE,
     ORDER_RECEIPT_JOB,
     formatOrderDetails,
-    enqueueOrderReceipt,
+    orderReceiptRequest, enqueueOrderReceipt,
     processOrderReceiptJob,
     notifyOrderCreated,
     notifyCustomerOrderStatus

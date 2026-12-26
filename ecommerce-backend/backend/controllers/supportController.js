@@ -1,5 +1,9 @@
+const { hasSupportPermission } = require('../middlewares/supportAuth');
 const bcrypt = require('bcryptjs');
 const mongoose = require('mongoose');
+const Joi = require('joi');
+const invitations = require('../services/staff/invitations');
+const { mac } = require('../services/identity/keys');
 const Account = require('../models/Account');
 const User = require('../models/User');
 const Shop = require('../models/Shop');
@@ -31,12 +35,10 @@ const {
     normalizeCategory,
     normalizePriority,
     derivePriority,
+    prioritySupportFor,
     buildDiagnostics,
-    getUploadedAttachments,
-    hashOpaqueToken,
     createOpaqueToken,
     generateTicketNumber,
-    buildInvitationUrl,
     getPublicTicketFields,
     asArray
 } = require('../services/support/supportUtils');
@@ -44,15 +46,16 @@ const {
     autoAssignTicket,
     assignTicketToStaff,
     assignNextFromQueue,
+    readSupportQueue,
     getStaffWorkload,
     countActiveTicketsForStaff
 } = require('../services/support/supportAssignmentService');
 const {
     notifyVendorTicketEvent,
-    notifyStaffAssigned,
-    queueSupportEmail
+    notifyStaffAssigned
 } = require('../services/support/supportNotificationService');
 const { createPlatformNotification } = require('../services/platformNotificationService');
+const { getShopPlanAccess } = require('../services/billing/planAccessService');
 
 const SORT_MAP = Object.freeze({
     newest: { updatedAt: -1 },
@@ -101,13 +104,13 @@ const getTicketQueryFromFilters = ({ req, shopScoped = false }) => {
     return query;
 };
 
-const canPlatformReadTicket = (req, ticket) => {
-    if (['SuperAdmin', 'SupportLead', 'TechnicalSupport'].includes(req.user?.role)) return true;
-    if (req.user?.role === 'SupportAgent') {
-        return ticket.assignedTo && String(ticket.assignedTo._id || ticket.assignedTo) === String(getActorId(req));
-    }
-    return false;
-};
+const ticketScope = req => hasSupportPermission(req.user.role, 'support.tickets.readAll')
+    ? {}
+    : { assignedTo: getActorId(req) };
+const canPlatformReadTicket = (req, ticket) =>
+    hasSupportPermission(req.user.role, 'support.tickets.readAll') ||
+    (hasSupportPermission(req.user.role, 'support.tickets.readAssigned') && ticket.assignedTo &&
+        String(ticket.assignedTo._id || ticket.assignedTo) === String(getActorId(req)));
 
 const serializeMessage = (message) => ({
     _id: message._id,
@@ -115,11 +118,49 @@ const serializeMessage = (message) => ({
     senderRole: message.senderRole,
     senderName: message.senderUserId?.fullName || '',
     body: message.body,
-    attachments: message.attachments || [],
+    attachments: (message.attachments || []).map(({ mimeType, sizeBytes }) => ({ mimeType, sizeBytes })),
     isInternalNote: Boolean(message.isInternalNote),
     createdAt: message.createdAt,
     updatedAt: message.updatedAt
 });
+
+const { saveWithEvidence, linksFor } = require('../services/assets/resourceEvidence');
+const canSeeAttachments = (req, ticket) => req.user.role !== 'VendorStaff' ||
+    String(ticket.createdByUserId) === String(getActorId(req));
+
+const saveTicketMessage = async (req, ticket, fields) => {
+    const files = req.files || [];
+    const purpose = fields.isInternalNote ? 'support-internal' : 'support';
+    return saveWithEvidence({
+        req, shopId: ticket.shop_id, resourceId: ticket._id, purpose, files
+    }, async (session, attachments) => {
+        if (!ticket.isNew) {
+            ticket.$where = { shop_id: ticket.shop_id, isDeleted: false, status: { $nin: ['closed', 'cancelled'] } };
+            if (req.user.role === 'SupportAgent') ticket.$where.assignedTo = getActorId(req);
+        }
+        await ticket.save({ session });
+        const [message] = await SupportMessage.create([{
+            ...fields, ticketId: ticket._id, senderUserId: getActorId(req),
+            senderRole: req.user.role, attachments
+        }], { session });
+        return message;
+    });
+};
+
+const projectMessages = async (req, ticket, messages) => {
+    const result = [];
+    for (const item of messages) {
+        const message = serializeMessage(item);
+        const internal = item.isInternalNote || item.messageType === 'internal_note';
+        if (internal && !hasSupportPermission(req.user.role, 'support.tickets.internalNote')) continue;
+        message.attachments = canSeeAttachments(req, ticket) ? await linksFor(req, {
+            shopId: ticket.shop_id._id || ticket.shop_id, resourceId: ticket._id,
+            purpose: internal ? 'support-internal' : 'support'
+        }, item.attachments) : [];
+        result.push(message);
+    }
+    return result;
+};
 
 const getTicketWithAccess = async ({ ticketNumber, req, vendor = false }) => {
     const ticket = await SupportTicket.findOne({
@@ -135,7 +176,9 @@ const getTicketWithAccess = async ({ ticketNumber, req, vendor = false }) => {
 
 const serializeTicket = (ticket, { vendor = false } = {}) => {
     const base = vendor ? getPublicTicketFields(ticket) : {
-        ...ticket,
+        ...getPublicTicketFields(ticket),
+        impactLevel: ticket.impactLevel,
+        escalationLevel: ticket.escalationLevel,
         shop: ticket.shop_id ? {
             _id: ticket.shop_id._id || ticket.shop_id,
             shopName: ticket.shop_id.shopName || '',
@@ -190,9 +233,10 @@ exports.createVendorTicket = async (req, res) => {
         category,
         impact
     });
+    const prioritySupport = prioritySupportFor(await getShopPlanAccess(shopId));
     const ticketNumber = await generateTicketNumber();
 
-    const ticket = await SupportTicket.create({
+    const ticket = new SupportTicket({
         ticketNumber,
         shop_id: shopId,
         createdByUserId: getActorId(req),
@@ -201,6 +245,7 @@ exports.createVendorTicket = async (req, res) => {
         subject,
         description,
         priority,
+        prioritySupport,
         prioritySource: priority === normalizePriority(req.body.priority) ? 'vendor_impact' : 'system',
         impactLevel: cleanText(req.body.impactLevel, 80),
         status: 'open',
@@ -211,15 +256,8 @@ exports.createVendorTicket = async (req, res) => {
         diagnostics: buildDiagnostics(diagnosticsInput)
     });
 
-    const attachments = getUploadedAttachments(req);
-    await SupportMessage.create({
-        ticketId: ticket._id,
-        senderUserId: getActorId(req),
-        senderRole: req.user.role,
-        messageType: 'vendor_message',
-        body: description,
-        attachments,
-        isInternalNote: false
+    await saveTicketMessage(req, ticket, {
+        messageType: 'vendor_message', body: description, isInternalNote: false
     });
 
     const assignment = DEFAULT_SUPPORT_CONFIG.autoAssignmentEnabled
@@ -287,11 +325,12 @@ exports.getVendorTicketByNumber = async (req, res) => {
         isInternalNote: false
     }).populate('senderUserId', 'fullName role').sort({ createdAt: 1 }).lean();
 
+    res.set('Cache-Control', 'no-store, private');
     res.json({
         success: true,
         data: {
             ticket: serializeTicket(ticket, { vendor: true }),
-            messages: messages.map(serializeMessage)
+            messages: await projectMessages(req, ticket, messages)
         }
     });
 };
@@ -308,22 +347,17 @@ exports.addVendorTicketMessage = async (req, res) => {
     }
 
     const body = cleanText(req.body.body || req.body.message, 10000);
-    const attachments = getUploadedAttachments(req);
+    const attachments = req.files || [];
     if (!body && attachments.length === 0) return res.status(400).json({ success: false, error: 'Message or attachment is required.' });
 
-    const message = await SupportMessage.create({
-        ticketId: ticket._id,
-        senderUserId: getActorId(req),
-        senderRole: req.user.role,
-        messageType: 'vendor_message',
-        body,
-        attachments,
-        isInternalNote: false
-    });
-
+    if (attachments.length && !canSeeAttachments(req, ticket)) {
+        return res.status(403).json({ success: false, error: 'Attachment access denied.' });
+    }
     ticket.lastVendorReplyAt = new Date();
     if (ticket.status === 'waiting_for_vendor') ticket.status = ticket.assignedTo ? 'assigned' : 'unassigned';
-    await ticket.save();
+    const message = await saveTicketMessage(req, ticket, {
+        messageType: 'vendor_message', body, isInternalNote: false
+    });
 
     if (ticket.assignedTo) {
         await notifyStaffAssigned({ ticket, staffUserId: ticket.assignedTo });
@@ -417,14 +451,17 @@ exports.getVendorKnownIssues = async (req, res) => {
 };
 
 exports.getPlatformSupportDashboard = async (req, res) => {
+    const scope = ticketScope(req);
     const [open, unassigned, critical, waitingForVendor, waitingForEngineering, resolvedToday, staffProfiles] = await Promise.all([
-        SupportTicket.countDocuments({ status: { $in: ['open', 'assigned', 'in_progress', 'reopened'] }, isDeleted: false }),
-        SupportTicket.countDocuments({ status: 'unassigned', isDeleted: false }),
-        SupportTicket.countDocuments({ priority: 'critical', status: { $nin: ['closed', 'cancelled'] }, isDeleted: false }),
-        SupportTicket.countDocuments({ status: 'waiting_for_vendor', isDeleted: false }),
-        SupportTicket.countDocuments({ status: 'waiting_for_engineering', isDeleted: false }),
-        SupportTicket.countDocuments({ status: 'resolved_pending_confirmation', resolvedAt: { $gte: new Date(Date.now() - 24 * 60 * 60 * 1000) }, isDeleted: false }),
-        SupportStaffProfile.find({ isActive: true }).populate('userId', 'fullName email role status').lean()
+        SupportTicket.countDocuments({ ...scope, status: { $in: ['open', 'assigned', 'in_progress', 'reopened'] }, isDeleted: false }),
+        SupportTicket.countDocuments({ ...scope, status: 'unassigned', isDeleted: false }),
+        SupportTicket.countDocuments({ ...scope, priority: 'critical', status: { $nin: ['closed', 'cancelled'] }, isDeleted: false }),
+        SupportTicket.countDocuments({ ...scope, status: 'waiting_for_vendor', isDeleted: false }),
+        SupportTicket.countDocuments({ ...scope, status: 'waiting_for_engineering', isDeleted: false }),
+        SupportTicket.countDocuments({ ...scope, status: 'resolved_pending_confirmation', resolvedAt: { $gte: new Date(Date.now() - 24 * 60 * 60 * 1000) }, isDeleted: false }),
+        hasSupportPermission(req.user.role, 'support.staff.read')
+            ? SupportStaffProfile.find({ isActive: true }).populate('userId', 'fullName role status').lean()
+            : []
     ]);
 
     const staff = [];
@@ -453,17 +490,18 @@ exports.getPlatformTickets = async (req, res) => {
     const page = normalizePage(req.query.page);
     const limit = normalizeLimit(req.query.limit, 25);
     const query = getTicketQueryFromFilters({ req, shopScoped: false });
-    if (req.user.role === 'SupportAgent') query.assignedTo = getActorId(req);
-
+    Object.assign(query, ticketScope(req));
+    const skip = (page - 1) * limit;
+    const explicit = ['oldest', 'newest', 'status'].includes(req.query.sort);
     const [total, rows] = await Promise.all([
         SupportTicket.countDocuments(query),
-        SupportTicket.find(query)
-            .populate('shop_id', 'shopName subdomain')
-            .populate('assignedTo', 'fullName role')
-            .sort(SORT_MAP[req.query.sort] || SORT_MAP.newest)
-            .skip((page - 1) * limit)
-            .limit(limit)
-            .lean()
+        explicit
+            ? SupportTicket.find(query).sort(SORT_MAP[req.query.sort]).skip(skip).limit(limit).lean()
+            : readSupportQueue(query, skip, limit)
+    ]);
+    await SupportTicket.populate(rows, [
+        { path: 'shop_id', select: 'shopName subdomain' },
+        { path: 'assignedTo', select: 'fullName role' }
     ]);
 
     res.json({
@@ -477,25 +515,27 @@ exports.getPlatformTicketByNumber = async (req, res) => {
     const ticket = await getTicketWithAccess({ ticketNumber: req.params.ticketNumber, req, vendor: false });
     if (!ticket) return res.status(404).json({ success: false, error: 'Ticket not found.' });
 
-    const includeInternal = ['SuperAdmin', 'SupportLead', 'TechnicalSupport'].includes(req.user.role) ||
-        String(ticket.assignedTo?._id || ticket.assignedTo || '') === String(getActorId(req));
+    const includeInternal = hasSupportPermission(req.user.role, 'support.tickets.internalNote');
     const messages = await SupportMessage.find({
         ticketId: ticket._id,
         ...(includeInternal ? {} : { isInternalNote: false })
     }).populate('senderUserId', 'fullName role').sort({ createdAt: 1 }).lean();
-    const assignmentHistory = await SupportAssignmentHistory.find({ ticketId: ticket._id })
+    const assignmentHistory = hasSupportPermission(req.user.role, 'support.tickets.assign')
+        ? await SupportAssignmentHistory.find({ ticketId: ticket._id })
+        .select('fromStaffId toStaffId assignedBy assignmentType createdAt')
         .populate('fromStaffId', 'fullName role')
         .populate('toStaffId', 'fullName role')
         .populate('assignedBy', 'fullName role')
         .sort({ createdAt: -1 })
         .limit(25)
-        .lean();
+        .lean() : [];
 
+    res.set('Cache-Control', 'no-store, private');
     res.json({
         success: true,
         data: {
             ticket: serializeTicket(ticket),
-            messages: messages.map(serializeMessage),
+            messages: await projectMessages(req, ticket, messages),
             assignmentHistory
         }
     });
@@ -511,26 +551,21 @@ exports.addPlatformTicketMessage = async (req, res) => {
     }
 
     const body = cleanText(req.body.body || req.body.message, 10000);
-    const internal = req.body.internal === true || req.body.isInternalNote === true || req.path.includes('/internal-notes');
-    const attachments = getUploadedAttachments(req);
+    const internal = [true, 'true'].includes(req.body.internal) || [true, 'true'].includes(req.body.isInternalNote) || req.path.includes('/internal-notes');
+    const attachments = req.files || [];
     if (!body && attachments.length === 0) return res.status(400).json({ success: false, error: 'Message or attachment is required.' });
-    if (internal && req.user.role === 'SupportAgent' && String(ticket.assignedTo || '') !== String(getActorId(req))) {
+    if (internal && !hasSupportPermission(req.user.role, 'support.tickets.internalNote')) {
         return res.status(403).json({ success: false, error: 'Internal note access denied.' });
     }
 
-    const message = await SupportMessage.create({
-        ticketId: ticket._id,
-        senderUserId: getActorId(req),
-        senderRole: req.user.role,
-        messageType: internal ? 'internal_note' : 'staff_message',
-        body,
-        attachments,
-        isInternalNote: internal
-    });
-
+    if (['closed', 'cancelled'].includes(ticket.status)) {
+        return res.status(400).json({ success: false, error: 'Closed tickets cannot receive replies.' });
+    }
     ticket.lastStaffReplyAt = new Date();
     if (!internal && ['assigned', 'reopened'].includes(ticket.status)) ticket.status = 'in_progress';
-    await ticket.save();
+    const message = await saveTicketMessage(req, ticket, {
+        messageType: internal ? 'internal_note' : 'staff_message', body, isInternalNote: internal
+    });
 
     if (!internal) {
         await notifyVendorTicketEvent({
@@ -754,6 +789,7 @@ exports.getSupportStaff = async (req, res) => {
             maximumActiveTickets: profile.maximumActiveTickets,
             autoAssignmentEnabled: profile.autoAssignmentEnabled,
             isActive: profile.isActive,
+            profileRevision: profile.profileRevision ?? 0,
             lastAssignedAt: profile.lastAssignedAt,
             ...(await getStaffWorkload(profile))
         });
@@ -762,178 +798,88 @@ exports.getSupportStaff = async (req, res) => {
     res.json({ success: true, data: rows });
 };
 
+const supportInviteSchema = Joi.object({
+    email: Joi.string().email().trim().lowercase().required(),
+    fullName: Joi.string().trim().min(3).max(50).required(),
+    phone: Joi.string().trim().max(40).allow(''),
+    supportRole: Joi.string().valid(...SUPPORT_ROLES).default('SupportAgent'),
+    skills: Joi.array().items(Joi.string().valid(...SUPPORT_SKILLS)).max(SUPPORT_SKILLS.length),
+    maximumActiveTickets: Joi.number().integer().min(1).max(50),
+    autoAssignmentEnabled: Joi.boolean().strict()
+}).unknown(false).required();
+
 exports.createSupportStaffInvitation = async (req, res) => {
-    const email = normalizeEmail(req.body.email);
-    const fullName = cleanText(req.body.fullName || req.body.name, 80);
-    const supportRole = SUPPORT_ROLES.includes(req.body.supportRole) ? req.body.supportRole : 'SupportAgent';
-    const skills = asArray(req.body.skills).filter(skill => SUPPORT_SKILLS.includes(skill));
-    const maximumActiveTickets = Math.min(Math.max(Number(req.body.maximumActiveTickets || DEFAULT_SUPPORT_CONFIG.defaultMaxActiveTickets), 1), 50);
-
-    if (!email || !fullName) return res.status(400).json({ success: false, error: 'Name and email are required.' });
-
-    const existingAccount = await Account.findOne({ email }).lean();
-    if (existingAccount) return res.status(409).json({ success: false, error: 'This email already has an account.' });
-
-    const token = createOpaqueToken();
-    const invitation = await SupportStaffInvitation.create({
-        email,
-        fullName,
-        phone: cleanText(req.body.phone, 40),
-        tokenHash: hashOpaqueToken(token),
-        supportRole,
-        skills: skills.length ? skills : ['general_support'],
-        maximumActiveTickets,
-        autoAssignmentEnabled: req.body.autoAssignmentEnabled !== false,
-        workingHours: req.body.workingHours || {},
-        invitedBy: getActorId(req),
-        expiresAt: new Date(Date.now() + DEFAULT_SUPPORT_CONFIG.invitationTtlHours * 60 * 60 * 1000)
-    });
-
-    const url = buildInvitationUrl(token);
-    await queueSupportEmail({
-        name: 'support.invitation_email',
-        idempotencyKey: `support.invite:${invitation._id}`,
-        payload: {
-            email,
-            supportRole,
-            url
-        }
-    });
-
-    await logPlatformAudit({
-        req,
-        action: 'support.staff_invited',
-        entityType: 'SupportStaffInvitation',
-        entityId: invitation._id,
-        entityLabel: email,
-        message: `Support staff invitation created for ${email}`,
-        metadata: { supportRole, skills: invitation.skills }
-    });
-
-    res.status(201).json({
-        success: true,
-        data: {
-            _id: invitation._id,
-            email: invitation.email,
-            fullName: invitation.fullName,
-            supportRole: invitation.supportRole,
-            skills: invitation.skills,
-            status: invitation.status,
-            expiresAt: invitation.expiresAt
-        }
-    });
+    try {
+        const { error, value } = supportInviteSchema.validate(req.body);
+        if (error) return res.status(400).json({ error: 'Invalid support invitation.' });
+        const token = createOpaqueToken();
+        const { email, supportRole } = value;
+        const invitation = await invitations.transaction(async session => {
+            const inviter = await invitations.authenticatedInviter(req, session);
+            if (await Account.exists({ email }).session(session) || await User.exists({ email }).session(session)) {
+                throw new invitations.InvitationError(409, 'This email already has an account.');
+            }
+            await SupportStaffInvitation.updateMany({ email, status: 'pending' }, { $set: { status: 'revoked' } }, { session });
+            const [invite] = await SupportStaffInvitation.create([{
+                ...value, ...inviter, tokenHash: mac('support-invite', token),
+                skills: value.skills?.length ? value.skills : ['general_support'],
+                expiresAt: new Date(Date.now() + DEFAULT_SUPPORT_CONFIG.invitationTtlHours * 3600000)
+            }], { session });
+            await logPlatformAudit({ req, session, strict: true, action: 'support.staff_invited',
+                entityType: 'SupportStaffInvitation', entityId: invite._id,
+                message: 'Support invitation created', metadata: { supportRole } });
+            return invite;
+        });
+        await invitations.deliver(SupportStaffInvitation, invitation, 'support-invite', token);
+        const { _id, fullName, skills, status, expiresAt } = invitation;
+        return res.status(201).json({ success: true, data: { _id, email, fullName, supportRole, skills, status, expiresAt } });
+    } catch (error) { return invitations.respond(res, error); }
 };
 
 exports.getSupportInvitation = async (req, res) => {
-    const tokenHash = hashOpaqueToken(req.params.token);
-    const invitation = await SupportStaffInvitation.findOne({ tokenHash }).select('-tokenHash').lean();
-    if (!invitation || invitation.status !== 'pending' || invitation.consumedAt || new Date(invitation.expiresAt).getTime() < Date.now()) {
-        return res.status(404).json({ success: false, error: 'Invitation is invalid or expired.' });
-    }
-
-    res.json({
-        success: true,
-        data: {
-            email: invitation.email,
-            fullName: invitation.fullName,
-            supportRole: invitation.supportRole,
-            skills: invitation.skills,
-            expiresAt: invitation.expiresAt
-        }
-    });
+    try {
+        if (invitations.identify.validate(req.body).error) throw new invitations.InvitationError();
+        const invitation = await SupportStaffInvitation.findOne(invitations.pending('support-invite', req.body.token))
+            .select('email fullName supportRole skills expiresAt -_id').lean();
+        if (!invitation) throw new invitations.InvitationError();
+        return res.set('Cache-Control', 'no-store').json({ success: true, data: invitation });
+    } catch (error) { return invitations.respond(res, error); }
 };
 
 exports.acceptSupportInvitation = async (req, res) => {
-    const tokenHash = hashOpaqueToken(req.params.token);
-    const invitation = await SupportStaffInvitation.findOne({ tokenHash });
-    if (!invitation || invitation.status !== 'pending' || invitation.consumedAt || new Date(invitation.expiresAt).getTime() < Date.now()) {
-        return res.status(404).json({ success: false, error: 'Invitation is invalid or expired.' });
-    }
-
-    const password = String(req.body.password || '');
-    if (password.length < 8) return res.status(400).json({ success: false, error: 'Password must be at least 8 characters.' });
-
-    const existingAccount = await Account.findOne({ email: invitation.email });
-    if (existingAccount) return res.status(409).json({ success: false, error: 'This email already has an account.' });
-
-    const passwordHash = await bcrypt.hash(password, await bcrypt.genSalt(10));
-    const account = await Account.create({
-        email: invitation.email,
-        fullName: invitation.fullName,
-        phone: invitation.phone || '',
-        passwordHash,
-        status: 'Active',
-        emailVerified: true,
-        emailVerifiedAt: new Date(),
-        platformRole: invitation.supportRole
-    });
-    const user = await User.create({
-        account_id: account._id,
-        fullName: invitation.fullName,
-        email: invitation.email,
-        phone: invitation.phone || '',
-        password: passwordHash,
-        role: invitation.supportRole,
-        status: 'Active',
-        emailVerified: true,
-        emailVerifiedAt: new Date()
-    });
-
-    const profile = await SupportStaffProfile.create({
-        userId: user._id,
-        account_id: account._id,
-        supportRole: invitation.supportRole,
-        skills: invitation.skills?.length ? invitation.skills : ['general_support'],
-        maximumActiveTickets: invitation.maximumActiveTickets,
-        autoAssignmentEnabled: invitation.autoAssignmentEnabled,
-        workingHours: invitation.workingHours || {},
-        createdBy: invitation.invitedBy
-    });
-
-    invitation.status = 'accepted';
-    invitation.consumedAt = new Date();
-    await invitation.save();
-
-    res.status(201).json({
-        success: true,
-        data: {
-            email: user.email,
-            fullName: user.fullName,
-            role: user.role,
-            profileId: profile._id
+    try {
+        if (invitations.accept.validate(req.body).error || invitations.newPassword.validate(req.body.password).error) {
+            return res.status(400).json({ error: 'Use at least 8 characters with uppercase, lowercase, a number and a symbol. Maximum 72 bytes.' });
         }
-    });
-};
-
-exports.updateSupportStaffProfile = async (req, res) => {
-    const profile = await SupportStaffProfile.findById(req.params.id);
-    if (!profile) return res.status(404).json({ success: false, error: 'Support staff not found.' });
-
-    if (req.body.supportRole && SUPPORT_ROLES.includes(req.body.supportRole)) profile.supportRole = req.body.supportRole;
-    if (Array.isArray(req.body.skills)) profile.skills = req.body.skills.filter(skill => SUPPORT_SKILLS.includes(skill));
-    if (req.body.manualStatus) profile.manualStatus = req.body.manualStatus;
-    if (req.body.maximumActiveTickets !== undefined) {
-        profile.maximumActiveTickets = Math.min(Math.max(Number(req.body.maximumActiveTickets), 1), 50);
-    }
-    if (req.body.autoAssignmentEnabled !== undefined) profile.autoAssignmentEnabled = Boolean(req.body.autoAssignmentEnabled);
-    if (req.body.isActive !== undefined) {
-        profile.isActive = Boolean(req.body.isActive);
-        profile.deactivatedAt = profile.isActive ? null : new Date();
-        await User.updateOne({ _id: profile.userId }, { $set: { status: profile.isActive ? 'Active' : 'Suspended' } });
-        await Account.updateOne({ _id: profile.account_id }, { $set: { status: profile.isActive ? 'Active' : 'Suspended' } });
-    }
-    await profile.save();
-
-    await logPlatformAudit({
-        req,
-        action: 'support.staff_updated',
-        entityType: 'SupportStaffProfile',
-        entityId: profile._id,
-        message: 'Support staff profile updated',
-        metadata: { supportRole: profile.supportRole, skills: profile.skills, maximumActiveTickets: profile.maximumActiveTickets }
-    });
-
-    res.json({ success: true, data: profile });
+        const { token, password } = req.body;
+        if (!await SupportStaffInvitation.exists(invitations.pending('support-invite', token))) {
+            throw new invitations.InvitationError();
+        }
+        const passwordHash = await bcrypt.hash(password, 10);
+        const data = await invitations.transaction(async session => {
+            const invitation = await SupportStaffInvitation.findOneAndUpdate(invitations.pending('support-invite', token),
+                { $set: { status: 'accepted', consumedAt: new Date() } }, { returnDocument: 'after', session });
+            if (!invitation) throw new invitations.InvitationError();
+            await invitations.currentInviter(invitation.invitedBy, null, session, invitation);
+            const { email, fullName, supportRole: role, skills, maximumActiveTickets, autoAssignmentEnabled } = invitation;
+            if (await User.exists({ email }).session(session) || await Account.exists({ email }).session(session)) {
+                throw new invitations.InvitationError(409, 'This email already has an account.');
+            }
+            const common = { email, fullName, status: 'Active', emailVerified: true, emailVerifiedAt: new Date() };
+            const [account] = await Account.create([{ ...common, passwordHash, platformRole: role }], { session });
+            const [user] = await User.create([{ ...common, account_id: account._id, phone: invitation.phone || '',
+                password: passwordHash, role }], { session });
+            const [profile] = await SupportStaffProfile.create([{
+                userId: user._id, account_id: account._id, supportRole: role, skills, maximumActiveTickets,
+                autoAssignmentEnabled, createdBy: invitation.invitedBy
+            }], { session });
+            await logPlatformAudit({ req: { user }, session, strict: true, action: 'support.staff_accepted',
+                entityType: 'SupportStaffInvitation', entityId: invitation._id,
+                message: 'Support invitation accepted', metadata: { role } });
+            return { email, fullName, role, profileId: profile._id };
+        });
+        return res.status(201).json({ success: true, data });
+    } catch (error) { return invitations.respond(res, error); }
 };
 
 exports.getKnownIssuesPlatform = async (req, res) => {

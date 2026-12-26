@@ -1,24 +1,25 @@
-const Promotion = require('../../models/Promotion');
+const { parseTaka, toTaka, multiply, add, percentage } = require('../finance/money');
 const { evaluatePromotion } = require('../promotionService');
 
-const getShippingCostForZone = (zone) => (zone === 'Inside Dhaka' ? 80 : 120);
 
 const buildOrderLineItem = ({ product, variant, item, unitPriceOverride = null, scheduledSale = null }) => {
     const basePrice = variant.pricing?.price ?? variant.priceOverride ?? product.pricing.sellingPrice;
-    const discount = product.pricing.discount || 0;
-    const hasUnitPriceOverride = unitPriceOverride !== null &&
-        unitPriceOverride !== undefined &&
-        Number.isFinite(Number(unitPriceOverride));
-    const unitPrice = hasUnitPriceOverride
-        ? Math.max(0, Math.round(Number(unitPriceOverride)))
-        : Math.round(basePrice - (basePrice * discount / 100));
-    const totalItemPrice = unitPrice * item.quantity;
+    const base = parseTaka(basePrice);
+    const unit = unitPriceOverride == null
+        ? base - percentage(base, product.pricing.discount ?? 0)
+        : parseTaka(unitPriceOverride);
+    const unitPrice = toTaka(unit);
+    const subtotalPaisa = multiply(unit, item.quantity);
+    const totalItemPrice = toTaka(subtotalPaisa);
     const buyingPrice = variant.pricing?.costPrice ?? product.pricing.buyingPrice;
 
     return {
+        subtotalPaisa,
         subtotal: totalItemPrice,
         promotionItem: {
             productId: product._id,
+            variantId: variant._id,
+            categoryId: product.categoryId,
             category: product.category,
             collections: product.collections,
             quantity: item.quantity,
@@ -45,7 +46,7 @@ const applyPromotionToTotals = async ({
     code,
     subtotal,
     items,
-    customerId,
+    customerId, accountId, guestPhone, admission,
     shippingCost,
     session
 }) => {
@@ -62,20 +63,24 @@ const applyPromotionToTotals = async ({
         code,
         subtotal,
         items,
-        customerId,
+        customerId, accountId, guestPhone, admission, shippingCost,
         session
     });
 
     if (!promotionResult.valid) {
-        throw new Error(promotionResult.error || 'Coupon is not valid');
+        throw Object.assign(new Error('Coupon is not valid'), { code: 'INVALID_PROMOTION' });
     }
 
     const discountAmount = promotionResult.discountAmount;
     return {
         discountAmount,
+        lineDiscountsPaisa: promotionResult.lineDiscountsPaisa,
+        expiresAt: promotionResult.promotion.expiresAt,
         eligibleProductIds: promotionResult.eligibleProductIds,
         shippingCost: promotionResult.freeShipping ? 0 : shippingCost,
         promotionSnapshot: {
+            promotionId: promotionResult.promotion._id,
+            revision: promotionResult.promotion.__v ?? 0,
             code: promotionResult.promotion.code,
             type: promotionResult.promotion.type,
             discountAmount,
@@ -84,18 +89,8 @@ const applyPromotionToTotals = async ({
     };
 };
 
-const incrementPromotionUsage = async ({ shopId, promotionSnapshot, session }) => {
-    if (!promotionSnapshot?.code) return;
-
-    await Promotion.updateOne(
-        { shop_id: shopId, code: promotionSnapshot.code },
-        { $inc: { usageCount: 1 } }
-    ).session(session);
-};
-
 module.exports = {
-    getShippingCostForZone,
+    add, toTaka,
     buildOrderLineItem,
-    applyPromotionToTotals,
-    incrementPromotionUsage
+    applyPromotionToTotals
 };

@@ -35,7 +35,9 @@ test('public order tracking requires tenant and phone verification', () => {
     assert.doesNotMatch(accessService, /endsWith/);
     assert.match(routes, /access\/send-otp/);
     assert.match(routes, /access\/verify-otp/);
-    assert.match(block, /\.select\('items pricing promotion payment shipping status cancellation timeline createdAt updatedAt'\)/);
+    assert.match(block, /\.select\(TRACKING_FIELDS\)/);
+    assert.match(block, /sanitizeTrackedOrder\(order, returnRequest, returnEligibility\)/);
+    assert.match(block, /customer_id:\s*order\.customer/);
     assert.match(block, /returnEligibility/);
     assert.match(block, /returnRequest/);
 });
@@ -55,7 +57,8 @@ test('public order tracking actions are tenant scoped and phone verified', () =>
     assert.match(controller, /status:\s*'Pending'/);
     assert.match(controller, /code:\s*'ORDER_CANCEL_NOT_ALLOWED'/);
     assert.match(controller, /restoreCancelledOrderInventory/);
-    assert.match(controller, /ReturnRequest\.create/);
+    assert.match(controller, /createWithProof\(req/);
+    assert.match(read('services/returns/returnProofService.js'), /new ReturnRequest\(fields\)[\s\S]*saveWithEvidence/);
     assert.match(controller, /code:\s*'RETURN_NOT_ALLOWED'/);
     assert.match(controller, /order\.status !== 'Delivered'/);
     assert.match(controller, /RETURN_WINDOW_HOURS\s*=\s*24/);
@@ -74,13 +77,23 @@ test('customer-facing product and order responses hide vendor cost fields', () =
     assert.match(productSerializer, /delete clean\.inventory/);
     assert.match(productSerializer, /delete clean\.tax/);
     assert.doesNotMatch(productSerializer, /buyingPrice/);
-    assert.match(orderSerializer, /delete clean\.buyingPrice/);
+    assert.doesNotMatch(orderSerializer, /buyingPrice/);
     assert.match(storeController, /sanitizePublicProduct\(pricedProduct\)/);
     assert.match(storeController, /sanitizePublicProducts\(pricedProducts\)/);
-    assert.match(publicController, /sanitizeOrderForCustomer\(newOrder\)/);
-    assert.match(publicController, /delete clean\.buyingPrice/);
+    const checkout = read('services/checkout/checkoutExecution.js');
+    assert.match(publicController, /executeCheckout\(/);
+    assert.match(checkout, /sanitizeOrderForCustomer\(newOrder\)/);
+    assert.match(publicController, /sanitizeTrackedOrder\(order, returnRequest, returnEligibility\)/);
+    const { sanitizeOrderForCustomer, sanitizeTrackedOrder } = require('../services/orderPrivacyService');
+    const order = { items: [{ title: 'Public', price: 100, buyingPrice: 29, internalCost: 12 }] };
+    for (const view of [sanitizeOrderForCustomer(order), sanitizeTrackedOrder(order, null, {})]) {
+        assert.equal(view.items[0].price, 100);
+        assert.equal(view.items[0].buyingPrice, undefined);
+        assert.equal(view.items[0].internalCost, undefined);
+    }
     assert.match(orderController, /sanitizeOrdersForCustomer\(orders\)/);
-    assert.match(orderController, /sanitizeOrderForCustomer\(order\)/);
+    assert.match(orderController, /sanitizeOrderDetailForCustomer\(order\)/);
+    assert.match(orderSerializer, /const receipt = sanitizeOrderForCustomer\(order\)/);
 });
 
 test('store builder theme save sanitizes scriptable URLs', async () => {
@@ -185,12 +198,13 @@ test('analytics event endpoint resolves tenant and validates event types', () =>
     const controller = read('controllers/analyticsEventController.js');
     const model = read('models/AnalyticsEvent.js');
 
-    assert.match(route, /router\.post\('\/event',\s*trackAnalyticsEvent\)/);
-    assert.match(controller, /getSubdomainFromRequest/);
-    assert.match(controller, /const shopQuery = subdomain\.includes\('\.'\)/);
-    assert.match(controller, /buildVerifiedCustomDomainQuery\(subdomain\)/);
-    assert.match(controller, /subdomain,\s*[\r\n\s]*isActive:\s*true/);
-    assert.match(controller, /AnalyticsEvent\.EVENT_TYPES\.includes\(eventType\)/);
+    assert.match(route, /router\.post\('\/event',\s*selectAnalyticsTenant,\s*trackAnalyticsEvent\)/);
+    assert.match(controller, /req\.params\.subdomain = value\.subdomain/);
+    assert.match(controller, /return resolveTenant\(req, res, next\)/);
+    assert.match(controller, /const shop_id = req\.tenantId/);
+    assert.match(controller, /Product\.exists\(\{\s*_id: product_id, shop_id/);
+    assert.match(controller, /AnalyticsEvent\.EVENT_TYPES\.includes\(value.eventType\)/);
+    assert.match(controller, /\.unknown\(false\)/);
     assert.doesNotMatch(controller, /shop_id:\s*req\.body/);
     assert.match(model, /shop_id[\s\S]*required:\s*true/);
     assert.match(model, /analyticsEventSchema\.index\(\{ shop_id:\s*1,\s*eventType:\s*1,\s*createdAt:\s*-1 \}\)/);
@@ -356,30 +370,34 @@ test('low stock warnings are queued, tenant-scoped, and sent only on threshold c
     assert.match(service, /createNotification\(\{[\s\S]*type:\s*'inventory'/);
     assert.match(service, /getVendorAdminEmails/);
     assert.match(service, /sendVendorNotificationEmail/);
-    assert.match(service, /ADMIN_EMAIL_USER/);
-    assert.match(service, /fallbackRecipientUsed/);
+    assert.doesNotMatch(service, /ADMIN_EMAIL_USER|fallbackRecipientUsed/);
+    assert.match(service, /low_stock_alert_no_recipient/);
     assert.match(service, /low_stock_alert_sent/);
     assert.match(notificationModel, /'inventory'/);
     assert.match(worker, /\[LOW_STOCK_ALERT_QUEUE\]: processLowStockAlertJob/);
     assert.match(worker, /markLowStockAlertFailed/);
     assert.match(productController, /enqueueLowStockAlertsForLogs\(logsToInsert\)/);
     assert.match(inventoryController, /enqueueLowStockAlertFromStockChange/);
-    assert.match(orderController, /enqueueLowStockAlertsForLogs\(logsWithRef\)/);
-    assert.match(publicController, /enqueueLowStockAlertsForLogs\(logsWithRef\)/);
+    assert.match(orderController, /enqueueLowStockAlertsForLogs\(logsWithRef, byId\)/);
+    assert.match(publicController, /enqueueLowStockAlertsForLogs\(logsWithRef, byId\)/);
 });
 
 test('promotion scheduling is enforced by backend checkout evaluation and exposed in admin UI', () => {
     const promotionModel = read('models/Promotion.js');
     const promotionService = read('services/promotionService.js');
+    const rules = read('services/promotionRules.js');
     const promotionController = read('controllers/promotionController.js');
     const promotionsPage = readProject('ecommerce-admin/src/pages/dashboard/Promotions.jsx');
 
     assert.match(promotionModel, /startsAt/);
     assert.match(promotionModel, /expiresAt/);
-    assert.match(promotionModel, /Promotion expiry date must be after start date/);
-    assert.match(promotionService, /promotion\.startsAt && new Date\(promotion\.startsAt\) > now/);
+    assert.match(promotionModel, /termsError\(this\)/);
+    assert.match(rules, /\+startsAt >= \+expiresAt/);
+    assert.match(promotionService, /availability\(promotion, new Date\(\)\)/);
+    assert.match(promotionService, /offer\.startsAt && \+offer\.startsAt > \+now/);
     assert.match(promotionService, /Coupon has not started yet/);
-    assert.match(promotionService, /promotion\.expiresAt && new Date\(promotion\.expiresAt\) < now/);
+    assert.match(promotionService, /offer\.expiresAt && \+offer\.expiresAt <= \+now/);
+    assert.match(promotionService, /redeemPromotion[\s\S]*startsAt: \{ \$lte: now \}[\s\S]*expiresAt: \{ \$gt: now \}/);
     assert.match(promotionController, /shop_id:\s*req\.tenantId/);
     assert.match(promotionsPage, /startsAt/);
     assert.match(promotionsPage, /Scheduled/);
@@ -394,10 +412,10 @@ test('vendor verification routes are protected and use NID upload middleware', (
     const cloudinary = read('config/cloudinary.js');
 
     assert.match(adminRoutes, /'\/vendor-verification\/status'[\s\S]*protect[\s\S]*authorize\('VendorAdmin', 'VendorStaff'\)[\s\S]*getVendorVerificationStatus/);
-    assert.match(adminRoutes, /'\/vendor-verification\/submit'[\s\S]*protect[\s\S]*authorize\('VendorAdmin', 'VendorStaff'\)[\s\S]*requirePermission\('settings'\)[\s\S]*vendorNidUpload[\s\S]*submitVendorVerification/);
+    assert.match(adminRoutes, /'\/vendor-verification\/submit'[\s\S]*protect[\s\S]*authorize\('VendorAdmin'\)[\s\S]*requirePermission\('settings'\)[\s\S]*vendorNidUpload[\s\S]*submitVendorVerification/);
     assert.match(adminRoutes, /'\/vendor-verification\/document\/:type'[\s\S]*getVendorVerificationDocument/);
-    assert.match(adminRoutes, /name:\s*'nidFront',\s*maxCount:\s*1/);
-    assert.match(adminRoutes, /name:\s*'nidBack',\s*maxCount:\s*1/);
+    assert.match(read('middlewares/privateUploads.js'), /name:\s*'nidFront',\s*maxCount:\s*1/);
+    assert.match(read('middlewares/privateUploads.js'), /name:\s*'nidBack',\s*maxCount:\s*1/);
     assert.match(superAdminRoutes, /router\.use\(requirePlatformRole\)/);
     assert.match(superAdminRoutes, /'\/vendor-verifications'[\s\S]*requirePlatformPermission\('compliance\.verification\.read'\)[\s\S]*getVendorVerifications/);
     assert.match(superAdminRoutes, /'\/vendor-verifications\/:id\/document\/:type'[\s\S]*requirePlatformPermission\('compliance\.documents\.view'\)[\s\S]*requireRecentAuthentication[\s\S]*getSuperAdminVendorVerificationDocument/);
@@ -408,9 +426,9 @@ test('vendor verification routes are protected and use NID upload middleware', (
     assert.match(service, /VERIFICATION_SUSPENSION_REASON/);
     assert.match(privacyService, /delete sanitized\.nidFrontUrl/);
     assert.match(privacyService, /maskNidNumber/);
-    assert.match(privacyService, /createSignedNidUrl/);
-    assert.match(cloudinary, /type:\s*'authenticated'/);
-    assert.match(cloudinary, /vendor_verifications\/nid/);
+    assert.match(privacyService, /issueVerificationAccess/);
+    assert.doesNotMatch(cloudinary, /createSignedNidUrl|migrateLegacyNidDocument|support_attachments/);
+    assert.match(read('middlewares/privateUploads.js'), /multer\.memoryStorage/);
 });
 
 test('verification suspension blocks high-impact vendor mutations only after auth', () => {
@@ -418,7 +436,9 @@ test('verification suspension blocks high-impact vendor mutations only after aut
     const storeBuilderRoutes = read('routes/storeBuilderRoutes.js');
     const guard = read('middlewares/vendorVerificationGuard.js');
 
-    assert.match(guard, /ensureShopVerificationStatus\(req\.tenantId/);
+    assert.match(guard, /current\(req\)\?\.shopId/);
+    assert.match(guard, /verificationBlocked\(shop, record\)/);
+    assert.doesNotMatch(guard, /ensureShopVerificationStatus/);
     assert.match(guard, /code:\s*'VERIFICATION_REQUIRED'/);
     assert.match(adminRoutes, /'\/products'[\s\S]*requirePermission\('products'\)[\s\S]*blockVerificationSuspendedShop[\s\S]*productMediaUpload[\s\S]*createProduct/);
     assert.match(adminRoutes, /'\/products\/:id'[\s\S]*requirePermission\('products'\)[\s\S]*blockVerificationSuspendedShop[\s\S]*productMediaUpload[\s\S]*updateProduct/);
@@ -534,7 +554,8 @@ test('dangerous super admin actions require reason and protect verification susp
     assert.match(vendorVerification, /runCriticalGovernanceAction/);
     assert.match(vendorVerification, /createAuditIntent/);
     assert.match(verificationService, /if \(isVerificationSuspension\(shop\)\) \{[\s\S]*shop\.approvalStatus = 'Approved'[\s\S]*shop\.isActive = true[\s\S]*shop\.suspensionReason = ''[\s\S]*\}/);
-    assert.match(verificationService, /shop\.suspensionReason !== VERIFICATION_SUSPENSION_REASON/);
+    assert.match(verificationService, /if \(phoneVerified && !isManuallySuspended\(shop\)\)/);
+    assert.doesNotMatch(verificationService, /suspensionReason [!=]== VERIFICATION_SUSPENSION_REASON/);
 });
 
 test('super admin sensitive actions create platform audit entries', () => {
@@ -621,7 +642,13 @@ test('privacy consent, analytics retention, and data requests are wired', () => 
     assert.match(consentModel, /checkout_policy/);
     assert.match(dataRequestModel, /REQUEST_TYPES/);
     assert.match(orderController, /ConsentLog\.create/);
-    assert.match(publicController, /Policy consent is required before checkout/);
+    assert.match(publicController, /consent\?\.checkoutPolicyAccepted !== true/);
+    const guestConsent = publicController.match(/await ConsentLog\.insertMany\(\[\{([^}]+)\}\],\s*\{ session, ordered: true \}\)/);
+    assert.ok(guestConsent, 'guest policy consent must be an ordered write in the checkout transaction');
+    assert.match(guestConsent[1], /shop_id:\s*shop\._id/);
+    assert.match(guestConsent[1], /customer_id:\s*orderCustomer\._id/);
+    assert.match(guestConsent[1], /order_id:\s*newOrder\._id/);
+    assert.match(guestConsent[1], /type:\s*'checkout_policy'/);
     assert.match(storefrontRoutes, /'\/:subdomain\/privacy\/data-requests'[\s\S]*protect[\s\S]*createCustomerDataRequest/);
     assert.match(adminRoutes, /'\/privacy\/data-requests'[\s\S]*getAdminDataRequests/);
     assert.match(checkout, /policyAccepted/);
@@ -674,7 +701,8 @@ test('mongo-backed queue, worker, and analytics rollups are available', () => {
     assert.match(productMetric, /conversionRate/);
     assert.match(shopMetric, /deliveredRevenue/);
     assert.match(shopNotifications, /enqueueJob/);
-    assert.match(orderController, /Pathao sync queued/);
+    assert.match(orderController, /dispatch\(req, res, 'pathao'/);
+    assert.match(read('services/orders/shipmentIntent.js'), /Shipment queued/);
 });
 
 test('ci workflow and test docs exist', () => {
@@ -701,7 +729,7 @@ test('vendor admin pagination responses keep compatibility metadata', () => {
     assert.match(pagination, /hasPrevPage/);
     assert.match(productController, /pagination:\s*buildPagination/);
     assert.match(customerController, /hasPaginationParams/);
-    assert.match(customerController, /return res\.status\(200\)\.json\(customers\)/);
+    assert.match(customerController, /return res\.status\(200\)\.json\(customers\.map\(record => publicCustomer\(record, req\.user\)\)\)/);
     assert.match(customerController, /pagination:\s*buildPagination/);
     assert.match(returnController, /pagination:\s*buildPagination/);
     assert.match(notificationController, /pagination:\s*buildPagination/);
@@ -786,14 +814,15 @@ test('return proof upload is required for new admin and tracked returns', () => 
     assert.match(model, /proof:\s*\{/);
     assert.match(service, /At least one proof image is required/);
     assert.match(service, /You can upload up to 3 proof images/);
-    assert.match(adminRoutes, /returnProofUpload = upload\.fields/);
-    assert.match(adminRoutes, /name:\s*'proofImages',\s*maxCount:\s*3/);
-    assert.match(adminRoutes, /name:\s*'proofVideo',\s*maxCount:\s*1/);
+    assert.match(read('middlewares/privateUploads.js'), /const returnProofUpload = parse/);
+    assert.match(read('middlewares/privateUploads.js'), /name:\s*'proofImages',\s*maxCount:\s*3/);
+    assert.match(read('middlewares/privateUploads.js'), /name:\s*'proofVideo',\s*maxCount:\s*1/);
     assert.match(adminRoutes, /returnProofUpload[\s\S]*createReturn/);
     assert.match(storefrontRoutes, /returnProofUpload[\s\S]*createTrackedReturnRequest/);
     assert.match(returnController, /buildProofFromFiles\(req\.files \|\| \{\}\)/);
     assert.match(publicController, /buildProofFromFiles\(req\.files \|\| \{\}\)/);
-    assert.match(publicController, /proof:\s*\{/);
+    assert.match(publicController, /createWithProof\(req, \{[\s\S]*?\bproof,/);
+    assert.doesNotMatch(read('services/orderPrivacyService.js'), /request\.proof/);
     assert.match(adminReturns, /proofImages/);
     assert.match(adminReturns, /multipart\/form-data/);
     assert.match(trackPage, /returnProofImages/);
@@ -825,6 +854,8 @@ test('customer email campaigns are tenant-scoped, queued, and product-safe', () 
     assert.match(template, /escapeHtml/);
     assert.doesNotMatch(template, /buyingPrice|costPrice|supplier|adminNote|internal/);
     assert.match(customers, /CustomerCampaignModal/);
+    assert.match(modal, /expectedShopId: shopId, expectedUserId: userId/);
+    assert.match(customers, /<CustomerCampaignModal\s+key=\{.*user.*shopId.*user.*id/);
     assert.match(modal, /\/admin\/customers\/email-campaigns/);
     assert.match(modal, /\/admin\/customers\/product-email-campaigns/);
 });
@@ -852,7 +883,8 @@ test('staff permissions expose operational sections only and hide owner-only sec
     assert.ok(!STAFF_PERMISSION_KEYS.includes('staff'));
     assert.doesNotMatch(staffModel, /staff:\s*\{/);
     assert.doesNotMatch(userModel, /staff:\s*\{/);
-    assert.match(permissionMiddleware, /permissions\?\.\[permissionName\]/);
+    assert.match(permissionMiddleware, /permits\(req/);
+    assert.match(read('services/identity/access.js'), /actor\.permissions\[capability\] === true/);
     assert.match(adminRoutes, /requirePermission\('returns'\)/);
     assert.match(adminRoutes, /requirePermission\('notifications'\)/);
     assert.match(adminRoutes, /requirePermission\('privacyRequests'\)/);
@@ -890,15 +922,19 @@ test('confirmed order status email is sent through status update endpoint once',
     assert.match(controller, /statusChanged && notifyCustomer/);
     assert.match(controller, /notifyCustomerOrderStatus/);
     assert.match(controller, /customerNotified/);
-    assert.match(controller, /Pathao sync is already queued[\s\S]*data:\s*order/);
-    assert.match(controller, /wantsRetry/);
-    assert.match(controller, /requeueJobs\(\{[\s\S]*name:\s*'pathao\.sync_order'/);
+    const dispatch = read('services/orders/shipmentIntent.js');
+    assert.match(controller, /dispatch\(req, res, 'pathao'/);
+    assert.match(dispatch, /Shipment already queued/);
+    assert.match(dispatch, /enqueueJob[\s\S]*'pathao\.sync_order'[\s\S]*session/);
+    assert.doesNotMatch(dispatch, /requeueJobs/);
     assert.match(emailService, /Your order has been confirmed/);
     assert.match(emailService, /sendMail/);
     assert.match(orderList, /notifyCustomer:\s*true/);
     assert.match(orderList, /!updatedOrder\?\._id/);
     assert.match(orderList, /getCourierStatus/);
-    assert.match(orderList, /courierQueued \? \([\s\S]*?onClick=\{\(\) => handleRetryCourierQueue\(row\)\}/);
+    assert.doesNotMatch(orderList, /handleRetryCourierQueue/);
+    assert.match(orderList, /onShipmentConflict/);
+    assert.match(orderList, /courierStatus.status === 'confirmed_failed'/);
     assert.match(orderList, /courierFailed \? 'Retry courier' : 'Create parcel'/);
     assert.match(orderList, /emailSubject:\s*emailData\?\.subject/);
     assert.doesNotMatch(orderList, /\/admin\/orders\/send-email/);
@@ -933,10 +969,13 @@ test('redx courier integration is provider-based, masked, queued, and phone safe
     assert.match(adminRoutes, /\/orders\/:id\/courier/);
     assert.match(adminRoutes, /requirePermission\('shipping'\)/);
     assert.match(adminRoutes, /requirePermission\('orders'\)/);
-    assert.match(courierController, /Order\.findOne\(\{\s*_id:\s*id,\s*shop_id:\s*req\.tenantId/);
-    assert.match(courierController, /enqueueJob\(\{[\s\S]*name:\s*'courier\.create_parcel'/);
+    const dispatch = read('services/orders/shipmentIntent.js');
+    assert.match(courierController, /dispatch\(req, res, 'redx'/);
+    assert.match(dispatch, /Order\.findOne\(\{ _id: orderId, shop_id: shopId, isDeleted: false/);
+    assert.match(dispatch, /enqueueJob[\s\S]*'courier\.create_parcel'[\s\S]*session/);
     assert.match(courierController, /retry:\s*Joi\.boolean/);
-    assert.match(courierController, /requeueJobs\(\{[\s\S]*name:\s*'courier\.create_parcel'/);
+    assert.doesNotMatch(courierController, /requeueJobs/);
+    assert.match(dispatch, /prior.state !== 'confirmed_failed' \|\| !prior.failureEvidence/);
     assert.match(courierConfig, /encryptSecret/);
     assert.match(courierConfig, /maskedToken/);
     assert.match(courierJob, /processRedxCreateParcelJob/);
@@ -1010,13 +1049,13 @@ test('storefront conversion UX keeps recommendations tenant-scoped and checkout 
     assert.ok(detail.indexOf('RELATED_MARKER') < detail.indexOf('REVIEWS_MARKER'));
     assert.match(checkoutPage, /CheckoutOtpModal/);
     assert.match(checkoutPage, /setOtpModalOpen\(true\)/);
-    assert.match(checkoutPage, /executePlaceOrder\(\{\s*verificationToken:\s*token\s*\}\)/);
+    assert.match(checkoutPage, /executePlaceOrder\(\{\s*verificationToken:\s*token,\s*issuedKey:\s*result\.idempotencyKey\s*\}\)/);
     assert.match(checkoutPage, /<\/CheckoutPageShell>\s*<CheckoutOtpModal/);
     assert.match(checkoutPage, /phoneVerificationToken,\s*idempotencyKey:\s*getCheckoutIdempotencyKey\(\),/);
     assert.doesNotMatch(checkoutPage, /Please verify your phone number before placing the order/);
     let verified = 0, prevented = 0, stopped = 0;
     const otpProps = { open: true, state: 'otp_input', otp: '123456', onVerifyCode: () => verified++ };
-    const modal = ui.CheckoutOtpModal(otpProps);
+    const modal = ui.CheckoutOtpModal(otpProps).props.render();
     modal.props.children.props.onSubmit({ preventDefault: () => prevented++, stopPropagation: () => stopped++ });
     assert.equal(verified, 1); assert.equal(prevented, 1); assert.equal(stopped, 1);
     const otpHtml = ui.render(ui.CheckoutOtpModal, otpProps);

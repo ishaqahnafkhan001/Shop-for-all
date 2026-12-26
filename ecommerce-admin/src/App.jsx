@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate, useSearchParams } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { useAuth } from './context/AuthContext';
 import ProtectedRoute from './components/ProtectedRoute'; // 🛡️ NEW: Import the wrapper
@@ -8,11 +8,8 @@ import RequireStaffPermission from './components/RequireStaffPermission.jsx';
 import RequirePlatformPermission from './components/RequirePlatformPermission.jsx';
 import AdminRouteFallback from './components/ui/AdminRouteFallback.jsx';
 import RouteErrorBoundary from './components/RouteErrorBoundary.jsx';
-import {
-    getPlatformHomePath,
-    isPlatformRole,
-    PLATFORM_ROLES
-} from './utils/platformAccess';
+import { isFinanceRole, PLATFORM_ROLES } from './utils/platformAccess';
+import { getRedirectPath } from './config/dashboardNavigation';
 
 // Layouts
 import DashboardLayout from './layouts/DashboardLayout';
@@ -47,12 +44,13 @@ const PrivacyRequests = lazy(() => import('./pages/dashboard/PrivacyRequests.jsx
 const Billing = lazy(() => import('./pages/dashboard/Billing.jsx'));
 const TrustedBadge = lazy(() => import('./pages/dashboard/TrustedBadge.jsx'));
 const SupportCenter = lazy(() => import('./pages/dashboard/SupportCenter.jsx'));
-const SupportInvite = lazy(() => import('./pages/SupportInvite.jsx'));
+const TeamInvite = lazy(() => import('./pages/SupportInvite.jsx'));
 const SuperAdminPanel = lazy(() => import('./pages/superadmin/SuperAdminPanel.jsx'));
 const VendorVerifications = lazy(() => import('./pages/superadmin/VendorVerifications.jsx'));
 const ShopDetail = lazy(() => import('./pages/superadmin/ShopDetail.jsx'));
 const PlatformAuditLogs = lazy(() => import('./pages/superadmin/PlatformAuditLogs.jsx'));
 const SuperAdminBilling = lazy(() => import('./pages/superadmin/SuperAdminBilling.jsx'));
+const CodReconciliation = lazy(() => import('./pages/superadmin/CodReconciliation.jsx'));
 const SuperAdminBadges = lazy(() => import('./pages/superadmin/SuperAdminBadges.jsx'));
 const SuperAdminPlans = lazy(() => import('./pages/superadmin/SuperAdminPlans.jsx'));
 const SuperAdminAnnouncements = lazy(() => import('./pages/superadmin/SuperAdminAnnouncements.jsx'));
@@ -62,15 +60,14 @@ const SuperAdminRisk = lazy(() => import('./pages/superadmin/SuperAdminRisk.jsx'
 const SuperAdminOperations = lazy(() => import('./pages/superadmin/SuperAdminOperations.jsx'));
 const SuperAdminPlatform = lazy(() => import('./pages/superadmin/SuperAdminPlatform.jsx'));
 
-// Helper to determine where logged-in users should go if they hit /login or a 404
-const getRedirectPath = (user) => {
-    const role = user?.role;
-    if (role === 'Customer') return '/store';
-    if (isPlatformRole(role)) return getPlatformHomePath(user);
-    if (['SupportAgent', 'SupportLead', 'TechnicalSupport'].includes(role)) return '/support';
-    if (role === 'VendorStaff') return '/dashboard/products';
-    return '/dashboard'; // VendorAdmin default
-};
+function LoginEntry({ user }) {
+    const [query] = useSearchParams();
+    // A storefront registration has its own host-only session. An existing admin
+    // session could belong to a different shop. Always ask for fresh credentials.
+    const signup = query.get('signup');
+    if (signup === 'created' || signup === 'check') return withSuspense(<Login signup={signup} />);
+    return user ? <Navigate to={getRedirectPath(user)} replace /> : withSuspense(<Login />);
+}
 
 const PageFallback = () => (
     <AdminRouteFallback />
@@ -108,12 +105,10 @@ function App() {
                 <Route path="/super-admin/register" element={withSuspense(<SuperAdminRegister />)} />
                 <Route
                     path="/login"
-                    element={!user ? withSuspense(<Login />) : <Navigate to={getRedirectPath(user)} />}
+                    element={<LoginEntry user={user} />}
                 />
-                <Route
-                    path="/support-invite/:token"
-                    element={withSuspense(<SupportInvite />)}
-                />
+                <Route path="/support-invite" element={withSuspense(<TeamInvite />)} />
+                <Route path="/staff-invite" element={withSuspense(<TeamInvite staff />)} />
 
                 <Route element={<ProtectedRoute allowedRoles={PLATFORM_ROLES} />}>
                     <Route path="/super-admin" element={<DashboardLayout />}>
@@ -124,6 +119,9 @@ function App() {
                         <Route path="vendor-verifications" element={withSuspense(withPlatformPermission('compliance.verification.read', <VendorVerifications />))} />
                         <Route path="badges" element={withSuspense(withPlatformPermission('trust.badges.read', <SuperAdminBadges />))} />
                         <Route path="billing" element={withSuspense(withPlatformPermission('billing.read', <SuperAdminBilling />))} />
+                        {isFinanceRole(user) && (
+                            <Route path="cod" element={withSuspense(withPlatformPermission('billing.read', <CodReconciliation key={user._id} />))} />
+                        )}
                         <Route path="subscriptions" element={<Navigate to="/super-admin/billing" replace />} />
                         <Route path="payments" element={<Navigate to="/super-admin/billing?tab=payment-verification" replace />} />
                         <Route path="invoices" element={<Navigate to="/super-admin/billing?tab=invoices" replace />} />
@@ -178,12 +176,12 @@ function App() {
                         <Route path="promotions" element={withSuspense(withPermission('promotions', withFeature('coupons', <Promotions />)))} />
                         <Route path="banners" element={withSuspense(withPermission('bannersManage', withFeature('scheduledBanners', <PromotionalBanner />)))} />
                         <Route path="customers" element={withSuspense(withPermission('customers', withFeature('customerSection', <CustomerList />)))} />
-                        <Route path="privacy-requests" element={withSuspense(withPermission('privacyRequests', withFeature('privacyRequests', <PrivacyRequests />)))} />
+                        <Route path="privacy-requests" element={withSuspense(withPermission('privacyRequests', <PrivacyRequests />))} />
                         <Route path="growth" element={withSuspense(withPermission('growthCenter', withFeature('growthCenter', <GrowthCenter />)))} />
                         <Route path="analytics" element={withSuspense(withPermission('analytics', withFeature('analytics', <AdvancedAnalytics />)))} />
                         <Route path="store-builder" element={withSuspense(withPermission('storeBuilder', withFeature('storeBuilder', <StoreBuilder />)))} />
                         <Route path="seo" element={withSuspense(withPermission('storeBuilder', withFeature('storeBuilder', withFeature('homepageSeo', <HomepageSeo />))))} />
-                        <Route path="domain" element={withSuspense(withPermission('storeBuilder', withFeature('storeBuilder', withFeature('customDomain', <CustomDomain />))))} />
+                        <Route path="domain" element={withSuspense(withPermission('storeBuilder', withFeature('customDomain', withFeature('storeBuilder', <CustomDomain />))))} />
                         <Route path="shipping" element={withSuspense(withPermission('shipping', <ShippingSettings />))} />
                         <Route path="settings/store-branding" element={withSuspense(withPermission('settings', withFeature('basicStoreBranding', <StoreBranding />)))} />
                         <Route path="settings" element={withSuspense(withPermission('settings', <ShopSettings />))} />

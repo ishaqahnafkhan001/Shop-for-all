@@ -88,6 +88,11 @@ router.patch(['/shops/:id/plan', '/shops/:id'], (req, res, next) => {
 router.use(protect);
 router.use(requirePlatformRole);
 
+const finance = require('../services/finance/record');
+router.get('/finance/orders/:orderId', requireRecentAuthentication, finance.get);
+router.post('/finance/orders/:orderId/proposals', requireRecentAuthentication, finance.record);
+router.post('/finance/proposals/:operationId/approve', requireRecentAuthentication, finance.record);
+
 router.post('/registration-invitations', requirePlatformPermission('*'), requireRecentAuthentication, superAdminRegistration.issue);
 
 router.get('/overview', requirePlatformPermission('platform.overview.read'), getPlatformOverview);
@@ -130,6 +135,14 @@ router.get('/jobs', requirePlatformPermission('workers.jobs.view'), getJobs);
 router.post('/jobs/:id/retry', requirePlatformPermission('workers.jobs.retry'), requireRecentAuthentication, retryJob);
 router.post('/jobs/:id/cancel', requirePlatformPermission('workers.jobs.cancel'), requireRecentAuthentication, cancelJob);
 router.post('/jobs/:id/release-lock', requirePlatformPermission('workers.locks.manage'), requireRecentAuthentication, releaseJobLock);
+const recovery = require('../controllers/tenantRecoveryController');
+router.get('/recovery/:shopId', requirePlatformPermission('platform.reconciliation.view'),
+    requirePlatformPermission('platform.shops.read'), requireRecentAuthentication, recovery.review);
+router.patch('/recovery/:shopId/order-hold', requirePlatformPermission('platform.reconciliation.view'),
+    requirePlatformPermission('platform.shops.suspend'), requirePlatformPermission('platform.shops.restore'),
+    requireRecentAuthentication, recovery.orderHold);
+router.get('/checkout-reconciliation', requirePlatformPermission('platform.reconciliation.view'),
+    requireRecentAuthentication, require('../services/checkout/checkoutReconciliation').reviewQueue);
 router.get('/reconciliations', requirePlatformPermission('platform.reconciliation.view'), getReconciliations);
 router.post('/reconciliations/:id/retry', requirePlatformPermission('platform.reconciliation.retry'), requireRecentAuthentication, retryReconciliation);
 router.get('/lifecycle', requirePlatformPermission('platform.lifecycle.view'), getLifecycleMonitor);

@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { normalizeCustomDomain, parseCustomDomainAssignment } = require('../utils/domainUtils');
 const {
     FALLBACK_THEME,
     PRODUCT_CARD_STYLE_FIELDS,
@@ -302,6 +303,16 @@ const shopSchema = new mongoose.Schema({
         isVendorVerified: { type: Boolean, default: false },
         verifiedAt: Date
     },
+    saleFence: { type: Number, default: 0, select: false },
+    closureReview: {
+        held: { type: Boolean, default: false, select: false },
+        revision: { type: Number, default: 0, min: 0, select: false }
+    },
+    restrictions: {
+        manual: { type: Boolean, default: false },
+        verification: { type: Boolean, default: false },
+        security: { type: Boolean, default: false }
+    },
     suspensionReason: {
         type: String,
         trim: true,
@@ -309,6 +320,10 @@ const shopSchema = new mongoose.Schema({
     },
     plan: {
         name: { type: String, default: 'Starter' },
+        activePlanSlug: String,
+        activePlanName: String,
+        intendedPlanName: String,
+        intendedPlanSlug: String,
         status: {
             type: String,
             enum: ['Trialing', 'Active', 'PastDue', 'Cancelled'],
@@ -319,7 +334,17 @@ const shopSchema = new mongoose.Schema({
         productLimit: { type: Number, default: 100 }
     },
     customDomain: {
-        domain: { type: String, trim: true, lowercase: true, default: '' },
+        domain: {
+            type: String,
+            default: null,
+            set(value) {
+                // Read predicates can include a regex or an empty-string bound.
+                if (this instanceof mongoose.Query && !this.getUpdate()) {
+                    return typeof value === 'string' ? normalizeCustomDomain(value) : value;
+                }
+                return parseCustomDomainAssignment(value);
+            }
+        },
         status: {
             type: String,
             enum: ['NotConfigured', 'PendingVerification', 'OwnershipVerified', 'RoutingPending', 'Verified', 'Failed'],
@@ -795,8 +820,8 @@ const shopSchema = new mongoose.Schema({
 
 shopSchema.index({ 'customDomain.domain': 1 }, {
     unique: true,
-    sparse: true,
-    partialFilterExpression: { 'customDomain.domain': { $type: 'string', $ne: '' } }
+    collation: { locale: 'en', strength: 2 },
+    partialFilterExpression: { 'customDomain.domain': { $type: 'string', $gt: '' } }
 });
 shopSchema.index({ 'verification.status': 1, 'verification.deadline': 1 });
 shopSchema.index({ approvalStatus: 1, isActive: 1 });

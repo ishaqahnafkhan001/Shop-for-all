@@ -58,6 +58,9 @@ exports.sendMail = async ({
                               idempotencyKey,
                               tags
                           }) => {
+    if (/@checkout\.invalid(?=[>,;\s]|$)/i.test(String(to))) {
+        throw Object.assign(new Error('Recipient has no deliverable mailbox.'), { code: 'MAILBOX_UNAVAILABLE' });
+    }
     try {
         const fromEmail = getFromEmail(type);
         const from = formatFrom(senderName, fromEmail);

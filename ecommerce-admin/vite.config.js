@@ -49,6 +49,10 @@ export default defineConfig({
 
   resolve: {
     alias: [
+      // The renderer also runs directly under Node. Its relative CommonJS
+      // import needs the same optimized entry as the Admin product editor.
+      { find: '../storefront-theme/variantDimensions.cjs', replacement: '@scaleup/storefront-theme/variant-dimensions' },
+      { find: '../storefront-theme/money.cjs', replacement: '@scaleup/storefront-theme/money' },
       { find: /^react$/, replacement: fromAdminNodeModules('react') },
       { find: /^react\/jsx-runtime$/, replacement: fromAdminNodeModules('react/jsx-runtime.js') },
       { find: /^react\/jsx-dev-runtime$/, replacement: fromAdminNodeModules('react/jsx-dev-runtime.js') },
@@ -80,6 +84,8 @@ export default defineConfig({
       'recharts',
       '@scaleup/storefront-theme',
       '@scaleup/storefront-theme/prebuilt',
+      '@scaleup/storefront-theme/variant-dimensions',
+      '@scaleup/storefront-theme/money',
       '@scaleup/storefront-renderer/product-data',
       '@scaleup/storefront-renderer/viewports'
     ]
@@ -88,7 +94,7 @@ export default defineConfig({
   server: {
     // Shared local font and decorative assets resolve outside node_modules through the package junction.
     // Permit only that asset directory, never the backend/workspace root.
-    fs: { allow: [__dirname, path.resolve(__dirname, '../packages/storefront-renderer/fonts'), path.resolve(__dirname, '../packages/storefront-renderer/atelier')] },
+    fs: { allow: [__dirname, path.resolve(__dirname, '../packages/http'), path.resolve(__dirname, '../packages/storefront-renderer/fonts'), path.resolve(__dirname, '../packages/storefront-renderer/atelier')] },
     host: '0.0.0.0',
     port: 5173
   }

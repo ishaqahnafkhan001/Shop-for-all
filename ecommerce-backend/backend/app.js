@@ -5,11 +5,9 @@ const express = require('express');
 const cookieParser = require('cookie-parser');
 const cors = require('cors');
 const helmet = require('helmet');
-const rateLimit = require('express-rate-limit');
-const mongoose = require('mongoose');
+const { trafficLimit } = require('./middlewares/trafficLimit');
 
 const connectDB = require('./config/db');
-const { syncSubscriptionPlans } = require('./scripts/sync-subscription-plans');
 
 const { errorHandler } = require('./middlewares/error');
 const { csrfProtection } = require('./middlewares/csrf');
@@ -41,7 +39,9 @@ const supportRoutes = require('./routes/supportRoutes');
 
 const app = express();
 initializeSubscriptionEventHandlers();
-app.set('trust proxy', 1);
+const { httpPolicy, bindStorefront } = require('./middlewares/httpSecurity');
+const boundary = httpPolicy();
+app.set('trust proxy', boundary.trusted);
 
 const buildInfo = {
     version: 'mail-resend-2026-06-07-02',
@@ -49,20 +49,17 @@ const buildInfo = {
     nodeEnv: process.env.NODE_ENV || 'development'
 };
 
-const allowedOrigins = (process.env.CORS_ORIGINS || '').split(',').filter(Boolean);
 const isProduction = process.env.NODE_ENV === 'production';
-const tenantOriginPattern = /^https?:\/\/([a-z0-9-]+\.)?localhost:(3000|5173)$/;
-const lanDevOriginPattern = /^https?:\/\/192\.168\.\d+\.\d+:(3000|5173)$/;
-const scaleupOriginPattern = /^https:\/\/([a-z0-9-]+\.)?scaleup\.codes$/;
 
-const generalLimiter = rateLimit({
+const generalLimiter = trafficLimit('generalLimiter', {
     windowMs: 15 * 60 * 1000,
     max: isProduction ? 1000 : 5000,
     standardHeaders: true,
-    legacyHeaders: false
+    legacyHeaders: false,
+    message: req => ({ success: false, code: 'RATE_LIMITED', requestId: req.id, error: 'Too many requests. Please try again later.' })
 });
 
-const authLimiter = rateLimit({
+const authLimiter = trafficLimit('authLimiter', {
     windowMs: 15 * 60 * 1000,
     max: isProduction ? 30 : 300,
     // Session restoration and CSRF token reads already have the general API limit.
@@ -75,12 +72,12 @@ const authLimiter = rateLimit({
     }
 });
 
-const publicWriteLimiter = rateLimit({
+const publicWriteLimiter = trafficLimit('publicWriteLimiter', {
     windowMs: 15 * 60 * 1000,
     max: isProduction ? 60 : 600,
     standardHeaders: true,
     legacyHeaders: false,
-    message: { error: 'Too many requests. Please try again later.' }
+    message: req => ({ success: false, code: 'RATE_LIMITED', requestId: req.id, error: 'Too many requests. Please try again later.' })
 });
 
 const sanitizeMongoOperators = (value) => {
@@ -109,6 +106,11 @@ const sanitizeRequest = (req, res, next) => {
 
 app.use(requestContext);
 app.use(helmet());
+app.use(boundary.headers);
+const { productCors, paths: productCorsPaths } = require('./middlewares/productCors');
+app.options(productCorsPaths, productCors(boundary.cors));
+app.use(cors(boundary.cors));
+app.use(require('./middlewares/uploadAdmission').uploadAdmission());
 app.use(express.json({
     limit: '1mb',
     verify: (req, res, body) => {
@@ -118,55 +120,38 @@ app.use(express.json({
 app.use(cookieParser());
 app.use(sanitizeRequest);
 
-app.use(
-    cors({
-        origin: (origin, callback) => {
-
-            if (!origin) {
-                return callback(null, true);
-            }
-
-            if (allowedOrigins.includes(origin)) {
-                return callback(null, true);
-            }
-
-            if (tenantOriginPattern.test(origin)) {
-                return callback(null, true);
-            }
-
-            if (lanDevOriginPattern.test(origin)) {
-                return callback(null, true);
-            }
-
-            if (scaleupOriginPattern.test(origin)) {
-                return callback(null, true);
-            }
-
-            return callback(new Error(`CORS blocked: ${origin}`));
-        },
-
-        credentials: true
-    })
-);
-app.use(generalLimiter);
-
-app.get('/api/health', (req, res) => {
-    res.status(200).json({
+// Platform probes are independent of application traffic limits. Keep
+// responses minimal and never publish worker identities or queue details.
+const { databaseReady, workerReady } = require('./services/workers/health');
+app.get('/api/live', (req, res) => res.set('Cache-Control', 'no-store').json({ success: true }));
+app.get('/api/worker-ready', async (req, res) => {
+    const ok = await workerReady();
+    res.set('Cache-Control', 'no-store').status(ok ? 200 : 503).json({ success: ok });
+});
+app.get('/api/health', readiness);
+app.get('/api/ready', readiness);
+async function readiness(req, res) {
+    res.set('Cache-Control', 'no-store');
+    if (!await databaseReady() || !await require('./middlewares/trafficLimit').quotaReady()) return res.status(503).json({ success: false, status: 'unavailable' });
+    return res.status(200).json({
         success: true,
         status: 'ok',
         timestamp: new Date().toISOString(),
         uptime: Math.round(process.uptime()),
-        database: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected'
+        database: 'connected'
     });
-});
+}
 
+app.use(generalLimiter);
 app.use(csrfProtection);
+app.use(bindStorefront);
 
 app.use('/api/auth', authLimiter, authRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/storefront', storefrontRoutes);
 app.use('/api/public', publicWriteLimiter, publicRoutes);
-app.use('/api/public/marketing', publicWriteLimiter, marketingRoutes);
+// The parent /api/public middleware already charges this request.
+app.use('/api/public/marketing', marketingRoutes);
 app.use('/api/webhooks/resend', resendWebhookRoutes);
 app.use('/api/analytics', publicWriteLimiter, analyticsEventRoutes);
 app.use('/api/admin/inventory', inventoryRoutes);
@@ -189,19 +174,37 @@ app.get('/', (req, res) => {
     res.send('API is running successfully...');
 });
 
+// Express defaults to echoing the URL on unmatched routes, including path tokens.
+app.use((req, res) => res.status(404).json({
+    success: false, code: 'ROUTE_NOT_FOUND', requestId: req.id, error: 'Route not found.'
+}));
+app.use((error, req, res, next) => {
+    if (error?.code !== 'QUOTA_UNAVAILABLE') return next(error);
+    return res.status(503).json({ success: false, code: error.code, requestId: req.id, error: 'Service unavailable.' });
+});
 app.use(errorHandler);
 
 const PORT = process.env.PORT || 5000;
 
 const startServer = async () => {
-    await connectDB();
-    const planSync = await syncSubscriptionPlans();
-    console.log(
-        `[Billing] synchronized ${planSync.created + planSync.updated} plans ` +
-        `(config version ${planSync.planConfigVersion})`
-    );
-
-    app.listen(PORT, '0.0.0.0', () => {
+    if (isProduction) {
+        require('./services/identity/apiConfiguration').validateApiConfiguration();
+        const domain = process.env.PLATFORM_ROOT_DOMAIN;
+        if (!domain || !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(domain) ||
+            !process.env.API_HOSTS || !process.env.ADMIN_APP_URL || !process.env.PUBLIC_API_URL) {
+            throw Error('Explicit API and storefront origins required');
+        }
+        const api = new URL(process.env.PUBLIC_API_URL);
+        if (api.protocol !== 'https:' || api.username || api.password || api.port || api.search || api.hash ||
+            !['/', '/api', '/api/'].includes(api.pathname) ||
+            !process.env.API_HOSTS.split(',').map(value => value.trim()).includes(api.hostname)) {
+            throw Error('API destination mismatch');
+        }
+    }
+    if (!await require('./middlewares/trafficLimit').quotaReady()) throw Error('Shared traffic quotas unavailable');
+    const host = process.env.NODE_ENV === 'development' && process.env.SFA_ISOLATED_DEV === '1' ? '127.0.0.1' : '0.0.0.0';
+    await connectDB.forApi(host);
+    app.listen(PORT, host, () => {
         console.log(
             `🚀 Server running in ${
                 process.env.NODE_ENV || 'development'

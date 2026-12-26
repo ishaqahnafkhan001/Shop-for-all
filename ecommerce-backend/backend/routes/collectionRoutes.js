@@ -1,7 +1,7 @@
 const { blockBillingSuspendedShop } = require('../middlewares/billingGate');
 const express = require('express');
 const router = express.Router();
-const rateLimit = require('express-rate-limit');
+const { trafficLimit } = require('../middlewares/trafficLimit');
 
 const { protect } = require('../middlewares/auth');
 const { authorize } = require('../middlewares/role');
@@ -17,7 +17,7 @@ const {
     deleteCollection
 } = require('../controllers/collectionController');
 
-const collectionAiLimiter = rateLimit({
+const collectionAiLimiter = trafficLimit('collectionAiLimiter', {
     windowMs: 15 * 60 * 1000,
     max: process.env.NODE_ENV === 'production' ? 30 : 120,
     standardHeaders: true,

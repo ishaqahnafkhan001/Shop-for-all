@@ -1,13 +1,17 @@
 const PlatformNotification = require('../models/PlatformNotification');
 
 const getSuperAdminNotificationQuery = (req) => ({
-    recipientType: 'SuperAdmin',
+    // A platform overview grant is not a SuperAdmin inbox grant.
+    recipientType: req.user?.role === 'SuperAdmin' ? 'SuperAdmin' : { $in: [] },
     isDeleted: false,
     $or: [
         { recipientId: req.user?._id || req.user?.id },
         { recipientId: null }
     ]
 });
+
+const projectInbox = ({ _id, type, title, message, severity, readAt, createdAt }) =>
+    ({ _id, type, title, message, severity, readAt, createdAt });
 
 exports.getSuperAdminNotifications = async (req, res) => {
     try {
@@ -29,7 +33,7 @@ exports.getSuperAdminNotifications = async (req, res) => {
 
         res.status(200).json({
             success: true,
-            data: notifications,
+            data: notifications.map(projectInbox),
             unreadCount,
             pagination: {
                 total,
@@ -51,14 +55,14 @@ exports.markSuperAdminNotificationRead = async (req, res) => {
                 ...getSuperAdminNotificationQuery(req)
             },
             { $set: { readAt: new Date() } },
-            { new: true }
+            { returnDocument: 'after' }
         );
 
         if (!notification) {
             return res.status(404).json({ success: false, error: 'Notification not found' });
         }
 
-        res.status(200).json({ success: true, data: notification });
+        res.status(200).json({ success: true, data: projectInbox(notification) });
     } catch (err) {
         res.status(500).json({ success: false, error: 'Failed to update notification' });
     }

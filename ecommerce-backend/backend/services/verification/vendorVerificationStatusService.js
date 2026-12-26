@@ -2,15 +2,15 @@ const VendorVerification = require('../../models/VendorVerification');
 
 const isShopActiveApproved = (shop = {}) => (
     shop &&
-    shop.isActive !== false &&
-    shop.approvalStatus !== 'Suspended'
+    shop.isActive === true &&
+    shop.approvalStatus === 'Approved'
 );
 
 const getNidStatus = ({ shop, verification } = {}) => (
     verification?.status || shop?.verification?.status || 'not_submitted'
 );
 
-const getPhoneVerified = (shop = {}) => Boolean(shop?.verification?.phoneVerified);
+const getPhoneVerified = (shop = {}) => shop?.verification?.phoneVerified === true;
 
 const buildVendorVerificationStatus = ({ shop, verification } = {}) => {
     const nidStatus = getNidStatus({ shop, verification });
@@ -63,9 +63,10 @@ const buildVendorVerificationStatus = ({ shop, verification } = {}) => {
     };
 };
 
-const buildPublicShopVerification = (shop = {}, { eligible = true } = {}) => {
+const buildPublicShopVerification = (shop = {}, { eligible = false } = {}) => {
     const status = buildVendorVerificationStatus({ shop });
-    const isVerified = Boolean(eligible && status.isVendorVerified);
+    const isVerified = eligible === true && shop.isActive === true &&
+        shop.approvalStatus === 'Approved' && status.isVendorVerified;
     return {
         isVerified,
         label: isVerified ? 'Verified seller' : ''

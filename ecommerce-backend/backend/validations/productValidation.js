@@ -55,8 +55,8 @@ const variantInventorySchema = Joi.object({
     stock: Joi.number().integer().min(0).optional(),
     reservedStock: Joi.forbidden(),
     lowStockThreshold: Joi.number().integer().min(0).optional(),
-    trackQuantity: Joi.boolean().optional(),
-    allowOversell: Joi.boolean().optional()
+    trackQuantity: Joi.boolean().strict().valid(true).optional(),
+    allowOversell: Joi.boolean().strict().valid(false).optional()
 }).optional();
 
 const variantDimensionsSchema = Joi.object({
@@ -68,8 +68,8 @@ const variantDimensionsSchema = Joi.object({
 
 const variantTaxSchema = Joi.object({
     taxable: Joi.boolean().optional(),
-    taxCode: Joi.string().trim().max(80).allow('').optional(),
-    rate: Joi.number().min(0).max(100).allow(null).optional()
+    taxCode: Joi.string().valid('').optional(),
+    rate: Joi.number().strict().valid(0, null).optional()
 }).optional();
 
 // ─── Duplicate variant guards ─────────────────────────────────────────────────

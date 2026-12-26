@@ -32,8 +32,13 @@ const finalizeAiOperation = async (record) => {
     // This also makes delayed/repeated reserve writes harmless after finalization.
     if (!record.receiptPrunedAt && await AiGenerationRequest.exists({ ...identity, ...expired })) {
         await pruneReceipt(reservation, record.settlement);
+        // Preserve the original attempt identity while an external handoff
+        // remains unresolved. Success-credit settlement cannot clear it.
+        const held = record.attempts?.some(attempt => attempt.reservedMicros && attempt.outcome === 'unknown');
         record = await AiGenerationRequest.findOneAndUpdate({ ...identity, accountingAcknowledgedAt: { $exists: true } }, {
-            $set: { receiptPrunedAt: new Date(), expiresAt: new Date(Date.now() + getAiConfig().retentionHours * 3600000) }
+            $set: { receiptPrunedAt: new Date(), ...(!held && {
+                expiresAt: new Date(Date.now() + getAiConfig().retentionHours * 3600000)
+            }) }
         }, { returnDocument: 'after' }).lean();
     }
     return record;
@@ -57,10 +62,7 @@ const reconcileAiOperation = async (record) => {
     return finalizeAiOperation(record);
 };
 
-const reconcileStaleAiOperations = async ({ shopId, limit = 25 } = {}) => {
-    const records = await AiGenerationRequest.find({ accountingVersion: 2,
-        ...(shopId ? { shopId } : {}), receiptPrunedAt: { $exists: false }, ...expired
-    }).sort({ deadline: 1 }).limit(Math.min(Math.max(limit, 1), 100)).lean();
+const reconcilePage = async records => {
     const result = { scanned: records.length, recovered: 0, pending: 0 };
     for (const record of records) {
         try {
@@ -70,5 +72,13 @@ const reconcileStaleAiOperations = async ({ shopId, limit = 25 } = {}) => {
         } catch (_) { result.pending += 1; }
     }
     return result;
+};
+const reconcileStaleAiOperations = async ({ shopId, limit = 25 } = {}) => {
+    const filter = { accountingVersion: 2, receiptPrunedAt: { $exists: false }, ...expired };
+    const size = Math.min(Math.max(limit, 1), 100);
+    if (shopId) return reconcilePage(await AiGenerationRequest.find({ ...filter, shopId })
+        .sort({ deadline: 1, _id: 1 }).limit(size).lean());
+    return require('../workers/fairScan').fairScan({ key: 'ai-recovery',
+        Model: AiGenerationRequest, filter, select: '-result', limit: size, visit: reconcilePage });
 };
 module.exports = { finalizeAiOperation, reconcileAiOperation, reconcileStaleAiOperations, identityFor };

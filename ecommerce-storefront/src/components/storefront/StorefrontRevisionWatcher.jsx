@@ -3,12 +3,14 @@
 import { useEffect } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import API from '@/api/api';
-import { createStorefrontRevisionCheck } from '@/lib/storefrontRevisionCheck';
+import { createStorefrontRevisionCheck, isCheckoutPath } from '@/lib/storefrontRevisionCheck';
 
 export default function StorefrontRevisionWatcher({ subdomain, shopId, revision }) {
     const router = useRouter();
     const pathname = usePathname();
     useEffect(() => {
+        // A theme refresh can remount the checkout form. Resume on navigation.
+        if (isCheckoutPath(pathname, subdomain)) return;
         const controller = new AbortController();
         const watcher = createStorefrontRevisionCheck({
             shopId, revision,
@@ -16,7 +18,8 @@ export default function StorefrontRevisionWatcher({ subdomain, shopId, revision 
                 signal: controller.signal, timeout: 8000,
             })).data,
             refresh: () => router.refresh(),
-            visible: () => document.visibilityState === 'visible',
+            // The location can change before effect cleanup cancels an earlier read.
+            visible: () => document.visibilityState === 'visible' && !isCheckoutPath(window.location.pathname, subdomain),
         });
         const check = () => { watcher.check(); };
         check();

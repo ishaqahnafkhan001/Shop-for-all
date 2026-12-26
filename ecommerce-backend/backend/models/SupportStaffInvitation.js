@@ -56,6 +56,9 @@ const supportStaffInvitationSchema = new Schema({
         type: Schema.Types.Mixed,
         default: {}
     },
+    inviterAccount: { type: Schema.Types.ObjectId, ref: 'Account' },
+    inviterVersion: Number,
+    accountRevision: Number,
     invitedBy: {
         type: Schema.Types.ObjectId,
         ref: 'User',
@@ -64,8 +67,7 @@ const supportStaffInvitationSchema = new Schema({
     },
     expiresAt: {
         type: Date,
-        required: true,
-        index: true
+        required: true
     },
     consumedAt: {
         type: Date,

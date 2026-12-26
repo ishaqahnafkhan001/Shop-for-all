@@ -11,7 +11,7 @@ const makeProductSnapshot = ({ stock = 1 } = {}) => {
         _id: 'variant-1',
         sku: 'RACE-1',
         stock,
-        inventory: { stock }
+        inventory: { stock, reservedStock: 0 }
     };
     const variants = [variant];
     variants.id = (id) => variants.find(item => String(item._id) === String(id));
@@ -54,10 +54,15 @@ test('atomic stock decrement uses tenant-safe elemMatch and $inc update', async 
         _id: 'product-1',
         shop_id: 'shop-1',
         isDeleted: false,
+        isActive: true,
+        status: 'Published',
         variants: {
             $elemMatch: {
                 _id: 'variant-1',
-                stock: { $gte: 2 }
+                stock: { $eq: 5, $gte: 2 },
+                'inventory.reservedStock': 0,
+                isActive: true,
+                status: 'active'
             }
         }
     });

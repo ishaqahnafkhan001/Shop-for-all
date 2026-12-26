@@ -1,0 +1,21 @@
+# Checkout quote and replay
+
+## Exchange
+
+1. Resolve the shop, refresh inventory and delivery, obtain consent and verify the phone. The provisional coupon is keyed to shop, code, email and cart. Invalid or missing product checks block submission with retry or cart editing.
+2. POST the intended order to `/api/storefront/:subdomain/checkout/quote` for guest checkout or its protected `/account` suffix for an authenticated customer. The additional POST uses the same tenant, proof, cart, destination and admission rules. The transaction snapshots current terms, checks the proof without consumption, then aborts the read. Responses are marked no-store.
+3. Display the exact item quantities, options, discounts, delivery, tax, time limit and COD total. Only confirmation attaches `checkoutQuote` to the original purchase request. No browser price or unverified email establishes eligibility.
+4. Re-read verified buyer, subscription, plan, shop, shipping, proof, catalog, promotions and inventory in the purchase transaction. Use conditional debit with the reservation floor and cumulative demand. A concurrent catalog change conflicts on the parent. The shop and subscription sale fences protect restrictions, closure, merchant rate and sale edits. The existing plan sales revision fences a plan edit at the observed config revision. This adds shared-plan write contention. Recheck time limits after the job intents and on both sides of the durable commit-intent write.
+5. A fresh request with missing or mismatched signed terms and otherwise valid inputs receives 409 QUOTE_CHANGED with a safe replacement. A changed shipping configuration needs a refreshed rate. An expired quote, lost eligibility or unavailable option requires refresh or cart changes. Aborted purchases consume no benefit. Only confirm valid refreshed terms. Never reissue an approval on the customer's behalf.
+
+## Wire and storage
+
+The v1 payload contains version, SHA-256 terms digest, issue time and expiration. A versioned, purpose-separated proof MAC authenticates it using the existing key ring. Maximum token length is 1,024 characters. A five-minute ceiling is shortened by proof or signed shipping expiry, applicable promotion or sale end and the upcoming sale boundary. The digest covers tenant, guest or account identity, session and proof digest, recipient/address and normalized district, rate and rule version, effective plan revision and feature decisions, ordered lines with stable option attributes, source prices, discounts, sale and promotion snapshots, currency, policy, delivery, COD and exact payable components. Generated attribute document IDs have no commercial meaning and are excluded. The response excludes costs, private finance data and proof secrets.
+
+A signed digest avoids draft storage, expiry cleanup and an extra persistence write. It requires consistent keys and clocks and recomputation at acceptance. A quote grants no access, inventory or completed purchase. Early revocation relies on current state, policy changes, authority and key retirement. Preserve old verification keys for the agreed overlap. A committed order retains protected acceptance metadata and accepted pricing. No prior purchase needs backfill.
+
+## Failure and replay
+
+Use the bound actor and operation fingerprint before any catalog work on a retry. The same key with a changed payload conflicts. Authenticated recovery checks current identity. Guest recovery needs the session-bound proof or fresh recovery verification. Quote validity never gates a committed receipt. Unknown commits keep the existing durable attempt and cart. Retry commit only within the original Mongo session. The browser retains only recovery markers across reload and keeps the original payload in memory while the outcome is unknown. An uncertain status never authorizes a second order. A stale confirmation receives a new review, then a distinct explicit click.
+
+See `checkout-agreement.integration.test.js`, `checkout-reconciliation.integration.test.js`, `checkout-recovery.browser.cjs` and the [test ledger](13-REGRESSION-VERIFICATION.md). Coordinate frontend and API rollout. Old unquoted submissions cannot create new purchases. Preserve status and receipt recovery during rollback.

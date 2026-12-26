@@ -2,7 +2,7 @@ const mongoose = require('mongoose');
 
 const reviewSchema = new mongoose.Schema({
     // 🏢 SaaS TENANT ISOLATION
-    shop_id: { type: mongoose.Schema.Types.ObjectId, ref: 'Shop', required: true, index: true },
+    shop_id: { immutable: true, type: mongoose.Schema.Types.ObjectId, ref: 'Shop', required: true, index: true },
     product_id: { type: mongoose.Schema.Types.ObjectId, ref: 'Product', required: true },
     user_id: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     name: { type: String, required: true },

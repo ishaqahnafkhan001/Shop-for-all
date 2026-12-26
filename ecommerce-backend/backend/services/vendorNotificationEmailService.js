@@ -1,17 +1,11 @@
-const User = require('../models/User');
+const { getShopNotificationRecipients } = require('./notificationService');
 const { sendMail } = require('./mail/mailService');
 const { escapeHtml, safeHttpUrl } = require('./mail/templates/escapeHtml');
 
 const getVendorAdminEmails = async (shop_id) => {
     if (!shop_id) return [];
 
-    const users = await User.find({
-        shop_id,
-        role: 'VendorAdmin',
-        status: 'Active',
-        email: { $exists: true, $ne: '' }
-    }).select('email').lean();
-
+    const users = await getShopNotificationRecipients(shop_id, 'system');
     return [...new Set(users.map(user => user.email).filter(Boolean))];
 };
 

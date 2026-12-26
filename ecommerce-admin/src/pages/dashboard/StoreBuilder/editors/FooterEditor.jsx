@@ -1,3 +1,5 @@
+import { useLinkRowKeys } from './useLinkRowKeys.js';
+import { getBuilderLinkOptions, FOOTER_LINK_LIMIT } from '../storeBuilderLinks.js';
 import { FileText, Plus, Trash2 } from 'lucide-react';
 import { BuilderButton, BuilderCard, BuilderInput, BuilderTextarea } from '../builderUi.jsx';
 
@@ -9,7 +11,14 @@ const socialFields = [
     { key: 'tiktokUrl', label: 'TikTok URL', placeholder: 'https://tiktok.com/@your-store' }
 ];
 
-export function FooterEditor({ theme, updateFooter, addFooterLink, removeFooterLink, updateFooterLink }) {
+export function FooterEditor({ theme, collections, updateFooter, addFooterLink, removeFooterLink, updateFooterLink }) {
+    const links = theme.footer?.links || [];
+    const [rowKeys, moveKey] = useLinkRowKeys(FOOTER_LINK_LIMIT);
+    const remove = index => {
+        moveKey(index);
+        removeFooterLink(index);
+    };
+    const options = getBuilderLinkOptions(theme, collections);
     return (
         <BuilderCard title="Footer" description="Build a polished footer with store story, support links, contact, and social profiles." icon={FileText}>
             <div className="rounded-2xl border border-slate-100 bg-slate-50/70 p-3">
@@ -28,19 +37,20 @@ export function FooterEditor({ theme, updateFooter, addFooterLink, removeFooterL
             </div>
             <div className="rounded-2xl border border-slate-100 bg-slate-50/70 p-3">
                 <div className="mb-3 flex items-center justify-between gap-3">
-                    <div><p className="text-sm font-black text-slate-950">Extra support links</p><p className="text-xs text-slate-500">Policy links are added automatically. Add custom pages, collections, or help links here.</p></div>
-                    <BuilderButton type="button" variant="secondary" onClick={addFooterLink} className="text-xs"><Plus size={14} /> Add link</BuilderButton>
+                    <div><p className="text-sm font-black text-slate-950">Extra support links ({links.length}/{FOOTER_LINK_LIMIT})</p><p className="text-xs text-slate-500">Policy links are added automatically. Add custom pages, collections, or help links here.</p></div>
+                    <BuilderButton type="button" variant="secondary" disabled={links.length >= FOOTER_LINK_LIMIT} onClick={addFooterLink} className="text-xs"><Plus size={14} /> Add link</BuilderButton>
                 </div>
-                {(theme.footer?.links || []).length === 0 && <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-4 text-sm text-slate-500">No custom support links yet. Your policy links still appear automatically.</div>}
-                {(theme.footer?.links || []).map((item, index) => (
-                    <div key={`${item.label || 'footer-link'}-${index}`} className="rounded-lg border border-slate-200 p-3">
+                <datalist id="footer-destinations">{options.map(([url, label]) => <option key={url} value={url} label={label} />)}</datalist>
+                {links.length === 0 && <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-4 text-sm text-slate-500">No custom support links yet. Your policy links still appear automatically.</div>}
+                {links.map((item, index) => (
+                    <div key={rowKeys[index]} className="rounded-lg border border-slate-200 p-3">
                         <div className="mb-3 flex items-center justify-between gap-3">
                             <p className="text-xs font-black uppercase tracking-wide text-slate-500">Link {index + 1}</p>
-                            <BuilderButton type="button" variant="subtle" onClick={() => removeFooterLink(index)} className="text-xs text-red-600"><Trash2 size={14} /> Remove</BuilderButton>
+                            <BuilderButton type="button" variant="subtle" onClick={() => remove(index)} className="text-xs text-red-600"><Trash2 size={14} /> Remove</BuilderButton>
                         </div>
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             <BuilderInput label="Label" value={item.label || ''} onChange={event => updateFooterLink(index, 'label', event.target.value)} placeholder="Refund policy" />
-                            <BuilderInput label="URL" value={item.url || ''} onChange={event => updateFooterLink(index, 'url', event.target.value)} placeholder="/policy/refund" />
+                            <BuilderInput label="URL" value={item.url || ''} onChange={event => updateFooterLink(index, 'url', event.target.value)} list="footer-destinations" placeholder="/policies/refund" />
                         </div>
                     </div>
                 ))}

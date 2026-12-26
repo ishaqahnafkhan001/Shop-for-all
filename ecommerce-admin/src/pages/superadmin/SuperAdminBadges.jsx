@@ -26,6 +26,10 @@ const statuses = [
 
 const recommendations = ['all', 'approve', 'review', 'reject'];
 
+// Keep displayed values on the same side of each cutoff as the eligibility decision.
+const ratingDisplay = new Intl.NumberFormat('en', { maximumFractionDigits: 2, roundingMode: 'floor' });
+const rateDisplay = new Intl.NumberFormat('en', { style: 'percent', maximumFractionDigits: 2, roundingMode: 'ceil' });
+
 const formatDate = (value) => {
     if (!value) return '-';
     return new Date(value).toLocaleDateString(undefined, {
@@ -108,10 +112,10 @@ const DetailModal = ({ application, onClose, onApprove, onReject, onRevoke, onRe
                         <Metric label="Shop age" value={`${snapshot.shopAgeDays || 0} days`} />
                         <Metric label="Delivered orders" value={snapshot.completedSales || 0} />
                         <Metric label="Facebook link" value={snapshot.facebookLinkPresent ? 'Yes' : 'No'} />
-                        <Metric label="Average rating" value={snapshot.averageRating || 0} />
+                        <Metric label="Average rating" value={ratingDisplay.format(snapshot.averageRating || 0)} />
                         <Metric label="Review count" value={snapshot.reviewCount || 0} />
                         <Metric label="Abuse reports" value={snapshot.unresolvedAbuseReports || 0} />
-                        <Metric label="Refund rate" value={`${Math.round(Number(snapshot.refundRate || 0) * 100)}%`} />
+                        <Metric label="Refund rate" value={rateDisplay.format(snapshot.refundRate || 0)} />
                     </div>
 
                     <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -155,7 +159,7 @@ const DetailModal = ({ application, onClose, onApprove, onReject, onRevoke, onRe
                     <div className="flex flex-col gap-3 border-t border-slate-200 pt-5 sm:flex-row sm:justify-end">
                         <button
                             onClick={onRerun}
-                            disabled={actionLoading}
+                            disabled={actionLoading || !['pending_analysis', 'analysis_completed', 'pending_super_admin_review'].includes(application.status)}
                             className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
                         >
                             <RefreshCcw className="h-4 w-4" />
@@ -163,21 +167,21 @@ const DetailModal = ({ application, onClose, onApprove, onReject, onRevoke, onRe
                         </button>
                         <button
                             onClick={onRevoke}
-                            disabled={actionLoading}
+                            disabled={actionLoading || application.status !== 'approved'}
                             className="rounded-xl border border-rose-200 bg-white px-4 py-2.5 text-sm font-bold text-rose-700 hover:bg-rose-50 disabled:opacity-50"
                         >
                             Revoke
                         </button>
                         <button
                             onClick={onReject}
-                            disabled={actionLoading}
+                            disabled={actionLoading || application.status !== 'pending_super_admin_review'}
                             className="rounded-xl border border-amber-200 bg-white px-4 py-2.5 text-sm font-bold text-amber-700 hover:bg-amber-50 disabled:opacity-50"
                         >
                             Reject
                         </button>
                         <button
                             onClick={onApprove}
-                            disabled={actionLoading}
+                            disabled={actionLoading || application.status !== 'pending_super_admin_review'}
                             className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-black text-white hover:bg-emerald-700 disabled:opacity-50"
                         >
                             <CheckCircle2 className="h-4 w-4" />
@@ -376,7 +380,7 @@ const SuperAdminBadges = () => {
                                             <td className="px-5 py-4"><StatusBadge value={item.recommendation || 'review'} /></td>
                                             <td className="px-5 py-4 text-xs leading-5 text-slate-500">
                                                 <p>{snapshot.completedSales || 0} delivered orders</p>
-                                                <p>{snapshot.averageRating || 0} rating · {snapshot.reviewCount || 0} reviews</p>
+                                                <p>{ratingDisplay.format(snapshot.averageRating || 0)} rating · {snapshot.reviewCount || 0} reviews</p>
                                                 <p>{snapshot.facebookLinkPresent ? 'Facebook linked' : 'No Facebook link'}</p>
                                             </td>
                                             <td className="px-5 py-4 text-right">

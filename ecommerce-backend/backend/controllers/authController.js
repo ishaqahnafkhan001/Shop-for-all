@@ -6,7 +6,7 @@ const VendorVerification = require('../models/VendorVerification');
 
 const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
-const jwt = require('jsonwebtoken');
+const { sign: signSessionToken, linked, accessible, platformIdentity, staffGrant, staffPermissionsFor } = require('../services/identity/session');
 const { sendMail } = require('../services/mail/mailService');
 
 const { shopRegistrationSchema } = require('../validations/shopValidation');
@@ -20,12 +20,11 @@ const {
 } = require('../validations/userValidation');
 const {
     normalizeEmail,
-    createMembershipArtifacts,
-    createAccountForLegacyUser,
-    createMembershipForLegacyUser
+    createMembershipArtifacts
 } = require('../services/identityService');
 const {
     GENERIC_FORGOT_RESPONSE,
+    changePassword,
     requestPasswordReset,
     verifyResetOtp,
     resetPassword
@@ -43,10 +42,11 @@ const {
 const { sendSms, SmsProviderError } = require('../services/sms/smsProviderService');
 const { maskPhone, normalizeBDPhone } = require('../utils/phoneUtils');
 const { notifyCustomerRegistered } = require('../services/shopEventNotificationService');
-const { getDefaultDeadline, isVerificationSuspension } = require('../services/vendorVerificationService');
+const { getDefaultDeadline } = require('../services/vendorVerificationService');
 const { getShopPlanAccess } = require('../services/billing/planAccessService');
 const { getSubscriptionUsage, toLegacyUsageShape } = require('../services/billing/subscriptionUsageService');
-const { createTrialForShop, isBillingSuspension, TRIAL_DAYS } = require('../services/billing/subscriptionService');
+const { createTrialForShop, selectTrialPlans, TRIAL_DAYS } = require('../services/billing/subscriptionService');
+const { ring } = require('../services/identity/keys');
 const { SUBSCRIPTION_EVENTS, emitSubscriptionEvent } = require('../services/billing/subscriptionEvents');
 const { buildDefaultPolicies } = require('../services/policies/defaultPolicyTemplates');
 const { enqueueRegistrationNotifications } = require('../services/registrationNotificationService');
@@ -67,21 +67,6 @@ const {
     PLATFORM_ROLES,
     PLATFORM_ROLE_PERMISSIONS
 } = require('../config/platformPermissions');
-
-const signSessionToken = ({ account, membership, user, authTime = Date.now() }) => jwt.sign(
-    {
-        id: user._id,
-        accountId: account._id,
-        membershipId: membership?._id || null,
-        role: user.role,
-        shopId: user.shop_id || null,
-        sessionVersion: Number(user.sessionVersion || 0),
-        authTime
-    },
-    process.env.JWT_SECRET,
-    { expiresIn: '7d' }
-);
-
 
 const getCookieOptions = () => {
     const isProduction = process.env.NODE_ENV === "production";
@@ -113,13 +98,17 @@ const getCookieOptions = () => {
     };
 };
 
-const getSessionShopPayload = async (shopOrId) => {
+const getSessionShopPayload = async (shopOrId, role) => {
+    if (role === 'Customer') {
+        const { _id, shopName, subdomain } = shopOrId;
+        return { shop: { _id, id: _id, shopName, subdomain } };
+    }
     if (!shopOrId) return { shop: null, effectiveFeatures: {}, planAccess: null };
 
     const shop = typeof shopOrId === 'object' && shopOrId._id
         ? shopOrId
         : await Shop.findById(shopOrId)
-            .select('shopName subdomain plan featureFlags isActive approvalStatus suspensionReason verification.status verification.verifiedAt')
+            .select('shopName subdomain plan featureFlags isActive approvalStatus suspensionReason restrictions verification.status verification.verifiedAt')
             .lean();
 
     if (!shop) return { shop: null, effectiveFeatures: {}, planAccess: null };
@@ -140,6 +129,7 @@ const getSessionShopPayload = async (shopOrId) => {
         planAccess: {
             planKey: access.planKey,
             planName: access.planName,
+            productQuotaState: access.productQuotaState,
             monthlyPrice: access.plan.monthlyPrice,
             currency: access.plan.currency || 'BDT',
             subscriptionStatus: access.subscriptionStatus,
@@ -175,13 +165,16 @@ const extractSubdomainFromUrl = (value = '') => {
     }
 };
 
-const getResetPayload = (req) => ({
+const tenantHints = req => [
+    req.get('x-shop-subdomain'),
+    extractSubdomainFromHost(req.get('x-storefront-host')),
+    extractSubdomainFromUrl(req.get('origin')),
+    extractSubdomainFromUrl(req.get('referer'))
+].filter(Boolean).map(normalizeCustomDomain);
+
+const getResetPayload = req => ({
     ...req.body,
-    subdomain: req.body?.subdomain ||
-        req.get('x-shop-subdomain') ||
-        req.get('x-storefront-host') ||
-        extractSubdomainFromUrl(req.get('origin')) ||
-        extractSubdomainFromUrl(req.get('referer'))
+    subdomain: req.body?.subdomain || tenantHints(req)[0] || ''
 });
 
 const findShopByTenantIdentifier = (identifier, projection = '_id', options = {}) => {
@@ -231,6 +224,18 @@ exports.sendOTP = async (req, res) => {
         if (!['email', 'sms'].includes(channel)) {
             return res.status(400).json({ success: false, message: 'OTP channel must be email or sms.' });
         }
+
+        // A vendor still registers an email address when verifying a phone.
+        // Reject unusable addresses before consuming an OTP or delivery quota.
+        const registration = isVendorRegistration ? shopRegistrationSchema : registerCustomerSchema;
+        if (registration.extract('email').validate(req.body.email).error) {
+            return res.status(400).json({ success: false, message: 'Enter a valid email address.' });
+        }
+
+        // Do not ask a user to verify an enrollment we cannot complete.
+        ring('SFA_SESSION_KEYS');
+        ring('SFA_PROOF_KEYS');
+        if (isVendorRegistration) await selectTrialPlans(req.body);
 
         if (channel === 'sms') {
             if (!isVendorRegistration) {
@@ -341,6 +346,7 @@ exports.sendOTP = async (req, res) => {
         });
 
     } catch (error) {
+        if (['KEYS_UNAVAILABLE', 'PLAN_UNAVAILABLE'].includes(error.code)) return registrationFailure(res, error);
         console.error('Backend OTP Error:', { code: error?.code || error?.name || 'OTP_ERROR' });
         res.status(error instanceof SmsProviderError ? 502 : 500).json({
             success: false,
@@ -351,9 +357,59 @@ exports.sendOTP = async (req, res) => {
     }
 };
 
+const registrationOptions = {
+    readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' }, readPreference: 'primary'
+};
+
+// Retry only the same commit, never the enrollment or its OTP consumption.
+// A lost reply cannot authorize a session or prove that registration failed.
+async function commitRegistration(session) {
+    for (let attempt = 0; ; attempt++) {
+        try {
+            await session.commitTransaction({ timeoutMS: 4000 });
+            return;
+        } catch (error) {
+            const unknown = error.hasErrorLabel?.('UnknownTransactionCommitResult');
+            if (unknown && attempt < 2) continue;
+            if (!unknown && !attempt && (error.code === 11000 || error.hasErrorLabel?.('TransientTransactionError'))) {
+                throw error;
+            }
+            throw Object.assign(new Error('Registration outcome unknown'), { code: 'REGISTRATION_OUTCOME_UNKNOWN' });
+        }
+    }
+}
+
+function registrationFailure(res, error) {
+    if (error.code === 'REGISTRATION_OUTCOME_UNKNOWN') {
+        return res.status(503).json({
+            success: false, code: error.code, outcome: 'uncertain',
+            error: 'Registration may have completed. Try signing in before registering again.'
+        });
+    }
+    if (error.code === 'KEYS_UNAVAILABLE') {
+        return res.status(503).json({
+            success: false, code: 'REGISTRATION_UNAVAILABLE',
+            error: 'Registration is temporarily unavailable. Please try again later.'
+        });
+    }
+    if (error.code === 'PLAN_UNAVAILABLE') {
+        return res.status(409).json({
+            success: false, code: error.code,
+            error: 'This plan is unavailable. Refresh the plans before registering.'
+        });
+    }
+    if (error.code === 11000 || error.hasErrorLabel?.('TransientTransactionError')) {
+        return res.status(409).json({
+            success: false, code: 'REGISTRATION_CONFLICT',
+            error: 'Registration could not be completed. Please check your registration status.'
+        });
+    }
+    return res.status(500).json({ error: 'Registration failed.' });
+}
+
 exports.registerVendor = async (req, res) => {
     const session = await mongoose.startSession();
-    session.startTransaction();
+    session.startTransaction(registrationOptions);
 
     try {
         const { error, value } = shopRegistrationSchema.validate(req.body);
@@ -414,13 +470,12 @@ exports.registerVendor = async (req, res) => {
                 consume: true
             });
 
-        const legacyOtpResult = otpChannel === 'email' && !otpResult.success
-            ? await consumeRegistrationOtp({ email: cleanEmail, otp, session })
-            : null;
-
-        if (!otpResult.success && !legacyOtpResult?.success) {
+        // VendorSignup asks for a vendor-specific proof. A customer sign-up
+        // code for the same address never grants a vendor membership.
+        if (!otpResult.success) {
             await session.abortTransaction();
             return res.status(400).json({
+                success: false, code: 'INVALID_OTP',
                 error: otpResult.error
             });
         }
@@ -512,7 +567,7 @@ exports.registerVendor = async (req, res) => {
 
         const trial = await createTrialForShop(newShop, {
             session,
-            selectedPlanSlug: selectedPlanSlug || 'beginner',
+            selectedPlanSlug,
             intendedPlanId: selectedPlanId || null
         });
 
@@ -525,7 +580,8 @@ exports.registerVendor = async (req, res) => {
             session
         });
 
-        await session.commitTransaction();
+        const token = signSessionToken({ account, membership, user: newAdmin });
+        await commitRegistration(session);
 
         await emitSubscriptionEvent(SUBSCRIPTION_EVENTS.TRIAL_STARTED, {
             req,
@@ -536,15 +592,13 @@ exports.registerVendor = async (req, res) => {
                 status: 'trialing',
                 planKey: 'beginner',
                 planName: 'Beginner',
-                intendedPlanSlug: selectedPlanSlug || 'beginner',
+                intendedPlanSlug: trial.intendedPlanSlug,
                 trialStartedAt: trial.trialStartedAt,
                 trialEndsAt: trial.trialEndsAt
             },
             affectedResources: ['subscription', 'trial'],
             metadata: { trialDays: TRIAL_DAYS }
         }).catch(error => console.warn('Registration billing event failed after commit:', { code: error?.code || error?.name || 'EVENT_ERROR' }));
-
-        const token = signSessionToken({ account, membership, user: newAdmin });
 
         res.cookie('token', token, getCookieOptions());
 
@@ -569,17 +623,15 @@ exports.registerVendor = async (req, res) => {
             });
         }
 
-        res.status(500).json({
-            error: 'Registration failed'
-        });
+        return registrationFailure(res, err);
     } finally {
-        session.endSession();
+        await session.endSession();
     }
 };
 
 exports.registerCustomer = async (req, res) => {
     const session = await mongoose.startSession();
-    session.startTransaction();
+    session.startTransaction(registrationOptions);
 
     try {
         const { error, value } = registerCustomerSchema.validate(req.body);
@@ -641,7 +693,7 @@ exports.registerCustomer = async (req, res) => {
             }
         }
 
-        if (existingShopCustomer?.account_id) {
+        if (existingShopCustomer || (account && (account.status !== 'Active' || account.platformRole !== 'None'))) {
             await session.abortTransaction();
             return res.status(400).json({
                 error: 'This account is already registered in this shop.'
@@ -650,43 +702,22 @@ exports.registerCustomer = async (req, res) => {
 
         const salt = await bcrypt.genSalt(10);
         const hashedPassword = account?.passwordHash || await bcrypt.hash(password, salt);
+        // The verified email and enrollment commit in the same transaction.
+        const emailVerifiedAt = account?.emailVerified ? account.emailVerifiedAt || new Date() : new Date();
 
         if (!account) {
             const [newAccount] = await Account.create([{
                 fullName,
                 email: cleanEmail,
+                emailVerified: true,
+                emailVerifiedAt,
                 passwordHash: hashedPassword
             }], { session });
             account = newAccount;
-        }
-
-        if (existingShopCustomer) {
-            existingShopCustomer.fullName = fullName;
-            existingShopCustomer.password = hashedPassword;
-            existingShopCustomer.phone = value.phone || existingShopCustomer.phone || '';
-            existingShopCustomer.status = 'Active';
-
-            const membership = await createMembershipForLegacyUser(existingShopCustomer, account, session);
-
-            await session.commitTransaction();
-
-            notifyCustomerRegistered({
-                shop_id: targetShop._id,
-                customer: existingShopCustomer
-            });
-
-            const token = signSessionToken({ account, membership, user: existingShopCustomer });
-
-            res.cookie('token', token, getCookieOptions());
-
-            return res.status(201).json({
-                success: true,
-                user: {
-                    id: existingShopCustomer._id,
-                    fullName: existingShopCustomer.fullName,
-                    role: existingShopCustomer.role
-                }
-            });
+        } else if (!account.emailVerified) {
+            account.emailVerified = true;
+            account.emailVerifiedAt = emailVerifiedAt;
+            await account.save({ session });
         }
 
         const existingMembership = account
@@ -708,19 +739,21 @@ exports.registerCustomer = async (req, res) => {
             shopId: targetShop._id,
             role: 'Customer',
             fullName,
+            emailVerified: true,
+            emailVerifiedAt,
             phone: value.phone || '',
             passwordHash: hashedPassword,
             session
         });
 
-        await session.commitTransaction();
-
-        notifyCustomerRegistered({
+        await notifyCustomerRegistered({
             shop_id: targetShop._id,
-            customer: newCustomer
+            customer: newCustomer,
+            session
         });
 
         const token = signSessionToken({ account, membership, user: newCustomer });
+        await commitRegistration(session);
 
         res.cookie('token', token, getCookieOptions());
 
@@ -734,8 +767,8 @@ exports.registerCustomer = async (req, res) => {
         });
 
     } catch (err) {
-        await session.abortTransaction();
-        console.error('Register Customer Error:', err);
+        if (session.inTransaction()) await session.abortTransaction();
+        console.error('Register Customer Error:', { code: err?.code || 'REGISTRATION_ERROR' });
 
         if (err.code === 11000 && err.keyPattern?.email) {
             return res.status(409).json({
@@ -743,11 +776,9 @@ exports.registerCustomer = async (req, res) => {
             });
         }
 
-        res.status(500).json({
-            error: 'Registration failed.'
-        });
+        return registrationFailure(res, err);
     } finally {
-        session.endSession();
+        await session.endSession();
     }
 };
 
@@ -764,50 +795,8 @@ exports.login = async (req, res) => {
         const { email, password, subdomain } = value;
         const cleanEmail = normalizeEmail(email);
 
-        let account = await Account.findOne({ email: cleanEmail }).select('+passwordHash');
-
-        if (!account) {
-            let legacyShop = null;
-            if (subdomain) {
-                legacyShop = await findShopByTenantIdentifier(subdomain, '_id');
-            }
-
-            const legacyUsers = await User.find({
-                email: cleanEmail,
-                ...(legacyShop ? { shop_id: legacyShop._id } : {})
-            }).select('+password');
-
-            if (legacyUsers.length > 1) {
-                return res.status(409).json({
-                    error: 'Multiple legacy users found. Please login from the specific shop.'
-                });
-            }
-
-            const legacyUser = legacyUsers[0];
-            if (!legacyUser) {
-                return res.status(401).json({
-                    error: 'Invalid email or password'
-                });
-            }
-
-            const isLegacyMatch = await bcrypt.compare(password, legacyUser.password);
-            if (!isLegacyMatch) {
-                return res.status(401).json({
-                    error: 'Invalid email or password'
-                });
-            }
-
-            account = await createAccountForLegacyUser(legacyUser);
-            await createMembershipForLegacyUser(legacyUser, account);
-        }
-
-        if (account.status !== 'Active') {
-            return res.status(403).json({
-                error: 'Account is suspended'
-            });
-        }
-
-        const isMatch = await bcrypt.compare(password, account.passwordHash);
+        const account = await Account.findOne({ email: cleanEmail }).select('+passwordHash');
+        const isMatch = account?.status === 'Active' && await bcrypt.compare(password, account.passwordHash);
 
         if (!isMatch) {
             return res.status(401).json({
@@ -816,20 +805,9 @@ exports.login = async (req, res) => {
         }
 
         if (PLATFORM_ROLES.includes(account.platformRole) && !subdomain) {
-            let platformUser = await User.findOne({
-                account_id: account._id,
-                role: account.platformRole
-            });
-
+            const platformUser = await platformIdentity(account);
             if (!platformUser) {
-                platformUser = await User.findOne({
-                    email: cleanEmail,
-                    role: account.platformRole
-                });
-            }
-
-            if (!platformUser) {
-                return res.status(403).json({ error: 'Platform user record is missing' });
+                return res.status(403).json({ code: 'IDENTITY_REVIEW_REQUIRED', error: 'Account review required.' });
             }
 
             const token = signSessionToken({ account, membership: null, user: platformUser });
@@ -852,7 +830,7 @@ exports.login = async (req, res) => {
         let shop = null;
 
         if (subdomain) {
-            shop = await findShopByTenantIdentifier(subdomain, '_id shopName subdomain isActive approvalStatus suspensionReason plan featureFlags');
+            shop = await findShopByTenantIdentifier(subdomain, '_id shopName subdomain isActive approvalStatus suspensionReason restrictions plan featureFlags');
             if (!shop) return res.status(404).json({ error: 'Shop not found' });
         }
 
@@ -860,50 +838,42 @@ exports.login = async (req, res) => {
             account_id: account._id,
             status: 'Active',
             ...(shop ? { shop_id: shop._id } : {})
-        }).populate('legacyUser_id').populate('shop_id', 'shopName subdomain isActive approvalStatus suspensionReason plan featureFlags');
+        }).populate('legacyUser_id').populate('shop_id', 'shopName subdomain isActive approvalStatus suspensionReason restrictions plan featureFlags');
 
-        memberships = memberships.filter(item => {
-            const user = item.legacyUser_id;
-            const memberShop = item.shop_id;
-            const isVendorRole = ['VendorAdmin', 'VendorStaff'].includes(user?.role);
-            const canRecover = isVendorRole && (
-                isVerificationSuspension(memberShop) ||
-                isBillingSuspension(memberShop)
-            );
-            return user &&
-                user.status === 'Active' &&
-                (
-                    (
-                        memberShop?.isActive !== false &&
-                        memberShop?.approvalStatus !== 'Suspended'
-                    ) ||
-                    canRecover
-                );
-        });
-
+        memberships = memberships.filter(item => linked(account, item.legacyUser_id, item) &&
+            accessible(item.shop_id, item.role) && (value.audience !== 'customer' || item.role === 'Customer'));
         if (memberships.length === 0) {
             return res.status(401).json({ error: 'No active membership found for this account.' });
         }
 
-        if (memberships.length > 1 && !shop) {
-            const adminMemberships = memberships.filter(item => {
-                return ['VendorAdmin', 'VendorStaff'].includes(item.role);
-            });
-
-            if (adminMemberships.length === 1) {
-                memberships = adminMemberships;
-            } else {
-                return res.status(409).json({
-                    error: 'Multiple shop memberships found. Please login from the specific shop.'
-                });
+        if (!shop || value.audience === 'admin') {
+            memberships = memberships.filter(item => ['VendorAdmin', 'VendorStaff'].includes(item.role));
+            if (memberships.length > 1) {
+                const authorized = await Promise.all(memberships.map(async item => item.role === 'VendorAdmin' ||
+                    Boolean((await staffGrant(item.legacyUser_id, item))?.permissions)));
+                memberships = memberships.filter((_, index) => authorized[index]);
+            }
+            if (!memberships.length) {
+                return res.status(401).json({ error: 'Invalid email or password' });
+            }
+            if (memberships.length > 1) {
+                // No session until a second complete login rechecks the selected membership.
+                const workspaces = memberships.map(({ role, shop_id: { shopName, subdomain } }) => ({
+                    shopName, subdomain, role
+                })).sort((a, b) => a.subdomain.localeCompare(b.subdomain));
+                return res.set('Cache-Control', 'no-store').json({ requiresWorkspace: true, workspaces });
             }
         }
 
         const membership = memberships[0];
         const user = membership.legacyUser_id;
         const userShop = membership.shop_id;
-        const token = signSessionToken({ account, membership, user });
-        const { shop: sessionShop, effectiveFeatures, planAccess } = await getSessionShopPayload(userShop);
+        const grant = await staffGrant(user, membership);
+        if (user.role === 'VendorStaff' && !grant?.permissions) {
+            return res.status(403).json({ code: 'IDENTITY_REVIEW_REQUIRED', error: 'Account review required.' });
+        }
+        const token = signSessionToken({ account, membership, user, grant });
+        const { shop: sessionShop, effectiveFeatures, planAccess } = await getSessionShopPayload(userShop, user.role);
 
         res.cookie('token', token, getCookieOptions());
 
@@ -915,6 +885,7 @@ exports.login = async (req, res) => {
                 role: user.role,
                 shopId: user.shop_id,
                 email: user.email,
+                ...staffPermissionsFor(user.role, grant?.permissions),
                 subdomain: userShop?.subdomain,
                 shopName: userShop?.shopName,
                 shop: sessionShop,
@@ -933,26 +904,15 @@ exports.login = async (req, res) => {
 };
 
 exports.forgotPassword = async (req, res) => {
+    const { error, value } = forgotPasswordSchema.validate(getResetPayload(req));
+    if (error) return res.status(400).json({ error: error.details[0].message });
+
+    // The response never depends on identity lookup, throttling or transport.
+    res.status(200).json({ success: true, message: GENERIC_FORGOT_RESPONSE });
     try {
-        const { error, value } = forgotPasswordSchema.validate(getResetPayload(req));
-
-        if (error) {
-            return res.status(400).json({ error: error.details[0].message });
-        }
-
-        const result = await requestPasswordReset(value);
-
-        res.status(200).json({
-            success: true,
-            message: result.message || GENERIC_FORGOT_RESPONSE
-        });
-    } catch (err) {
-        console.error('Forgot Password Error:', err);
-
-        res.status(200).json({
-            success: true,
-            message: GENERIC_FORGOT_RESPONSE
-        });
+        await requestPasswordReset({ ...value, hints: tenantHints(req) });
+    } catch {
+        console.warn('[PasswordReset] Request processing failed');
     }
 };
 
@@ -964,7 +924,7 @@ exports.verifyResetOtp = async (req, res) => {
             return res.status(400).json({ error: error.details[0].message });
         }
 
-        const result = await verifyResetOtp(value);
+        const result = await verifyResetOtp({ ...value, hints: tenantHints(req) });
 
         if (!result.success) {
             return res.status(400).json({ error: result.error });
@@ -975,8 +935,7 @@ exports.verifyResetOtp = async (req, res) => {
             message: result.message,
             resetToken: result.resetToken
         });
-    } catch (err) {
-        console.error('Verify Reset OTP Error:', err);
+    } catch {
 
         res.status(400).json({
             error: 'Invalid or expired verification code.'
@@ -992,7 +951,7 @@ exports.resetPassword = async (req, res) => {
             return res.status(400).json({ error: error.details[0].message });
         }
 
-        const result = await resetPassword(value);
+        const result = await resetPassword({ ...value, hints: tenantHints(req) });
 
         if (!result.success) {
             return res.status(result.status || 400).json({ error: result.error });
@@ -1002,8 +961,7 @@ exports.resetPassword = async (req, res) => {
             success: true,
             message: result.message
         });
-    } catch (err) {
-        console.error('Reset Password Error:', err);
+    } catch {
 
         res.status(500).json({
             error: 'Password reset failed.'
@@ -1019,59 +977,14 @@ exports.updatePassword = async (req, res) => {
             return res.status(400).json({ error: error.details[0].message });
         }
 
-        const userId = req.user?._id || req.user?.id;
-        const accountId = req.user?.accountId;
+        const result = await changePassword(req.user, value);
+        if (!result.success) return res.status(result.status).json({ error: result.error });
 
-        if (!userId) {
-            return res.status(401).json({ error: 'Not authorized. Please login again.' });
-        }
-
-        const user = await User.findById(userId).select('+password account_id status');
-        if (!user || user.status !== 'Active') {
-            return res.status(401).json({ error: 'Not authorized. Please login again.' });
-        }
-
-        const account = accountId || user.account_id
-            ? await Account.findById(accountId || user.account_id).select('+passwordHash status')
-            : null;
-
-        if (account && account.status !== 'Active') {
-            return res.status(403).json({ error: 'Account is suspended' });
-        }
-
-        const currentHash = account?.passwordHash || user.password;
-        const passwordMatches = await bcrypt.compare(value.currentPassword, currentHash);
-
-        if (!passwordMatches) {
-            return res.status(400).json({ error: 'Current password is incorrect.' });
-        }
-
-        const salt = await bcrypt.genSalt(10);
-        const passwordHash = await bcrypt.hash(value.newPassword, salt);
-
-        if (account) {
-            await Account.updateOne({ _id: account._id }, { $set: { passwordHash } });
-            await User.updateMany({ account_id: account._id }, { $set: { password: passwordHash } });
-        } else {
-            await User.updateOne({ _id: user._id }, { $set: { password: passwordHash } });
-        }
-
-        console.info('[Auth] Password updated', {
-            userId: String(user._id),
-            accountId: account ? String(account._id) : null,
-            role: req.user?.role
-        });
-
-        res.status(200).json({
-            success: true,
-            message: 'Password updated successfully.'
-        });
-    } catch (err) {
-        console.error('Update Password Error:', err);
-
-        res.status(500).json({
-            error: 'Password update failed.'
-        });
+        const { maxAge, ...options } = getCookieOptions();
+        res.clearCookie('token', options);
+        res.status(200).json(result);
+    } catch {
+        res.status(500).json({ error: 'Password update failed.' });
     }
 };
 
@@ -1090,7 +1003,7 @@ exports.getMe = async (req, res) => {
             });
         }
 
-        if (requestedSubdomain && req.user?.role !== 'SuperAdmin') {
+        if (requestedSubdomain) {
             const requestedShop = await findShopByTenantIdentifier(requestedSubdomain, '_id subdomain');
 
             if (!requestedShop || String(requestedShop._id) !== String(req.user.shop_id || req.user.shopId)) {
@@ -1101,7 +1014,7 @@ exports.getMe = async (req, res) => {
         }
 
         const user = await User.findById(userId)
-            .select('-password')
+            .select('fullName email phone phoneVerified role shop_id createdAt')
             .lean();
 
         if (!user) {
@@ -1112,21 +1025,24 @@ exports.getMe = async (req, res) => {
 
         if (user.shop_id) {
             const shop = await Shop.findById(user.shop_id)
-                .select('shopName subdomain plan featureFlags isActive approvalStatus suspensionReason verification.status verification.verifiedAt')
+                .select('shopName subdomain plan featureFlags isActive approvalStatus suspensionReason restrictions verification.status verification.verifiedAt')
                 .lean();
 
             if (shop) {
                 user.shopName = shop.shopName;
                 user.subdomain = shop.subdomain;
-                const { shop: sessionShop, effectiveFeatures, planAccess } = await getSessionShopPayload(shop);
+                const { shop: sessionShop, effectiveFeatures, planAccess } = await getSessionShopPayload(shop, user.role);
                 user.shop = sessionShop;
                 user.effectiveFeatures = effectiveFeatures;
                 user.planAccess = planAccess;
             }
         }
 
-        user.accountId = req.user?.accountId || user.account_id;
-        user.membershipId = req.user?.membershipId || user.membership_id;
+        if (user.role !== 'Customer') {
+            user.accountId = req.user.accountId;
+            user.membershipId = req.user.membershipId;
+            Object.assign(user, staffPermissionsFor(user.role, req.user.permissions));
+        }
         if (PLATFORM_ROLES.includes(user.role)) {
             user.platformPermissions = [...(PLATFORM_ROLE_PERMISSIONS[user.role] || [])];
         }
@@ -1146,7 +1062,7 @@ exports.getMe = async (req, res) => {
     }
 };
 
-exports.logout = (req, res) => {
+exports.logout = async (req, res) => {
     const cookieOptions = {
         ...getCookieOptions(),
         expires: new Date(0)
@@ -1154,6 +1070,15 @@ exports.logout = (req, res) => {
     delete cookieOptions.maxAge;
 
     res.clearCookie('token', cookieOptions);
+    if (req.user) {
+        try {
+            const version = req.user.sessionVersion;
+            await User.updateOne({ _id: req.user._id, account_id: req.user.accountId,
+                sessionVersion: version || { $in: [0, null] } }, { $inc: { sessionVersion: 1 } });
+        } catch {
+            return res.status(503).json({ code: 'REVOCATION_UNAVAILABLE', error: 'Unable to confirm logout.' });
+        }
+    }
 
     res.status(200).json({
         message: 'Logged out successfully'
@@ -1174,7 +1099,8 @@ exports.stepUpAuthentication = async (req, res) => {
             Account.findById(req.user.accountId).select('+passwordHash'),
             User.findById(req.user._id)
         ]);
-        if (!account || !user || account.status !== 'Active' || user.status !== 'Active') {
+        if (!linked(account, user, null) || account.authRevision !== req.user.authRevision ||
+            user.sessionVersion !== req.user.sessionVersion) {
             return res.status(403).json({ success: false, code: 'ACCOUNT_INACTIVE', error: 'Account is inactive.' });
         }
         if (!PLATFORM_ROLES.includes(user.role)) {
@@ -1189,7 +1115,7 @@ exports.stepUpAuthentication = async (req, res) => {
         const token = signSessionToken({
             account,
             membership: null,
-            user,
+            user: await platformIdentity(account),
             authTime: Date.now()
         });
         res.cookie('token', token, getCookieOptions());

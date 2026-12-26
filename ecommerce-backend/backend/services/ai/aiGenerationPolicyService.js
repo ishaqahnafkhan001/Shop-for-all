@@ -21,6 +21,17 @@ const duplicateState = (record) => {
     error.existing = record;
     return error;
 };
+const providerBudget = (feature, body, config) => {
+    const product = feature === 'product.content';
+    const research = product && [true, 'true'].includes(body?.webSearchEnabled);
+    const draft = Math.min(config.outputTokens, product || feature === 'legacy.product_description'
+        ? config.productOutputTokens : config.outputTokens);
+    return [
+        ...(research ? [{ phase: 'research', maxOutputTokens: Math.min(900, config.outputTokens), maxToolCalls: 3 }] : []),
+        { phase: 'draft', maxOutputTokens: draft, maxToolCalls: 0 },
+        ...(product ? [{ phase: 'repair', maxOutputTokens: draft, maxToolCalls: 0 }] : [])
+    ];
+};
 const beginAiGeneration = async ({ req, feature }) => {
     const config = getAiConfig();
     if (config.accountingVersion !== 2) throw accountingError('AI_ACCOUNTING_CUTOVER_REQUIRED', 'AI generation is temporarily unavailable. Please contact support.');
@@ -35,17 +46,19 @@ const beginAiGeneration = async ({ req, feature }) => {
     const entityId = feature === 'growth.ad_planning' ? req.body?.productId : feature === 'product.content' && req.body?.entityId !== 'new-product' ? req.body?.entityId : null;
     const entity = entityId ? await require('./aiEntityService').ownedProduct(req.tenantId, entityId) : null;
     const entityVersion = entity?.updatedAt ? new Date(entity.updatedAt).toISOString() : '';
-    const preferences = effectivePreferences(await getPreferences(req.tenantId), req.body?.language || req.body?.languageHint);
+    const tone = ['product.content', 'growth.ad_planning'].includes(feature) ? req.body?.tone : undefined;
+    const preferences = effectivePreferences(await getPreferences(req.tenantId), req.body?.language || req.body?.languageHint, tone);
     const { start, end } = getUtcWeekWindow();
     let record;
     try {
         record = await AiGenerationRequest.create({ shopId: req.tenantId, actorId: req.user?._id || req.user?.id || null,
             feature, requestId, inputHash, entityId: entityId || '', entityVersion, accountingVersion: 2, quotaPeriodStart: start, quotaPeriodEnd: end,
+            attemptBudget: providerBudget(feature, req.body, config),
             deadline: new Date(Date.now() + config.operationTimeoutMs), fence: 1 });
     } catch (error) {
         if (error?.code !== 11000) throw error;
         let existing = await AiGenerationRequest.findOne({ shopId: req.tenantId, feature, requestId }).lean();
-        if (existing?.inputHash && existing.inputHash !== inputHash) throw accountingError('AI_REQUEST_INPUT_CONFLICT', 'This operation ID belongs to different input. Regenerate to start a new operation.', 409);
+        if (!existing?.inputHash || existing.inputHash !== inputHash) throw accountingError('AI_REQUEST_INPUT_CONFLICT', 'This operation ID belongs to different input. Regenerate to start a new operation.', 409);
         existing = await reconcileAiOperation(existing);
         const duplicate = duplicateState(existing);
         if (existing?.status === 'completed') duplicate.usage = await getWeeklyAiUsage({ shopId: req.tenantId, limit: context.limits.aiProductCreationsPerWeek });
@@ -93,7 +106,8 @@ const failAiGeneration = async ({ req, state, error }) => {
         const code = error?.causeCode || error?.code;
         const known = ['AI_NOT_CONFIGURED', 'AI_PROVIDER_BAD_REQUEST', 'AI_PROVIDER_AUTH_FAILED', 'AI_MODEL_NOT_FOUND',
             'AI_PROVIDER_RATE_LIMITED', 'AI_RESPONSE_EMPTY', 'AI_RESPONSE_PARSE_FAILED', 'INSUFFICIENT_PRODUCT_CONTEXT',
-            'AI_RESPONSE_REFUSED', 'AI_RESPONSE_INCOMPLETE', 'AI_INVALID_INPUT', 'AI_INVALID_INTERVAL'].includes(code);
+            'AI_RESPONSE_REFUSED', 'AI_RESPONSE_INCOMPLETE', 'AI_INVALID_INPUT', 'AI_INVALID_INTERVAL',
+            'AI_ATTEMPT_LIMIT', 'AI_ATTEMPT_NOT_AUTHORIZED', 'AI_BUDGET_UNAVAILABLE'].includes(code);
         await AiGenerationRequest.updateOne({ ...stateIdentity(req, state), status: 'in_progress', fence: state.fence }, {
             $set: { status: 'outcome_ready', outcome: 'failed', settlement: 'released', source: 'none',
                 safeErrorCode: String(error?.code || 'AI_PROVIDER_FAILED').slice(0, 80),

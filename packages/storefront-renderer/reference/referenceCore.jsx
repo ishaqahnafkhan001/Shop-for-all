@@ -2,7 +2,7 @@
 
 import { ChevronDown } from "lucide-react";
 
-import { getThemeCssVars, getStorefrontPresentationVariant, resolveHeroSlideFields } from "@scaleup/storefront-theme";
+import { getThemeCssVars, getStorefrontPresentationVariant, resolveHeroSlideFields, suggestAccessibleForeground } from "@scaleup/storefront-theme";
 import { getContainerClass } from "../designTokens";
 
 export {
@@ -157,6 +157,13 @@ export const getResponsiveImageSrcSet = (src = "", widths = [], options = {}) =>
 
 export const getPrice = (product) => product?.finalPrice ?? product?.sellingPrice ?? product?.pricing?.sellingPrice ?? product?.price ?? 0;
 export const normalizeImageList = (...lists) => [...new Set(lists.flat().filter(Boolean).map(String))];
+export const resolveCatalogLink = (href, catalogEnabled = true) => {
+    if (href === "/policy/refund") return "/policies/refund";
+    if (["#products", "/#products", "/products", "/products/"].includes(href)) {
+        return catalogEnabled ? "/#products" : "";
+    }
+    return href;
+};
 export const getSectionDisplayLabel = (section) => section?.settings?.visualLabel || section?.title || section?.type || "Section";
 
 export const normalizeHeroSlide = resolveHeroSlideFields;
@@ -178,7 +185,11 @@ export const getHeroSlides = (hero = {}) => {
     const seen = new Set();
     const enabledSlides = slides.filter((slide) => {
         if (slide.enabled === false || !hasRenderableHeroSlide(slide)) return false;
-        const key = [slide.desktopImage, slide.mobileImage, slide.title, slide.subtitle, slide.badgeText, slide.discountText].join("|");
+        const key = JSON.stringify([
+            slide.desktopImage, slide.mobileImage, slide.desktopFocalPoint, slide.mobileFocalPoint,
+            slide.title, slide.subtitle, slide.badgeText, slide.discountText,
+            slide.primaryCtaText, slide.primaryCtaLink, slide.secondaryCtaText, slide.secondaryCtaLink
+        ]);
         if (seen.has(key)) return false;
         seen.add(key);
         return true;
@@ -200,6 +211,8 @@ export const getReferenceThemeStyle = (themeCandidate = {}) => {
     const footer = groups.footer || {};
     const checkout = groups.checkout || {};
     const storefrontForeground = brand.secondary || cssTheme.foreground;
+    const accentSurface = brand.soft || cssTheme.accentBg;
+    const addColor = productCard.addToCartBackground || brand.primary || cssTheme.accent;
 
     return {
         "--sf-brand-primary": brand.primary || cssTheme.accent,
@@ -209,7 +222,11 @@ export const getReferenceThemeStyle = (themeCandidate = {}) => {
         "--sf-accent": brand.accent || cssTheme.accent,
         "--sf-accent-hover": brand.hover || cssTheme.accentHover,
         "--sf-accent-soft": brand.soft || cssTheme.accentSoft,
-        "--sf-accent-bg": brand.soft || cssTheme.accentBg,
+        "--sf-accent-bg": accentSurface,
+        "--sf-accent-title": suggestAccessibleForeground(sections.title || storefrontForeground, accentSurface) || "#0f172a",
+        "--sf-accent-subtitle": suggestAccessibleForeground(sections.subtitle || cssTheme.footerText, accentSurface) || "#334155",
+        "--sf-add-outline": suggestAccessibleForeground(addColor, "#ffffff") || "#0f172a",
+        "--sf-add-ghost": suggestAccessibleForeground(addColor, productCard.background || cssTheme.cardBackground) || "#0f172a",
         "--sf-primary-button-bg": cssTheme.primaryButtonBg,
         "--sf-primary-button-text": cssTheme.primaryButtonText,
         "--sf-navbar-background": header.background || cssTheme.navbarBackground,

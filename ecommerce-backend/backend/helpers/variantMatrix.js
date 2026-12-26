@@ -138,8 +138,8 @@ function resolveVariantStock(override = {}, existing, defaultStock = 0) {
     if (override.stock !== undefined) return Number(override.stock);
     if (override.inventory?.stock !== undefined) return Number(override.inventory.stock);
     if (typeof existing === 'number') return existing;
-    if (existing?.inventory?.stock !== undefined) return Number(existing.inventory.stock);
     if (existing?.stock !== undefined) return Number(existing.stock);
+    if (existing?.inventory?.stock !== undefined) return Number(existing.inventory.stock);
     return Number(defaultStock);
 }
 

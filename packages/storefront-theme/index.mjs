@@ -73,6 +73,7 @@ export const {
     computeSeoInputHash,
     isVerifiedCustomDomain,
     resolveCanonicalOrigin,
+    homepageEnvironmentAllowsIndexing,
     resolveHomepageSeo,
     buildNextHomepageMetadata,
     buildSeoPreviewModel,

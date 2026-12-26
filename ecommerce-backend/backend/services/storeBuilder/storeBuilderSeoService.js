@@ -1,5 +1,6 @@
 const {
     evaluateHomepageSeo,
+    homepageEnvironmentAllowsIndexing,
     resolveHomepageSeo
 } = require('@scaleup/storefront-theme');
 
@@ -52,7 +53,7 @@ const buildSeoContext = ({ shop, seo, searchAliases, seoStats = {}, categories =
             vendorVisible: seo?.searchEngineVisibility !== false,
             shopPublished,
             platformAllowed: shopPublished,
-            environmentAllowsIndexing: process.env.NODE_ENV === 'production'
+            environmentAllowsIndexing: homepageEnvironmentAllowsIndexing(process.env.NODE_ENV, process.env.VERCEL_ENV)
         },
         socialProfiles: {
             facebook: seo?.facebookUrl || shop.theme?.footer?.facebookUrl,
@@ -83,7 +84,7 @@ const getSocialAsset = async ({ shopId, seo }) => {
     return StoreBuilderAsset.findOne({
         _id: seo.socialImageAssetId,
         shop_id: shopId,
-        status: { $in: ['temporary', 'active'] }
+        status: { $in: ['temporary', 'active', 'retired'] }
     }).select('_id url width height mimeType originalName status').lean();
 };
 
@@ -129,10 +130,16 @@ const getStoreBuilderSeoBootstrap = async ({ shopId }) => {
             sitemap: `${String(diagnostics.resolvedSeo.canonical || '').replace(/\/$/, '')}/sitemap.xml`,
             robots: `${String(diagnostics.resolvedSeo.canonical || '').replace(/\/$/, '')}/robots.txt`
         },
-        shop: { shopName: shop.shopName, subdomain: shop.subdomain },
+        shop: { _id: shop._id, shopName: shop.shopName, subdomain: shop.subdomain },
         seoStats,
         socialAsset
     };
+};
+
+const assertDraftVersion = (draft, expected) => {
+    if (expected === undefined) return;
+    const current = draft?.updatedAt ? new Date(draft.updatedAt).toISOString() : null;
+    if (expected !== current) throw draftConflict();
 };
 
 const saveStoreBuilderSeoDraft = async ({ shopId, req, seo, searchAliases, basedOnRevision }) => {
@@ -141,6 +148,9 @@ const saveStoreBuilderSeoDraft = async ({ shopId, req, seo, searchAliases, based
         StoreBuilderDraft.findOne({ shop_id: shopId }).lean()
     ]);
     if (!shop) return null;
+    assertDraftVersion(existingDraft, req?.body?.expectedDraftUpdatedAt);
+    if ((basedOnRevision !== undefined && Number(basedOnRevision) !== Number(shop.themeRevision || 0)) ||
+        (existingDraft && Number(existingDraft.basedOnRevision) !== Number(shop.themeRevision || 0))) throw draftConflict();
     const baseTheme = existingDraft?.theme || shop.theme || {};
     const normalizedTheme = await normalizeThemeForShop({
         ...baseTheme,
@@ -152,7 +162,8 @@ const saveStoreBuilderSeoDraft = async ({ shopId, req, seo, searchAliases, based
             : searchAliases,
         shop
     });
-    await assertThemeAssetOwnership({ shopId, theme: normalizedTheme });
+    const temporaryAssets = await assertThemeAssetOwnership({ shopId, theme: normalizedTheme });
+    const assetIds = (temporaryAssets || []).map(asset => asset._id);
     const revision = basedOnRevision === undefined
         ? Number(existingDraft?.basedOnRevision ?? shop.themeRevision ?? 0)
         : Math.max(0, Number(basedOnRevision) || 0);
@@ -164,6 +175,7 @@ const saveStoreBuilderSeoDraft = async ({ shopId, req, seo, searchAliases, based
         {
             $set: {
                 theme: normalizedTheme,
+                assetIds,
                 searchAliases: aliasResult.aliases,
                 basedOnRevision: revision,
                 updatedBy: getActorId(req),
@@ -181,7 +193,7 @@ const saveStoreBuilderSeoDraft = async ({ shopId, req, seo, searchAliases, based
         throw error;
     }
     if (!draft) throw draftConflict();
-    await attachAssetsToDraft({ shopId, draftId: draft._id, theme: normalizedTheme });
+    await attachAssetsToDraft({ shopId, draftId: draft._id, assetIds });
     return {
         seo: draft.theme?.seo || {},
         searchAliases: draft.searchAliases || [],
@@ -203,6 +215,7 @@ const deleteStoreBuilderSeoDraft = async ({ shopId, req }) => {
         StoreBuilderDraft.findOne({ shop_id: shopId })
     ]);
     if (!shop) return null;
+    assertDraftVersion(draft, req?.body?.expectedDraftUpdatedAt);
     if (!draft) return { deleted: false, rebased: false };
 
     const hasUnrelatedDraft = JSON.stringify(withoutSeo(draft.theme || {})) !== JSON.stringify(withoutSeo(shop.theme || {}))
@@ -216,7 +229,7 @@ const deleteStoreBuilderSeoDraft = async ({ shopId, req }) => {
 
     draft.theme = await normalizeThemeForShop({ ...(draft.theme || {}), seo: shop.theme?.seo || {} }, shop);
     draft.searchAliases = shop.searchAliases || [];
-    draft.basedOnRevision = Number(shop.themeRevision || 0);
+    // Discarding SEO does not approve rebasing unrelated edits over a newer policy.
     draft.updatedBy = getActorId(req);
     const result = await StoreBuilderDraft.updateOne(
         { _id: draft._id, ...draftWriteFilter(shopId, draft.updatedAt ? new Date(draft.updatedAt).toISOString() : null) },
@@ -230,7 +243,7 @@ const deleteStoreBuilderSeoDraft = async ({ shopId, req }) => {
 
 const publishStoreBuilderSeo = async ({ shopId, req, seo, searchAliases, expectedRevision }) => {
     const shop = await Shop.findById(shopId)
-        .select('theme searchAliases customDomain storewideDiscount themeRevision')
+        .select('theme searchAliases storewideDiscount themeRevision')
         .lean();
     if (!shop) return null;
     const saved = await publishStoreBuilder({
@@ -238,9 +251,9 @@ const publishStoreBuilderSeo = async ({ shopId, req, seo, searchAliases, expecte
         req,
         theme: { ...(shop.theme || {}), seo: seo || {} },
         searchAliases,
-        customDomain: shop.customDomain,
         storewideDiscount: shop.storewideDiscount,
-        expectedRevision,
+        expectedRevision: expectedRevision ?? Number(shop.themeRevision || 0),
+        expectedDraftUpdatedAt: req?.body?.expectedDraftUpdatedAt,
         changeScope: 'homepage-seo',
         draftCleanupScope: 'seo',
         audit: {

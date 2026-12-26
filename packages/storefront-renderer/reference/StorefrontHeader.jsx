@@ -23,6 +23,7 @@ import {
     LinkSlot,
     noop,
     optimizeCloudinaryImage,
+    resolveCatalogLink,
 } from "./referenceCore";
 
 const TrustedBadge = ({ badge }) => {
@@ -59,11 +60,11 @@ const BrandMark = ({ theme, brandName, trustedBadge, shopVerification, compact =
     <span className={`flex min-w-0 items-center ${compact ? "gap-2" : "gap-2.5 sm:gap-3"}`}>
         {theme.logoUrl ? (
             <img
-                src={optimizeCloudinaryImage(theme.logoUrl, { width: 96 })}
+                src={optimizeCloudinaryImage(theme.logoUrl, { width: 256 })}
                 alt={brandName}
                 width="48"
                 height="48"
-                className={`${compact ? "h-9 w-9 rounded-xl" : "h-11 w-11 rounded-2xl sm:h-12 sm:w-12"} border border-slate-200 object-cover shadow-sm`}
+                className={`${compact ? "h-9 max-w-20" : "h-11 max-w-24 sm:h-12 sm:max-w-32"} w-auto shrink-0 object-contain`}
                 loading="eager"
                 decoding="async"
             />
@@ -81,6 +82,8 @@ const BrandMark = ({ theme, brandName, trustedBadge, shopVerification, compact =
     </span>
 );
 
+const utilityLabels = { '/track': 'track order', '/account': 'account', '/cart': 'cart' };
+
 const HeaderNavItem = ({ item, LinkComponent, onClick }) => {
     const children = item.children || [];
     const hasChildren = children.length > 0;
@@ -92,7 +95,7 @@ const HeaderNavItem = ({ item, LinkComponent, onClick }) => {
                 href={item.url || "#"}
                 prefetch={false}
                 onClick={onClick}
-                className="inline-flex max-w-32 items-center rounded-full px-3 py-2 transition hover:bg-slate-100 hover:text-[var(--sf-navbar-hover)]"
+                className="inline-flex min-w-0 max-w-32 items-center rounded-full px-3 py-2 transition hover:bg-slate-100 hover:text-[var(--sf-navbar-hover)]"
                 title={item.label}
             >
                 <span className="truncate whitespace-nowrap">{item.label}</span>
@@ -101,19 +104,19 @@ const HeaderNavItem = ({ item, LinkComponent, onClick }) => {
     }
 
     return (
-        <div className={item.megaMenu ? 'group' : 'group relative'} data-navigation-layout={item.megaMenu ? 'mega' : 'dropdown'}>
+        <div className={item.megaMenu ? 'group min-w-0' : 'group relative min-w-0'} data-navigation-layout={item.megaMenu ? 'mega' : 'dropdown'}>
             <LinkSlot
                 LinkComponent={LinkComponent}
                 href={item.url || "#"}
                 prefetch={false}
                 onClick={onClick}
-                className="inline-flex max-w-36 items-center gap-1 rounded-full px-3 py-2 transition hover:bg-slate-100 hover:text-[var(--sf-navbar-hover)]"
+                className="inline-flex max-w-[min(9rem,100%)] items-center gap-1 rounded-full px-3 py-2 transition hover:bg-slate-100 hover:text-[var(--sf-navbar-hover)]"
                 title={item.label}
             >
                 <span className="truncate whitespace-nowrap">{item.label}</span>
                 <ChevronDown size={14} className="shrink-0 transition group-hover:rotate-180" />
             </LinkSlot>
-            <div className={`invisible absolute top-full z-40 translate-y-2 rounded-2xl border p-2 opacity-0 shadow-xl shadow-slate-900/10 transition group-hover:visible group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:visible group-focus-within:translate-y-0 group-focus-within:opacity-100 ${item.megaMenu ? 'inset-x-4 grid grid-cols-2 gap-2 lg:grid-cols-3' : 'left-0 min-w-56'}`} style={{ backgroundColor: 'var(--sf-header-background)', borderColor: 'var(--sf-header-border)' }}>
+            <div className={`invisible absolute top-full z-40 max-h-[70vh] translate-y-2 overflow-y-auto rounded-2xl border p-2 opacity-0 shadow-xl shadow-slate-900/10 transition group-hover:visible group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:visible group-focus-within:translate-y-0 group-focus-within:opacity-100 ${item.megaMenu ? 'inset-x-4 grid grid-cols-2 gap-2 lg:grid-cols-3' : 'left-0 min-w-56'}`} style={{ backgroundColor: 'var(--sf-header-background)', borderColor: 'var(--sf-header-border)' }}>
                 {children.map((child, index) => (
                     <LinkSlot
                         key={`${child.label}-${index}`}
@@ -145,7 +148,7 @@ const HeaderOverflowMenu = ({ items, LinkComponent }) => {
                 More
                 <ChevronDown size={14} className="transition group-hover:rotate-180 group-focus-within:rotate-180" />
             </button>
-            <div role="menu" className="invisible absolute right-0 top-full z-40 min-w-56 max-w-72 translate-y-2 rounded-2xl border border-slate-200 bg-white p-2 opacity-0 shadow-xl shadow-slate-900/10 transition group-hover:visible group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:visible group-focus-within:translate-y-0 group-focus-within:opacity-100">
+            <div role="menu" className="invisible absolute right-0 top-full z-40 max-h-[70vh] min-w-56 max-w-72 translate-y-2 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-2 opacity-0 shadow-xl shadow-slate-900/10 transition group-hover:visible group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:visible group-focus-within:translate-y-0 group-focus-within:opacity-100">
                 {items.map((item, index) => (
                     <div key={`${item.label}-${index}`} role="none">
                         <LinkSlot
@@ -196,13 +199,20 @@ export function ReferenceStorefrontHeader({
     const storefrontContainerClass = getContainerClass(theme.layout);
     const compactMobileHeader = theme.mobile?.compactHeader !== false;
     const brandName = shopName || subdomain || "Storefront";
-    const navLinks = getSortedNavigation(theme);
-    const headerNavLinks = navLinks.filter((item) => !["track order", "account", "cart"].includes(String(item.label || "").toLowerCase()));
+    const catalogEnabled = theme.allProducts?.isEnabled !== false;
+    const resolveLink = (item) => ({ ...item, url: resolveCatalogLink(item.url, catalogEnabled) });
+    const navLinks = getSortedNavigation(theme).map((item) => ({
+        ...resolveLink(item),
+        children: (item.children || []).map(resolveLink).filter((child) => child.url),
+    })).filter((item) => item.url || item.children.length);
+    const headerNavLinks = navLinks.filter((item) =>
+        item.children.length || utilityLabels[item.url] !== item.label.toLowerCase()
+    );
     const visibleHeaderNavLinks = headerNavLinks.slice(0, 3);
     const overflowHeaderNavLinks = headerNavLinks.slice(3);
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-    const forcedDesktopLayoutClass = "grid-cols-[minmax(190px,0.8fr)_minmax(0,1fr)_minmax(260px,1.05fr)]";
-    const desktopLayoutClass = "lg:grid-cols-[minmax(190px,0.8fr)_minmax(0,1fr)_minmax(260px,1.05fr)]";
+    const forcedDesktopLayoutClass = "grid-cols-[minmax(190px,0.8fr)_minmax(0,1fr)_minmax(400px,1.8fr)]";
+    const desktopLayoutClass = "lg:grid-cols-[minmax(190px,0.8fr)_minmax(0,1fr)_minmax(400px,1.8fr)]";
     const brandSlot = (
         <LinkSlot LinkComponent={LinkComponent} href="/" prefetch={false} className="min-w-0">
             <BrandMark theme={theme} brandName={brandName} trustedBadge={trustedBadge} shopVerification={shopVerification} />
@@ -271,17 +281,21 @@ export function ReferenceStorefrontHeader({
     );
     const standardActionSlot = (
         <div className="flex min-w-0 items-center justify-end gap-1 xl:gap-2">
-            <div className="mr-1 hidden min-w-0 xl:block 2xl:mr-2">{navigationSlot}</div>
+            <div className="mr-1 min-w-0 2xl:mr-2">{navigationSlot}</div>
             {utilitySlot}
         </div>
     );
     const forceNarrowHeader = isPreviewNarrow(previewDevice);
+    // Two seller labels can wrap below the wordmark. Let the row grow with them.
+    const hasBothBadges = shopVerification?.isVerified && trustedBadge?.active;
+    const desktopHeight = hasBothBadges ? "py-2" : "h-[76px]";
+    const mobileHeight = hasBothBadges ? "py-2" : (compactMobileHeader ? "h-[58px] sm:h-[64px]" : "h-[72px] sm:h-[80px]");
     const desktopHeaderClass = previewDevice
-        ? (forceNarrowHeader ? "hidden" : headerVariant === "centered" ? "block py-4" : "flex h-[76px] items-center gap-6")
-        : (headerVariant === "centered" ? "hidden py-4 lg:block" : "hidden h-[76px] items-center gap-6 lg:flex");
+        ? (forceNarrowHeader ? "hidden" : headerVariant === "centered" ? "block py-4" : `flex ${desktopHeight} items-center gap-6`)
+        : (headerVariant === "centered" ? "hidden py-4 lg:block" : `hidden ${desktopHeight} items-center gap-6 lg:flex`);
     const mobileHeaderClass = previewDevice
-        ? (forceNarrowHeader ? `flex items-center justify-between gap-2.5 ${compactMobileHeader ? "h-[58px] sm:h-[64px]" : "h-[72px] sm:h-[80px]"}` : "hidden")
-        : `flex items-center justify-between gap-2.5 lg:hidden ${compactMobileHeader ? "h-[58px] sm:h-[64px]" : "h-[72px] sm:h-[80px]"}`;
+        ? (forceNarrowHeader ? `flex items-center justify-between gap-2.5 ${mobileHeight}` : "hidden")
+        : `flex items-center justify-between gap-2.5 lg:hidden ${mobileHeight}`;
     const mobileSearchClass = headerVariant === "minimal"
         ? "hidden"
         : previewDevice
@@ -374,7 +388,7 @@ export function ReferenceStorefrontHeader({
 
             {mobileMenuOpen && !preview && (
                 <div className="fixed inset-0 z-[90] bg-slate-950/50 backdrop-blur-sm lg:hidden" onClick={() => setMobileMenuOpen(false)}>
-                    <aside className="h-full w-[86vw] max-w-sm bg-white p-5 shadow-2xl" onClick={(event) => event.stopPropagation()}>
+                    <aside className="h-full w-[86vw] max-w-sm overflow-y-auto bg-white p-5 shadow-2xl" onClick={(event) => event.stopPropagation()}>
                         <div className="mb-6 flex items-center justify-between gap-4">
                             <BrandMark theme={theme} brandName={brandName} trustedBadge={trustedBadge} shopVerification={shopVerification} />
                             <button type="button" onClick={() => setMobileMenuOpen(false)} className="flex h-10 w-10 items-center justify-center rounded-2xl bg-slate-100 text-slate-700" aria-label="Close menu">

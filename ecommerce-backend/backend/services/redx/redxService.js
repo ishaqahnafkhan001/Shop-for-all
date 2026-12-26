@@ -1,28 +1,39 @@
 const axios = require('axios');
 const { shipmentAmount } = require('../orders/codPolicy');
 const { toLocalBDPhone } = require('../../utils/phoneUtils');
+const { material } = require('../identity/keys');
 const { decryptSecret } = require('../../utils/secretCrypto');
 
 const API_VERSION = '/v1.0.0-beta';
 const DEFAULT_WEIGHT_GRAMS = 500;
 
 const getApiBaseUrl = () => {
-    const rawBaseUrl = String(process.env.REDX_BASE_URL || '').trim().replace(/\/+$/, '');
-    if (!rawBaseUrl) {
+    const withProtocol = String(process.env.REDX_BASE_URL || '').trim().replace(/\/+$/, '');
+    if (!withProtocol) {
         throw new Error('RedX base URL is not configured');
     }
 
-    const withProtocol = /^https?:\/\//i.test(rawBaseUrl) ? rawBaseUrl : `https://${rawBaseUrl}`;
-    const withoutVersion = withProtocol.replace(/\/v1\.0\.0-beta\/?$/i, '');
-    return `${withoutVersion}${API_VERSION}`;
+    const withoutVersion = withProtocol.replace(/\/v1\.0\.0-beta$/i, '');
+    if (!/^https:\/\/[a-z0-9.-]+$/i.test(withoutVersion)) throw new Error('Invalid RedX HTTPS origin');
+    return new URL(withoutVersion).origin + API_VERSION;
+};
+
+const timeoutMs = () => {
+    const value = Number(process.env.REDX_TIMEOUT_MS || 15000);
+    if (!Number.isSafeInteger(value) || value < 1 || value > 120000) throw new Error('Invalid RedX timeout');
+    return value;
 };
 
 const getRedxConfig = (shop) => shop?.couriers?.redx || {};
 
 const getRedxToken = (shop, tokenOverride = '') => {
-    if (tokenOverride) return tokenOverride;
+    if (tokenOverride) {
+        // Never create a provider-side store if the resulting credentials cannot be sealed.
+        material('SFA_COURIER_KEYS', 'courier-aead');
+        return tokenOverride;
+    }
     const tokenEncrypted = getRedxConfig(shop).tokenEncrypted;
-    const token = decryptSecret(tokenEncrypted);
+    const token = decryptSecret(tokenEncrypted, { shopId: shop._id, field: 'redx.token' });
     if (!token) {
         throw new Error('RedX token is not configured');
     }
@@ -31,7 +42,8 @@ const getRedxToken = (shop, tokenOverride = '') => {
 
 const getClient = (shop) => axios.create({
     baseURL: getApiBaseUrl(),
-    timeout: Number(process.env.REDX_TIMEOUT_MS || 15000),
+    maxRedirects: 0,
+    timeout: timeoutMs(),
     headers: {
         'Content-Type': 'application/json',
         'API-ACCESS-TOKEN': `Bearer ${getRedxToken(shop)}`
@@ -40,22 +52,15 @@ const getClient = (shop) => axios.create({
 
 const getClientWithToken = (shop, tokenOverride = '') => axios.create({
     baseURL: getApiBaseUrl(),
-    timeout: Number(process.env.REDX_TIMEOUT_MS || 15000),
+    maxRedirects: 0,
+    timeout: timeoutMs(),
     headers: {
         'Content-Type': 'application/json',
         'API-ACCESS-TOKEN': `Bearer ${getRedxToken(shop, tokenOverride)}`
     }
 });
 
-const getProviderError = (error) => {
-    const data = error?.response?.data;
-    if (!data) return error?.message || 'RedX request failed';
-    if (typeof data === 'string') return data;
-    if (data.message) return data.message;
-    if (data.error) return data.error;
-    if (data.errors) return Object.values(data.errors).flat().join(', ');
-    return 'RedX request failed';
-};
+const getProviderError = () => 'RedX request failed';
 
 const validateRedxConfig = ({ shop }) => {
     const redx = getRedxConfig(shop);

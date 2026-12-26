@@ -21,6 +21,7 @@ const sendResendMail = async ({ from, to, subject, html, text, replyTo, idempote
     };
 
     const response = await axios.post(RESEND_API_URL, payload, {
+        maxRedirects: 0,
         timeout: 15000,
         headers: {
             Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
@@ -35,6 +36,7 @@ const sendResendMail = async ({ from, to, subject, html, text, replyTo, idempote
 const retrieveResendMail = async (id) => {
     if (!process.env.RESEND_API_KEY) throw new Error('RESEND_API_KEY is required');
     const response = await axios.get(`${RESEND_API_URL}/${encodeURIComponent(id)}`, {
+        maxRedirects: 0,
         timeout: 10000,
         headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}` }
     });

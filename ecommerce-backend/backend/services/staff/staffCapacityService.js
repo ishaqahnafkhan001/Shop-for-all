@@ -1,5 +1,6 @@
 const User = require('../../models/User');
 const Shop = require('../../models/Shop');
+const { lockCapacity } = require('../billing/planQuotaReservationService');
 const { getPlanByIdOrNameOrDefault } = require('../billing/billingPlanService');
 const { resolveSubscriptionAccess } = require('../billing/subscriptionAccessResolver');
 const { ensureSubscriptionExists } = require('../billing/subscriptionService');
@@ -32,9 +33,9 @@ const getEffectivePlanForShop = async (shop, subscription) => {
     return getPlanByIdOrNameOrDefault(getEffectivePlanRef(shop, subscription));
 };
 
-const getStaffCapacity = async (shopId) => {
-    const shop = await Shop.findById(shopId)
-        .select('shopName plan featureFlags isActive approvalStatus suspensionReason verification')
+const getStaffCapacity = async (shopId, session = null) => {
+    const shop = await Shop.findById(shopId).session(session)
+        .select('shopName plan featureFlags isActive approvalStatus suspensionReason verification restrictions')
         .lean();
 
     if (!shop) {
@@ -43,18 +44,15 @@ const getStaffCapacity = async (shopId) => {
         throw err;
     }
 
-    const subscription = await ensureSubscriptionExists(shop);
-    const [planFeatures, usedStaffCount] = await Promise.all([
-        getPlanFeatures(shop, subscription),
-        User.countDocuments({
-            shop_id: shopId,
-            role: 'VendorStaff',
-            status: 'Active'
-        })
-    ]);
+    const locked = session ? await lockCapacity(shopId, session) : null;
+    const subscription = locked?.subscription || await ensureSubscriptionExists(shop);
+    const planFeatures = await getPlanFeatures(shop, subscription, locked?.plan);
+    const usedStaffCount = await User.countDocuments({
+        shop_id: shopId, role: 'VendorStaff', status: 'Active'
+    }).session(session);
     const access = resolveSubscriptionAccess({ subscription, shop });
     const effectiveFeatures = computeEffectiveFeatures(shop, planFeatures, access);
-    const plan = await getEffectivePlanForShop(shop, subscription);
+    const plan = locked?.plan || await getEffectivePlanForShop(shop, subscription);
     const staffLimit = normalizeStaffLimit(plan.staffLimit);
     const featureEnabled = Boolean(effectiveFeatures.staffAccounts);
     const remainingStaffSlots = staffLimit === null

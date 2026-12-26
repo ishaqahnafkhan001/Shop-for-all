@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
-process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret';
+process.env.CSRF_SECRET = require('node:crypto').randomBytes(32).toString('hex');
 
 const {
     CSRF_COOKIE_NAME,

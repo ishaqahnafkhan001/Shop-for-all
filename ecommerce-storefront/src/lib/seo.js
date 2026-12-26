@@ -1,8 +1,10 @@
+import money from '@scaleup/storefront-theme/money';
 import { cleanTextForMeta, getImageUrlFromValue, getImageAltFromValue, getProductImageAlt } from '@scaleup/storefront-renderer/media';
 export { cleanTextForMeta, getImageUrlFromValue, getImageAltFromValue, getProductImageAlt } from '@scaleup/storefront-renderer/media';
 import {
     buildNextHomepageMetadata as buildSharedNextHomepageMetadata,
     buildSeoPreviewModel as buildSharedSeoPreviewModel,
+    homepageEnvironmentAllowsIndexing,
     resolveHomepageSeo as resolveSharedHomepageSeo
 } from "@scaleup/storefront-theme";
 
@@ -285,6 +287,9 @@ export const resolveStorefrontBranding = ({
     };
 };
 
+const isLocalStoreHost = host => /(?:^|\.)localhost$|^127\.0\.0\.1$|^\[::1\]$/i
+    .test(normalizeHost(host || "").replace(/:\d+$/, ""));
+
 export const getShopBaseUrl = ({ host, subdomain, shop, customDomain } = {}) => {
     const currentHost = normalizeHost(host || "");
     const verifiedCustomDomain = getVerifiedCustomDomainHost(shop, customDomain);
@@ -296,8 +301,7 @@ export const getShopBaseUrl = ({ host, subdomain, shop, customDomain } = {}) => 
     const effectiveSubdomain = subdomain || shop?.subdomain || "";
     const platformDomain = normalizeHost(process.env.NEXT_PUBLIC_PLATFORM_DOMAIN || "scaleup.codes") || "scaleup.codes";
     const currentHostname = currentHost.split(":")[0];
-    const isLocalDevelopmentHost = /(?:^|\.)localhost$|^127\.0\.0\.1$|^\[::1\]$/i.test(currentHostname);
-    if (isLocalDevelopmentHost && currentHost) {
+    if (isLocalStoreHost(currentHost)) {
         if (currentHostname.endsWith('.localhost')) return `${getProtocol(currentHost)}://${currentHost}`;
         const origin = `${getProtocol(currentHost)}://${currentHost}`;
         return effectiveSubdomain ? `${origin}/${encodeURIComponent(effectiveSubdomain)}` : origin;
@@ -419,9 +423,9 @@ export const resolveStorefrontHomepageSeo = ({
             vendorVisible: isShopSearchVisible(shop),
             shopPublished: shop?.isActive !== false && shop?.approvalStatus !== "Suspended",
             platformAllowed: indexing.platformAllowed !== false,
-            environmentAllowsIndexing: indexing.environmentAllowsIndexing !== undefined
-                ? indexing.environmentAllowsIndexing !== false
-                : process.env.VERCEL_ENV !== "preview"
+            environmentAllowsIndexing: indexing.environmentAllowsIndexing !== false
+                && !isLocalStoreHost(host)
+                && homepageEnvironmentAllowsIndexing(process.env.NODE_ENV, process.env.VERCEL_ENV)
         },
         socialProfiles: {
             facebook: seo.facebookUrl || footer.facebookUrl,
@@ -623,7 +627,7 @@ const productPrice = (product = {}) => {
     if (Number.isFinite(authoritativeSalePrice) && authoritativeSalePrice >= 0) return authoritativeSalePrice;
     const sellingPrice = Number(product?.pricing?.sellingPrice ?? product?.sellingPrice ?? product?.price ?? 0);
     const discount = Number(product?.pricing?.discount ?? product?.discount ?? 0);
-    return discount > 0 ? Math.round(sellingPrice - (sellingPrice * discount / 100)) : sellingPrice;
+    return money.displayPrice(sellingPrice, discount);
 };
 
 const productStock = (product = {}) => {

@@ -24,6 +24,9 @@ export function classifySubmissionError(error) {
     const message = body?.error || body?.message || error.message || 'Unable to save product.';
     if (status === 401 || body?.code === 'PRODUCT_SCOPE_CHANGED') return { kind: 'authentication', message, transient: false };
     if (status === 403) return { kind: 'permission', message, transient: false };
+    if (status === 409 && body?.code === 'PLAN_REVIEW_REQUIRED') {
+        return { kind: 'plan', transient: false, message: 'Plan eligibility changed. Check your plan, then open Product Activity to review the saved form and retry.' };
+    }
     if (body?.code === 'PRODUCT_UPLOAD_INTERRUPTED' || isInterruptedUploadMessage(message)) return { kind: 'upload', message: describeSubmissionError(message), transient: true };
     if (body?.code === 'INVALID_PRODUCT_MEDIA' || body?.code === 'PRODUCT_UPLOAD_FAILED') return { kind: 'upload', message, transient: status >= 500 };
     if (body?.code === 'SUBMISSION_PROCESSING' || body?.code === 'SUBMISSION_CONTENT_CHANGED') return { kind: 'uncertain', message, transient: false };

@@ -28,7 +28,7 @@ const setReviewVisibility = async ({ shopId, reviewId, isVisible }) => {
     const review = await Review.findOneAndUpdate(
         { _id: reviewId, shop_id: shopId, isDeleted: { $ne: true } },
         { $set: { isVisible: Boolean(isVisible) } },
-        { new: true }
+        { returnDocument: 'after' }
     );
     if (review) await Review.calculateAverageRating(review.shop_id, review.product_id);
     return review;
@@ -38,7 +38,7 @@ const softDeleteReview = async ({ shopId, reviewId }) => {
     const review = await Review.findOneAndUpdate(
         { _id: reviewId, shop_id: shopId, isDeleted: { $ne: true } },
         { $set: { isDeleted: true, isVisible: false } },
-        { new: true }
+        { returnDocument: 'after' }
     );
     if (review) await Review.calculateAverageRating(review.shop_id, review.product_id);
     return review;

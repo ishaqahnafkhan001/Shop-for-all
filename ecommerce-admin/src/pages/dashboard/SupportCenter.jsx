@@ -1,3 +1,4 @@
+import { downloadPrivateEvidence } from '../../api/privateEvidence';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'react-hot-toast';
 import {
@@ -65,6 +66,12 @@ const PriorityBadge = ({ value }) => {
     };
     return <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-bold capitalize ${colors[value] || colors.normal}`}>{value || 'normal'}</span>;
 };
+
+const ServiceBadge = ({ priority }) => (
+    <span className="inline-flex whitespace-nowrap rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-800">
+        {priority ? 'Priority support' : 'Standard support'}
+    </span>
+);
 
 const SupportCenter = () => {
     const { user } = useAuth();
@@ -267,7 +274,7 @@ const SupportCenter = () => {
                 maximumActiveTickets: Number(inviteForm.maximumActiveTickets || 5),
                 skills: inviteForm.skills.split(',').map(item => item.trim()).filter(Boolean)
             });
-            toast.success('Support invitation queued');
+            toast.success('Support invitation sent');
             setInviteForm({ fullName: '', email: '', supportRole: 'SupportAgent', skills: 'general_support', maximumActiveTickets: 5 });
             await loadStaff();
         } catch (err) {
@@ -322,7 +329,7 @@ const SupportCenter = () => {
                             <input className="w-full rounded-xl border border-slate-200 px-3 py-3 text-sm" placeholder="Affected page or route" value={ticketForm.affectedRoute} onChange={(e) => setTicketForm(prev => ({ ...prev, affectedRoute: e.target.value }))} />
                             <label className="block rounded-xl border border-dashed border-slate-300 p-4 text-sm text-slate-500">
                                 <span className="inline-flex items-center gap-2 font-bold text-slate-700"><Paperclip size={16} /> Attach screenshots or short video</span>
-                                <input type="file" multiple className="mt-3 block w-full text-sm" onChange={(e) => setTicketFiles(Array.from(e.target.files || []))} />
+                                <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" multiple className="mt-3 block w-full text-sm" onChange={(e) => setTicketFiles(Array.from(e.target.files || []))} />
                             </label>
                             <button disabled={saving} className="w-full rounded-xl bg-slate-950 px-4 py-3 text-sm font-bold text-white disabled:opacity-50">
                                 {saving ? 'Creating...' : 'Create ticket'}
@@ -382,6 +389,7 @@ const SupportCenter = () => {
                                     </div>
                                     <div className="flex flex-col items-end gap-2">
                                         <PriorityBadge value={ticket.priority} />
+                                        <ServiceBadge priority={ticket.prioritySupport} />
                                         <StatusBadge value={ticket.status} />
                                     </div>
                                 </div>
@@ -414,6 +422,7 @@ const SupportCenter = () => {
                                     </div>
                                     <div className="flex flex-wrap gap-2">
                                         <PriorityBadge value={selectedTicket.priority} />
+                                        <ServiceBadge priority={selectedTicket.prioritySupport} />
                                         <StatusBadge value={selectedTicket.status} />
                                     </div>
                                 </div>
@@ -447,9 +456,9 @@ const SupportCenter = () => {
                                         {message.attachments?.length > 0 && (
                                             <div className="mt-3 flex flex-wrap gap-2">
                                                 {message.attachments.map((file, index) => (
-                                                    <a key={`${file.url}-${index}`} href={file.url} target="_blank" rel="noreferrer" className="rounded-lg bg-white px-3 py-2 text-xs font-bold text-indigo-700">
-                                                        Attachment {index + 1}
-                                                    </a>
+                                                    <button type="button" key={index} onClick={() => downloadPrivateEvidence(file.url)} className="rounded-lg bg-white px-3 py-2 text-xs font-bold text-indigo-700">
+                                                        Download attachment {index + 1}
+                                                    </button>
                                                 ))}
                                             </div>
                                         )}

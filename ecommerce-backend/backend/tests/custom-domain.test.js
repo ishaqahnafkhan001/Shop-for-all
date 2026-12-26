@@ -97,10 +97,12 @@ test('backend custom-domain routing and persistence guards are wired', () => {
 
     assert.match(auth, /findShopByTenantIdentifier/);
     assert.match(auth, /buildVerifiedCustomDomainQuery\(cleanIdentifier\)/);
-    assert.match(analytics, /buildVerifiedCustomDomainQuery\(subdomain\)/);
+    assert.match(analytics, /return resolveTenant\(req, res, next\)/);
+    assert.match(tenant, /shop\.customDomain\?\.planInactive === true/);
     assert.match(publicController, /const getPublicShopBySubdomain = async/);
     assert.match(publicController, /buildVerifiedCustomDomainQuery\(identifier\)/);
-    assert.match(publicController, /const shop = await getPublicShopBySubdomain\(subdomain, session\)/);
+    assert.match(publicController, /const shop = await getPublicShopBySubdomain\(subdomain, session, \{\s*shopId: resolvedShop\._id, phone: normalizedCustomerPhone, checkoutSessionId\s*\}\)/);
+    assert.match(publicController, /session && proof && !identifier\.includes\('\.'\)/);
     assert.match(shop, /shopSchema\.index\(\{ 'customDomain\.domain': 1 \}, \{[\s\S]*unique: true/);
     assert.match(shop, /OwnershipVerified/);
     assert.match(shop, /RoutingPending/);
@@ -113,8 +115,8 @@ test('backend custom-domain routing and persistence guards are wired', () => {
     assert.match(storefrontServer, /'x-storefront-host'/);
     assert.match(storefrontServer, /storefrontHost/);
     assert.match(storefrontServer, /cache = 'no-store'/);
-    assert.match(storefrontApi, /window\.location\.hostname/);
-    assert.match(storefrontApi, /\['x-storefront-host'\]/);
+    assert.match(storefrontApi, /typeof window !== 'undefined' \? '\/api'/);
+    assert.doesNotMatch(storefrontApi, /x-storefront-host|NEXT_PUBLIC_USE_DIRECT_API/);
 });
 
 test('custom-domain DNS verification helpers build and validate TXT/CNAME records', async () => {
@@ -225,10 +227,15 @@ test('storefront proxy and API proxy preserve custom-domain host context', () =>
     assert.match(storefrontProxy, /export default function proxy/);
     assert.match(storefrontProxy, /RESERVED_HOSTS/);
     assert.match(storefrontProxy, /hostname\.endsWith\(`\.\$\{PLATFORM_DOMAIN\}`\)/);
-    assert.match(storefrontProxy, /return NextResponse\.rewrite\(new URL\(`\/\$\{hostname\}\$\{url\.pathname\}`/);
+    assert.match(storefrontProxy, /return rewrite\(hostname\)/);
+    assert.match(storefrontProxy, /const destination = new URL\(req\.url\)/);
+    assert.match(storefrontProxy, /destination\.pathname = `\/\$\{tenant\}\$\{url\.pathname === '\/' \? '' : url\.pathname\}`/);
+    assert.match(storefrontProxy, /NextResponse\.rewrite\(destination, options\)/);
+    assert.match(readProject('ecommerce-storefront/next.config.mjs'), /skipProxyUrlNormalize: true/);
     assert.match(proxy, /headers\.set\('x-storefront-host', hostname\)/);
     assert.match(homepage, /storefrontHost:\s*host/);
-    assert.match(authContext, /return reservedHosts\.includes\(hostname\) \? '' : hostname/);
+    assert.match(authContext, /import \{ getCurrentSubdomain \} from '@\/lib\/storefrontTenant\.mjs'/);
+    assert.match(authContext, /subdomain \|\| getCurrentSubdomain\(\)/);
     assert.match(seo, /isCustomDomainFullyVerified/);
     assert.match(seo, /customDomain\?\.ownershipVerified === true/);
     assert.match(seo, /customDomain\?\.routingVerified === true/);

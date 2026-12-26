@@ -1,18 +1,11 @@
 const Shop = require('../../models/Shop');
 const Subscription = require('../../models/Subscription');
-const VendorPlan = require('../../models/VendorPlan');
-const { isVerificationSuspension } = require('../vendorVerificationService');
-const { logPlatformAudit } = require('../platformAuditLogService');
+const { randomUUID } = require('node:crypto');
+const { runCriticalGovernanceAction } = require('../platformAuditOutboxService');
 const { PLAN_ORDER, TRIAL_DAYS } = require('../../config/subscriptionPlans');
 const { SUBSCRIPTION_EVENTS, emitSubscriptionEvent } = require('./subscriptionEvents');
-const { resolveSubscriptionAccess } = require('./subscriptionAccessResolver');
-const {
-    getPlanByNameOrDefault,
-    getPlanByIdOrNameOrDefault,
-    getPlanSlug,
-    normalizePlanName,
-    normalizePlanSlug
-} = require('./billingPlanService');
+const { termPredicate } = require('./subscriptionAccessResolver');
+const { getPlanSlug, requirePurchasablePlan } = require('./billingPlanService');
 
 const GRACE_DAYS = 3;
 const BILLING_SUSPENSION_REASON = 'Billing trial or subscription expired. Payment verification is required.';
@@ -23,10 +16,7 @@ const addDays = (date, days) => {
     return copy;
 };
 
-const isBillingSuspension = (shop) => {
-    const reason = String(shop?.suspensionReason || '').toLowerCase();
-    return reason.includes('billing') || reason.includes('payment') || reason.includes('subscription');
-};
+const isBillingSuspension = record => record?.restrictions?.billing === true;
 
 const queryWithSession = (query, session) => (session ? query.session(session) : query);
 
@@ -53,57 +43,25 @@ const getCurrentSubscriptionForShop = async (shopId, options = {}) => {
     );
 };
 
-const findPlanId = async (planName, session) => {
-    const plan = await queryWithSession(
-        VendorPlan.findOne({ name: normalizePlanName(planName), isActive: { $ne: false } }).select('_id'),
-        session
-    );
-    return plan?._id || null;
-};
-
-const findPlanDocument = async (planRef, session) => {
-    if (!planRef) return null;
-
-    if (String(planRef).match(/^[a-f\d]{24}$/i)) {
-        const byId = await queryWithSession(
-            VendorPlan.findById(planRef).lean(),
-            session
-        );
-        if (byId) return byId;
-    }
-
-    const rawValue = String(planRef || '').trim();
-    const name = normalizePlanName(planRef);
-    const slug = normalizePlanSlug(planRef);
-    const rawSlug = rawValue
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-+|-+$/g, '');
-    return queryWithSession(
-        VendorPlan.findOne({
-            isActive: { $ne: false },
-            $or: [
-                { name: rawValue },
-                { slug: rawSlug },
-                { name },
-                { slug }
-            ]
-        }).lean(),
-        session
-    );
-};
-
 const DEFAULT_TRIAL_PLAN = 'beginner';
 
-const getPlanIdentity = async (planRef = 'Starter', session) => {
-    const storedPlan = await findPlanDocument(planRef, session);
-    const plan = storedPlan || await getPlanByIdOrNameOrDefault(planRef || 'Starter');
-    return {
-        id: storedPlan?._id || plan?._id || null,
-        name: plan?.name || normalizePlanName(planRef),
-        slug: plan?.slug || getPlanSlug(plan?.name || planRef)
-    };
-};
+// OTP delivery checks availability without touching sales counters. At
+// enrollment the same checks hold both definitions against edits or retirement.
+async function selectTrialPlans({ selectedPlanSlug = '', selectedPlanId = '' }, session = null) {
+    const invalid = () => Object.assign(new Error('Plan is unavailable.'), { code: 'PLAN_UNAVAILABLE', statusCode: 409 });
+    if (typeof selectedPlanSlug !== 'string' || typeof selectedPlanId !== 'string') throw invalid();
+    const slug = selectedPlanSlug.trim().toLowerCase();
+    const id = selectedPlanId.trim().toLowerCase();
+    if ((slug && !PLAN_ORDER.includes(slug)) || (id && !/^[a-f0-9]{24}$/.test(id))) throw invalid();
+    const fence = session !== null;
+    const effectiveTrialPlan = await requirePurchasablePlan(DEFAULT_TRIAL_PLAN, session, fence);
+    const intendedPlanRef = id || slug || DEFAULT_TRIAL_PLAN;
+    const intendedPlan = intendedPlanRef === DEFAULT_TRIAL_PLAN || intendedPlanRef === String(effectiveTrialPlan._id)
+        ? effectiveTrialPlan
+        : await requirePurchasablePlan(intendedPlanRef, session, fence);
+    if (slug && intendedPlan.slug !== slug) throw invalid();
+    return { effectiveTrialPlan, intendedPlan };
+}
 
 const createTrialForShop = async (shopOrId, options = {}) => {
     const { session, now = new Date() } = options;
@@ -113,27 +71,22 @@ const createTrialForShop = async (shopOrId, options = {}) => {
     const existing = await getCurrentSubscriptionForShop(shop._id, { session });
     if (existing) return existing;
 
-    const intendedPlanRef = options.intendedPlanId ||
-        options.intendedPlanSlug ||
-        options.selectedPlanSlug ||
-        options.intendedPlanName ||
-        shop.plan?.intendedPlanSlug ||
-        shop.plan?.intendedPlanName ||
-        DEFAULT_TRIAL_PLAN;
-    const intendedPlan = await getPlanIdentity(intendedPlanRef, session);
-    const effectiveTrialPlan = await getPlanIdentity(DEFAULT_TRIAL_PLAN, session);
-    const trialPlanDetails = await getPlanByIdOrNameOrDefault(
-        effectiveTrialPlan.id || effectiveTrialPlan.slug || effectiveTrialPlan.name
-    );
+    if (!session?.inTransaction()) throw new Error('Trial creation requires a transaction.');
+    const { effectiveTrialPlan, intendedPlan } = await selectTrialPlans({
+        selectedPlanSlug: options.selectedPlanSlug || options.intendedPlanSlug ||
+            (options.intendedPlanId ? '' : options.intendedPlanName || shop.plan?.intendedPlanSlug || shop.plan?.intendedPlanName),
+        selectedPlanId: options.intendedPlanId ? String(options.intendedPlanId) : ''
+    }, session);
+    const trialPlanDetails = effectiveTrialPlan;
     const savedTrialEnd = shop.plan?.trialEndsAt;
     const trialEndsAt = savedTrialEnd || addDays(now, TRIAL_DAYS);
 
     const [subscription] = await Subscription.create([{
         shopId: shop._id,
-        planId: effectiveTrialPlan.id,
+        planId: effectiveTrialPlan._id,
         activePlanName: effectiveTrialPlan.name,
         activePlanSlug: effectiveTrialPlan.slug,
-        intendedPlanId: intendedPlan.id,
+        intendedPlanId: intendedPlan._id,
         intendedPlanName: intendedPlan.name,
         intendedPlanSlug: intendedPlan.slug,
         status: 'trialing',
@@ -163,24 +116,6 @@ const createTrialForShop = async (shopOrId, options = {}) => {
         ),
         session
     );
-
-    if (!session) {
-        await emitSubscriptionEvent(SUBSCRIPTION_EVENTS.TRIAL_STARTED, {
-            req: options.req || null,
-            shopId: shop._id,
-            subscriptionId: subscription._id,
-            planKey: effectiveTrialPlan.slug,
-            newValue: {
-                status: subscription.status,
-                planKey: effectiveTrialPlan.slug,
-                planName: effectiveTrialPlan.name,
-                trialStartedAt: now,
-                trialEndsAt
-            },
-            affectedResources: ['subscription', 'trial'],
-            metadata: { trialDays: savedTrialEnd ? null : TRIAL_DAYS }
-        });
-    }
 
     return subscription;
 };
@@ -239,64 +174,22 @@ const markPendingApproval = async ({
 };
 
 const ensureSubscriptionExists = async (shopOrId, options = {}) => {
-    const { session, now = new Date() } = options;
+    const { session } = options;
     const shop = await getShopDocument(shopOrId, session);
     if (!shop) throw new Error('Shop not found');
 
     const existing = await getCurrentSubscriptionForShop(shop._id, { session });
     if (existing) return existing;
 
-    const planName = normalizePlanName(shop.plan?.name || 'Starter');
-    const planId = await findPlanId(planName, session);
-    const planSlug = getPlanSlug(planName);
-    const legacyStatus = shop.plan?.status || 'Trialing';
-
-    if (legacyStatus === 'Active') {
-        const currentPeriodEnd = shop.plan?.renewsAt || addDays(now, 30);
-        const [subscription] = await Subscription.create([{
-            shopId: shop._id,
-            planId,
-            activePlanName: planName,
-            activePlanSlug: planSlug,
-            status: 'active',
-            billingCycle: 'monthly',
-            currentPeriodStart: now,
-            currentPeriodEnd
-        }], { session });
-        return subscription;
-    }
-
-    if (legacyStatus === 'PastDue') {
-        const [subscription] = await Subscription.create([{
-            shopId: shop._id,
-            planId,
-            activePlanName: planName,
-            activePlanSlug: planSlug,
-            status: 'past_due',
-            billingCycle: 'monthly',
-            graceEndsAt: addDays(now, GRACE_DAYS)
-        }], { session });
-        return subscription;
-    }
-
-    if (legacyStatus === 'Cancelled') {
-        const [subscription] = await Subscription.create([{
-            shopId: shop._id,
-            planId,
-            activePlanName: planName,
-            activePlanSlug: planSlug,
-            status: 'cancelled',
-            billingCycle: 'monthly',
-            cancelledAt: now
-        }], { session });
-        return subscription;
-    }
-
-    return createTrialForShop(shop, { session, now });
+    // Never mint a commercial term on a read, or infer paid history from
+    // the shop display projection. Only registration creates a trial.
+    throw Object.assign(new Error('Subscription missing. Controlled review is required.'), {
+        code: 'SUBSCRIPTION_REVIEW_REQUIRED', statusCode: 409
+    });
 };
 
 const activateSubscription = async ({
-    subscription,
+    subscription, purchasedPlan,
     subscriptionId,
     planId,
     billingCycle = 'monthly',
@@ -304,7 +197,6 @@ const activateSubscription = async ({
     req = null,
     now = new Date(),
     session = null,
-    skipAudit = false,
     deferEvents = false
 }) => {
     const current = subscription || await Subscription.findById(subscriptionId).session(session || null);
@@ -325,8 +217,14 @@ const activateSubscription = async ({
         hadActiveSubscription: Boolean(current.activatedAt || current.currentPeriodStart)
     };
 
-    const effectivePlanRef = planId || current.pendingPlanId || current.planId || current.pendingPlanSlug || current.pendingPlanName || 'Starter';
-    const plan = await getPlanIdentity(effectivePlanRef, session);
+    if (!session?.inTransaction() || !invoiceId || !purchasedPlan ||
+        String(planId) !== String(purchasedPlan._id) ||
+        String(current.lastInvoiceId) !== String(invoiceId) ||
+        current.pendingPlanEffectiveAt || current.cancelEffectiveAt ||
+        current.status === 'cancelled' || current.paymentReviewStatus !== 'pending_approval') {
+        throw new Error('A current, validated invoice transaction is required.');
+    }
+    const plan = { ...purchasedPlan, id: purchasedPlan._id };
 
     const periodDays = billingCycle === 'yearly' ? 365 : 30;
     current.planId = plan.id || null;
@@ -337,7 +235,12 @@ const activateSubscription = async ({
     current.paymentReviewCompletedAt = now;
     current.billingCycle = billingCycle;
     const paidThrough = current.currentPeriodEnd && new Date(current.currentPeriodEnd);
-    const periodBase = previous.status === 'active' && paidThrough > now ? paidThrough : now;
+    // Preserve the purchased end even when an expiry transition won
+    // the race after this verifier took its approval timestamp.
+    const started = current.currentPeriodStart || current.activatedAt;
+    const carriesPaidDays = ['active', 'past_due', 'suspended'].includes(previous.status) &&
+        started && started <= now && paidThrough > now;
+    const periodBase = carriesPaidDays ? paidThrough : now;
     current.currentPeriodStart = periodBase > now ? current.currentPeriodStart || now : now;
     current.currentPeriodEnd = addDays(periodBase, periodDays);
     current.activatedAt = current.activatedAt || now;
@@ -348,10 +251,12 @@ const activateSubscription = async ({
     current.pendingPlanName = '';
     current.pendingPlanSlug = '';
     current.pendingPlanEffectiveAt = null;
-    if (current.reconciliation?.status && ['pending', 'failed'].includes(current.reconciliation.status)) {
-        current.reconciliation.status = 'cancelled';
-        current.reconciliation.cancelledAt = now;
-        current.reconciliation.reason = 'Cancelled because a new plan payment was activated.';
+    current.set('restrictions.billing', false);
+    current.suspendedFrom = undefined;
+    if (previous.planKey !== plan.slug) {
+        current.planWork = require('./subscriptionReconciliationService').createPlanWork({
+            plan, reconciliationType: 'plan_change', operationId: randomUUID()
+        });
     }
     current.graceEndsAt = undefined;
     current.suspendedAt = undefined;
@@ -360,42 +265,15 @@ const activateSubscription = async ({
     current.entitlementVersion = Math.max(0, Number(current.entitlementVersion) || 0) + 1;
     await current.save({ session });
 
-    const shop = await Shop.findById(current.shopId).session(session || null);
-    if (shop) {
-        const hydratedPlan = await getPlanByNameOrDefault(plan.name || 'Starter');
-        const planName = plan?.name || shop.plan?.name || 'Starter';
-        const update = {
-            'plan.name': planName,
-            'plan.status': 'Active',
-            'plan.renewsAt': current.currentPeriodEnd,
-            'plan.productLimit': hydratedPlan?.productLimit || shop.plan?.productLimit || 100,
-            'plan.activePlanName': planName,
-            'plan.activePlanSlug': plan.slug
-        };
-
-        if (isBillingSuspension(shop) && !isVerificationSuspension(shop)) {
-            update.approvalStatus = 'Approved';
-            update.isActive = true;
-            update.suspensionReason = '';
-        }
-
-        await Shop.updateOne({ _id: shop._id }, { $set: update }, { session });
-    }
-
-    if (!skipAudit) await logPlatformAudit({
-        req,
-        action: 'billing.subscription_activated',
-        entityType: 'Subscription',
-        entityId: current._id,
-        shop_id: current.shopId,
-        message: 'Subscription activated after billing verification',
-        metadata: {
-            billingCycle,
-            planId: current.planId,
-            planName: current.activePlanName,
-            currentPeriodEnd: current.currentPeriodEnd
-        }
-    });
+    const projected = await Shop.updateOne({ _id: current.shopId }, { $set: {
+        'plan.name': plan.name,
+        'plan.status': 'Active',
+        'plan.renewsAt': current.currentPeriodEnd,
+        'plan.productLimit': plan.limits.productCount,
+        'plan.activePlanName': plan.name,
+        'plan.activePlanSlug': plan.slug
+    } }, { session });
+    if (!projected.matchedCount) throw new Error('Subscription shop missing.');
 
     const previousPlanIndex = PLAN_ORDER.indexOf(previous.planKey);
     const nextPlanIndex = PLAN_ORDER.indexOf(current.activePlanSlug);
@@ -438,26 +316,6 @@ const activateSubscription = async ({
     return current;
 };
 
-const markPastDue = async (subscription, options = {}) => {
-    const now = options.now || new Date();
-    const previousStatus = subscription.status;
-    if (previousStatus === 'past_due') return subscription;
-    subscription.status = 'past_due';
-    subscription.graceEndsAt = addDays(now, GRACE_DAYS);
-    subscription.entitlementVersion = Math.max(0, Number(subscription.entitlementVersion) || 0) + 1;
-    await subscription.save();
-    await emitSubscriptionEvent(SUBSCRIPTION_EVENTS.SUBSCRIPTION_EXPIRED, {
-        req: options.req || null,
-        shopId: subscription.shopId,
-        subscriptionId: subscription._id,
-        planKey: subscription.activePlanSlug,
-        oldValue: { status: previousStatus },
-        newValue: { status: subscription.status, graceEndsAt: subscription.graceEndsAt },
-        affectedResources: ['subscription']
-    });
-    return subscription;
-};
-
 const returnToTrialOrPastDueAfterRejection = async (subscription, options = {}) => {
     const now = options.now || new Date();
     const previous = {
@@ -466,7 +324,7 @@ const returnToTrialOrPastDueAfterRejection = async (subscription, options = {}) 
         pendingPlanSlug: subscription.pendingPlanSlug || '',
         pendingPlanName: subscription.pendingPlanName || ''
     };
-    const trialEndsAt = subscription.trialEndsAt ? new Date(subscription.trialEndsAt) : null;
+    if (subscription.pendingPlanEffectiveAt) throw new Error('Conflicting scheduled change requires review.');
     subscription.pendingPlanId = null;
     subscription.pendingPlanName = '';
     subscription.pendingPlanSlug = '';
@@ -474,39 +332,7 @@ const returnToTrialOrPastDueAfterRejection = async (subscription, options = {}) 
     subscription.paymentReviewStatus = 'rejected';
     subscription.paymentReviewCompletedAt = now;
 
-    const access = resolveSubscriptionAccess({ subscription, now });
-    if (subscription.status === 'active' && access.isOperational) {
-        await subscription.save({ session: options.session });
-        const eventPayload = {
-            req: options.req || null,
-            shopId: subscription.shopId,
-            subscriptionId: subscription._id,
-            planKey: subscription.activePlanSlug,
-            oldValue: previous,
-            newValue: { status: subscription.status, pendingPlanSlug: '' },
-            reason: options.reason || 'Payment rejected',
-            affectedResources: ['subscription', 'payment_approval'],
-            metadata: { notifyVendor: false }
-        };
-        if (options.deferEvents) {
-            subscription.$locals.deferredSubscriptionEvent = {
-                eventType: SUBSCRIPTION_EVENTS.SUBSCRIPTION_CHANGED,
-                eventPayload
-            };
-        } else {
-            await emitSubscriptionEvent(SUBSCRIPTION_EVENTS.SUBSCRIPTION_CHANGED, eventPayload);
-        }
-        return subscription;
-    }
-
-    if (trialEndsAt && trialEndsAt.getTime() > now.getTime()) {
-        subscription.status = 'trialing';
-        subscription.graceEndsAt = undefined;
-    } else {
-        subscription.status = 'past_due';
-        subscription.graceEndsAt = addDays(now, GRACE_DAYS);
-    }
-
+    // Payment rejection is a review result, never a new trial or grace term.
     await subscription.save({ session: options.session });
     const eventPayload = {
         req: options.req || null,
@@ -537,103 +363,67 @@ const emitDeferredSubscriptionEvent = async (subscription) => {
     return emitSubscriptionEvent(deferred.eventType, deferred.eventPayload);
 };
 
-const enterGracePeriod = async (subscription, options = {}) => {
-    const now = options.now || new Date();
-    const previousStatus = subscription.status;
-    if (previousStatus === 'grace') return subscription;
-    subscription.status = 'grace';
-    subscription.graceEndsAt = subscription.graceEndsAt || addDays(now, GRACE_DAYS);
-    subscription.entitlementVersion = Math.max(0, Number(subscription.entitlementVersion) || 0) + 1;
-    await subscription.save();
-    await emitSubscriptionEvent(
-        ['trialing', 'pending_approval'].includes(previousStatus)
-            ? SUBSCRIPTION_EVENTS.TRIAL_ENDED
-            : SUBSCRIPTION_EVENTS.SUBSCRIPTION_EXPIRED,
-        {
-            req: options.req || null,
-            shopId: subscription.shopId,
-            subscriptionId: subscription._id,
-            planKey: subscription.activePlanSlug || DEFAULT_TRIAL_PLAN,
-            oldValue: { status: previousStatus },
-            newValue: { status: subscription.status, graceEndsAt: subscription.graceEndsAt },
-            affectedResources: ['subscription', 'trial'],
-            metadata: { graceEndsAt: subscription.graceEndsAt }
-        }
-    );
-    return subscription;
-};
-
-const suspendForBilling = async (subscription, options = {}) => {
-    const reason = options.reason || BILLING_SUSPENSION_REASON;
-    const now = options.now || new Date();
-
-    const previousStatus = subscription.status;
-    if (previousStatus === 'suspended') return subscription;
-    subscription.status = 'suspended';
-    subscription.suspendedAt = now;
-    subscription.suspensionReason = reason;
-    subscription.entitlementVersion = Math.max(0, Number(subscription.entitlementVersion) || 0) + 1;
-    await subscription.save();
-
-    const shop = await Shop.findById(subscription.shopId);
-    if (shop && !isVerificationSuspension(shop) && !isBillingSuspension(shop)) {
-        await Shop.updateOne(
-            { _id: shop._id },
-            {
-                $set: {
-                    approvalStatus: 'Suspended',
-                    isActive: false,
-                    suspensionReason: reason
-                }
-            }
-        );
+async function applyDeadline(sub, next, { now = new Date(), req = null } = {}) {
+    const expected = {
+        grace: ['trialing', 'pending_approval'], past_due: ['active', 'pending_approval'],
+        suspended: ['past_due', 'grace'], cancelled: ['active', 'trialing', 'past_due', 'grace', 'suspended']
+    };
+    if (!expected[next]?.includes(sub.status)) return null;
+    const deadline = next === 'grace' ? sub.trialEndsAt : next === 'past_due' ? sub.currentPeriodEnd
+        : next === 'cancelled' ? sub.cancelEffectiveAt : sub.graceEndsAt;
+    if (!deadline || !(deadline <= now)) return null;
+    const changes = { status: next };
+    if (['grace', 'past_due'].includes(next)) {
+        const start = next === 'grace' ? sub.trialStartedAt : sub.currentPeriodStart || sub.activatedAt;
+        if (!start || !(start < deadline)) throw new Error('Term evidence requires review.');
+        // Anchor the existing three-day window to the contractual deadline.
+        changes.graceEndsAt = addDays(deadline, GRACE_DAYS);
+        if (changes.graceEndsAt <= now) changes.status = 'suspended';
     }
-
-    await logPlatformAudit({
-        req: options.req,
-        action: 'billing.shop_suspended',
-        entityType: 'Subscription',
-        entityId: subscription._id,
-        shop_id: subscription.shopId,
-        message: 'Shop suspended for billing',
-        reason,
-        severity: 'warning'
-    });
-
-    await emitSubscriptionEvent(SUBSCRIPTION_EVENTS.SUBSCRIPTION_CHANGED, {
-        req: options.req || null,
-        shopId: subscription.shopId,
-        subscriptionId: subscription._id,
-        planKey: subscription.activePlanSlug,
-        oldValue: { status: previousStatus },
-        newValue: { status: subscription.status, suspendedAt: now },
-        reason,
-        affectedResources: ['subscription', 'shop'],
-        metadata: { billingSuspension: true }
-    });
-
-    return subscription;
-};
-
-const cancelSubscription = async (subscription, options = {}) => {
-    const previousStatus = subscription.status;
-    if (previousStatus === 'cancelled') return subscription;
-    subscription.status = 'cancelled';
-    subscription.cancelledAt = options.now || new Date();
-    subscription.entitlementVersion = Math.max(0, Number(subscription.entitlementVersion) || 0) + 1;
-    await subscription.save();
-    await emitSubscriptionEvent(SUBSCRIPTION_EVENTS.SUBSCRIPTION_CANCELLED, {
-        req: options.req || null,
-        shopId: subscription.shopId,
-        subscriptionId: subscription._id,
-        planKey: subscription.activePlanSlug,
-        oldValue: { status: previousStatus },
-        newValue: { status: subscription.status, cancelledAt: subscription.cancelledAt },
-        reason: options.reason || '',
+    if (changes.status === 'suspended') {
+        changes['restrictions.billing'] = true;
+        changes.suspendedAt = now;
+        changes.suspensionReason = BILLING_SUSPENSION_REASON;
+    }
+    if (next === 'cancelled') changes.cancelledAt = deadline;
+    let result;
+    try {
+        result = await runCriticalGovernanceAction({
+            mutate: async session => {
+                const updated = await Subscription.findOneAndUpdate(termPredicate(sub), {
+                    $set: changes, $inc: { entitlementVersion: 1, __v: 1 }
+                }, { returnDocument: 'after', session, runValidators: true });
+                if (!updated) throw Object.assign(new Error('Term changed.'), { code: 'STALE_TERM' });
+                const projected = await Shop.updateOne({ _id: updated.shopId }, {
+                    $set: { 'plan.status': next === 'cancelled' ? 'Cancelled' : 'PastDue' }
+                }, { session });
+                if (!projected.matchedCount) throw new Error('Subscription shop missing.');
+                return updated;
+            },
+            audit: updated => ({
+                req, action: 'billing.term_' + updated.status, entityType: 'Subscription', entityId: sub._id,
+                shop_id: sub.shopId, message: 'Subscription deadline reached',
+                metadata: { previousStatus: sub.status, newStatus: updated.status, previousPeriodEnd: deadline }
+            })
+        });
+    } catch (err) {
+        if (err.code === 'STALE_TERM') return null;
+        throw err;
+    }
+    const type = next === 'cancelled' ? SUBSCRIPTION_EVENTS.SUBSCRIPTION_CANCELLED :
+        next === 'grace' ? SUBSCRIPTION_EVENTS.TRIAL_ENDED : SUBSCRIPTION_EVENTS.SUBSCRIPTION_EXPIRED;
+    await emitSubscriptionEvent(type, {
+        req, shopId: sub.shopId, subscriptionId: sub._id, planKey: sub.activePlanSlug,
+        oldValue: { status: sub.status }, newValue: { status: result.status, graceEndsAt: result.graceEndsAt },
         affectedResources: ['subscription']
     });
-    return subscription;
-};
+    return result;
+}
+
+const enterGracePeriod = (sub, options) => applyDeadline(sub, 'grace', options);
+const markPastDue = (sub, options) => applyDeadline(sub, 'past_due', options);
+const suspendForBilling = (sub, options) => applyDeadline(sub, 'suspended', options);
+const cancelSubscription = (sub, options) => applyDeadline(sub, 'cancelled', options);
 
 module.exports = {
     TRIAL_DAYS,
@@ -642,6 +432,7 @@ module.exports = {
     addDays,
     isBillingSuspension,
     getCurrentSubscriptionForShop,
+    selectTrialPlans,
     createTrialForShop,
     ensureSubscriptionExists,
     activateSubscription,

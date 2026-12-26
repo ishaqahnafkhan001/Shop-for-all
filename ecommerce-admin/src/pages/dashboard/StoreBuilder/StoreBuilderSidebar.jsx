@@ -171,7 +171,8 @@ const SectionStatus = ({ hidden, issueCount }) => (
 const DynamicSectionRow = ({
                                section,
                                index,
-                               totalSections,
+                               canMoveUp,
+                               canMoveDown,
                                selected,
                                locked,
                                issueCount,
@@ -243,14 +244,14 @@ const DynamicSectionRow = ({
                     <div className="flex items-center gap-0.5">
                         <ActionButton
                             label="Move section up"
-                            disabled={!canEditStructure || index === 0}
+                            disabled={!canEditStructure || !canMoveUp}
                             onClick={() => onMoveSection?.(index, -1)}
                         >
                             <ChevronUp size={14} aria-hidden="true" />
                         </ActionButton>
                         <ActionButton
                             label="Move section down"
-                            disabled={!canEditStructure || index === totalSections - 1}
+                            disabled={!canEditStructure || !canMoveDown}
                             onClick={() => onMoveSection?.(index, 1)}
                         >
                             <ChevronDown size={14} aria-hidden="true" />
@@ -319,6 +320,7 @@ export function StoreBuilderSidebar({
 
     const search = navigationSearch.trim().toLowerCase();
     const dynamicSections = theme?.homepageSections || EMPTY_SECTIONS;
+    const canMovePast = section => Boolean(section && !isHomepageSectionLocked(section) && capabilities.sections[section.type]?.editable);
 
     const sectionsIndex = builderSectionItems.findIndex(item => item.id === 'sections');
     const sectionsItem = sectionsIndex >= 0 ? builderSectionItems[sectionsIndex] : null;
@@ -526,7 +528,8 @@ export function StoreBuilderSidebar({
                                                                     key={section.id || section._id || index}
                                                                     section={section}
                                                                     index={index}
-                                                                    totalSections={dynamicSections.length}
+                                                                    canMoveUp={canMovePast(dynamicSections[index - 1])}
+                                                                    canMoveDown={canMovePast(dynamicSections[index + 1])}
                                                                     selected={selected}
                                                                     locked={locked}
                                                                     issueCount={issueCounts.get(index) || 0}

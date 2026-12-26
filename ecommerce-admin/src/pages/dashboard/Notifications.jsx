@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Bell, CheckCheck, Trash2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import API from '../../api/api';
+import { notificationsChanged, watchNotificationChanges } from '../../utils/notificationUpdates';
 import Button from '../../components/ui/Button';
 import PaginationBar from '../../components/ui/PaginationBar.jsx';
 import PageRefreshButton from '../../components/ui/PageRefreshButton.jsx';
@@ -67,9 +68,14 @@ const Notifications = () => {
         return () => window.clearTimeout(timer);
     }, [fetchWelcomeDeliveries]);
 
+    useEffect(() => watchNotificationChanges(
+        () => fetchNotifications(pagination.page)
+    ), [fetchNotifications, pagination.page]);
+
     const markRead = async (id) => {
         try {
             await API.patch(`/admin/notifications/${id}/read`);
+            notificationsChanged();
             setItems(prev => prev.map(item => item._id === id ? { ...item, readAt: new Date().toISOString() } : item));
         } catch {
             toast.error('Failed to mark notification as read');
@@ -79,6 +85,7 @@ const Notifications = () => {
     const markAllRead = async () => {
         try {
             await API.patch('/admin/notifications/read-all');
+            notificationsChanged();
             setItems(prev => prev.map(item => ({ ...item, readAt: item.readAt || new Date().toISOString() })));
             toast.success('All notifications marked as read');
         } catch {
@@ -89,6 +96,7 @@ const Notifications = () => {
     const remove = async (id) => {
         try {
             await API.delete(`/admin/notifications/${id}`);
+            notificationsChanged();
             setItems(prev => prev.filter(item => item._id !== id));
         } catch {
             toast.error('Failed to delete notification');

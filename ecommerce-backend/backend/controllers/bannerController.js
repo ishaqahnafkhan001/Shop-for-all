@@ -213,7 +213,7 @@ exports.getAllBanners = async (req, res) => {
         const shop_id = getShopId(req);
 
         const banners = await Banner.find({ shop_id })
-            .populate('scheduledProduct', 'title slug status publicationStatus publishAt isActive isDeleted')
+            .populate({ path: 'scheduledProduct', match: { shop_id: shop_id, isDeleted: false }, select: 'title slug status publicationStatus publishAt isActive isDeleted' })
             .sort({ createdAt: -1 });
         res.status(200).json(banners);
     } catch (error) {
@@ -241,7 +241,7 @@ exports.getActiveBanners = async (req, res) => {
 
         // 🔹 2. Fetch only ACTIVE banners belonging to THIS specific shop
         const banners = await Banner.find(getActiveBannerQuery(shop_id))
-            .populate('scheduledProduct', 'title slug status publicationStatus publishAt isActive isDeleted')
+            .populate({ path: 'scheduledProduct', match: { shop_id: shop_id, isDeleted: false }, select: 'title slug status publicationStatus publishAt isActive isDeleted' })
             .sort({ createdAt: -1 })
             .lean();
 

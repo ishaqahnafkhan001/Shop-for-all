@@ -1,0 +1,63 @@
+{
+  "shipmentintents": [
+    [
+      {
+        "shop_id": 1,
+        "orderId": 1
+      },
+      {
+        "unique": true,
+        "partialFilterExpression": {
+          "active": true
+        }
+      }
+    ],
+    [
+      {
+        "shop_id": 1,
+        "orderId": 1,
+        "generation": 1
+      },
+      {
+        "unique": true
+      }
+    ],
+    [
+      {
+        "operationId": 1
+      },
+      {
+        "unique": true
+      }
+    ],
+    [
+      {
+        "jobId": 1
+      },
+      {
+        "unique": true
+      }
+    ],
+    [
+      {
+        "provider": 1,
+        "providerReference": 1
+      },
+      {
+        "unique": true,
+        "partialFilterExpression": {
+          "providerReference": {
+            "$type": "string"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "state": 1,
+        "leaseUntil": 1
+      },
+      {}
+    ]
+  ]
+}

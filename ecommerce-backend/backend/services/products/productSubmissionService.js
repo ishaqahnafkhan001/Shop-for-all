@@ -1,15 +1,9 @@
 const { randomUUID } = require('node:crypto');
 const ProductSubmission = require('../../models/ProductSubmission');
 const Product = require('../../models/Product');
+const { retainedProductMedia } = require('./productMediaRetention');
 const interruptedUploadMessage = 'The upload ended before the server received the full form. Check your connection and retry the saved product.';
 const expiredSaveMessage = 'The save was interrupted before the product was created. Review your saved form and try again.';
-const indexClients = new WeakMap();
-const ensureSubmissionIndex = async () => {
-    const client = ProductSubmission.db.getClient();
-    if (!indexClients.has(client)) indexClients.set(client, ProductSubmission.collection.createIndex({ shop_id: 1, actor: 1, key: 1 }, { unique: true }).catch(error => { indexClients.delete(client); throw error; }));
-    await indexClients.get(client);
-};
-
 const validKey = value => typeof value === 'string' && /^[a-zA-Z0-9-]{16,80}$/.test(value);
 const scope = (req, key) => ({ shop_id: req.tenantId, actor: req.user._id, key });
 const receiptView = receipt => ({
@@ -44,7 +38,7 @@ exports.getProductSubmission = async (req, res, next) => {
 };
 
 const retireExpiredSubmission = (receipt, now) => ProductSubmission.findOneAndUpdate(
-    { _id: receipt._id, owner: receipt.owner, state: 'processing', leaseUntil: { $lte: now } },
+    { _id: receipt._id, shop_id: receipt.shop_id, actor: receipt.actor, owner: receipt.owner, state: 'processing', leaseUntil: { $lte: now } },
     { $set: { owner: randomUUID(), state: 'failed', error: expiredSaveMessage, httpStatus: 503 } },
     { returnDocument: 'after' }
 );
@@ -69,7 +63,6 @@ exports.claimProductSubmission = async (req, res, next) => {
     }
     try {
         // Admission must not race ahead of the unique index on a fresh database.
-        await ensureSubmissionIndex();
         const query = scope(req, key);
         let receipt = await ProductSubmission.findOne(query);
         const owner = randomUUID();
@@ -88,10 +81,10 @@ exports.claimProductSubmission = async (req, res, next) => {
             return res.status(200).json({ success: true, replayed: true, data: product || { _id: receipt.productId, deleted: true } });
         }
         if (receipt.owner !== owner) {
-            receipt = await ProductSubmission.findOneAndUpdate({ ...query, $or: [{ state: 'failed' }, { state: 'processing', fingerprint, leaseUntil: { $lte: new Date() } }] }, { $set: { owner, leaseUntil, fingerprint, state: 'processing' }, $unset: { error: 1, httpStatus: 1 } }, { new: true });
+            receipt = await ProductSubmission.findOneAndUpdate({ ...query, $or: [{ state: 'failed' }, { state: 'processing', fingerprint, leaseUntil: { $lte: new Date() } }] }, { $set: { owner, leaseUntil, fingerprint, state: 'processing' }, $unset: { error: 1, httpStatus: 1 } }, { returnDocument: 'after' });
             if (!receipt) return res.status(409).json({ code: 'SUBMISSION_PROCESSING', error: 'Product is still being saved. Check its status shortly.' });
         }
-        req.productSubmission = { _id: receipt._id, owner };
+        req.productSubmission = { _id: receipt._id, shop_id: req.tenantId, actor: req.user._id, owner };
         const sendJson = res.json;
         res.json = function (body) {
             if (res.statusCode >= 400 && typeof body?.error === 'string') req.productSubmissionError = body.error.slice(0, 500);
@@ -134,9 +127,12 @@ exports.prepareSubmissionUpload = async (req, resourceType) => {
 exports.confirmSubmissionUpload = async (req, options, result) => {
     if (!req.productSubmission || !options) return;
     const match = { ...req.productSubmission, state: 'processing' };
-    const updated = await ProductSubmission.updateOne(match, { $set: { 'assets.$[asset].publicId': result.public_id || `${options.folder}/${options.public_id}` } }, { arrayFilters: [{ 'asset.publicId': `${options.folder}/${options.public_id}`, 'asset.owner': req.productSubmission.owner }] });
+    const publicUrl = require('../assets/publicMedia').classifyPublicMedia(result.secure_url) ? result.secure_url : '';
+    const updated = await ProductSubmission.updateOne(match, { $set: { 'assets.$[asset].url': publicUrl, 'assets.$[asset].publicId': result.public_id || `${options.folder}/${options.public_id}` } }, { arrayFilters: [{ 'asset.publicId': `${options.folder}/${options.public_id}`, 'asset.owner': req.productSubmission.owner }] });
     if (updated.matchedCount !== 1) {
-        await require('cloudinary').v2.uploader.destroy(result.public_id, { resource_type: options.resource_type }).catch(() => {});
+        if (!await retainedProductMedia(result.public_id, result.secure_url)) {
+            await require('cloudinary').v2.uploader.destroy(result.public_id, { resource_type: options.resource_type }).catch(() => {});
+        }
         throw new Error('Submission ownership changed during upload.');
     }
 };
@@ -152,9 +148,10 @@ exports.cleanupProductSubmissionAssets = async ({ limit = 50, now = new Date() }
         for (const asset of receipt.assets) {
             if (asset.keep || asset.cleanupAfter > now || (receipt.state === 'processing' && asset.owner === receipt.owner)) continue;
             try {
+                if (await retainedProductMedia(asset.publicId, asset.url)) continue;
                 const result = await require('cloudinary').v2.uploader.destroy(asset.publicId, { resource_type: asset.resourceType });
                 if (!['ok', 'not found'].includes(result?.result)) continue;
-                await ProductSubmission.updateOne({ _id: receipt._id }, { $pull: { assets: { _id: asset._id, keep: false } } });
+                await ProductSubmission.updateOne({ _id: receipt._id, shop_id: receipt.shop_id }, { $pull: { assets: { _id: asset._id, keep: false } } });
                 cleaned++;
             } catch (_) { /* Keep the intent for the existing worker's next sweep. */ }
         }

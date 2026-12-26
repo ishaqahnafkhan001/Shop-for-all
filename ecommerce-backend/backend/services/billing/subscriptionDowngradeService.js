@@ -4,13 +4,16 @@ const Product = require('../../models/Product');
 const Shop = require('../../models/Shop');
 const { PLAN_ORDER } = require('../../config/subscriptionPlans');
 const {
-    getPlanByIdOrNameOrDefault,
+    getPlanByIdOrNameOrDefault, requirePurchasablePlan,
     getPlanSlug
 } = require('./billingPlanService');
-const { reconcileShopPlan, buildRetentionSelection } = require('./subscriptionReconciliationService');
+const { createPlanWork, buildRetentionSelection } = require('./subscriptionReconciliationService');
 const { emitSubscriptionEvent, SUBSCRIPTION_EVENTS } = require('./subscriptionEvents');
 const { logPlatformAudit } = require('../platformAuditLogService');
-const cache = require('../cacheService');
+const { termPredicate, resolveSubscriptionAccess } = require('./subscriptionAccessResolver');
+const transaction = callback => require('mongoose').connection.transaction(callback,
+    { readConcern:{ level:'snapshot' }, writeConcern:{ w:'majority' } });
+const changed = () => Object.assign(new Error('Plan or scheduled change requires review.'), { statusCode:409 });
 
 const normalizeIds = (values = []) => [...new Set(
     (Array.isArray(values) ? values : [])
@@ -36,7 +39,7 @@ const getDowngradePreview = async ({
         error.statusCode = 404;
         throw error;
     }
-    if (subscription.status !== 'active') {
+    if (subscription.status !== 'active' || !resolveSubscriptionAccess({ subscription }).isOperational || subscription.cancelEffectiveAt || subscription.pendingPlanEffectiveAt || subscription.paymentReviewStatus === 'pending_approval') {
         const error = new Error('Plan downgrades can only be scheduled for an active subscription.');
         error.statusCode = 409;
         error.code = 'SUBSCRIPTION_NOT_ACTIVE';
@@ -45,7 +48,7 @@ const getDowngradePreview = async ({
 
     const [currentPlan, targetPlan, products] = await Promise.all([
         getPlanByIdOrNameOrDefault(getCurrentPlanKey(subscription)),
-        getPlanByIdOrNameOrDefault(targetPlanRef),
+        requirePurchasablePlan(targetPlanRef),
         Product.find({
             shop_id: shopId,
             isDeleted: { $ne: true },
@@ -53,8 +56,9 @@ const getDowngradePreview = async ({
                 { status: { $ne: 'Archived' } },
                 { 'planArchive.active': true }
             ]
-        }).select('_id title status isActive updatedAt planArchive').lean()
+        }).select('_id title status isActive updatedAt planArchive').limit(10001).lean()
     ]);
+    if (products.length > 10000 || !PLAN_ORDER.includes(subscription.activePlanSlug)) throw changed();
     const currentPlanKey = getPlanSlug(currentPlan);
     const targetPlanKey = getPlanSlug(targetPlan);
     if (PLAN_ORDER.indexOf(targetPlanKey) >= PLAN_ORDER.indexOf(currentPlanKey)) {
@@ -166,224 +170,108 @@ const scheduleDowngrade = async ({
     const now = new Date();
     const operationId = crypto.randomUUID();
     const effectiveAt = forceImmediate ? now : new Date(preview.effectiveAt);
-    const subscription = preview.subscription;
-    subscription.pendingPlanId = preview.targetPlan._id || null;
-    subscription.pendingPlanName = preview.targetPlan.name;
-    subscription.pendingPlanSlug = getPlanSlug(preview.targetPlan);
-    subscription.pendingPlanEffectiveAt = effectiveAt;
-    subscription.reconciliation = {
-        operationId,
-        targetPlanId: preview.targetPlan._id || null,
-        targetPlanName: preview.targetPlan.name,
-        targetPlanSlug: getPlanSlug(preview.targetPlan),
-        retainedProductIds: preview.resolvedRetainedProductIds,
-        status: 'pending',
-        attempts: 0,
-        maxAttempts: 6,
-        reconciliationType: 'downgrade',
-        lastAttemptAt: null,
-        nextRetryAt: effectiveAt,
-        lastError: '',
-        scheduledAt: now,
-        startedAt: null,
-        completedAt: null,
-        cancelledAt: null,
-        forced: Boolean(forceImmediate),
-        requestedBy: req?.user?._id || req?.user?.id || null,
-        requestId: req?.requestId || req?.id || '',
-        reason: String(reason || '').slice(0, 500),
-        summary: null
-    };
-    await subscription.save();
-
-    await logPlatformAudit({
-        req,
-        action: 'billing.downgrade_scheduled',
-        entityType: 'Subscription',
-        entityId: subscription._id,
-        shop_id: shopId,
-        message: `Plan downgrade to ${preview.targetPlan.name} scheduled`,
-        reason,
-        metadata: {
-            operationId,
-            effectiveAt,
-            targetPlanKey: getPlanSlug(preview.targetPlan),
-            retainedProductIds: preview.resolvedRetainedProductIds
-        }
+    const result = await transaction(async session => {
+        const sub = await Subscription.findOne({ ...termPredicate(preview.subscription),
+            pendingPlanEffectiveAt:null, cancelEffectiveAt:null, paymentReviewStatus:{ $ne:'pending_approval' }
+        }).session(session);
+        if (!sub || !resolveSubscriptionAccess({ subscription:sub, now }).isOperational) throw changed();
+        const plan = await requirePurchasablePlan(preview.targetPlan._id, session, true);
+        if (plan.configRevision !== preview.targetPlan.configRevision) throw changed();
+        const retained = preview.resolvedRetainedProductIds;
+        if (await Product.countDocuments({ shop_id:shopId, _id:{ $in:retained }, isDeleted:{ $ne:true } })
+            .session(session) !== retained.length) throw changed();
+        sub.pendingPlanId = plan._id;
+        sub.pendingPlanName = plan.name;
+        sub.pendingPlanSlug = plan.slug;
+        sub.pendingPlanEffectiveAt = effectiveAt;
+        sub.reconciliation = { operationId, targetPlanId:plan._id, targetPlanName:plan.name,
+            targetPlanSlug:plan.slug, targetRevision:plan.configRevision, retainedProductIds:retained,
+            status:'pending', attempts:0, maxAttempts:6, reconciliationType:'downgrade', nextRetryAt:effectiveAt,
+            scheduledAt:now, forced:Boolean(forceImmediate), requestedBy:req?.user?._id || null,
+            requestId:req?.requestId || '', reason:String(reason || '').slice(0,500) };
+        await sub.save({ session });
+        await logPlatformAudit({ session, strict:true, req, action:'billing.downgrade_scheduled',
+            entityType:'Subscription', entityId:sub._id, shop_id:shopId, message:'Plan downgrade scheduled',
+            reason, metadata:{ operationId, effectiveAt, targetPlanKey:plan.slug, retainedProductIds:retained } });
+        return sub;
     });
-
-    if (forceImmediate) {
-        return executeScheduledDowngrade({ subscriptionId: subscription._id, req, now });
-    }
-    return subscription;
+    return forceImmediate ? executeScheduledDowngrade({ subscriptionId:result._id, req, now, operationId }) : result;
 };
 
-const cancelScheduledDowngrade = async ({ shopId, req = null, reason = '' }) => {
-    const subscription = await Subscription.findOne({
-        shopId,
-        'reconciliation.status': { $in: ['pending', 'failed'] }
+const cancelScheduledDowngrade = async ({ shopId, req = null, reason = '', operationId = req?.body?.operationId }) => {
+    if (typeof operationId !== 'string' || !operationId) throw changed();
+    return transaction(async session => {
+        const sub = await Subscription.findOne({ shopId, 'reconciliation.operationId':operationId,
+            'reconciliation.reconciliationType':'downgrade', 'reconciliation.status':{ $in:['pending','failed'] },
+            pendingPlanEffectiveAt:{ $gt:new Date() } }).session(session);
+        if (!sub) return null;
+        sub.pendingPlanId = sub.pendingPlanEffectiveAt = null;
+        sub.pendingPlanName = sub.pendingPlanSlug = '';
+        sub.reconciliation.status = 'cancelled';
+        sub.reconciliation.cancelledAt = new Date();
+        sub.reconciliation.reason = String(reason || '').slice(0,500);
+        await sub.save({ session });
+        await logPlatformAudit({ session, strict:true, req, action:'billing.downgrade_cancelled',
+            entityType:'Subscription', entityId:sub._id, shop_id:shopId, message:'Scheduled downgrade cancelled',
+            reason, metadata:{ operationId } });
+        return sub;
     });
-    if (!subscription) return null;
-
-    subscription.pendingPlanId = null;
-    subscription.pendingPlanName = '';
-    subscription.pendingPlanSlug = '';
-    subscription.pendingPlanEffectiveAt = null;
-    subscription.reconciliation.status = 'cancelled';
-    subscription.reconciliation.cancelledAt = new Date();
-    subscription.reconciliation.reason = String(
-        reason || subscription.reconciliation.reason || ''
-    ).slice(0, 500);
-    await subscription.save();
-
-    await logPlatformAudit({
-        req,
-        action: 'billing.downgrade_cancelled',
-        entityType: 'Subscription',
-        entityId: subscription._id,
-        shop_id: shopId,
-        message: 'Scheduled plan downgrade cancelled',
-        reason
-    });
-    return subscription;
 };
 
-const executeScheduledDowngrade = async ({
-    subscriptionId,
-    req = null,
-    now = new Date()
-}) => {
-    const subscription = await Subscription.findOneAndUpdate(
-        {
-            _id: subscriptionId,
-            'reconciliation.status': { $in: ['pending', 'failed'] },
-            pendingPlanEffectiveAt: { $lte: now },
-            $or: [
-                { 'reconciliation.nextRetryAt': null },
-                { 'reconciliation.nextRetryAt': { $lte: now } }
-            ],
-            $expr: {
-                $lt: [
-                    '$reconciliation.attempts',
-                    { $ifNull: ['$reconciliation.maxAttempts', 6] }
-                ]
-            }
-        },
-        {
-            $set: {
-                'reconciliation.status': 'running',
-                'reconciliation.startedAt': now,
-                'reconciliation.lastAttemptAt': now,
-                'reconciliation.lastError': ''
-            },
-            $inc: { 'reconciliation.attempts': 1 }
-        },
-        { new: true }
-    );
-    if (!subscription) return null;
-
-    const previousPlanKey = subscription.activePlanSlug || 'starter';
+const executeScheduledDowngrade = async ({ subscriptionId, operationId, req = null, now = new Date() }) => {
+    const filter = { _id:subscriptionId, 'reconciliation.operationId':operationId,
+        'reconciliation.reconciliationType':'downgrade', 'reconciliation.status':{ $in:['pending','failed'] },
+        'reconciliation.attempts':{ $lt:6 }, 'reconciliation.nextRetryAt':{ $lte:now },
+        pendingPlanEffectiveAt:{ $lte:now } };
+    if (!operationId) return null;
+    let sub;
     try {
-        const targetPlan = await getPlanByIdOrNameOrDefault(
-            subscription.reconciliation.targetPlanId ||
-            subscription.reconciliation.targetPlanSlug ||
-            subscription.pendingPlanId ||
-            subscription.pendingPlanSlug
-        );
-        const summary = await reconcileShopPlan({
-            shopId: subscription.shopId,
-            planKey: getPlanSlug(targetPlan),
-            plan: targetPlan,
-            retainedProductIds: subscription.reconciliation.retainedProductIds,
-            operationId: subscription.reconciliation.operationId
+        sub = await transaction(async session => {
+            const current = await Subscription.findOne(filter).session(session);
+            if (!current) return null;
+            const intent = current.reconciliation;
+            if (current.paymentReviewStatus === 'pending_approval' || current.cancelEffectiveAt ||
+                current.status === 'cancelled' || current.pendingPlanSlug !== intent.targetPlanSlug ||
+                !current.pendingPlanId?.equals(intent.targetPlanId)) throw changed();
+            const plan = await requirePurchasablePlan(current.pendingPlanId, session, true);
+            if (plan.configRevision !== intent.targetRevision || plan.slug !== current.pendingPlanSlug ||
+                PLAN_ORDER.indexOf(plan.slug) >= PLAN_ORDER.indexOf(current.activePlanSlug)) throw changed();
+            current.planWork = createPlanWork({ plan, operationId, reconciliationType:'downgrade',
+                retainedProductIds:[...intent.retainedProductIds] });
+            current.planId = plan._id;
+            current.activePlanName = plan.name;
+            current.activePlanSlug = plan.slug;
+            current.pendingPlanId = current.pendingPlanEffectiveAt = null;
+            current.pendingPlanName = current.pendingPlanSlug = '';
+            current.entitlementVersion++;
+            intent.status = 'completed';
+            intent.completedAt = now;
+            intent.nextRetryAt = null;
+            intent.summary = { materialization:'queued' };
+            await current.save({ session });
+            const update = await Shop.updateOne({ _id:current.shopId }, { $set:{ 'plan.name':plan.name,
+                'plan.productLimit':plan.limits.productCount, 'plan.activePlanName':plan.name, 'plan.activePlanSlug':plan.slug } }, { session });
+            if (!update.matchedCount) throw changed();
+            await logPlatformAudit({ session, strict:true, req, action:'billing.downgrade_effective',
+                entityType:'Subscription', entityId:current._id, shop_id:current.shopId, message:'Plan downgrade effective',
+                metadata:{ operationId, targetPlanKey:plan.slug } });
+            return current;
         });
-
-        subscription.planId = targetPlan._id || subscription.pendingPlanId || null;
-        subscription.activePlanName = targetPlan.name;
-        subscription.activePlanSlug = getPlanSlug(targetPlan);
-        subscription.pendingPlanId = null;
-        subscription.pendingPlanName = '';
-        subscription.pendingPlanSlug = '';
-        subscription.pendingPlanEffectiveAt = null;
-        subscription.reconciliation.status = 'completed';
-        subscription.reconciliation.completedAt = new Date();
-        subscription.reconciliation.nextRetryAt = null;
-        subscription.reconciliation.lastError = '';
-        subscription.reconciliation.summary = summary;
-        subscription.entitlementVersion = Math.max(
-            0,
-            Number(subscription.entitlementVersion) || 0
-        ) + 1;
-        await subscription.save();
-
-        await Shop.updateOne(
-            { _id: subscription.shopId },
-            {
-                $set: {
-                    'plan.name': targetPlan.name,
-                    'plan.status': 'Active',
-                    'plan.productLimit': targetPlan.limits?.productCount ?? targetPlan.productLimit ?? null,
-                    'plan.activePlanName': targetPlan.name,
-                    'plan.activePlanSlug': getPlanSlug(targetPlan)
-                }
-            }
-        );
-
-        await Promise.all([
-            cache.delPattern(`storefront:*:${subscription.shopId}:*`),
-            cache.delPattern(`admin:dashboard-overview:${subscription.shopId}:*`),
-            cache.del(`subscription:usage:${subscription.shopId}`)
-        ]);
-        await emitSubscriptionEvent(SUBSCRIPTION_EVENTS.PLAN_DOWNGRADED, {
-            req,
-            shopId: subscription.shopId,
-            subscriptionId: subscription._id,
-            planKey: subscription.activePlanSlug,
-            oldValue: { planKey: previousPlanKey },
-            newValue: {
-                planKey: subscription.activePlanSlug,
-                planName: subscription.activePlanName
-            },
-            affectedResources: ['subscription', 'plan', 'features', 'quotas'],
-            metadata: {
-                operationId: subscription.reconciliation.operationId,
-                reconciliationSummary: summary
-            }
-        });
-        return subscription;
     } catch (error) {
-        const attempts = Number(subscription.reconciliation.attempts) || 1;
-        const maxAttempts = Number(subscription.reconciliation.maxAttempts) || 6;
-        subscription.reconciliation.status = 'failed';
-        subscription.reconciliation.lastError = String(error?.message || error).slice(0, 1000);
-        subscription.reconciliation.nextRetryAt = attempts >= maxAttempts
-            ? null
-            : new Date(now.getTime() + Math.min(
-                6 * 60 * 60 * 1000,
-                (2 ** Math.max(0, attempts - 1)) * 30 * 1000
-            ));
-        await subscription.save();
-        if (attempts >= maxAttempts) {
-            await logPlatformAudit({
-                action: 'billing.downgrade_reconciliation_exhausted',
-                entityType: 'Subscription',
-                entityId: subscription._id,
-                shop_id: subscription.shopId,
-                message: 'Scheduled downgrade reconciliation exhausted automatic retries',
-                reason: subscription.reconciliation.lastError,
-                severity: 'critical',
-                metadata: {
-                    operationId: subscription.reconciliation.operationId,
-                    attempts
-                }
-            });
-        }
+        await Subscription.updateOne(filter, { $inc:{ 'reconciliation.attempts':1, __v:1 },
+            $set:{ 'reconciliation.status':'failed', 'reconciliation.lastError':'DOWNGRADE_REVIEW_REQUIRED',
+                'reconciliation.nextRetryAt':new Date(+now + 60000) } });
         throw error;
     }
+    if (sub) await emitSubscriptionEvent(SUBSCRIPTION_EVENTS.PLAN_DOWNGRADED, { req, shopId:sub.shopId,
+        subscriptionId:sub._id, planKey:sub.activePlanSlug, newValue:{ planKey:sub.activePlanSlug, planName:sub.activePlanName },
+        affectedResources:['subscription','plan','features','quotas'], metadata:{ reconciliationSummary:{ operationId } } });
+    return sub;
 };
 
 const processDueDowngrades = async ({ limit = 20, now = new Date() } = {}) => {
     const due = await Subscription.find({
+        'reconciliation.reconciliationType': 'downgrade',
         'reconciliation.status': { $in: ['pending', 'failed'] },
         pendingPlanEffectiveAt: { $lte: now },
         $or: [
@@ -396,14 +284,14 @@ const processDueDowngrades = async ({ limit = 20, now = new Date() } = {}) => {
                 { $ifNull: ['$reconciliation.maxAttempts', 6] }
             ]
         }
-    }).select('_id').sort({ pendingPlanEffectiveAt: 1 }).limit(limit).lean();
+    }).select('_id reconciliation.operationId').sort({ pendingPlanEffectiveAt: 1 }).limit(limit).lean();
 
     let completed = 0;
     let failed = 0;
     for (const item of due) {
         try {
             const result = await executeScheduledDowngrade({
-                subscriptionId: item._id,
+                subscriptionId: item._id, operationId: item.reconciliation.operationId,
                 now
             });
             if (result) completed += 1;

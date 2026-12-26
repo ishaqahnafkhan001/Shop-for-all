@@ -6,7 +6,7 @@ const AnalyticsEvent = require('../models/AnalyticsEvent');
 const Product = require('../models/Product');
 const Order = require('../models/Order');
 const Shop = require('../models/Shop');
-const { generateAdInsight, normalizeRequestedFields } = require('../services/adInsightAIService');
+const { generateAdInsight, normalizeRequestedFields, normalizeAdChannel } = require('../services/adInsightAIService');
 const { buildLimitError, getShopPlanAccess } = require('../services/billing/planAccessService');
 const { getWeeklyAiUsage } = require('../services/billing/planUsageService');
 const {
@@ -21,8 +21,7 @@ const { getAiConfig } = require('../config/ai');
 const eventTypes = {
     views: 'product_view',
     carts: 'add_to_cart',
-    checkouts: 'begin_checkout',
-    orders: 'order_placed'
+    checkouts: 'begin_checkout'
 };
 const MIN_AI_AGGREGATE_COHORT = getAiConfig().aggregatePrivacyThreshold;
 
@@ -54,7 +53,7 @@ const getRelevantSearchTermsForProduct = async ({ shopId, product, from, to }) =
     const aliases = Object.keys(TOPIC_ALIASES).filter(alias => topics.has(TOPIC_ALIASES[alias]));
     if (!aliases.length) return [];
     const rows = await AnalyticsEvent.aggregate([
-        { $match: { shop_id: asObjectId(shopId), eventType: 'search', createdAt: { $gte: from, $lt: to } } },
+        { $match: { shop_id: asObjectId(shopId), origin: 'storefront-v1', eventType: 'search', createdAt: { $gte: from, $lt: to } } },
         { $project: { sessionId: 1, topic: { $toLower: { $trim: { input: { $ifNull: ['$metadata.query', ''] } } } } } },
         { $match: { topic: { $in: aliases }, sessionId: { $nin: ['', null] } } },
         { $group: { _id: { topic: '$topic', session: '$sessionId' } } },
@@ -156,22 +155,26 @@ const classifyProduct = (metrics) => {
     };
 };
 
-const getProductMetrics = async ({ shopId, from, to, productId = null }) => {
+const { productPlacements, shopPlacements } = require('../services/orders/placementCounts');
+const getProductMetrics = async ({ shopId, from, to, productId = null, report: existing }) => {
     const shopObjectId = asObjectId(shopId);
-    const [events, report, catalog] = await Promise.all([
+    const [events, report, catalog, placed] = await Promise.all([
         AnalyticsEvent.aggregate([
-            { $match: { shop_id: shopObjectId, createdAt: { $gte: from, $lt: to }, product_id: productId ? asObjectId(productId) : { $ne: null } } },
+            { $match: { shop_id: shopObjectId, origin: 'storefront-v1', createdAt: { $gte: from, $lt: to }, product_id: productId ? asObjectId(productId) : { $ne: null } } },
             { $group: { _id: '$product_id',
                 views: { $sum: { $cond: [{ $eq: ['$eventType', 'product_view'] }, 1, 0] } },
                 addToCarts: { $sum: { $cond: [{ $eq: ['$eventType', 'add_to_cart'] }, 1, 0] } },
-                checkouts: { $sum: { $cond: [{ $eq: ['$eventType', 'begin_checkout'] }, 1, 0] } },
-                orders: { $sum: { $cond: [{ $eq: ['$eventType', 'order_placed'] }, 1, 0] } }
+                checkouts: { $sum: { $cond: [{ $eq: ['$eventType', 'begin_checkout'] }, 1, 0] } }
             } }
-        ]),
-        getSalesReport({ tenantId: shopId, from, to }),
+        ]).limit(10001).option({ maxTimeMS: 6000 }),
+        existing || getSalesReport({ tenantId: shopId, from, to, productId }),
         Product.find({ shop_id: shopObjectId, isDeleted: false, ...(productId ? { _id: productId } : {}) })
-            .select('title slug category images pricing averageRating numReviews variants.stock isActive status').lean()
+            .select('title slug category images pricing averageRating numReviews variants.stock isActive status').sort({ _id: 1 }).limit(10001).maxTimeMS(5000).lean(),
+        productPlacements(shopObjectId, from, to, productId && asObjectId(productId))
     ]);
+    if ([placed, events, catalog].some(rows => rows.length > 10000))
+        throw Object.assign(new Error('Choose a product or a shorter reporting period.'), { statusCode: 422 });
+    const placements = new Map(placed.map(row => [String(row._id), row.orders]));
     const eventMap = new Map(events.map(row => [String(row._id), row]));
     const salesMap = new Map(report.products.filter(row => !productId || row._id === String(productId)).map(row => [row._id, row]));
     const catalogMap = new Map(catalog.map(row => [String(row._id), row]));
@@ -182,7 +185,7 @@ const getProductMetrics = async ({ shopId, from, to, productId = null }) => {
         const product = current || { _id: id, title: sales?.title || 'Archived product', archived: true };
         const metrics = {
             _id: id, product, views: event.views || 0, addToCarts: event.addToCarts || 0,
-            checkouts: event.checkouts || 0, orders: event.orders || 0,
+            checkouts: event.checkouts || 0, orders: placements.get(id) || 0,
             revenue: sales?.revenue || 0, deliveredRevenue: sales?.revenue || 0,
             grossDeliveredRevenue: sales?.gross || 0, returnedRevenue: sales?.refunds || 0,
             deliveredOrders: sales?.orders || 0, revenueDefinition: report.meta.revenueDefinition,
@@ -208,6 +211,7 @@ exports.getGrowthOverview = async (req, res) => {
                 $match: {
                     shop_id: asObjectId(shopId),
                     createdAt: { $gte: from, $lt: to },
+                    origin: 'storefront-v1',
                     eventType: { $in: Object.values(eventTypes) }
                 }
             },
@@ -216,19 +220,19 @@ exports.getGrowthOverview = async (req, res) => {
                     _id: null,
                     views: { $sum: { $cond: [{ $eq: ['$eventType', eventTypes.views] }, 1, 0] } },
                     addToCarts: { $sum: { $cond: [{ $eq: ['$eventType', eventTypes.carts] }, 1, 0] } },
-                    checkouts: { $sum: { $cond: [{ $eq: ['$eventType', eventTypes.checkouts] }, 1, 0] } },
-                    orders: { $sum: { $cond: [{ $eq: ['$eventType', eventTypes.orders] }, 1, 0] } }
+                    checkouts: { $sum: { $cond: [{ $eq: ['$eventType', eventTypes.checkouts] }, 1, 0] } }
                 }
             }
         ]);
 
-        const products = await getProductMetrics({ shopId, from, to });
+        const report = await getSalesReport({ tenantId: shopId, from, to });
+        const products = await getProductMetrics({ shopId, from, to, report });
         const bestProduct = products.find(item => !item.product.archived && item.deliveredOrders > 0 && item.revenue > 0) || null;
         const needsAttention = products.find(item => ['fix_before_ads', 'checkout_problem'].includes(item.label)) || null;
-        const totalDeliveredRevenue = products.reduce((sum, item) => sum + (Number(item.revenue) || 0), 0);
         const totals = {
             ...(summary || { views: 0, addToCarts: 0, checkouts: 0, orders: 0 }),
-            revenue: totalDeliveredRevenue
+            orders: await shopPlacements(shopId, from, to),
+            revenue: report.summary.revenue, dataWarnings: report.meta.warnings
         };
 
         res.status(200).json({
@@ -281,7 +285,9 @@ exports.getGrowthProductDetail = async (req, res) => {
             return res.status(404).json({ success: false, error: 'Product not found' });
         }
 
+        const productReport = await getSalesReport({ tenantId: req.tenantId, from, to, productId: req.params.productId });
         const [metrics] = await getProductMetrics({
+            report: productReport,
             shopId: req.tenantId,
             from, to,
             productId: req.params.productId
@@ -293,6 +299,7 @@ exports.getGrowthProductDetail = async (req, res) => {
                     shop_id: asObjectId(req.tenantId),
                     product_id: asObjectId(req.params.productId),
                     createdAt: { $gte: from, $lt: to },
+                    origin: 'storefront-v1',
                     eventType: { $in: Object.values(eventTypes) }
                 }
             },
@@ -309,8 +316,14 @@ exports.getGrowthProductDetail = async (req, res) => {
             },
             { $sort: { '_id.year': 1, '_id.month': 1, '_id.day': 1 } }
         ]);
-        const productReport = await getSalesReport({ tenantId: req.tenantId, from, to, productId: req.params.productId });
+        const dailyOrders = await Order.aggregate([
+            { $match: { shop_id: asObjectId(req.tenantId), isDeleted: false,
+                'items.productId': asObjectId(req.params.productId), createdAt: { $gte: from, $lt: to } } },
+            { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt', timezone: 'Asia/Dhaka' } },
+                count: { $sum: 1 } } }
+        ]);
         const dailyRows = [
+            ...dailyOrders.map(item => ({ date: item._id, eventType: 'order_placed', count: item.count, revenue: 0 })),
             ...daily.map(item => ({
                 date: `${item._id.year}-${String(item._id.month).padStart(2, '0')}-${String(item._id.day).padStart(2, '0')}`,
                 eventType: item._id.eventType,
@@ -361,6 +374,7 @@ exports.getGrowthSearch = async (req, res) => {
             {
                 $match: {
                     shop_id: asObjectId(req.tenantId),
+                    origin: 'storefront-v1',
                     eventType: 'search',
                     createdAt: { $gte: from, $lt: to }
                 }
@@ -439,6 +453,7 @@ exports.generateAdCopy = async (req, res) => {
     let generationState = null;
     try {
         const { productId, language = 'auto', campaignType = 'general' } = req.body;
+        const channel = normalizeAdChannel(req.body.channel);
         const requestedFields = normalizeRequestedFields(req.body.requestedFields);
         const { range, from, to } = getGrowthInterval(req.body.range, req.body.interval);
 
@@ -473,6 +488,7 @@ exports.generateAdCopy = async (req, res) => {
                 recommendation: classifyProduct({ views: 0, addToCarts: 0, orders: 0 })
             },
             campaignType,
+            channel,
             language,
             cityHistory: locations,
             searchTerms,

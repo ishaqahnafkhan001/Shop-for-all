@@ -1,122 +1,108 @@
 const mongoose = require('mongoose');
-const User = require('../models/User');
+const { migrate, verifyRuntime } = require('../migrations/schema');
+const { verifyPrivileges, metadata } = require('../migrations/privileges');
+const { fail, latest } = require('../migrations/manifest');
 
 mongoose.set('bufferCommands', false);
 
-const ensureTenantScopedUserEmailIndex = async () => {
-    const collection = User.collection;
-    const indexes = await collection.indexes();
-    const globalEmailIndex = indexes.find(index => index.name === 'email_1' && index.unique);
-
-    if (globalEmailIndex) {
-        await collection.dropIndex('email_1');
-        console.log('Dropped legacy global users.email unique index.');
+// This development account can have broader grants. Check for missing permissions
+// before the first write so a read-only account cannot start a partial install.
+async function checkInstallAccess(db) {
+    const { authInfo } = await db.command({ connectionStatus: 1, showPrivileges: true });
+    const grants = authInfo?.authenticatedUserPrivileges;
+    const permits = (name, action) => grants.some(({ resource, actions }) =>
+        actions.includes(action) && (resource.anyResource || (!resource.cluster &&
+            ['', db.databaseName].includes(resource.db) && ['', name].includes(resource.collection))));
+    const covers = (name, actions) => actions.every(action => permits(name, action));
+    if (authInfo?.authenticatedUsers?.length !== 1 || !Array.isArray(grants) ||
+        !covers(metadata, ['find', 'listIndexes', 'createCollection', 'insert', 'update', 'remove']) ||
+        !Object.keys(latest.manifest).every(name => covers(name, ['find', 'listIndexes', 'createCollection', 'createIndex']))) {
+        throw fail('DATABASE_ROLE_REVIEW_REQUIRED');
     }
+}
 
-    await collection.createIndex(
-        { shop_id: 1, email: 1 },
-        {
-            unique: true,
-            partialFilterExpression: { shop_id: { $exists: true } }
-        }
-    );
-};
+const localTest = (db, host) => host === '127.0.0.1' && process.env.NODE_ENV === 'development' &&
+    process.env.SFA_ISOLATED_DEV === '1' && db.databaseName === 'test';
 
-const getMaskedMongoHost = (uri = '') => {
-    if (!uri) return 'not configured';
-
+async function verifyWorker(db, allowSavedLogin) {
     try {
-        const withoutCredentials = uri.replace(/\/\/([^/@]+)@/, '//***:***@');
-        const match = withoutCredentials.match(/\/\/([^/?]+)/);
-        return match ? match[1] : 'configured';
-    } catch (_) {
-        return 'configured';
-    }
-};
-
-const buildConnectionHelp = (error, mongoUri) => {
-    const message = error?.message || '';
-    const code = error?.code || '';
-    const isSrvUri = /^mongodb\+srv:\/\//i.test(mongoUri || '');
-    const lines = [
-        '',
-        'MongoDB connection failed.',
-        `Reason: ${message || 'Unknown connection error'}`,
-        `Target: ${getMaskedMongoHost(mongoUri)}`,
-        ''
-    ];
-
-    if (!mongoUri) {
-        lines.push(
-            'MONGO_URI is missing from your environment.',
-            'Add MONGO_URI to ecommerce-backend/backend/.env and restart the backend.'
-        );
-        return lines.join('\n');
-    }
-
-    if (isSrvUri && (code === 'ETIMEOUT' || /queryTxt|ETIMEOUT|ENOTFOUND|ESERVFAIL/i.test(message))) {
-        lines.push(
-            'This looks like a DNS problem with the Atlas SRV connection string.',
-            'Your URI probably starts with mongodb+srv://, which requires DNS TXT lookup.',
-            'On this network the TXT lookup is timing out, so Mongoose cannot connect.',
-            '',
-            'Recommended fix:',
-            '1. Open MongoDB Atlas.',
-            '2. Go to Connect -> Drivers.',
-            '3. Copy the standard non-SRV connection string if Atlas offers it, or change your DNS/network.',
-            '4. Update MONGO_URI and restart the backend.',
-            '',
-            'Alternative checks:',
-            '- Try a different internet connection/hotspot/VPN.',
-            '- Make sure MongoDB Atlas Network Access allows your current IP.',
-            '- Confirm the cluster is running and the database password is correct.'
-        );
-        return lines.join('\n');
-    }
-
-    if (/authentication failed|bad auth/i.test(message)) {
-        lines.push(
-            'This looks like a database username/password problem.',
-            'Check the MongoDB database user password in MONGO_URI.',
-            'If the password contains special characters, URL-encode it.'
-        );
-        return lines.join('\n');
-    }
-
-    if (/IP|whitelist|ENETUNREACH|ECONNREFUSED|timed out/i.test(message)) {
-        lines.push(
-            'This may be a network or Atlas IP access-list problem.',
-            'Check MongoDB Atlas Network Access and add your current public IP.',
-            'Also confirm your network allows outbound connections to MongoDB Atlas.'
-        );
-        return lines.join('\n');
-    }
-
-    lines.push(
-        'Check MONGO_URI, Atlas cluster status, database user credentials, and network access.'
-    );
-    return lines.join('\n');
-};
-
-const connectDB = async () => {
-    const mongoUri = process.env.MONGO_URI || process.env.MONGODB_URI;
-
-    try {
-        if (!mongoUri) {
-            throw new Error('MONGO_URI is not configured');
+        await verifyPrivileges(db);
+    } catch (error) {
+        if (!allowSavedLogin || error.code !== 'DATABASE_ROLE_REVIEW_REQUIRED') throw error;
+        const { authInfo } = await db.command({ connectionStatus: 1, showPrivileges: true });
+        const users = authInfo?.authenticatedUsers;
+        const grants = authInfo?.authenticatedUserPrivileges;
+        const covers = (name, action) => grants.some(({ resource, actions }) =>
+            resource && !resource.cluster && ['', db.databaseName].includes(resource.db) &&
+            ['', name].includes(resource.collection) && Array.isArray(actions) && actions.includes(action));
+        if (!Array.isArray(users) || users.length !== 1 || !users[0]?.user || !Array.isArray(grants) ||
+            !['jobs', 'workerleases'].every(name => ['find', 'insert', 'update'].every(action => covers(name, action)))) {
+            throw error;
         }
+        console.warn('Local development worker using the saved test login. Its database permissions exceed the restricted worker role.');
+    }
+    // A worker must never enter the API's empty-database initialization path.
+    return verifyRuntime(db);
+}
 
-        const conn = await mongoose.connect(mongoUri, {
+async function verifyDatabase(db, { apiHost, worker }, mongoUri) {
+    if (worker) {
+        return verifyWorker(db, localTest(db, worker.host) && worker.savedUri === mongoUri);
+    }
+    if (!localTest(db, apiHost)) {
+        await verifyPrivileges(db);
+        return verifyRuntime(db);
+    }
+
+    const { authInfo } = await db.command({ connectionStatus: 1 });
+    if (!Array.isArray(authInfo?.authenticatedUsers) || authInfo.authenticatedUsers.length !== 1) {
+        throw fail('DATABASE_ROLE_REVIEW_REQUIRED');
+    }
+    console.warn('Local development API using test. MongoDB account permissions may exceed application requirements.');
+    try {
+        return await verifyRuntime(db);
+    } catch (error) {
+        if (error.code !== 'SCHEMA_REVIEW_REQUIRED') throw error;
+    }
+
+    // Only a completely empty catalog may proceed. Never repair or resume on startup.
+    const preview = await migrate(db, { emptyOnly: true });
+    if (preview.blocked.length || preview.retained.length || preview.missing.length !== latest.indexCount ||
+        (await require('../migrations/identityReview').identityReview(db)).length) {
+        throw fail('SCHEMA_REVIEW_REQUIRED');
+    }
+    await checkInstallAccess(db);
+    console.log('Initializing empty development database test. Keep the server running until verification finishes.');
+    let built = 0;
+    await migrate(db, { apply: true, emptyOnly: true, afterCreate: () => {
+        if (++built % 50 === 0) console.log(`Development indexes created: ${built}/${latest.indexCount}`);
+    } });
+    return verifyRuntime(db);
+}
+
+const connect = async (context, open = mongoose.connect.bind(mongoose),
+    mongoUri = process.env.MONGO_URI || process.env.MONGODB_URI) => {
+
+    if (!mongoUri) throw new Error('MONGO_URI is not configured. For a new disposable database use npm run dev:isolated.');
+    try {
+
+        const conn = await open(mongoUri, {
+            autoIndex: false,
+            autoCreate: false,
+            readPreference: 'primary',
             serverSelectionTimeoutMS: 10000,
             connectTimeoutMS: 10000
         });
-        await ensureTenantScopedUserEmailIndex();
+        await verifyDatabase(conn.connection.db, context, mongoUri);
 
-        console.log(`MongoDB Connected: ${conn.connection.host}`);
+        console.log('MongoDB connected. Schema verified.');
     } catch (error) {
-        console.error(buildConnectionHelp(error, mongoUri));
-        throw error;
+        if (['SCHEMA_REVIEW_REQUIRED', 'DATABASE_ROLE_REVIEW_REQUIRED'].includes(error.code)) throw error;
+        throw new Error('Database unavailable. Check configuration, credentials, connectivity and schema readiness.');
     }
 };
 
-module.exports = connectDB;
+// Maintenance commands always require the restricted role.
+module.exports = (open, mongoUri) => connect({}, open, mongoUri);
+module.exports.forApi = (apiHost, open, mongoUri) => connect({ apiHost }, open, mongoUri);
+module.exports.forWorker = (host, savedUri, open, mongoUri) => connect({ worker: { host, savedUri } }, open, mongoUri);

@@ -1,7 +1,7 @@
 const { blockVerificationSuspendedShop } = require('../middlewares/vendorVerificationGuard');
 const { blockBillingSuspendedShop } = require('../middlewares/billingGate');
 const express = require('express');
-const rateLimit = require('express-rate-limit');
+const { trafficLimit } = require('../middlewares/trafficLimit');
 const router = express.Router();
 
 const { protect } = require('../middlewares/auth');
@@ -17,7 +17,7 @@ const {
     generateAdCopy
 } = require('../controllers/growthController');
 
-const growthAiLimiter = rateLimit({
+const growthAiLimiter = trafficLimit('growthAiLimiter', {
     windowMs: 15 * 60 * 1000,
     limit: process.env.NODE_ENV === 'production' ? 20 : 100,
     standardHeaders: true,

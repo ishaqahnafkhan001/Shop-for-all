@@ -12,10 +12,9 @@ const {
     returnToTrialOrPastDueAfterRejection
 } = require('./subscriptionService');
 
-const amountInPaisa = value => {
-    if (!['number', 'string'].includes(typeof value) || value === null || value === '' || typeof value === 'boolean' || !Number.isFinite(Number(value)) || Number(value) <= 0 || !Number.isSafeInteger(Math.round(Number(value) * 100)) || Math.abs(Number(value) * 100 - Math.round(Number(value) * 100)) > 0.00001) throw new Error('Payment amount must be positive with at most two decimals.');
-    return Math.round(Number(value) * 100);
-};
+const { amountInPaisa, digestTerms, validateInvoice } = require('./invoiceService');
+const { receiptFingerprint } = require('./paymentProof');
+const { toTaka } = require('../finance/money');
 const getActorId = (req) => req?.user?.accountId || req?.user?.account_id || req?.user?._id || null;
 
 const submitManualPayment = async ({
@@ -26,32 +25,60 @@ const submitManualPayment = async ({
     transactionId = '',
     senderNumber = '',
     screenshotUrl = '',
+    screenshot = null,
     req = null
 }) => {
     if (!['manual_bkash', 'manual_nagad', 'manual_bank', 'other'].includes(provider)) throw new Error('Invalid payment provider.');
     transactionId = String(transactionId || '').trim();
     if (!transactionId || transactionId.length > 120) throw new Error('Transaction reference is required (maximum 120 characters).');
     const paid = amountInPaisa(amount);
+    if (screenshotUrl) throw new Error('Payment links are not accepted. Upload a file.');
+    const receiptDigest = receiptFingerprint({ shopId, invoiceId, provider, amountPaisa: paid,
+        transactionId, senderNumber, submittedBy: getActorId(req), mime: screenshot?.mimetype, bytes: screenshot?.buffer });
+    const resourceId = new (require('mongoose').Types.ObjectId)();
+    const purpose = 'payment';
+    const assets = screenshot ? require('../assets/privateAssets') : null;
+    // Stage after a scoped eligibility check and before the transaction opens
+    // its read snapshot. Recheck all eligibility and replay rules inside it.
+    let screenshotAssetId;
+    if (screenshot && !await PaymentTransaction.exists({ provider, transactionId })) {
+        const candidate = await Invoice.findOne({ _id: invoiceId, shopId, status: { $in: ['unpaid', 'rejected'] } });
+        if (!candidate || paid !== amountInPaisa(candidate.amount) || (candidate.dueDate && candidate.dueDate < new Date()) ||
+            !await Subscription.exists({ _id: candidate.subscriptionId, shopId }) ||
+            await PaymentTransaction.exists({ shopId, status: 'pending' })) {
+            throw new Error('Invoice is not eligible for a payment proof.');
+        }
+        await validateInvoice(candidate, await Subscription.findOne({ _id: candidate.subscriptionId, shopId }));
+        screenshotAssetId = await assets.stage({ req, shopId, resourceId, purpose, file: screenshot });
+    }
     const result = await runCriticalGovernanceAction({
         mutate: async session => {
             const invoice = await Invoice.findOne({ _id: invoiceId, shopId }).session(session);
             if (!invoice) throw new Error('Invoice not found');
             if (paid !== amountInPaisa(invoice.amount)) throw new Error('Payment amount must match the invoice exactly.');
             // Serialize all invoice/payment changes for this subscription.
-            const subscription = await Subscription.findOneAndUpdate({ _id: invoice.subscriptionId, shopId }, { $inc: { billingRevision: 1 } }, { new: true, session });
+            const subscription = await Subscription.findOneAndUpdate({ _id: invoice.subscriptionId, shopId }, { $inc: { billingRevision: 1 } }, { returnDocument: 'after', session });
             if (!subscription) throw new Error('Subscription not found');
-            const existing = await PaymentTransaction.findOne({ provider, transactionId }).session(session);
+            const existing = await PaymentTransaction.findOne({ provider, transactionId }).select('+receiptDigest').session(session);
             if (existing) {
-                if (String(existing.shopId) !== String(shopId) || String(existing.invoiceId) !== String(invoiceId) || amountInPaisa(existing.amount) !== paid) throw new Error('This transaction reference is already in use.');
+                if (existing.receiptDigest !== receiptDigest || String(existing.shopId) !== String(shopId) || String(existing.invoiceId) !== String(invoiceId) || amountInPaisa(existing.amount) !== paid) throw new Error('This transaction reference is already in use.');
                 return { payment: existing, replay: true };
             }
             if (!['unpaid', 'rejected'].includes(invoice.status)) throw new Error('Only unpaid or rejected invoices can accept payment.');
-            if (invoice.dueDate && invoice.dueDate < new Date()) throw new Error('Invoice has expired. Create a new invoice.');
+            await validateInvoice(invoice, subscription, { session });
             if (await PaymentTransaction.exists({ shopId, status: 'pending' }).session(session)) throw new Error('A payment is already awaiting review. Wait for its result before submitting another.');
+            if (screenshot && !screenshotAssetId) {
+                throw new Error('Resubmit the payment proof.');
+            }
             const [payment] = await PaymentTransaction.create([{
+                _id: resourceId,
                 shopId, invoiceId, planId: invoice.planId, planName: invoice.planName, planSlug: invoice.planSlug,
-                provider, amount: paid / 100, transactionId, senderNumber, screenshotUrl, status: 'pending', submittedBy: getActorId(req)
+                termsDigest: digestTerms(invoice), receiptDigest, amountPaisa: paid,
+                provider, amount: toTaka(paid), transactionId, senderNumber, screenshotAssetId, status: 'pending', submittedBy: getActorId(req)
             }], { session });
+            if (screenshotAssetId) {
+                await assets.commit({ assetIds: [screenshotAssetId], shopId, resourceId, purpose, session });
+            }
             invoice.status = 'submitted'; invoice.currentPaymentId = payment._id;
             await invoice.save({ session });
             await markPendingApproval({ subscription, planId: invoice.planId, planName: invoice.planName, planSlug: invoice.planSlug,
@@ -61,8 +88,14 @@ const submitManualPayment = async ({
         },
         audit: ({ payment }) => ({ req, action: 'billing.payment_submitted', entityType: 'PaymentTransaction', entityId: payment._id,
             shop_id: shopId, message: 'Manual payment submitted for Super Admin approval', metadata: { invoiceId, provider, amount: payment.amount } })
+    }).catch(async error => {
+        if (screenshotAssetId) await assets.abandon([screenshotAssetId]);
+        throw error;
     });
-    if (result.replay) return result.payment;
+    if (result.replay) {
+        if (screenshotAssetId) await assets.abandon([screenshotAssetId]);
+        return result.payment;
+    }
     const payment = result.payment;
     try { await emitDeferredSubscriptionEvent(result.subscription); }
     catch (error) { console.error('Billing subscription event failed:', error.name); }
@@ -73,7 +106,7 @@ const verifyManualPayment = async ({ paymentId, req = null, adminNote = '' }) =>
     const payment = await PaymentTransaction.findById(paymentId);
     if (!payment) throw new Error('Payment not found');
 
-    const invoice = await Invoice.findById(payment.invoiceId);
+    const invoice = await Invoice.findOne({ _id: payment.invoiceId, shopId: payment.shopId });
     if (!invoice) throw new Error('Invoice not found');
     if (['approved', 'verified'].includes(payment.status)) {
         if (invoice.status === 'paid' && (!invoice.currentPaymentId || String(invoice.currentPaymentId) === String(payment._id))) {
@@ -92,7 +125,7 @@ const verifyManualPayment = async ({ paymentId, req = null, adminNote = '' }) =>
     const result = await runCriticalGovernanceAction({
         mutate: async (session) => {
             const currentPayment = await PaymentTransaction.findOne({
-                _id: payment._id,
+                _id: payment._id, shopId: payment.shopId, invoiceId: payment.invoiceId,
                 status: 'pending',
                 __v: payment.__v
             }).session(session);
@@ -103,10 +136,25 @@ const verifyManualPayment = async ({ paymentId, req = null, adminNote = '' }) =>
                 throw conflict;
             }
 
-            const currentInvoice = await Invoice.findById(currentPayment.invoiceId).session(session);
+            const currentInvoice = await Invoice.findOne({ _id: currentPayment.invoiceId, shopId: currentPayment.shopId }).session(session);
+            if (!currentInvoice || !await Subscription.exists({ _id: currentInvoice.subscriptionId, shopId: currentPayment.shopId }).session(session)) {
+                throw new Error('Invoice or subscription ownership mismatch.');
+            }
             if (!currentInvoice || String(currentInvoice.shopId) !== String(currentPayment.shopId) || amountInPaisa(currentPayment.amount) !== amountInPaisa(currentInvoice.amount)) throw new Error('Payment does not match the invoice amount or shop.');
             if (currentInvoice.currentPaymentId && String(currentInvoice.currentPaymentId) !== String(currentPayment._id)) throw new Error('This is not the current payment attempt.');
             if (currentInvoice.status !== 'submitted') throw new Error('Invoice is not awaiting approval.');
+            if (String(currentInvoice.currentPaymentId) !== String(currentPayment._id) ||
+                currentPayment.termsDigest !== digestTerms(currentInvoice) ||
+                currentPayment.amountPaisa !== currentInvoice.amountPaisa ||
+                String(currentPayment.planId) !== String(currentInvoice.planId) ||
+                currentPayment.planSlug !== currentInvoice.planSlug || currentPayment.planName !== currentInvoice.planName) {
+                throw new Error('Submitted payment terms no longer match. Hold for review.');
+            }
+            const term = await Subscription.findOne({
+                _id: currentInvoice.subscriptionId, shopId: currentInvoice.shopId,
+                paymentReviewStatus: 'pending_approval', lastInvoiceId: currentInvoice._id
+            }).session(session);
+            const purchasedPlan = await validateInvoice(currentInvoice, term, { session, reviewing: true });
             currentPayment.status = 'approved';
             currentPayment.verifiedBy = getActorId(req);
             currentPayment.verifiedAt = verifiedAt;
@@ -114,12 +162,15 @@ const verifyManualPayment = async ({ paymentId, req = null, adminNote = '' }) =>
             currentPayment.rejectionReason = '';
             await currentPayment.save({ session });
 
-            const paidInvoice = await markInvoicePaid(invoice._id, {
+            const paidInvoice = await markInvoicePaid(currentInvoice._id, {
+                shopId: currentPayment.shopId,
                 notes: adminNote,
                 paidAt: verifiedAt,
                 session
             });
+            await require('./subscriptionReceipts').recordReceipt({ payment: currentPayment, invoice: paidInvoice, session });
             const subscription = await activateSubscription({
+                subscription: term, purchasedPlan,
                 subscriptionId: paidInvoice.subscriptionId,
                 planId: paidInvoice.planId || paidInvoice.planSlug || paidInvoice.planName,
                 billingCycle: paidInvoice.billingCycle,
@@ -183,7 +234,7 @@ const rejectManualPayment = async ({ paymentId, rejectionReason, req = null, adm
     if (!payment) throw new Error('Payment not found');
     if (['approved', 'verified'].includes(payment.status)) throw new Error('Approved payments cannot be rejected');
     if (payment.status === 'rejected') {
-        const rejectedInvoice = await Invoice.findById(payment.invoiceId);
+        const rejectedInvoice = await Invoice.findOne({ _id: payment.invoiceId, shopId: payment.shopId });
         if (rejectedInvoice?.status === 'rejected') return payment;
     }
     if (payment.status !== 'pending') {
@@ -198,7 +249,7 @@ const rejectManualPayment = async ({ paymentId, rejectionReason, req = null, adm
     const result = await runCriticalGovernanceAction({
         mutate: async (session) => {
             const currentPayment = await PaymentTransaction.findOne({
-                _id: payment._id,
+                _id: payment._id, shopId: payment.shopId, invoiceId: payment.invoiceId,
                 status: 'pending',
                 __v: payment.__v
             }).session(session);
@@ -209,8 +260,11 @@ const rejectManualPayment = async ({ paymentId, rejectionReason, req = null, adm
                 throw conflict;
             }
 
-            const currentInvoice = await Invoice.findById(currentPayment.invoiceId).session(session);
-            if (currentInvoice?.currentPaymentId && String(currentInvoice.currentPaymentId) !== String(currentPayment._id)) throw new Error('This is not the current payment attempt.');
+            const currentInvoice = await Invoice.findOne({ _id: currentPayment.invoiceId, shopId: currentPayment.shopId }).session(session);
+            if (!currentInvoice || !await Subscription.exists({ _id: currentInvoice.subscriptionId, shopId: currentPayment.shopId }).session(session)) {
+                throw new Error('Invoice or subscription ownership mismatch.');
+            }
+            if (String(currentInvoice.currentPaymentId) !== String(currentPayment._id)) throw new Error('This is not the current payment attempt.');
             currentPayment.status = 'rejected';
             currentPayment.rejectionReason = safeReason;
             currentPayment.adminNote = adminNote || currentPayment.adminNote;
@@ -219,11 +273,13 @@ const rejectManualPayment = async ({ paymentId, rejectionReason, req = null, adm
             await currentPayment.save({ session });
 
             const rejectedInvoice = await rejectInvoice(currentPayment.invoiceId, {
+                shopId: currentPayment.shopId,
                 notes: safeReason,
                 session
             });
-            const subscription = await Subscription.findById(rejectedInvoice.subscriptionId).session(session);
-            if (subscription) {
+            const subscription = await Subscription.findOne({ _id: rejectedInvoice.subscriptionId, shopId: currentPayment.shopId }).session(session);
+            if (subscription && subscription.paymentReviewStatus === 'pending_approval' &&
+                String(subscription.lastInvoiceId) === String(rejectedInvoice._id)) {
                 await returnToTrialOrPastDueAfterRejection(subscription, {
                     req,
                     reason: safeReason,

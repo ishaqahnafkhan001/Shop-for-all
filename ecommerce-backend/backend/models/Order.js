@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const { initializeCod } = require('../services/orders/codPolicy');
 const { Schema } = mongoose;
+const { createSnapshot, accepted } = require('../services/finance/accepted');
 
 /**
  * 🔹 Order Item Snapshot
@@ -71,6 +72,7 @@ const orderItemSchema = new Schema({
 
     scheduledSale: {
         saleId: { type: Schema.Types.ObjectId, ref: 'ScheduledSale', default: null },
+        revision: { type: Number, min: 0 },
         name: { type: String, trim: true, default: '' },
         discountType: { type: String, enum: ['percentage', 'fixed', null], default: null },
         discountValue: { type: Number, default: 0, min: 0 },
@@ -87,6 +89,8 @@ const orderItemSchema = new Schema({
  * Stores applied coupon state at order time.
  */
 const orderPromotionSchema = new Schema({
+    promotionId: { type: Schema.Types.ObjectId, immutable: true },
+    revision: { type: Number, immutable: true },
     code: {
         type: String,
         uppercase: true,
@@ -336,6 +340,7 @@ const orderSchema = new Schema({
     refundRevision: { type: Number, default: 0, min: 0 },
 
     shop_id: {
+        immutable: true,
         type: Schema.Types.ObjectId,
         ref: 'Shop',
         required: true,
@@ -349,6 +354,20 @@ const orderSchema = new Schema({
         index: true
     },
 
+    // Legacy records have no checkout identity and confer no mailbox authority.
+    checkoutIdentity: {
+        type: new Schema({
+            mode: { type: String, enum: ['guest', 'account'], required: true },
+            accountId: { type: Schema.Types.ObjectId, ref: 'Account' },
+            membershipId: { type: Schema.Types.ObjectId, ref: 'ShopMembership' },
+            mailboxDigest: String,
+            guestContactDigest: String
+        }, { _id: false }),
+        select: false,
+        immutable: true,
+        transform: () => undefined
+    },
+
     items: {
         type: [orderItemSchema],
         required: true,
@@ -359,6 +378,13 @@ const orderSchema = new Schema({
             message: 'Order must contain at least one item'
         }
     },
+
+    shipmentVersion: { type: Number, default: 0, min: 0, validate: Number.isSafeInteger },
+    shipmentState: { type: String, default: 'not_dispatched' },
+    financeCorrectionHold: { type: Boolean, default: false },
+    financeRevision: { type: Number, default: 0, min: 0, validate: Number.isSafeInteger },
+    acceptedAgreement: { type: Schema.Types.Mixed, immutable: true, select: false, transform: () => undefined },
+    acceptedPricing: { type: Schema.Types.Mixed, immutable: true },
 
     pricing: {
         subtotal: {
@@ -507,6 +533,9 @@ const orderSchema = new Schema({
  * 🚀 Indexes
  */
 orderSchema.index({ shop_id: 1, createdAt: -1 });
+orderSchema.index({ shop_id: 1, 'checkoutIdentity.guestContactDigest': 1, 'promotion.code': 1 });
+orderSchema.index({ shop_id: 1, 'promotion.code': 1, customer: 1 });
+orderSchema.index({ shop_id: 1, 'checkoutIdentity.accountId': 1, 'promotion.code': 1 });
 orderSchema.index({ createdAt: -1 });
 orderSchema.index({ shop_id: 1, status: 1 });
 orderSchema.index({ customer: 1, createdAt: -1 });
@@ -531,7 +560,15 @@ orderSchema.pre('validate', function () {
     if (!this.pricing) {
         throw new Error('Order pricing is required');
     }
-    if (this.isNew) initializeCod(this);
+    if (this.isNew) {
+        initializeCod(this);
+        this.acceptedPricing = createSnapshot(this);
+    } else if (this.isModified('acceptedPricing') || this.isModified('acceptedAgreement')) {
+        throw new Error('Accepted pricing cannot be replaced.');
+    } else if (this.acceptedPricing && ['items', 'pricing', 'promotion', 'shipping.cost', 'payment.codLiabilityPaisa']
+        .some(key => this.isModified(key))) {
+        accepted(this);
+    }
 
     const subtotal = Number(this.pricing.subtotal || 0);
     const discount = Number(this.pricing.discount || 0);
@@ -547,6 +584,21 @@ orderSchema.pre('validate', function () {
 
     if (!Number.isFinite(total) || total < 0) {
         throw new Error('Order total cannot be negative');
+    }
+});
+
+// Mixed snapshots must not be edited through a dotted update or a pipeline.
+orderSchema.pre(['updateOne', 'findOneAndUpdate', 'updateMany'], function () {
+    const update = this.getUpdate() || {};
+    const protectedKey = key => ['acceptedPricing', 'acceptedAgreement'].some(name => key === name || key.startsWith(name + '.'));
+    const unsafe = Array.isArray(update) ? update.some(stage =>
+        Object.entries(stage).some(([operator, fields]) =>
+            !['$set', '$addFields'].includes(operator) || Object.keys(fields).some(protectedKey)))
+        : Object.entries(update).some(([key, fields]) =>
+        protectedKey(key) || (key.startsWith('$') && Object.keys(fields || {}).some(protectedKey)) ||
+        (key === '$rename' && Object.values(fields || {}).some(value => protectedKey(String(value)))));
+    if (unsafe) {
+        throw new Error('Accepted pricing cannot be updated.');
     }
 });
 

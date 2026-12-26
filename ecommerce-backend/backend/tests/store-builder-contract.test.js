@@ -15,6 +15,27 @@ const {
 } = require('@scaleup/storefront-theme');
 const { PREBUILT_THEMES, resolvePrebuiltTheme } = require('@scaleup/storefront-theme/prebuilt');
 
+test('section types must be strings from the registry', () => {
+    for (const type of [{ toString: null }, ['BrandStory'], 'constructor']) {
+        const invalid = { homepageSections: [{ type }] };
+        assert.equal(validateTheme(invalid).errors[0].code, 'UNSUPPORTED_SECTION');
+        assert.deepEqual(normalizeTheme(invalid).homepageSections, []);
+    }
+});
+
+test('nested section settings survive at depth twelve and fail validation at thirteen', () => {
+    const nested = Array.from({ length: 8 }).reduce(value => ({ child: value }), 'end');
+    const theme = value => ({
+        homepageSections: [{ id: 'story', type: 'BrandStory', settings: { nested: value } }]
+    });
+    const valid = theme(nested);
+    assert.equal(validateTheme(valid).valid, true);
+    assert.deepEqual(normalizeTheme(valid).homepageSections[0].settings.nested, nested);
+    const tooDeep = theme({ child: nested });
+    assert.equal(validateTheme(tooDeep).errors[0].code, 'MAX_DEPTH');
+    assert.throws(() => normalizeTheme(tooDeep), /nesting depth/);
+});
+
 test('new shops use the shared wishlist default', () => {
     const shop = new Shop({ shopName: 'New Shop', subdomain: 'new-shop' });
     assert.equal(shop.theme.productCard.showWishlist, FALLBACK_THEME.productCard.showWishlist);

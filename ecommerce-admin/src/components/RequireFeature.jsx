@@ -34,8 +34,46 @@ const LockedFeature = ({ feature }) => {
     );
 };
 
+const DomainAccessNotice = ({ user, status }) => {
+    const owner = user?.role === 'VendorAdmin';
+    const plans = status?.reason === 'plan_disabled';
+    const provisioning = status?.reason === 'shop_override_disabled' && status.planAllowed;
+    const billing = status?.reason === 'subscription_inactive';
+    const showBilling = owner && (plans || billing);
+    let explanation = 'We could not confirm access to custom domains for this store. Review your store status before changing DNS.';
+    if (provisioning) {
+        explanation = 'Custom domains are included in your plan. Setup is disabled for this store. Ask Help & Support to review domain access before you change any DNS records.';
+    } else if (plans) {
+        explanation = 'Custom domains are available on Growth and Pro. Your current plan does not include domain setup.';
+    } else if (billing) {
+        explanation = 'Your subscription is inactive. Review the subscription before setting up a custom domain.';
+    }
+
+    return (
+        <div className="mx-auto max-w-xl rounded-xl border border-slate-200 bg-white p-6 sm:p-8">
+            <LockKeyhole className="h-6 w-6 text-slate-500" aria-hidden="true" />
+            <h1 className="mt-4 text-2xl font-black text-slate-950">Custom domain access</h1>
+            <p className="mt-3 text-sm leading-6 text-slate-700">{explanation}</p>
+            {!owner && <p className="mt-2 text-sm text-slate-600">Ask the store owner to review access.</p>}
+            <Link
+                to={showBilling ? '/dashboard/billing' : '/dashboard/support'}
+                className="mt-5 inline-flex rounded-xl bg-slate-950 px-4 py-3 text-sm font-bold text-white"
+            >
+                {showBilling ? (plans ? 'Compare plans' : 'Review billing') : 'Open Help & Support'}
+            </Link>
+        </div>
+    );
+};
+
 const RequireFeature = ({ feature, children }) => {
     const { user } = useAuth();
+
+    if (feature === 'customDomain') {
+        const statuses = user?.planAccess?.featureStatuses;
+        if (statuses?.customDomain?.enabled !== true || statuses?.storeBuilder?.enabled !== true) {
+            return <DomainAccessNotice user={user} status={statuses?.customDomain} />;
+        }
+    }
 
     if (!hasFeature(user, feature)) {
         return <LockedFeature feature={feature} />;

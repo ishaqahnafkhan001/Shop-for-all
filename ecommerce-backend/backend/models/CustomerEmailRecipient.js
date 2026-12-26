@@ -9,7 +9,7 @@ const schema = new Schema({
     customerName: { type: String, trim: true, maxlength: 80, default: '' },
     status: {
         type: String,
-        enum: ['queued', 'submitting', 'retryable', 'accepted', 'delivered', 'failed', 'bounced', 'complained', 'suppressed', 'uncertain'],
+        enum: ['queued', 'submitting', 'retryable', 'accepted', 'delivered', 'failed', 'bounced', 'complained', 'suppressed', 'uncertain', 'cancelled'],
         default: 'queued',
         index: true
     },
@@ -30,7 +30,6 @@ const schema = new Schema({
 schema.index({ shopId: 1, campaignId: 1, customerId: 1 }, { unique: true });
 schema.index({ shopId: 1, campaignId: 1, email: 1 }, { unique: true });
 schema.index({ shopId: 1, campaignId: 1, status: 1, nextAttemptAt: 1 });
-schema.index({ providerMessageId: 1 });
 schema.index({ provider: 1, status: 1, lastReconciledAt: 1 });
 
 module.exports = mongoose.model('CustomerEmailRecipient', schema);

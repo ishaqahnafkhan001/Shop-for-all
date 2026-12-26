@@ -1,3 +1,4 @@
+import { downloadPrivateEvidence } from '../../api/privateEvidence';
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'react-hot-toast';
 import { BadgeCheck, Clock, Eye, Search, ShieldAlert, X } from 'lucide-react';
@@ -28,8 +29,8 @@ const DocumentAccess = ({ label, document, onOpen }) => (
                 className="flex h-56 w-full flex-col items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-sm font-bold text-slate-700 transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700"
             >
                 <Eye className="mb-2 h-8 w-8" />
-                Open signed document
-                {document.requiresMigration && <span className="mt-1 text-xs font-semibold text-amber-600">Legacy file will be secured on view</span>}
+                Download document
+
             </button>
         ) : (
             <div className="flex h-56 items-center justify-center rounded-xl border border-dashed border-slate-300 text-sm text-slate-400">No image</div>
@@ -246,9 +247,9 @@ const VendorVerifications = () => {
             const { data } = await API.get(`/super-admin/vendor-verifications/${item._id}/document/${type}`, {
                 params: { reason: 'Vendor identity verification review' }
             });
-            if (data?.url) window.open(data.url, '_blank', 'noopener,noreferrer');
+            if (data?.url) await downloadPrivateEvidence(data.url);
         } catch (err) {
-            toast.error(err.response?.data?.error || 'Unable to open signed NID document');
+            toast.error(err.response?.data?.error || 'Unable to download NID document');
         }
     };
 

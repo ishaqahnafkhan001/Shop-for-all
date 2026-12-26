@@ -25,7 +25,6 @@ const { createOtp, PURPOSES } = require('../../services/otpService');
 const { normalizeBDPhone } = require('../../utils/phoneUtils');
 
 const DEFAULT_PASSWORD = 'LaunchPass@123';
-const TEST_JWT_SECRET = 'launch-safety-test-secret';
 
 const buildStoredPlan = (plan) => ({
     ...plan,
@@ -54,7 +53,7 @@ const setShopPlan = async ({ shopId, plan, status = 'active' }) => {
                 currentPeriodEnd: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
             }
         },
-        { upsert: true, new: true }
+        { upsert: true, returnDocument: 'after' }
     );
 
     await Shop.updateOne(
@@ -71,20 +70,8 @@ const clearDatabase = async () => {
 
 const startTestServer = async () => {
     const app = require('../../app');
-    // A transaction must not race unfinished index builds on a fresh replica.
-    // Keep the app's existing schema conflicts visible, including in suites
-    // that require a specific index and explicitly await its initialization.
-    const models = Object.values(require('mongoose').models);
-    const initialized = await Promise.allSettled(models.map(model => model.init()));
-    for (const [i, result] of initialized.entries()) {
-        if (result.status !== 'rejected') continue;
-        const name = models[i].modelName;
-        const knownConflict = (['AnalyticsEvent', 'Job', 'SupportStaffInvitation', 'UpgradeIntent'].includes(name)
-            && [85, 86].includes(result.reason.code))
-            || (['Shop', 'VendorPlan'].includes(name) && result.reason.code === 67);
-        if (!knownConflict) throw result.reason;
-        console.warn('Existing schema index conflict:', name, result.reason.codeName);
-    }
+    // Fixture DDL completes before HTTP transactions. Surface every model error.
+    await Promise.all(Object.values(require('mongoose').models).map(model => model.init()));
     const server = app.listen(0, '127.0.0.1');
     await once(server, 'listening');
     const { port } = server.address();
@@ -222,6 +209,7 @@ const createIdentity = async ({
 
     const user = await User.create(userPayload);
     let membership = null;
+    let grant = null;
 
     if (shop) {
         membership = await ShopMembership.create({
@@ -235,7 +223,7 @@ const createIdentity = async ({
         await user.save();
 
         if (role === 'VendorStaff') {
-            await StaffPermission.create({
+            grant = await StaffPermission.create({
                 account_id: account._id,
                 membership_id: membership._id,
                 shop_id: shop._id,
@@ -245,24 +233,13 @@ const createIdentity = async ({
         }
     }
 
-    return { account, user, membership, email, password: DEFAULT_PASSWORD };
+    return { account, user, membership, grant, email, password: DEFAULT_PASSWORD };
 };
 
-const createTokenCookie = ({ account, user, membership }) => {
-    const token = jwt.sign(
-        {
-            id: user._id,
-            accountId: account._id,
-            membershipId: membership?._id || null,
-            role: user.role,
-            shopId: user.shop_id || null
-        },
-        process.env.JWT_SECRET || TEST_JWT_SECRET,
-        { expiresIn: '7d' }
-    );
-
-    return { token };
-};
+const createTokenCookie = identity => ({
+    token: identity.account._id ? require('../../services/identity/session').sign({ ...identity, authTime: 0 })
+        : jwt.sign({ id: identity.user._id, role: identity.user.role }, process.env.JWT_SECRET, { expiresIn: '7d' })
+});
 
 const createProduct = async ({
     shop,
@@ -524,6 +501,7 @@ const seedLaunchSafetyData = async () => {
         {
             shop_id: shopA._id,
             sessionId: 'launch-session-a',
+            origin: 'storefront-v1',
             eventType: 'product_view',
             product_id: productA.product._id,
             value: 0
@@ -531,6 +509,7 @@ const seedLaunchSafetyData = async () => {
         {
             shop_id: shopB._id,
             sessionId: 'launch-session-b',
+            origin: 'storefront-v1',
             eventType: 'product_view',
             product_id: productB.product._id,
             value: 0
@@ -560,6 +539,7 @@ const seedLaunchSafetyData = async () => {
     };
 };
 
+const checkoutContexts = new Map();
 const createLaunchSafetyContext = async (t) => {
     await connectTestDatabase();
     let server;
@@ -586,7 +566,9 @@ const createLaunchSafetyContext = async (t) => {
             superAdminClient: () => makeAuthedClient(data.identities.superAdmin)
         };
 
+        for (const shop of Object.values(data.shops)) checkoutContexts.set(String(shop._id), context);
         t.after(async () => {
+            for (const shop of Object.values(data.shops)) checkoutContexts.delete(String(shop._id));
             try {
                 await server.close();
                 await clearDatabase();
@@ -635,7 +617,7 @@ const makeCheckoutPayload = ({ product, variant, promotionCode, shippingCost = 0
     }
 });
 
-const addCheckoutProof = async ({ shop, payload, checkoutSessionId = `launch-${crypto.randomUUID()}` }) => {
+const addCheckoutProof = async ({ shop, payload, observeQuote, checkoutSessionId = `launch-${crypto.randomUUID()}` }) => {
     const phone = payload.shippingAddress?.phone || payload.shipping?.address?.phone || payload.customer?.phone;
     const otpResult = await createOtp({
         identifier: normalizeBDPhone(phone),
@@ -656,14 +638,30 @@ const addCheckoutProof = async ({ shop, payload, checkoutSessionId = `launch-${c
         otp: otpResult.otp
     });
 
-    return {
-        ...payload,
-        checkoutSessionId,
-        phoneVerificationToken: verified.verificationToken
-    };
+    const body = { ...payload, checkoutSessionId, phoneVerificationToken: verified.verificationToken };
+    // Exercise the real quote endpoint before submission. Invalid fixtures
+    // still go through the order route so its denial is tested independently.
+    const context = checkoutContexts.get(String(shop._id));
+    if (context) {
+        const guest = !!body.customer;
+        const client = guest ? context.client() : shop.subdomain === 'launchshopb'
+            ? context.customerBClient() : context.customerAClient();
+        const finish = observeQuote?.();
+        const response = await client.unsafePost('/api/storefront/' + shop.subdomain +
+            '/checkout/quote' + (guest ? '' : '/account'), body);
+        finish?.();
+        if (response.status === 200) {
+            assert.ok(response.body.quote?.token);
+            body.checkoutQuote = response.body.quote.token;
+        } else if (![400, 401, 403, 404, 409].includes(response.status)) {
+            throw Error('Quote failed ' + response.status + ' ' + response.body.code);
+        }
+    }
+    return body;
 };
 
 module.exports = {
+    startTestServer, createClient,
     DEFAULT_PASSWORD,
     Account,
     InventoryLog,
@@ -674,6 +672,7 @@ module.exports = {
     User,
     addCheckoutProof,
     createProduct,
+    createIdentity,
     createLaunchSafetyContext,
     makeCheckoutPayload,
     setShopPlan

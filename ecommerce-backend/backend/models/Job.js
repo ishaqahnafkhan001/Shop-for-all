@@ -27,6 +27,9 @@ const jobSchema = new Schema({
         default: null,
         index: true
     },
+    inputFingerprint: { type: String, immutable: true, select: false },
+    handoffAt: { type: Date, select: false },
+    requestedAt: { type: Date, immutable: true, select: false },
     entitlementVersion: {
         type: Number,
         min: 0,
@@ -82,15 +85,21 @@ const jobSchema = new Schema({
     idempotencyKey: {
         type: String,
         trim: true,
-        default: undefined,
-        index: true
+        minlength: 1,
+        default: undefined
     }
 }, { timestamps: true });
 
 jobSchema.index({ status: 1, runAt: 1, queue: 1 });
+// Platform jobs share the null (including legacy missing) shop namespace.
+// Keep unkeyed jobs out of the uniqueness constraint.
 jobSchema.index(
-    { idempotencyKey: 1 },
-    { unique: true, partialFilterExpression: { idempotencyKey: { $exists: true } } }
+    { shop_id: 1, queue: 1, name: 1, idempotencyKey: 1 },
+    {
+        name: 'job_scope_idempotency_v2',
+        unique: true,
+        partialFilterExpression: { idempotencyKey: { $type: 'string', $gt: '' } }
+    }
 );
 
 const Job = mongoose.model('Job', jobSchema);

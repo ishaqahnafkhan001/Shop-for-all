@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { PLATFORM_ROLES } = require('../config/platformPermissions');
 const { Schema } = mongoose;
 
 const passwordResetSchema = new Schema({
@@ -33,9 +34,15 @@ const passwordResetSchema = new Schema({
         ref: 'Shop',
         index: true
     },
+    user_id: { type: Schema.Types.ObjectId, ref: 'User' },
+    grant_id: { type: Schema.Types.ObjectId, ref: 'StaffPermission' },
+    permissionRevision: Number,
+    accountRevision: Number,
+    membershipRevision: Number,
+    sessionVersion: Number,
     role: {
         type: String,
-        enum: ['SuperAdmin', 'VendorAdmin', 'VendorStaff', 'Customer']
+        enum: [...PLATFORM_ROLES, 'VendorAdmin', 'VendorStaff', 'Customer']
     },
     otpHash: {
         type: String

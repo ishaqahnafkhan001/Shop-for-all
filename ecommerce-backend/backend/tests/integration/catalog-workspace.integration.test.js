@@ -100,7 +100,10 @@ test('catalog access is independent of product permission and failed collection 
     const StaffPermission = require('../../models/StaffPermission');
     const Collection = require('../../models/Collection');
     await StaffPermission.updateMany({ shop_id: ctx.data.shops.shopA._id }, { $set: { 'permissions.catalogTools': true, 'permissions.products': false } });
-    const staff = ctx.staffAClient();
+    const { email, password } = ctx.data.identities.staffA;
+    assert.equal((await ctx.staffAClient().get('/api/admin/products')).status, 401);
+    const staff = ctx.client();
+    assert.equal((await staff.post('/api/auth/login', { email, password, audience: 'admin' })).status, 200);
     assert.equal((await staff.get('/api/admin/catalog/products')).status, 200);
     assert.equal((await staff.get('/api/admin/products')).status, 403);
     const own = ctx.data.products.productA.product;

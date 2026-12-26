@@ -28,7 +28,7 @@ const buildOptionsFromVariants = (variants = []) => {
 
 const migrate = async () => {
     if (!MONGO_URI) throw new Error('MONGO_URI or MONGODB_URI is required');
-    await mongoose.connect(MONGO_URI);
+    await require('../config/db')();
 
     let updated = 0;
     const cursor = Product.find({ isDeleted: false }).cursor();

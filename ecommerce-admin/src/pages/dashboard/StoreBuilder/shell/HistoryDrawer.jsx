@@ -3,7 +3,7 @@ import { BuilderDrawer } from './BuilderDrawer.jsx';
 
 export function HistoryDrawer({ open, revisions = [], onClose, onPreview, onRestore, busy }) {
     return (
-        <BuilderDrawer open={open} title="Version history" description="Preview an earlier publication or restore it as a new revision." onClose={onClose}>
+        <BuilderDrawer open={open} title="Version history" description="Preview loads an earlier version as a draft. Restore publishes it immediately after confirmation." onClose={onClose}>
             {revisions.length === 0 ? (
                 <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">No published revisions are available yet.</div>
             ) : (

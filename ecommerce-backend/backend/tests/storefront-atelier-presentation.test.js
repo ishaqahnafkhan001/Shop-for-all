@@ -30,6 +30,7 @@ test.before(async () => {
                 export * from '${renderer}/atelier/AtelierProductCard.jsx';
                 export * from '${renderer}/atelier/AtelierHero.jsx';
                 export * from '${renderer}/reference/referenceCore.jsx';
+                export * from '${renderer}/reference/StorefrontFooter.jsx';
             `;
             return null;
         } }],
@@ -45,6 +46,25 @@ test.before(async () => {
 const theme = overrides => contract.normalizeTheme(contract.mergeThemePatch(resolvePrebuiltTheme({ presetId: 'atelier-editorial', appliedAt: '2026-10-20T00:00:00Z' }), overrides));
 const product = { _id: 'fixture-product', title: 'Merchant product', category: 'Merchant category', images: ['/merchant.svg'], finalPrice: 0, compareAtPrice: 1200, totalStock: 0, averageRating: 4.5, numReviews: 3 };
 const home = (candidate, props = {}) => render(React.createElement(ui.StorefrontPreviewContent, { theme: candidate, shopName: 'Merchant identity', availableProducts: [product], ...props }));
+
+test('both footers remove attribution only for an explicit public false decision', () => {
+    for (const candidate of [contract.normalizeTheme({}), theme({})]) {
+        for (const showPlatformBranding of [true, false, undefined, null, 'false']) {
+            const html = render(React.createElement(ui.ReferenceStorefrontFooter, {
+                theme: candidate, shopName: 'Merchant identity', showPlatformBranding
+            }));
+            assert.equal(html.includes('Powered by Scaleup'), showPlatformBranding !== false);
+            assert.match(html, /Merchant identity/);
+        }
+    }
+});
+
+test('merchant preview uses effective branding removal and retains the credit without a grant', () => {
+    for (const platformBrandingRemoval of [true, false, undefined]) {
+        const html = home(theme({}), { planAccess: { features: { platformBrandingRemoval } } });
+        assert.equal(html.includes('Powered by Scaleup'), platformBrandingRemoval !== true);
+    }
+});
 
 test('ordinary gallery contains exactly nine; trusted pilot metadata adds only the tenth candidate', () => {
     assert.equal(ui.getAvailableGalleryThemes().length, 9);

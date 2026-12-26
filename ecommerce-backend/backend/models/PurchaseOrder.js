@@ -28,6 +28,7 @@ const purchaseItemSchema = new Schema({
 const purchaseOrderSchema = new Schema({
 
     shop_id: {
+        immutable: true,
         type: Schema.Types.ObjectId,
         ref: 'Shop',
         required: true

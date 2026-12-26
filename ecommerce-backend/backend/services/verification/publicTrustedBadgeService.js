@@ -1,12 +1,17 @@
 const Subscription = require('../../models/Subscription');
 const { hasFeature } = require('../shops/featureAccessService');
 
+const getStoredBadgeStatus = (shop, now = Date.now()) => {
+    if (shop?.badgeRevokedAt || shop?.badgeStatus === 'revoked') return 'revoked';
+    if (!shop || shop.badgeStatus !== 'active') return 'none';
+    if (shop.badgeExpiresAt != null && !(new Date(shop.badgeExpiresAt).getTime() > now)) return 'expired';
+    return 'active';
+};
+
 const getPublicTrustedBadge = async (shop) => {
-    if (!shop || shop.badgeStatus !== 'active') return null;
-    if (shop.isActive === false || shop.approvalStatus !== 'Approved') return null;
-    if (shop.verification?.status !== 'approved' || !shop.verification?.phoneVerified) return null;
-    if (shop.badgeExpiresAt && new Date(shop.badgeExpiresAt) <= new Date()) return null;
-    if (shop.badgeRevokedAt) return null;
+    if (getStoredBadgeStatus(shop) !== 'active') return null;
+    if (shop.isActive !== true || shop.approvalStatus !== 'Approved') return null;
+    if (shop.verification?.status !== 'approved' || shop.verification?.phoneVerified !== true) return null;
     if (!(await hasFeature(shop._id, 'trustSystem'))) return null;
 
     const subscription = await Subscription.findOne({ shopId: shop._id, status: 'active' })
@@ -23,4 +28,4 @@ const getPublicTrustedBadge = async (shop) => {
     };
 };
 
-module.exports = { getPublicTrustedBadge };
+module.exports = { getPublicTrustedBadge, getStoredBadgeStatus };

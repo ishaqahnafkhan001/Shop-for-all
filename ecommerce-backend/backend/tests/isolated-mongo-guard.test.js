@@ -31,27 +31,62 @@ test('destructive fixture setup requires test mode and a complete runner identit
 
 test('runner strips application and provider configuration, Node preloads and arbitrary file arguments', async () => {
     const inherited = ['MONGO_URI_TEST', 'MONGO_URI', 'OPENAI_API_KEY', 'JWT_SECRET', 'CSRF_SECRET', 'REDIS_URL',
-        'NODE_OPTIONS', 'CLOUDINARY_URL', 'EMAIL_PASS', 'SMS_API_KEY', 'HTTPS_PROXY', 'PLAYWRIGHT_MODULE'];
+        'NODE_OPTIONS', 'CLOUDINARY_URL', 'EMAIL_PASS', 'SMS_API_KEY', 'HTTPS_PROXY', 'PLAYWRIGHT_MODULE',
+        'SFA_TEST_PLAYWRIGHT_MODULE', 'SFA_TEST_CHROME'];
     const filtered = baseEnvironment(Object.fromEntries(inherited.map(key => [key, 'fixture'])), owner.dbPath);
     for (const key of inherited) assert.equal(Object.hasOwn(filtered, key), false);
     assert.equal(filtered.HOME, owner.dbPath);
     await assert.rejects(testFiles(['../scripts/migrate.js']), /basenames/);
     await assert.rejects(testFiles(['--require']), /basenames/);
+    await assert.rejects(testFiles(['--workload', 'checkout-recovery.integration.test.js']), /basenames/);
+    await assert.rejects(testFiles(['checkout-workload.cjs']), /basenames/);
+    assert.deepEqual(await testFiles(['--workload']), [path.join(__dirname, 'database-indexes/checkout-workload.cjs')]);
+    assert.deepEqual(await testFiles(['--capacity']), [path.join(__dirname, 'database-indexes/checkout-capacity.cjs')]);
+    await assert.rejects(testFiles(['--capacity', '--workload']), /basenames/);
+    await assert.rejects(testFiles(['checkout-capacity.cjs']), /basenames/);
     await assert.rejects(testFiles(['billing.browser.cjs']), /basenames/);
+    await assert.rejects(testFiles(['--browser', '../billing.browser.cjs']), /basenames/);
+    await assert.rejects(testFiles(['--browser', '--require']), /basenames/);
+    await assert.rejects(testFiles(['--browser', 'checkout-recovery.integration.test.js']), /basenames/);
+});
+
+test('browser network policy permits only these exact owned loopback origins', () => {
+    const { allowRequest } = require('../../../ecommerce-admin/tests/helpers/isolatedBrowser.cjs');
+    const origins = new Set(['http://localhost:41000', 'http://launchshopa.localhost:42000']);
+    for (const origin of origins) assert.equal(allowRequest(origin + '/checkout', origins), true);
+    for (const url of ['http://localhost:41001', 'https://localhost:41000', 'http://localhost:41000@remote.invalid',
+        'http://example.invalid', 'http://127.0.0.1:41000', 'http://localhost.remote.invalid:41000',
+        'http://user@localhost:41000', 'file:///private', 'ws://localhost:41000']) {
+        assert.equal(allowRequest(url, origins), false);
+    }
 });
 
 test('all MongoDB and browser suites go through the ownership gate before fixture or browser startup', async () => {
     const integrations = await testFiles([]);
     const admin = path.resolve(__dirname, '../../../ecommerce-admin/tests');
     const browsers = (await fs.readdir(admin)).filter(file => file.endsWith('.browser.cjs'));
-    assert.ok(integrations.length >= 22 && browsers.length >= 8);
+    assert.ok(integrations.length >= 34);
+    for (const journey of ['billing', 'catalog-workspace', 'product-activity', 'product-draft-photos',
+        'product-editor', 'product-publishing', 'reporting-shipping', 'super-admin-registration',
+        'checkout-recovery', 'checkout-coupon', 'storage-disabled-checkout', 'cod-reconciliation', 'shipment-conflict', 'store-editor']) {
+        assert.ok(browsers.includes(journey + '.browser.cjs'), 'Missing browser journey ' + journey);
+    }
+    assert.deepEqual(await testFiles(['--browser']), browsers.sort().map(name => path.join(admin, name)));
+    const harness = await fs.readFile(path.join(admin, 'helpers/isolatedBrowser.cjs'), 'utf8');
+    const gate = harness.indexOf('await verifyActiveFixture()');
+    assert.ok(gate >= 0 && gate < harness.indexOf('await frontend(') && gate < harness.indexOf('chromium.launch('));
+    assert.match(harness, /serviceWorkers: 'block'/);
+    assert.match(harness, /routeWebSocket/);
+    assert.match(harness, /--host-resolver-rules=/);
+    assert.match(harness, /--proxy-server=/);
     for (const filename of [...integrations, ...browsers.map(file => path.join(admin, file))]) {
         const source = await fs.readFile(filename, 'utf8');
         assert.match(source, /helpers\/(launchSafetyHarness|ownedMongo\.cjs)/, filename);
         assert.doesNotMatch(source, /mongoose\.connect\(|\.dropDatabase\(|\.deleteMany\(\s*\{\s*\}\s*\)/, filename);
         if (filename.endsWith('.browser.cjs')) {
             const gate = source.indexOf('await createLaunchSafetyContext(');
-            const startup = source.search(/spawn\(|chromium\.launch\(|require\(process\.env\.PLAYWRIGHT_MODULE/);
+            assert.doesNotMatch(source, /spawn\(|fork\(|chromium\.launch\(|require\(process\.env|node:child_process/, filename);
+            const startup = source.indexOf('await openBrowser(');
             assert.ok(gate >= 0 && gate < startup, filename);
         }
     }

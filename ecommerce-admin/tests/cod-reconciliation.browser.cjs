@@ -1,0 +1,44 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { browserFixture, openBrowser } = require('./helpers/isolatedBrowser.cjs');
+const { openReview, propose, approve } = require('./helpers/financeBrowser.cjs');
+const { createLaunchSafetyContext } = require('../../ecommerce-backend/backend/tests/helpers/launchSafetyHarness');
+const { financeActors, deliveredOrder, base } = require('../../ecommerce-backend/backend/tests/helpers/financeFixture.cjs');
+
+test('COD collection requires two finance reviewers, keeps evidence private and holds a payout mismatch', { timeout: 120000 }, async t => {
+    const fixture = await browserFixture(t);
+    const ctx = await createLaunchSafetyContext(fixture);
+    const { maker, checker } = await financeActors(ctx);
+    const order = await deliveredOrder(ctx);
+    const summary = async () => (await checker.get(base + '/orders/' + order._id)).body.data;
+    const browser = await openBrowser(fixture, ctx);
+    const first = await openReview(browser, fixture.origin, maker, order._id);
+    assert.equal((await summary()).collectedPaisa, 0);
+    const evidence = await propose(first, { kind: 'collection', amount: '1280.00' });
+    assert.equal((await summary()).collectedPaisa, 0);
+    await approve(first, evidence, 403);
+    await first.getByText(/Finance access denied/).waitFor();
+    assert.equal((await summary()).collectedPaisa, 0);
+    const second = await openReview(browser, fixture.origin, checker, order._id);
+    assert.equal((await second.locator('body').innerText()).includes(evidence), false);
+    await approve(second, evidence);
+    const verified = await summary();
+    assert.equal(verified.collectedPaisa, 128000);
+    assert.equal(verified.remittedPaisa, 0);
+    assert.equal(verified.outstandingRemittancePaisa, 128000);
+    assert.equal(verified.refundedPaisa, 0);
+    assert.equal(verified.pending.length, 0);
+    assert.equal(JSON.stringify(verified).includes(evidence), false);
+    assert.equal(await second.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false);
+    await propose(second, { kind: 'remittance', amount: '1279.99', expected: 409 });
+    await second.getByText(/On hold for review/).waitFor();
+    const held = await summary();
+    assert.equal(held.held, true);
+    assert.equal(held.remittedPaisa, 0);
+    assert.equal(held.collectedPaisa, 128000);
+    await second.getByRole('button', { name: 'Look up order' }).click();
+    await second.getByText(/No further records/).waitFor();
+    assert.equal(await second.getByLabel('Private evidence', { exact: true }).count(), 0);
+});

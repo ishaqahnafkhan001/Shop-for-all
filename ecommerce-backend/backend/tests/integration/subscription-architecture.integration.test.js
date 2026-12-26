@@ -13,10 +13,16 @@ const { createLaunchSafetyContext } = require('../helpers/launchSafetyHarness');
 test('feature evaluation, usage warnings, analytics, and audit timeline remain tenant-safe', async t => {
     const ctx = await createLaunchSafetyContext(t);
     const { shopA, shopB } = ctx.data.shops;
-    const starter = await VendorPlan.findOne({ slug: 'starter' });
-    starter.limits.productCount = 1;
-    starter.productLimit = 1;
-    await starter.save();
+    const original = await VendorPlan.findOne({ slug: 'starter' });
+    const previous = original.toObject();
+    original.limits.productCount = 1;
+    original.productLimit = 1;
+    await assert.rejects(original.save(), { code: 'PLAN_REVIEW_REQUIRED' });
+    assert.deepEqual(await VendorPlan.findById(original._id).lean(), previous);
+    const starter = await VendorPlan.db.transaction(session => VendorPlan.writeDefinition(previous, {
+        'limits.productCount': 1, productLimit: 1
+    }, session));
+    assert.equal(starter.configRevision, previous.configRevision + 1);
 
     await Promise.all([
         Subscription.updateOne({ shopId: shopA._id }, {

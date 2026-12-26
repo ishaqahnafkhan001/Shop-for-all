@@ -414,9 +414,9 @@ const destroyUploadedFile = async file => {
     }).catch(() => null);
 };
 
-const retireAssetIfUnreferenced = async assetId => {
-    if (!assetId) return;
-    const asset = await StoreBuilderAsset.findById(assetId).lean();
+const retireAssetIfUnreferenced = async (shopId, assetId) => {
+    if (!shopId || !assetId) return;
+    const asset = await StoreBuilderAsset.findOne({ _id: assetId, shop_id: shopId }).lean();
     if (!asset) return;
     const [shopReference, draftReference] = await Promise.all([
         Shop.exists({
@@ -435,7 +435,7 @@ const retireAssetIfUnreferenced = async assetId => {
     ]);
     if (shopReference || draftReference) return;
     const now = new Date();
-    await StoreBuilderAsset.updateOne({ _id: asset._id, status: 'active' }, {
+    await StoreBuilderAsset.updateOne({ _id: asset._id, shop_id: shopId, status: 'active' }, {
         $set: {
             status: 'retired',
             retiredAt: now,

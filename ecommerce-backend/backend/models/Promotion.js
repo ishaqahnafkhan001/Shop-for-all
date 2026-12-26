@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 const { Schema } = mongoose;
+const { termsError } = require('../services/promotionRules');
 
 /**
  * 🔹 Promotion / Coupon Schema
@@ -60,6 +61,8 @@ const promotionSchema = new Schema({
                 ref: 'Product'
             }
         ],
+
+        categoryIds: [{ type: Schema.Types.ObjectId, ref: 'Category' }],
 
         categories: [
             {
@@ -135,6 +138,9 @@ const promotionSchema = new Schema({
         type: Boolean,
         default: true
     },
+    archivedAt: { type: Date, default: null },
+    // Present only after a new code passes the tenant history check.
+    identityVersion: { type: Number, enum: [1], immutable: true },
     planInactiveAt: {
         type: Date,
         default: null
@@ -191,40 +197,15 @@ promotionSchema.pre('validate', function () {
     if (this.appliesTo.scope === 'ALL') {
         this.appliesTo.productIds = [];
         this.appliesTo.categories = [];
+        this.appliesTo.categoryIds = [];
         this.appliesTo.collectionIds = [];
     }
 });
 
-// Validate the complete document, including fields omitted from a partial update.
+// Validate the merged terms, including values omitted from a partial edit.
 promotionSchema.pre('validate', function () {
-    if (this.expiresAt && this.startsAt && this.expiresAt <= this.startsAt) {
-        this.invalidate('expiresAt', 'Promotion expiry date must be after start date');
-    }
-
-    if (
-        this.usageLimit !== null &&
-        this.usageLimit !== undefined &&
-        this.usageCount > this.usageLimit
-    ) {
-        this.invalidate('usageLimit', 'Usage count cannot exceed usage limit');
-    }
-
-    if (['PERCENTAGE', 'FIRST_ORDER'].includes(this.type) && this.value > 100) {
-        this.invalidate('value', 'Percentage discount cannot exceed 100');
-    }
-    if (['PERCENTAGE', 'FIRST_ORDER', 'FIXED_AMOUNT'].includes(this.type) && !(this.value > 0)) {
-        this.invalidate('value', 'Discount must be greater than zero');
-    }
-
-    if (this.type === 'BUY_X_GET_Y') {
-        const { buyQuantity, getQuantity, getDiscountPercent } = this.buyXGetY || {};
-        if (![buyQuantity, getQuantity].every(n => Number.isSafeInteger(n) && n > 0)) {
-            this.invalidate('buyXGetY', 'Buy and get quantities must be positive whole numbers');
-        }
-        if (!(getDiscountPercent > 0)) {
-            this.invalidate('buyXGetY.getDiscountPercent', 'Discount percentage must be greater than zero');
-        }
-    }
+    const problem = termsError(this);
+    if (problem) this.invalidate('value', problem);
 });
 
 module.exports = mongoose.model('Promotion', promotionSchema);

@@ -10,7 +10,11 @@ test('PL-10 mutation gate checks all platform roles, linked account and explicit
     const actor = { role: 'BillingAdmin', accountId: 'account', _id: 'user', authTime };
     const check = (user, platformAuthTime) => {
         const res = { status(code) { this.code = code; return this; }, json() { return this.code; } };
-        return authorizePlanChange({ user, platformAuthTime }, res, () => 'changed');
+        const req = { user: user && { ...user, sessionFormat: 2 }, platformAuthTime };
+        if (user?._id && user.accountId && PLATFORM_ROLES.includes(user.role)) {
+            require('../services/identity/access').bind(req);
+        }
+        return authorizePlanChange(req, res, () => 'changed');
     };
     assert.equal(check(null, authTime), 401);
     for (const role of [...PLATFORM_ROLES, 'VendorAdmin', 'Customer', 'Unknown', 'constructor', ['BillingAdmin']]) {

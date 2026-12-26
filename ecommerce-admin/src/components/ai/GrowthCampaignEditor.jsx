@@ -11,7 +11,7 @@ const LABELS = { primaryText: 'Primary caption', headline: 'Headline', descripti
 const empty = () => ({ name: 'Campaign draft', status: 'draft', content: { primaryText: '', headline: '', description: '', callToAction: 'Shop Now' } });
 const compactButton = 'min-h-10 rounded border border-slate-300 px-3 text-xs font-semibold disabled:opacity-50';
 
-export default function GrowthCampaignEditor({ productId, product, interval, range, language, generated, canUseGenerated }) {
+export default function GrowthCampaignEditor({ productId, product, interval, range, writing, onWritingChange, generated, canUseGenerated }) {
     const [draft, setDraft] = useState(empty), [saved, setSaved] = useState([]), [candidate, setCandidate] = useState(null);
     const [selected, setSelected] = useState(FIELDS), [message, setMessage] = useState(''), [busy, setBusy] = useState(false);
     const [sourceOperation, setSourceOperation] = useState(null);
@@ -19,7 +19,7 @@ export default function GrowthCampaignEditor({ productId, product, interval, ran
     const [now, setNow] = useState(Date.now);
     const currentProduct = currentCampaignProduct(product, draft.currentProduct);
     useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 60000); return () => clearInterval(timer); }, []);
-    const input = { draftId: draft._id, version: draft.version, content: draft.content, interval, range, language };
+    const input = { draftId: draft._id, version: draft.version, content: draft.content, interval, range, selected, ...writing };
     const operation = useAiOperation({ feature: 'growth.ad_planning', entity: productId, input });
     const undo = useAiUndo(draft._id || productId, draft, setDraft);
     const load = async () => setSaved((await API.get('/admin/growth/campaign-drafts', { params: { productId } })).data.data);
@@ -39,7 +39,7 @@ export default function GrowthCampaignEditor({ productId, product, interval, ran
     const receive = response => { if (response) setCandidate(response.data.data); };
     const regenerate = async () => {
         if (!selected.length) return;
-        const body = { productId, range, interval, language, requestedFields: selected, draftId: draft._id || 'new', draftVersion: draft.version || 0 };
+        const body = { productId, range, interval, ...writing, requestedFields: selected, draftId: draft._id || 'new', draftVersion: draft.version || 0 };
         setCandidate(null);
         receive(await operation.run(options => API.post('/admin/growth/generate-ad-copy', body, options)));
     };
@@ -61,7 +61,13 @@ export default function GrowthCampaignEditor({ productId, product, interval, ran
         setDraft(current => current === before ? response.data.data : { ...current, _id: response.data.data._id, version: response.data.data.version });
         setSourceOperation(null); setAppliedFields([]); setManualFields([]); undo.clear(); await load(); setMessage('Campaign draft saved.');
     });
-    const choose = item => { setDraft(item); setAppliedFields([]); setManualFields([]); setSourceOperation(null); setCandidate(null); undo.clear(); operation.cancel(); };
+    const choose = item => {
+        if (item.evidence?.channel) {
+            const { channel, language, tone } = item.evidence;
+            onWritingChange({ channel, language: language || 'auto', tone: tone || 'auto' });
+        }
+        setDraft(item); setAppliedFields([]); setManualFields([]); setSourceOperation(null); setCandidate(null); undo.clear(); operation.cancel();
+    };
     const copy = () => action(async () => { await navigator.clipboard.writeText(FIELDS.map(key => `${LABELS[key]}: ${draft.content[key]}`).join('\n\n')); setMessage('Draft copy copied. Review current product facts before external use.'); });
     return <section className="my-4 space-y-3 rounded-xl border border-indigo-200 bg-indigo-50/40 p-4">
         <h3 className="font-bold">Saved campaign drafts</h3>
@@ -73,6 +79,7 @@ export default function GrowthCampaignEditor({ productId, product, interval, ran
         </div>
         {(draft.productChanged || draft.evidenceStale || draft.evidence?.interval?.to && now - new Date(draft.evidence.interval.to) > 86400000 || currentProduct?.version && draft.evidence?.product?.version && currentProduct.version !== draft.evidence.product.version) && <p className="text-sm text-amber-900">This draft has historical evidence or changed product facts. Review it before copying or reuse.</p>}
         <p className="text-xs">Current product: {currentProduct?.title}. Current selling price: {currentProduct?.sellingPrice ?? 'See product editor'}.</p>
+        {draft.evidence?.channel && <p className="text-xs">Last generation · {draft.evidence.channel} · {draft.evidence.language} · {draft.evidence.tone}</p>}
         {draft.evidence?.interval && <p className="text-xs">Draft evidence: {new Date(draft.evidence.interval.from).toLocaleString()} – {new Date(draft.evidence.interval.to).toLocaleString()}. Analytics are not refreshed automatically.</p>}
         <label className="block text-sm">Draft name<input disabled={busy} maxLength={100} className="mt-1 block w-full rounded border p-2" value={draft.name} onChange={e => setDraft(current => ({ ...current, name: e.target.value }))} /></label>
         {FIELDS.map(key => <div key={key} className="space-y-1">

@@ -33,6 +33,7 @@ test('support account roles are accepted by auth but remain separate from shop m
     const userModel = read('models/User.js');
     const accountModel = read('models/Account.js');
     const authMiddleware = read('middlewares/auth.js');
+    const session = read('services/identity/session.js');
     const authController = read('controllers/authController.js');
     const platformPermissions = read('config/platformPermissions.js');
 
@@ -41,8 +42,9 @@ test('support account roles are accepted by auth but remain separate from shop m
     assert.match(platformPermissions, /TechnicalSupport/);
     assert.match(userModel, /return !PLATFORM_ROLES\.includes\(this\.role\)/);
     assert.match(accountModel, /\.\.\.PLATFORM_ROLES/);
-    assert.match(authMiddleware, /PLATFORM_ROLES/);
-    assert.match(authMiddleware, /account\.platformRole !== legacyUser\.role/);
+    assert.match(authMiddleware, /await resolve\(token, req\.tenantId\)/);
+    assert.match(session, /PLATFORM_ROLES/);
+    assert.match(session, /!membership && !user\.shop_id && !user\.membership_id && account\.platformRole === user\.role/);
     assert.match(authController, /PLATFORM_ROLES\.includes\(account\.platformRole\)/);
 });
 
@@ -73,16 +75,17 @@ test('support tickets store conversations separately and hide internal notes fro
     assert.match(controller, /support\.internal_note_created/);
 });
 
-test('invitation tokens are opaque, hashed, one-time, and email queued', () => {
+test('invitation tokens are opaque, hashed, one-time, and delivered outside queued payloads', () => {
     const token = createOpaqueToken();
     const hash = hashOpaqueToken(token);
     const controller = read('controllers/supportController.js');
 
     assert.notEqual(token, hash);
     assert.equal(hash.length, 64);
-    assert.match(controller, /tokenHash:\s*hashOpaqueToken\(token\)/);
+    assert.match(controller, /tokenHash:\s*mac\('support-invite', token\)/);
     assert.match(controller, /consumedAt/);
-    assert.match(controller, /support\.invitation_email/);
+    assert.match(controller, /invitations\.deliver\(SupportStaffInvitation/);
+    assert.doesNotMatch(controller, /support\.invitation_email/);
     assert.doesNotMatch(controller, /passwordHash:\s*password/);
 });
 

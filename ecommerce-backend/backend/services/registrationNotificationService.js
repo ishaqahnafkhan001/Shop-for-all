@@ -269,7 +269,7 @@ const processRegistrationNotificationJob = async (job) => {
     throw new Error(`Unsupported registration notification job: ${job.name}`);
 };
 
-const processVendorWelcomeDelivery = async (job, { sendEmail = sendMail, sendText = sendSms } = {}) => {
+const processVendorWelcomeDelivery = async (job, { sendEmail = sendMail, sendText = sendSms, confirmNonAcceptance } = {}) => {
     const channel = job.name === VENDOR_WELCOME_EMAIL_JOB ? 'email' : 'sms';
     const scope = { _id: job.payload?.deliveryId, shopId: job.shop_id, accountId: job.payload?.accountId, channel };
     const delivery = await RegistrationWelcomeDelivery.findOne(scope).select('+recipient');
@@ -299,8 +299,13 @@ const processVendorWelcomeDelivery = async (job, { sendEmail = sendMail, sendTex
             { $set: { status: 'uncertain', lastError: 'An in-flight provider submission needs reconciliation.' } });
         return;
     }
+    // No automatic retry after an uncertain submission. A qualified
+    // transport would also need to attest that the provider did not accept
+    // this exact operation. The deployed worker has no such transport.
     if (delivery.status === 'submitting' && (channel === 'sms' || !isResendEnabled() ||
-        now.getTime() - new Date(delivery.firstSubmissionAt || delivery.claimedAt).getTime() >= 23 * 60 * 60 * 1000)) {
+        !(delivery.claimedAt instanceof Date) ||
+        now.getTime() - new Date(delivery.firstSubmissionAt || delivery.claimedAt).getTime() >= 23 * 60 * 60 * 1000 ||
+        !confirmNonAcceptance || await confirmNonAcceptance(scope, delivery) !== true)) {
         await RegistrationWelcomeDelivery.updateOne({ ...scope, status: 'submitting' },
             { $set: { status: 'uncertain', lastError: 'Provider outcome is unknown; check provider history before resending.' } });
         return;
@@ -310,7 +315,7 @@ const processVendorWelcomeDelivery = async (job, { sendEmail = sendMail, sendTex
         ...scope, status: delivery.status,
         ...(delivery.status === 'submitting' ? { claimedAt: { $lte: staleAt } } : {})
     }, { $set: { status: 'submitting', claimId, claimedAt: now, firstSubmissionAt: delivery.firstSubmissionAt || now },
-        $inc: { attempts: 1 } }, { new: true }).select('+recipient');
+        $inc: { attempts: 1 } }, { returnDocument: 'after' }).select('+recipient');
     if (!claimed) return;
     const updateScope = { ...scope, claimId, status: 'submitting' };
     const context = {
@@ -352,7 +357,7 @@ const processVendorWelcomeDelivery = async (job, { sendEmail = sendMail, sendTex
         const permanent = providerCode !== 'invalid_idempotent_request' &&
             (/not configured|invalid|rejected/i.test(error?.message || '') ||
             (httpStatus >= 400 && httpStatus < 500 && httpStatus !== 429 && providerCode !== 'concurrent_idempotent_requests'));
-        const retryable = channel === 'email' && isResendEnabled() && !permanent &&
+        const retryable = httpStatus === 429 && channel === 'email' && isResendEnabled() && !permanent &&
             providerCode !== 'invalid_idempotent_request' &&
             Number(job.attempts || 1) < Number(job.maxAttempts || 3) &&
             Date.now() - new Date(claimed.firstSubmissionAt).getTime() < 23 * 60 * 60 * 1000;

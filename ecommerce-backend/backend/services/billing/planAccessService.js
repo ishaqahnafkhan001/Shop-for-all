@@ -2,7 +2,7 @@ const Shop = require('../../models/Shop');
 const { PLAN_ORDER } = require('../../config/subscriptionPlans');
 const { getFeatureDefinition, getPlanFeatureValue } = require('../../config/subscriptionFeatures');
 const { ensureSubscriptionExists } = require('./subscriptionService');
-const { getPlanByIdOrNameOrDefault, getPlanLimits, getPlanSlug } = require('./billingPlanService');
+const { getPlanByIdOrNameOrDefault, getPlanLimits, getPlanSlug, requirePurchasablePlan } = require('./billingPlanService');
 const {
     computeFeatureStatuses,
     getEffectivePlanRef,
@@ -10,7 +10,7 @@ const {
 } = require('../shops/featureAccessService');
 const { getSubscriptionUsage, toLegacyUsageShape } = require('./subscriptionUsageService');
 const { buildRichQuotaError } = require('./quotaResponseService');
-const { resolveSubscriptionAccess } = require('./subscriptionAccessResolver');
+const { resolveSubscriptionAccess, productQuotaState } = require('./subscriptionAccessResolver');
 
 const getShopId = (shopOrId) => shopOrId?._id || shopOrId;
 const isShopRecord = (value) => Boolean(
@@ -30,13 +30,22 @@ const getUpgradePlan = (currentPlan, requiredPlan = null) => {
     return index >= 0 && index < PLAN_ORDER.length - 1 ? PLAN_ORDER[index + 1] : null;
 };
 
+async function availableCandidate(key) {
+    try { return await requirePurchasablePlan(key); }
+    catch (error) {
+        if (error.code === 'PLAN_UNAVAILABLE') return null;
+        throw error;
+    }
+}
+
 const getLowestEligiblePlan = async (currentPlan, feature) => {
     const currentKey = getPlanSlug(currentPlan);
     const currentIndex = PLAN_ORDER.indexOf(currentKey);
     const candidates = currentIndex >= 0 ? PLAN_ORDER.slice(currentIndex + 1) : PLAN_ORDER;
 
     for (const planKey of candidates) {
-        const plan = await getPlanByIdOrNameOrDefault(planKey);
+        const plan = await availableCandidate(planKey);
+        if (!plan) continue;
         if (getPlanFeatureValue(plan, feature)) return getPlanSlug(plan);
     }
 
@@ -50,8 +59,9 @@ const getLowestEligiblePlanForLimit = async (currentPlan, limitKey, currentLimit
     const numericCurrentLimit = currentLimit === null ? null : Number(currentLimit);
 
     for (const planKey of candidates) {
-        const plan = await getPlanByIdOrNameOrDefault(planKey);
-        const candidateLimit = plan.limits?.[limitKey] ?? plan[limitKey] ?? null;
+        const plan = await availableCandidate(planKey);
+        if (!plan) continue;
+        const candidateLimit = Object.hasOwn(plan.limits, limitKey) ? plan.limits[limitKey] : plan[limitKey];
         if (
             candidateLimit === null ||
             (numericCurrentLimit !== null && Number(candidateLimit) > numericCurrentLimit)
@@ -67,7 +77,7 @@ const getShopPlanAccess = async (shopOrId, { includeUsage = false } = {}) => {
     const shop = isShopRecord(shopOrId)
         ? shopOrId
         : await Shop.findById(shopOrId)
-            .select('shopName plan featureFlags isActive approvalStatus suspensionReason customDomain badgeStatus')
+            .select('shopName plan featureFlags isActive approvalStatus suspensionReason restrictions verification customDomain badgeStatus')
             .lean();
     if (!shop) {
         const error = new Error('Shop not found');
@@ -79,7 +89,7 @@ const getShopPlanAccess = async (shopOrId, { includeUsage = false } = {}) => {
     const subscription = await ensureSubscriptionExists(shop);
     const resolvedAccess = resolveSubscriptionAccess({ subscription, shop });
     const plan = await getPlanByIdOrNameOrDefault(resolvedAccess.effectivePlanRef);
-    const planFeatures = await getPlanFeatures(shop, subscription);
+    const planFeatures = await getPlanFeatures(shop, subscription, plan);
     const featureStatuses = computeFeatureStatuses(shop, planFeatures, resolvedAccess);
     const effectiveFeatures = Object.fromEntries(
         Object.entries(featureStatuses).map(([key, status]) => [key, status.enabled])
@@ -91,6 +101,7 @@ const getShopPlanAccess = async (shopOrId, { includeUsage = false } = {}) => {
         plan,
         planKey: getPlanSlug(plan),
         planName: plan.name,
+        productQuotaState: productQuotaState(subscription),
         limits,
         features: effectiveFeatures,
         featureStatuses,
@@ -126,7 +137,7 @@ const buildFeatureError = async (context, feature) => {
         code: 'FEATURE_NOT_INCLUDED',
         errorCode: `${String(feature || 'feature').replace(/([a-z])([A-Z])/g, '$1_$2').toUpperCase()}_NOT_AVAILABLE`,
         error: `${label} is not available on your current plan.`,
-        message: `${label} is available on the ${requiredPlan ? requiredPlan[0].toUpperCase() + requiredPlan.slice(1) : 'higher'} plan.`,
+        message: requiredPlan ? `${label} is available on the ${requiredPlan[0].toUpperCase() + requiredPlan.slice(1)} plan.` : `${label} is currently unavailable.`,
         feature,
         currentPlan: context.planKey,
         requiredPlan,

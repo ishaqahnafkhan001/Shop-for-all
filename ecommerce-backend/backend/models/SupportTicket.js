@@ -41,6 +41,8 @@ const supportTicketSchema = new Schema({
         default: 'normal',
         index: true
     },
+    // Snapshot the effective service tier at creation. Incident urgency stays independent.
+    prioritySupport: { type: Boolean, default: false, immutable: true },
     prioritySource: {
         type: String,
         enum: ['vendor_impact', 'system', 'staff_override', 'super_admin'],

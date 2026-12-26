@@ -37,6 +37,7 @@ import {
 import { FEATURE_LABELS, hasFeature } from '../../utils/featureAccess';
 import {
     hasPlatformPermission,
+    isFinanceRole,
     isPlatformRole
 } from '../../utils/platformAccess';
 
@@ -54,6 +55,7 @@ const platformNavigation = {
                 { label: 'Shops', path: '/super-admin/shops', icon: Building2, permission: 'platform.shops.read' },
                 { label: 'Subscriptions', path: '/super-admin/subscriptions', icon: CreditCard, permission: 'billing.read' },
                 { label: 'Payments', path: '/super-admin/payments', icon: WalletCards, permission: 'billing.read' },
+                { label: 'COD reconciliation', path: '/super-admin/cod', icon: ReceiptText, permission: 'billing.read', finance: true },
                 { label: 'Invoices', path: '/super-admin/invoices', icon: ReceiptText, permission: 'billing.read' },
                 { label: 'Vendor Plans', path: '/super-admin/plans', icon: PanelsTopLeft, permission: 'billing.read' }
             ]
@@ -221,6 +223,7 @@ const PlatformNavigation = ({ groups, onNavigate, user, searchQuery }) => {
         .map((group) => ({
             ...group,
             items: group.items.filter((item) => {
+                if (item.finance && !isFinanceRole(user)) return false;
                 const canAccess = !item.permission || hasPlatformPermission(user, item.permission);
                 const matchesSearch = !normalizedQuery || item.label.toLowerCase().includes(normalizedQuery);
                 return canAccess && matchesSearch;
