@@ -62,14 +62,20 @@ export function StudioHome(props) {
     },[missing,load,setInventory]);
     const slides = theme.hero.hidden ? [] : getHeroSlides(theme.hero);
     const [position,setPosition]=useState(0);
-    const slide=slides[position] || slides[0];
+    const selection=editor?.heroSelection;
+    const slide=(selection ? slides.find(item=>item.id===selection.id) : slides[position]) || slides[0];
     const switcher=slides.length>1 && <div className="su-slides">{slides.map((s,i)=>
-        <button key={s.id||i} aria-pressed={slide===s} onClick={()=>setPosition(i)}>{s.title || i+1}</button>)}</div>;
+        <button type="button" key={s.id||i} aria-pressed={slide===s} onClick={event=>{
+            if (editor) event.stopPropagation();
+            if (selection) selection.select(s.id);
+            else setPosition(i);
+        }}>{s.title || i+1}</button>)}</div>;
     const data={...props,slide,slides,switcher,catalog,details,settings,Card,LinkComponent};
     return <div className="su-home" data-phone={settings.phone} data-height={theme.hero.height} data-homepage-composition={theme.presentationVariant} style={{...getReferenceThemeStyle(theme),'--tile-fit':settings.tileFit,'--scene-light':1-(theme.hero.overlayOpacity||0)/100}}>
-        <EditorSelectionFrame editor={editor} id="hero" label="Hero" locked>
-            {!theme.hero.hidden?<Hero {...data}/>:<h1 className="sr-only">{props.shopName}</h1>}
-        </EditorSelectionFrame>
+        {theme.hero.hidden ? <h1 className="sr-only">{props.shopName}</h1> :
+            <EditorSelectionFrame editor={editor} id="hero" label="Hero" slideId={slide?.id} locked>
+                <Hero {...data}/>
+            </EditorSelectionFrame>}
         {afterHeroContent}
         {enabledSections.map((section,i)=>{
             if(section.type==='CategoryList' && Merchandise) return <EditorSelectionFrame key={section.id} editor={editor} id={'section:'+section.id} label="Categories">
@@ -120,8 +126,11 @@ export function Catalog({theme,catalog,Card,LinkComponent,filters={},pagination=
             {catalog.map((product,index)=><Card key={product._id} {...{product,index,LinkComponent,settings}}/>)}
         </div>
         {!catalog.length && !loading && <div className="su-empty">No matching products. <button onClick={onClearFilters}>Clear filters</button></div>}
-        {pagination.pages>1 && <div className="su-pages"><button disabled={pagination.page<=1} onClick={()=>onPageChange(pagination.page-1)}>Previous</button>
-            {pagination.page} / {pagination.pages}<button disabled={pagination.page>=pagination.pages} onClick={()=>onPageChange(pagination.page+1)}>Next</button></div>}
+        {pagination.pages>1 && <div className="su-pages" onClick={event=>event.stopPropagation()} onKeyDown={event=>event.stopPropagation()}>
+            <button type="button" disabled={loading || pagination.page<=1} onClick={()=>onPageChange?.(pagination.page-1)}>Previous</button>
+            {pagination.page} / {pagination.pages}
+            <button type="button" disabled={loading || pagination.page>=pagination.pages} onClick={()=>onPageChange?.(pagination.page+1)}>Next</button>
+        </div>}
         </div>{aside}</div>
     </section>;
 }

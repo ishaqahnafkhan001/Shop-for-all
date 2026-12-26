@@ -14,6 +14,7 @@ import { toast } from 'react-hot-toast';
 import API from '../../../api/api';
 import { BuilderButton } from './builderUi.jsx';
 import { StoreBuilderHeader } from './StoreBuilderHeader.jsx';
+import { BuilderDock } from './shell/BuilderDock.jsx';
 import { StoreBuilderSidebar } from './StoreBuilderSidebar.jsx';
 import { StoreBuilderEditorPanel } from './StoreBuilderEditorPanel.jsx';
 import { StoreBuilderShell } from './shell/StoreBuilderShell.jsx';
@@ -46,6 +47,7 @@ import { formatSchedule } from './schedule/dateTime.js';
 import { usePublicationSchedule } from './schedule/usePublicationSchedule.js';
 import { useFieldFocus } from './hooks/useFieldFocus.js';
 import { buildSettingIndex, searchSettings } from './registry/settingsRegistry.js';
+import { mergePickerRows, useCatalogPicker } from './hooks/useCatalogPicker.js';
 import { evaluateReadiness } from './readiness.js';
 import { PageTools, WorkspaceDialog } from './shell/PageTools.jsx';
 import { pageWorkspace, pageField, editPageWorkspace, savePage, sectionCopy } from './pageWorkspace.js';
@@ -129,6 +131,24 @@ const DEFAULT_PLAN_ACCESS = {
     features: {}
 };
 
+function brandImage(theme, target) {
+    if (target === 'checkout') return theme.checkoutBranding?.logoUrl || '';
+    return (target === 'favicon' ? theme.faviconUrl : theme.logoUrl) || '';
+}
+
+// Use stable IDs so a reorder doesn't redirect or cancel a pending upload.
+function imageAtTarget(theme, slides, target) {
+    if (target.slideId) {
+        const slide = slides.find(item => item.id === target.slideId);
+        return slide ? slide[target.key] || '' : null;
+    }
+    const sections = target.pageId
+        ? theme.customPages?.find(item => item.id === target.pageId)?.sections
+        : theme.homepageSections;
+    const section = sections?.find(item => item.id === target.sectionId);
+    return section?.type === 'BrandStory' && !isHomepageSectionLocked(section) ? section.settings?.imageUrl || '' : null;
+}
+
 const StoreBuilderPage = () => {
     const { loading, data: bootstrap, error: bootstrapError, reload: reloadBootstrap } = useStoreBuilderBootstrap();
     const [saving, setSaving] = useState(false);
@@ -154,17 +174,17 @@ const StoreBuilderPage = () => {
     const [emptySectionKey, setEmptySectionKey] = useState('[]');
     const emptySections = useMemo(() => emptyProductSections(theme.homepageSections, availableProducts, JSON.parse(emptySectionKey)),
         [theme.homepageSections, availableProducts, emptySectionKey]);
-    const [productOptions, setProductOptions] = useState([]);
     const [productCategories, setProductCategories] = useState([]);
     const [productCategoryDetails, setProductCategoryDetails] = useState([]);
-    const [productPicker, setProductPicker] = useState({ search: '', category: 'All', page: 1, pages: 1, loading: false });
+    const { picker: productPicker, load: loadProductOptions, changeSearch: changeProductSearch, reset: resetProducts } = useCatalogPicker('products', setAvailableProducts);
     const [availableReviews, setAvailableReviews] = useState([]);
     const [seoStats, setSeoStats] = useState(null);
-    const [reviewPicker, setReviewPicker] = useState({ search: '', page: 1, pages: 1, loading: false });
+    const { picker: reviewPicker, load: loadReviewOptions, changeSearch: changeReviewSearch, reset: resetReviews } = useCatalogPicker('reviews', setAvailableReviews);
     const [customDomain, setCustomDomain] = useState({ domain: '' });
     const [storewideDiscount, setStorewideDiscount] = useState(0);
-    const [activeGroup, setActiveGroup] = useState('brand');
-    const [activeElement, setActiveElement] = useState('logo');
+    const [activeGroup, setActiveGroup] = useState('hero');
+    const [activeElement, setActiveElement] = useState('hero');
+    const [libraryRequest, setLibraryRequest] = useState(0);
     const { device, setDevice, previewPage, setPreviewPage } = usePreviewMode();
     const [mobileWorkspace, selectWorkspace] = useMobileWorkspace();
     const [shopperMode, setShopperMode] = useState(false);
@@ -175,6 +195,10 @@ const StoreBuilderPage = () => {
     const tool = activeTool?.shopKey === hydratedShopKey ? activeTool.name : '';
     const setTool = name => selectTool({ name, shopKey: hydratedShopKey });
     const closeTool = () => selectTool(null);
+    // The assistant keeps unresolved requests by page and target in memory.
+    // Changing shops must unmount the entire queue, including hidden dialogs.
+    const [pendingAssistantShop, setPendingAssistantShop] = useState(null);
+    const keepAssistant = pendingAssistantShop === hydratedShopKey;
     const [setupOpen, setSetupOpen] = useState(false);
     const [readinessOpen, setReadinessOpen] = useState(false);
     useFieldFocus(fieldRequest);
@@ -191,6 +215,7 @@ const StoreBuilderPage = () => {
     const [recoveryDraft, setRecoveryDraft] = useState(null);
     const [themeConflict, setThemeConflict] = useState(null);
     const [publishReviewOpen, setPublishReviewOpen] = useState(false);
+    const [publishError, setPublishError] = useState('');
     const [issuesOpen, setIssuesOpen] = useState(false);
     const [historyOpen, setHistoryOpen] = useState(false);
     const [themeGalleryOpen, setThemeGalleryOpen] = useState(false);
@@ -296,7 +321,7 @@ const StoreBuilderPage = () => {
     }, [reloadBootstrap, themeRevision]);
 
     const selectedLabel = useMemo(() => {
-        if (page && activeElement === 'sections') return 'Page sections';
+        if (activeElement === 'sections') return page ? 'Page sections' : 'Homepage sections';
         const selectionTheme = { homepageSections: editingTheme.homepageSections, navigation: editingTheme.navigation };
         return resolveEditorComponent(activeElement, selectionTheme)?.label || settingsGroups.find(item => item.id === activeGroup)?.label || 'Store element';
     }, [activeElement, activeGroup, editingTheme, page]);
@@ -365,8 +390,14 @@ const StoreBuilderPage = () => {
         setTheme(next);
     };
 
+    // Commit structural actions synchronously. Only typing should share the
+    // debounce, even when multiple actions happen in the same half second.
+    const commitStructure = update => commitWorkspaceChange(update(theme));
+    const commitPageChange = update => commitWorkspaceChange(editPageWorkspace(theme, page?.id, update));
+
     const switchPage = id => {
         if (id && !canUsePages) return;
+        setLibraryRequest(0);
         setPageId(id);
         setShopperMode(false);
         setPreviewPage('home');
@@ -410,13 +441,28 @@ const StoreBuilderPage = () => {
         toast.success('Section saved. Open Saved to insert a copy.');
     };
 
-    const selectEditorTarget = (target) => {
+    const heroBranding = bootstrap?.shop?.previewBranding;
+    const editingHero = useMemo(() => resolveBuilderHero(theme.hero, heroBranding), [theme.hero, heroBranding]);
+    const slides = useMemo(() => getBuilderHeroSlides(editingHero), [editingHero]);
+    // The editor contains hidden slides too. Share IDs, never carousel positions.
+    const [selectedSlideId, setSelectedSlideId] = useState(null);
+    const heroSelection = {
+        id: (slides.find(slide => slide.id === selectedSlideId) || slides.find(slide => slide.enabled !== false) || slides[0]).id,
+        select: setSelectedSlideId
+    };
+
+    const selectEditorTarget = (target, slideId) => {
         if (!target) return;
+        setLibraryRequest(0);
         const narrow = window.matchMedia('(max-width: 1279px)').matches;
         const section = getSectionIndexFromSelection(target, editingTheme);
-        const path = section >= 0 ? `homepageSections.${section}.title` : target === 'hero' ? 'hero.bannerSlides.0.title' : '';
-        setFieldRequest(narrow && path ? { path, revealOnly: true } : null);
-        if (narrow || section >= 0 || target === 'sections') setPreviewPage('home');
+        const slideIndex = target === 'hero' ? slides.findIndex(slide => slide.id === (slideId || heroSelection.id)) : -1;
+        if (slideIndex >= 0) setSelectedSlideId(slides[slideIndex].id);
+        const path = section >= 0 ? `homepageSections.${section}.title`
+            : target === 'hero' ? `hero.bannerSlides.${Math.max(0, slideIndex)}.title` : '';
+        setFieldRequest(path && (narrow || slideIndex >= 0)
+            ? { path, id: ++focusSequence.current, revealOnly: true } : null);
+        if (narrow || section >= 0 || target === 'sections' || target === 'hero') setPreviewPage('home');
         const selection = resolveEditorComponent(target, editingTheme);
         setActiveElement(target);
         if (selection?.group) setActiveGroup(selection.group);
@@ -424,15 +470,29 @@ const StoreBuilderPage = () => {
         setMobileWorkspace('edit');
     };
 
-    const selectSettingsGroup = (groupId) => {
+    const selectSettingsGroup = (groupId, openLibrary = false) => {
+        setLibraryRequest(value => openLibrary === true ? value + 1 : 0);
         setFieldRequest(null);
-        if (window.matchMedia('(max-width: 1279px)').matches) {
+        if (groupId === 'sections' || window.matchMedia('(max-width: 1279px)').matches) {
             setPreviewPage(groupId === 'checkout' ? 'checkout' : groupId === 'policies' ? 'policy' : 'home');
         }
         setActiveGroup(groupId);
         setActiveElement(groupElementMap[groupId] || groupId);
         setInspectorOpen(true);
         setMobileWorkspace('edit');
+    };
+
+    const shortcutsDisabled = busy || uploading || Boolean(recoveryDraft);
+    const canAddSection = themeCapabilities.sectionStructure.editable;
+    const openSectionLibrary = () => {
+        if (shortcutsDisabled || !canAddSection) return;
+        selectSettingsGroup('sections', true);
+    };
+    const openDesign = () => selectSettingsGroup('colors');
+    const openAssistant = () => setTool('ai');
+    const toggleShopper = enabled => {
+        if (enabled) setMobileWorkspace('preview');
+        setShopperMode(enabled);
     };
 
     const applyPrebuiltTheme = async (preset) => {
@@ -506,9 +566,22 @@ const StoreBuilderPage = () => {
     }, [page, theme, validationDetails]);
     const validation = useMemo(() => validationDetails.map(error => error.message), [validationDetails]);
 
-    const heroBranding = bootstrap?.shop?.previewBranding;
-    const editingHero = useMemo(() => resolveBuilderHero(theme.hero, heroBranding), [theme.hero, heroBranding]);
-    const slides = useMemo(() => getBuilderHeroSlides(editingHero), [editingHero]);
+    const pendingImage = useRef(null);
+    const pendingLogo = useRef(null);
+    useLayoutEffect(() => {
+        const request = pendingLogo.current;
+        if (request && (request.shopKey !== hydratedShopKey || brandImage(theme, request.target) !== request.original)) {
+            request.superseded = true;
+        }
+    }, [theme, hydratedShopKey]);
+    useLayoutEffect(() => {
+        const request = pendingImage.current;
+        if (!request?.target) return;
+        // Once superseded, even an undo to the prior URL must stay intact.
+        if (request.shopKey !== hydratedShopKey || imageAtTarget(theme, slides, request.target) !== request.original) {
+            request.superseded = true;
+        }
+    }, [theme, slides, hydratedShopKey]);
     const settingsIndex = useMemo(() => buildSettingIndex(accessibleTheme, slides, colorSectionGroups, colorFields, themeCapabilities),
         [accessibleTheme, slides, themeCapabilities]);
     const settingMatches = useMemo(() => searchSettings(settingsIndex, settingQuery), [settingsIndex, settingQuery]);
@@ -516,95 +589,7 @@ const StoreBuilderPage = () => {
         reviews: availableReviews, emptySections, issues: validationDetails }),
         [accessibleTheme, slides, availableProducts, availableReviews, emptySections, validationDetails]);
 
-    const mergeProductCache = (products = []) => {
-        setAvailableProducts(prev => {
-            const map = new Map(prev.map(product => [String(product._id), product]));
-            products.forEach(product => {
-                if (product?._id) map.set(String(product._id), { ...map.get(String(product._id)), ...product });
-            });
-            return Array.from(map.values());
-        });
-    };
-
-    const loadProductOptions = async ({ page = 1, append = false, search = productPicker.search, category = productPicker.category } = {}) => {
-        setProductPicker(prev => ({ ...prev, loading: true }));
-        try {
-            const { data } = await API.get('/admin/products', {
-                params: {
-                    limit: 10,
-                    page,
-                    status: 'Published',
-                    storefrontPreview: 'true',
-                    ...(search ? { search } : {}),
-                    ...(category && category !== 'All' ? { category } : {})
-                }
-            });
-            const products = data.data || [];
-            setProductOptions(prev => append ? [...prev, ...products.filter(product => !prev.some(item => item._id === product._id))] : products);
-            const previewCards = new Map((data.previewProducts || []).map(product => [String(product._id), product]));
-            mergeProductCache(products.map(product => ({ ...product,
-                ...(Array.isArray(data.previewProducts) ? { previewCard: previewCards.get(String(product._id)) || null } : {})
-            })));
-            // Keep public categories from bootstrap; the private picker response
-            // can contain categories belonging only to unpublished products.
-            setProductPicker(prev => ({
-                ...prev,
-                search,
-                category,
-                page: data.pagination?.page || page,
-                pages: data.pagination?.pages || 1,
-                loading: false
-            }));
-        } catch {
-            setProductPicker(prev => ({ ...prev, loading: false }));
-            toast.error('Failed to load products for selection');
-        }
-    };
-
-    const loadReviewOptions = async ({ page = 1, append = false, search = reviewPicker.search, ids = '' } = {}) => {
-        setReviewPicker(prev => ({ ...prev, loading: true }));
-        try {
-            const { data } = await API.get('/store-builder/admin/reviews', {
-                params: {
-                    page,
-                    limit: 10,
-                    rating: 5,
-                    ...(search ? { search } : {}),
-                    ...(ids ? { ids } : {})
-                }
-            });
-            const reviews = data.data || [];
-            setAvailableReviews(prev => {
-                const selectedIds = new Set([...(theme.homepageSections || []), ...(theme.customPages || []).flatMap(item => item.sections)]
-                    .flatMap(section => section.type === 'Reviews' ? (section.settings?.reviewIds || []) : [])
-                    .map(String));
-                const selectedExisting = prev.filter(review => selectedIds.has(String(review._id)));
-                if (ids) {
-                    const map = new Map(prev.map(review => [String(review._id), review]));
-                    reviews.forEach(review => map.set(String(review._id), review));
-                    return Array.from(map.values());
-                }
-                if (!append) {
-                    const map = new Map(selectedExisting.map(review => [String(review._id), review]));
-                    reviews.forEach(review => map.set(String(review._id), review));
-                    return Array.from(map.values());
-                }
-                const map = new Map(prev.map(review => [String(review._id), review]));
-                reviews.forEach(review => map.set(String(review._id), review));
-                return Array.from(map.values());
-            });
-            setReviewPicker(prev => ({
-                ...prev,
-                search,
-                page: data.pagination?.page || page,
-                pages: data.pagination?.pages || 1,
-                loading: false
-            }));
-        } catch {
-            setReviewPicker(prev => ({ ...prev, loading: false }));
-            toast.error('Failed to load reviews');
-        }
-    };
+    const mergeProductCache = (products = []) => setAvailableProducts(prev => mergePickerRows(prev, products));
 
     useEffect(() => {
         if (!bootstrap?.shop || hydratedBootstrap.current === bootstrap) return;
@@ -632,7 +617,8 @@ const StoreBuilderPage = () => {
         setSearchAliases(nextSearchAliases);
         setAvailableProducts(initialProducts);
         setCollections(bootstrap.collections || []);
-        setProductOptions(initialProducts.slice(0, 10));
+        resetProducts();
+        resetReviews();
         setProductCategories(bootstrap.categories || []);
         setProductCategoryDetails(bootstrap.categoryDetails || []);
         setAvailableReviews(initialReviews);
@@ -651,7 +637,7 @@ const StoreBuilderPage = () => {
         const serverDraft = bootstrap.draft;
         resetDraftVersion(serverDraft?.updatedAt ?? null);
         setRecoveryDraft(draftChoices(serverDraft, readLocalDraft(shopKey), loadedSnapshot, nextRevision));
-    }, [bootstrap, hydratedShopKey, resetDraftVersion]);
+    }, [bootstrap, hydratedShopKey, resetDraftVersion, resetProducts, resetReviews]);
 
     useEffect(() => {
         const handleBeforeUnload = (event) => {
@@ -785,20 +771,23 @@ const StoreBuilderPage = () => {
         setTheme(prev => updateBuilderThemeSetting(prev, group, key, value));
     };
 
-    const updateHeroSlides = (updater) => {
-        setTheme(prev => {
+    const updateHeroSlides = (updater, structural = false) => {
+        const update = prev => {
             const hero = resolveBuilderHero(prev.hero, heroBranding);
             const currentSlides = getBuilderHeroSlides(hero);
             const nextSlides = updater(currentSlides)
                 .map((slide, index) => normalizeHeroSlideForBuilder(slide, index, hero))
                 .slice(0, HERO_SLIDE_LIMIT);
-            const safeSlides = nextSlides.length > 0 ? nextSlides : [createHeroSlide({ id: `hero-slide-${Date.now()}` })];
+            // Never replace the last slide with a publishable placeholder offer.
+            if (!nextSlides.length) return prev;
 
             return {
                 ...prev,
-                hero: syncHeroLegacyFields(hero, safeSlides)
+                hero: syncHeroLegacyFields(hero, nextSlides)
             };
-        });
+        };
+        if (structural) commitWorkspaceChange(update(theme));
+        else setTheme(update);
     };
 
     const updateHeroSlide = (index, key, value) => {
@@ -818,12 +807,14 @@ const StoreBuilderPage = () => {
         }
 
         const id = `hero-slide-${Date.now()}`;
-        updateHeroSlides(slides => [...slides, createHeroSlide({ id, title: 'New seasonal offer' })]);
+        updateHeroSlides(slides => [...slides, createHeroSlide({ id, title: 'New seasonal offer' })], true);
         return id;
     };
 
     const removeHeroSlide = (index) => {
-        updateHeroSlides(slides => slides.filter((_, i) => i !== index));
+        const id = slides[index]?.id;
+        if (!id || slides.length <= 1) return;
+        updateHeroSlides(current => current.filter(slide => slide.id !== id), true);
     };
 
     const moveHeroSlide = (index, direction) => {
@@ -833,7 +824,7 @@ const StoreBuilderPage = () => {
             if (targetIndex < 0 || targetIndex >= nextSlides.length) return nextSlides;
             [nextSlides[index], nextSlides[targetIndex]] = [nextSlides[targetIndex], nextSlides[index]];
             return nextSlides;
-        });
+        }, true);
     };
 
     const toggleThemeGroup = (group, key) => {
@@ -847,7 +838,8 @@ const StoreBuilderPage = () => {
         if (['type', 'sortOrder'].includes(field) && !themeCapabilities.sectionStructure.editable) return;
         if (!themeCapabilities.sections[editingTheme.homepageSections?.[index]?.type]?.editable) return;
         if (field === 'type' && !window.confirm('Change section type? Incompatible images, links and settings will be removed. You can undo this change.')) return;
-        setEditingTheme(prev => ({
+        const change = ['type', 'isEnabled', 'sortOrder'].includes(field) ? commitPageChange : setEditingTheme;
+        change(prev => ({
             ...prev,
             homepageSections: (prev.homepageSections || []).map((section, i) => {
                 if (i !== index || isHomepageSectionLocked(section)) return section;
@@ -863,7 +855,16 @@ const StoreBuilderPage = () => {
             ...prev,
             homepageSections: (prev.homepageSections || []).map(section => (
                 section.id === target.id && section.type === target.type && (!isHomepageSectionLocked(section) || key === 'isLocked')
-                    ? { ...section, ...(key === 'source' ? { source: value } : {}), settings: { ...(section.settings || {}), [key]: value } }
+                    ? {
+                        ...section,
+                        ...(key === 'source' ? { source: value } : {}),
+                        settings: {
+                            ...section.settings,
+                            [key]: value,
+                            ...(key === 'source' && value?.type === 'manual' && Array.isArray(value.productIds)
+                                ? { productIds: value.productIds } : {})
+                        }
+                    }
                     : section
             ))
         }));
@@ -949,11 +950,13 @@ const StoreBuilderPage = () => {
         ].slice(0, 5);
     };
 
-    const updateBannerImages = (index, key, images, append = false) => {
+    const updateBannerImages = (index, key, images, { append = false, structural = false } = {}) => {
         const id = editingTheme.homepageSections?.[index]?.id;
         if (!id) return;
         const fallbackKey = key === 'desktopImages' ? 'desktopImage' : 'mobileImage';
-        setEditingTheme(prev => ({
+        // Async uploads must apply to the latest theme, even after a reorder.
+        const update = structural ? commitPageChange : setEditingTheme;
+        update(prev => ({
             ...prev,
             homepageSections: (prev.homepageSections || []).map(section => {
                 if (section.id !== id || section.type !== 'Banner' || isHomepageSectionLocked(section)) return section;
@@ -986,7 +989,7 @@ const StoreBuilderPage = () => {
         const section = editingTheme.homepageSections?.[index];
         const images = getBannerImages(section || {}, key);
 
-        updateBannerImages(index, key, images.filter((_, i) => i !== imageIndex));
+        updateBannerImages(index, key, images.filter((_, i) => i !== imageIndex), { structural: true });
     };
 
     const moveBannerImage = (index, key, imageIndex, direction) => {
@@ -995,7 +998,7 @@ const StoreBuilderPage = () => {
         const targetIndex = imageIndex + direction;
         if (targetIndex < 0 || targetIndex >= images.length) return;
         [images[imageIndex], images[targetIndex]] = [images[targetIndex], images[imageIndex]];
-        updateBannerImages(index, key, images);
+        updateBannerImages(index, key, images, { structural: true });
     };
 
     // Assign the UI order before normalizing, which sorts persisted snapshots by sortOrder.
@@ -1004,7 +1007,7 @@ const StoreBuilderPage = () => {
     );
 
     const moveSectionTo = (from, to) => {
-        setEditingTheme(prev => {
+        commitPageChange(prev => {
             const sections = [...(prev.homepageSections || [])];
             if (!canMoveSectionTo(sections, from, to, themeCapabilities)) return prev;
             const [moved] = sections.splice(from, 1);
@@ -1019,7 +1022,7 @@ const StoreBuilderPage = () => {
         if (!themeCapabilities.sectionStructure.editable) return;
         if (editingTheme.homepageSections?.length >= 30) return toast.error('Each page can have up to 30 sections.');
         const duplicateId = createBuilderSectionId(editingTheme.homepageSections?.[index]?.type);
-        setEditingTheme(prev => {
+        commitPageChange(prev => {
             const sections = [...(prev.homepageSections || [])];
             const source = sections[index];
             if (!source || isHomepageSectionLocked(source)) return prev;
@@ -1042,7 +1045,7 @@ const StoreBuilderPage = () => {
 
     const removeHomepageSection = (index) => {
         if (!themeCapabilities.sectionStructure.editable) return;
-        setEditingTheme(prev => ({
+        commitPageChange(prev => ({
             ...prev,
             homepageSections: normalizeSectionOrder((prev.homepageSections || []).filter((section, i) => i !== index || isHomepageSectionLocked(section)))
         }));
@@ -1058,7 +1061,7 @@ const StoreBuilderPage = () => {
 
     const toggleHomepageSectionLock = (index) => {
         if (!themeCapabilities.sections[editingTheme.homepageSections?.[index]?.type]?.editable) return;
-        setEditingTheme(prev => ({
+        commitPageChange(prev => ({
             ...prev,
             homepageSections: (prev.homepageSections || []).map((section, i) => (
                 i === index
@@ -1073,7 +1076,7 @@ const StoreBuilderPage = () => {
         if (editingTheme.homepageSections?.length >= 30) return toast.error('Each page can have up to 30 sections.');
         const safePreset = preset || inlineSectionPresets[2];
         const sectionId = createBuilderSectionId(safePreset.type);
-        commitWorkspaceChange(editPageWorkspace(theme, page?.id, prev => {
+        commitPageChange(prev => {
             const sections = [...(prev.homepageSections || [])];
             const targetIndex = insertIndex === null
                 ? sections.length
@@ -1092,9 +1095,10 @@ const StoreBuilderPage = () => {
             });
 
             return { ...prev, homepageSections: normalizeSectionOrder(sections) };
-        }));
+        });
         setActiveGroup('sections');
         setActiveElement(`section:${sectionId}`);
+        setLibraryRequest(0);
         setInspectorOpen(true);
         const newIndex = insertIndex ?? editingTheme.homepageSections?.length ?? 0;
         const field = ['FAQ', 'PromoBlock', 'TextBlock', 'Newsletter', 'TrustBadges'].includes(safePreset.type) ? 'settings.text' : 'title';
@@ -1115,7 +1119,7 @@ const StoreBuilderPage = () => {
     const normalizeNavigationOrder = (items) => items.map((item, index) => ({ ...item, sortOrder: index }));
 
     const addNavigation = () => {
-        setTheme(prev => ({
+        commitStructure(prev => ({
             ...prev,
             navigation: normalizeNavigationOrder([
                 ...(prev.navigation || []),
@@ -1125,7 +1129,7 @@ const StoreBuilderPage = () => {
     };
 
     const addNavigationDropdown = () => {
-        setTheme(prev => ({
+        commitStructure(prev => ({
             ...prev,
             navigation: normalizeNavigationOrder([
                 ...(prev.navigation || []),
@@ -1144,14 +1148,14 @@ const StoreBuilderPage = () => {
     };
 
     const removeNavigation = (index) => {
-        setTheme(prev => ({
+        commitStructure(prev => ({
             ...prev,
             navigation: normalizeNavigationOrder((prev.navigation || []).filter((_, i) => i !== index))
         }));
     };
 
     const moveNavigation = (index, direction) => {
-        setTheme(prev => {
+        commitStructure(prev => {
             const links = [...(prev.navigation || [])];
             const targetIndex = index + direction;
             if (targetIndex < 0 || targetIndex >= links.length) return prev;
@@ -1161,7 +1165,7 @@ const StoreBuilderPage = () => {
     };
 
     const addNavigationChild = (index) => {
-        setTheme(prev => ({
+        commitStructure(prev => ({
             ...prev,
             navigation: (prev.navigation || []).map((item, i) => (
                 i === index
@@ -1194,7 +1198,7 @@ const StoreBuilderPage = () => {
     };
 
     const removeNavigationChild = (index, childIndex) => {
-        setTheme(prev => ({
+        commitStructure(prev => ({
             ...prev,
             navigation: (prev.navigation || []).map((item, i) => (
                 i === index
@@ -1242,7 +1246,7 @@ const StoreBuilderPage = () => {
     };
 
     const addFooterLink = () => {
-        setTheme(prev => ({
+        commitStructure(prev => ({
             ...prev,
             footer: {
                 ...(prev.footer || {}),
@@ -1255,7 +1259,7 @@ const StoreBuilderPage = () => {
     };
 
     const removeFooterLink = (index) => {
-        setTheme(prev => ({
+        commitStructure(prev => ({
             ...prev,
             footer: {
                 ...(prev.footer || {}),
@@ -1293,7 +1297,9 @@ const StoreBuilderPage = () => {
         const parsed = safeParseSnapshot(snapshot);
         if (!parsed) return false;
 
-        historyModeRef.current = 'skip';
+        // Discarding a recovery copy can leave the editor at the same
+        // snapshot. In that case no history effect will run to clear a skip.
+        historyModeRef.current = snapshot === currentSnapshot ? 'record' : 'skip';
         const nextTheme = loadBuilderTheme(parsed.theme || {});
         setTheme(nextTheme);
         setSearchAliases(Array.isArray(parsed.searchAliases) ? parsed.searchAliases : []);
@@ -1399,7 +1405,9 @@ const StoreBuilderPage = () => {
 
     const reloadPublishedVersion = async () => {
         if (busy || uploading) return;
-        if (hasUnsavedChanges && !window.confirm('Reload the live store? Saved drafts and recovery copies will be kept.')) return;
+        if (hasUnsavedChanges && !window.confirm(autosave.hasBackup()
+            ? 'Reload the live store? Saved drafts and recovery copies will be kept.'
+            : 'Your latest changes have no saved copy. Reload and lose those changes? Cancel to stay and retry saving.')) return;
         setResolvingDraft(true);
         try {
             await autosave.pause();
@@ -1449,6 +1457,8 @@ const StoreBuilderPage = () => {
             selectEditorTarget(getSectionSelectionId(sections?.[index], index));
         } else {
             if (path.startsWith('hero.') || path.startsWith('allProducts.')) setPageId('');
+            const slideField = path.match(/^hero\.bannerSlides\.(\d+)\./);
+            if (slideField) setSelectedSlideId(slides[Number(slideField[1])]?.id);
             selectSettingsGroup(field?.group || error.group || 'brand');
         }
         if (path.startsWith('colors.')) {
@@ -1547,6 +1557,8 @@ const StoreBuilderPage = () => {
         const formData = new FormData();
         formData.append('logo', file);
         formData.append('target', target);
+        const request = { shopKey: hydratedShopKey, target, original: brandImage(theme, target) };
+        pendingLogo.current = request;
         setUploadingLogo(true);
 
         try {
@@ -1556,6 +1568,10 @@ const StoreBuilderPage = () => {
             const url = data.data?.url;
             if (!url) throw new Error('Upload did not return a logo URL');
 
+            if (pendingLogo.current !== request || request.superseded) {
+                toast('Upload finished. Your newer image choice was kept.');
+                return false;
+            }
             if (onUploaded) onUploaded(url);
             else if (target === 'checkout') setThemeGroup('checkoutBranding', 'logoUrl', url);
             else if (target === 'favicon') setTheme(prev => ({ ...prev, faviconUrl: url }));
@@ -1565,14 +1581,21 @@ const StoreBuilderPage = () => {
         } catch (err) {
             toast.error(err.response?.data?.error || err.message || 'Failed to upload logo');
         } finally {
-            setUploadingLogo(false);
+            if (pendingLogo.current === request) {
+                pendingLogo.current = null;
+                setUploadingLogo(false);
+            }
             if (input.target) input.target.value = '';
         }
     };
 
-    const handleThemeImageUpload = async (input, onUploaded) => {
+    const handleThemeImageUpload = async (input, onUploaded, field) => {
         const file = input instanceof File ? input : input.target.files?.[0];
         if (!file) return;
+
+        const target = field && { ...field, pageId: page?.id };
+        const request = { target, shopKey: hydratedShopKey, original: target && imageAtTarget(theme, slides, target) };
+        pendingImage.current = request;
 
         const formData = new FormData();
         formData.append('image', file);
@@ -1585,13 +1608,20 @@ const StoreBuilderPage = () => {
             const url = data.data?.url;
             if (!url) throw new Error('Upload did not return an image URL');
 
+            if (pendingImage.current !== request || request.superseded) {
+                toast('Image uploaded. Your newer changes were kept.');
+                return false;
+            }
             onUploaded(url, data.data || {});
             toast.success('Image uploaded');
             return true;
         } catch (err) {
             toast.error(err.response?.data?.error || err.message || 'Failed to upload image');
         } finally {
-            setUploadingThemeImage(false);
+            if (pendingImage.current === request) {
+                pendingImage.current = null;
+                setUploadingThemeImage(false);
+            }
             if (input.target) input.target.value = '';
         }
     };
@@ -1628,7 +1658,7 @@ const StoreBuilderPage = () => {
             const uploadedAssets = results.filter(result => result.status === 'fulfilled').map(result => result.value);
             const uploadedUrls = uploadedAssets.map(asset => asset.url);
             const failedCount = results.length - uploadedUrls.length;
-            updateBannerImages(sectionIndex, key, uploadedUrls, true);
+            updateBannerImages(sectionIndex, key, uploadedUrls, { append: true });
             if (uploadedUrls.length > 0) toast.success(`${uploadedUrls.length} banner image${uploadedUrls.length === 1 ? '' : 's'} uploaded`);
             if (failedCount > 0) toast.error(`${failedCount} image upload${failedCount === 1 ? '' : 's'} failed. Successful uploads were kept in this draft.`);
         } catch (err) {
@@ -1649,11 +1679,13 @@ const StoreBuilderPage = () => {
             toast('There are no unpublished Store Builder changes.');
             return;
         }
+        setPublishError('');
         setPublishReviewOpen(true);
     };
 
     const publishChanges = async () => {
         if (saving) return;
+        setPublishError('');
         setSaving(true);
         try {
             const payload = {
@@ -1727,7 +1759,8 @@ const StoreBuilderPage = () => {
                 setThemeConflict({ message: 'Publication status is uncertain. Reload and check version history before retrying.' });
                 return;
             }
-            toast.error(err.response?.data?.error || 'Failed to save store builder');
+            const message = err.response?.data?.error || err.response?.data?.message;
+            setPublishError(typeof message === 'string' && message ? message : 'Publishing failed. Review your draft before trying again.');
         } finally {
             autosave.resume();
             setSaving(false);
@@ -1846,6 +1879,7 @@ const StoreBuilderPage = () => {
                     <HeroEditor
                         key={fieldRequest?.id}
                         focusPath={fieldRequest?.path}
+                        heroSelection={heroSelection}
                         theme={{ ...theme, hero: editingHero }}
                         uploadingThemeImage={uploadingThemeImage}
                         setThemeGroup={setThemeGroup}
@@ -1872,6 +1906,8 @@ const StoreBuilderPage = () => {
             case 'sections':
                 return (
                     <DynamicSectionsEditor
+                        key={`${pageId}:${activeElement}:${libraryRequest}`}
+                        initiallyOpenLibrary={activeElement === 'sections' && libraryRequest > 0}
                         pageTitle={page?.title}
                         onSaveSection={themeCapabilities.sectionStructure.editable ? section => setWorkspaceAction({ kind: 'save', section }) : undefined}
                         onSavedSections={themeCapabilities.sectionStructure.editable ? () => setWorkspaceAction({ kind: 'library' }) : undefined}
@@ -1879,13 +1915,12 @@ const StoreBuilderPage = () => {
                         theme={editingTheme}
                         activeElement={activeElement}
                         availableProducts={availableProducts}
-                        productOptions={productOptions}
                         availableReviews={availableReviews}
                         productCategories={productCategories}
                         productPicker={productPicker}
-                        setProductPicker={setProductPicker}
+                        changeProductSearch={changeProductSearch}
                         reviewPicker={reviewPicker}
-                        setReviewPicker={setReviewPicker}
+                        changeReviewSearch={changeReviewSearch}
                         uploadingThemeImage={uploadingThemeImage}
                         handleThemeImageUpload={handleThemeImageUpload}
                         addHomepageSection={addHomepageSection}
@@ -1980,8 +2015,10 @@ const StoreBuilderPage = () => {
                 autosaveStatus={autosave.status}
                 revision={themeRevision}
                 conflict={themeConflict}
-                mobileWorkspace={mobileWorkspace}
-                onWorkspaceChange={setMobileWorkspace}
+                shopperMode={shopperMode}
+                onToggleShopper={toggleShopper}
+                inspectorOpen={inspectorOpen}
+                onOpenInspector={() => setInspectorOpen(true)}
             />
 
             {autosave.status === 'remove-error' && !hasUnsavedChanges &&
@@ -1989,7 +2026,7 @@ const StoreBuilderPage = () => {
                     Your previous draft may still be saved and any scheduled publication could still go live.
                     <button type="button" onClick={autosave.reconcilePublished} className="min-h-11 font-bold underline">Retry removal</button>
                 </div>}
-            {schedule.entry && <div className={inspectorOpen ? 'xl:pr-[380px] 2xl:pr-0' : ''}>
+            {schedule.entry && <div>
                 <ScheduleNotice entry={schedule.entry} revision={themeRevision} onOpen={() => setTool('schedule')} onReload={reloadPublishedVersion} />
             </div>}
             {publishWarnings.length > 0 && (
@@ -2006,7 +2043,7 @@ const StoreBuilderPage = () => {
             )}
 
             {themeConflict && (
-                <div className={`mx-auto max-w-[1600px] px-4 pt-4 ${inspectorOpen ? 'xl:pr-[396px] 2xl:pr-4' : ''}`}>
+                <div className="mx-auto max-w-[1600px] px-4 pt-4">
                     <div className="flex flex-col gap-3 rounded-lg border border-amber-300 bg-amber-50 p-4 sm:flex-row sm:items-center sm:justify-between">
                         <div>
                             <p className="text-sm font-black text-amber-950">{themeConflict.latestRevision != null ? 'A newer storefront revision exists' : 'Review before publishing'}</p>
@@ -2022,10 +2059,14 @@ const StoreBuilderPage = () => {
                 </div>
             )}
 
-            <div inert={Boolean(recoveryDraft)} className={`mx-auto grid max-w-[1800px] grid-cols-1 gap-4 p-4 xl:grid-cols-[280px_minmax(0,1fr)] 2xl:grid-cols-[280px_minmax(520px,1fr)_380px] ${
-                inspectorOpen ? 'xl:pr-[396px] 2xl:pr-4' : ''
-            }`}>
+            <div inert={Boolean(recoveryDraft)} className="sb-workspace-grid"
+                data-shopper={shopperMode} data-inspector={inspectorOpen && !recoveryDraft}
+                data-workspace={mobileWorkspace}>
                 <StoreBuilderSidebar
+                    shortcutsDisabled={shortcutsDisabled}
+                    onOpenAssistant={openAssistant}
+                    onOpenDesign={openDesign}
+                    onAddSection={openSectionLibrary}
                     mobileWorkspace={mobileWorkspace}
                     activeElement={activeElement}
                     activeGroup={activeGroup}
@@ -2056,23 +2097,21 @@ const StoreBuilderPage = () => {
                 <main className="contents">
                     <Suspense fallback={<section className={`${mobileWorkspace === 'preview' ? 'block' : 'hidden'} order-1 min-h-[640px] animate-pulse rounded-lg border border-slate-200 bg-slate-100 xl:block 2xl:order-2`} aria-label="Loading storefront preview" />}>
                         <StoreBuilderPreviewPanel
+                            heroSelection={heroSelection}
                             shopKey={hydratedShopKey}
                             collections={collections}
-                            setTheme={setEditingTheme}
+                            setTheme={commitPageChange}
                             page={page}
                             onSwitchPage={switchPage}
                             shopperMode={shopperMode}
-                            setShopperMode={enabled => {
-                                if (enabled) setInspectorOpen(false);
-                                setShopperMode(enabled);
-                            }}
+                            setShopperMode={toggleShopper}
+                            onMoveSection={canAddSection ? moveHomepageSection : undefined}
                             previewCatalog={bootstrap?.previewCatalog}
                             trustedBadge={bootstrap?.shop?.trustedBadge}
                             shopVerification={bootstrap?.shop?.shopVerification}
                             planAccess={planAccess}
                             branding={bootstrap?.shop?.previewBranding}
                             mobileWorkspace={mobileWorkspace}
-                            setMobileWorkspace={setMobileWorkspace}
                             previewPages={previewPages}
                             previewPage={previewPage}
                             setPreviewPage={setPreviewPage}
@@ -2092,6 +2131,7 @@ const StoreBuilderPage = () => {
                         />
                     </Suspense>
                     <StoreBuilderEditorPanel
+                        activeGroup={activeGroup}
                         mobileWorkspace={mobileWorkspace}
                         inspectorOpen={inspectorOpen && !recoveryDraft}
                         selectedLabel={selectedLabel}
@@ -2099,6 +2139,8 @@ const StoreBuilderPage = () => {
                         planRestriction={selectedPlanRestriction}
                         setMobileWorkspace={setMobileWorkspace}
                         onCloseInspector={() => setInspectorOpen(false)}
+                        onRetrySave={hasUnsavedChanges && ['local-only', 'error'].includes(autosave.status) ? saveDraftNow : undefined}
+                        retryDisabled={busy || uploading || Boolean(recoveryDraft)}
                     >
                         <Suspense fallback={<div className="h-72 animate-pulse rounded-lg bg-slate-100" aria-label="Loading editor settings" />}>
                             <LinkOptionsProvider theme={accessibleTheme} emptySections={emptySections} products={availableProducts} categories={productCategories}
@@ -2110,6 +2152,11 @@ const StoreBuilderPage = () => {
                         </Suspense>
                     </StoreBuilderEditorPanel>
                 </main>
+                {!shopperMode && !recoveryDraft && (
+                    <BuilderDock workspace={mobileWorkspace} onWorkspaceChange={setMobileWorkspace}
+                        disabled={shortcutsDisabled} onAdd={canAddSection ? openSectionLibrary : undefined}
+                        onAssistant={openAssistant} onDesign={openDesign} />
+                )}
             </div>
 
             {workspaceAction && !recoveryDraft && themeCapabilities.sectionStructure.editable &&
@@ -2133,7 +2180,7 @@ const StoreBuilderPage = () => {
                             trustedBadge: bootstrap?.shop?.trustedBadge, shopVerification: bootstrap?.shop?.shopVerification,
                             products: availableProducts, previewCatalog: bootstrap?.previewCatalog, reviews: availableReviews,
                             categories: productCategoryDetails.length ? productCategoryDetails : productCategories }}
-                        uploadLogo={handleLogoUpload} uploading={uploading} productOptions={productOptions}
+                        uploadLogo={handleLogoUpload} uploading={uploading} productOptions={productPicker.options}
                         productPicker={productPicker} loadProductOptions={loadProductOptions}
                         onClose={() => setSetupOpen(false)}
                         onApply={candidate => {
@@ -2208,7 +2255,7 @@ const StoreBuilderPage = () => {
                     : themeConflict || autosave.status === 'conflict' ? 'Resolve the draft conflict before scheduling.'
                         : !hasUnsavedChanges ? 'Edit the storefront to schedule a draft.'
                             : validation.length ? 'Resolve the publishing issues before scheduling.' : ''} />}
-            {tool && tool !== 'schedule' && !recoveryDraft && (
+            {((tool && tool !== 'schedule') || keepAssistant) && !recoveryDraft && (
                 <Suspense fallback={<div role="status" className="fixed inset-0 z-[95] grid place-items-center bg-white/90">Loading builder tools…</div>}>
                     {tool === 'compare' && <CompareDialog published={safeParseSnapshot(initialSnapshot)}
                         draft={{ theme, storewideDiscount }} revision={themeRevision} conflict={themeConflict}
@@ -2218,10 +2265,14 @@ const StoreBuilderPage = () => {
                             availableProducts, previewCatalog: bootstrap?.previewCatalog, availableReviews,
                             availableCategories: productCategoryDetails.length ? productCategoryDetails : productCategories }}
                         changes={publishChangeSummary} onClose={closeTool} />}
-                    {tool === 'ai' && <DesignAssistant key={hydratedShopKey} shopKey={hydratedShopKey}
-                        branding={heroBranding}
+                    {(tool === 'ai' || keepAssistant) && <DesignAssistant key={hydratedShopKey} shopKey={hydratedShopKey} open={tool === 'ai'}
+                        branding={heroBranding} pages={accessibleTheme.customPages}
                         theme={theme} shopName={shopName} planAccess={planAccess} products={availableProducts} page={page}
-                        onClose={closeTool} onApply={nextTheme => {
+                        onClose={preserve => {
+                            setPendingAssistantShop(preserve ? hydratedShopKey : null);
+                            closeTool();
+                        }} onApply={(nextTheme, preserve) => {
+                            setPendingAssistantShop(preserve ? hydratedShopKey : null);
                             commitWorkspaceChange(nextTheme);
                             closeTool();
                             setShopperMode(false);
@@ -2237,7 +2288,7 @@ const StoreBuilderPage = () => {
             {publishReviewOpen && (
                 <PublishReviewDialog readiness={readiness} onReview={() => { setPublishReviewOpen(false); setReadinessOpen(true); }} revision={themeRevision + 1} changes={publishChangeSummary} saving={saving}
                     scheduled={schedule.pending} onSchedule={() => { setPublishReviewOpen(false); setTool('schedule'); }}
-                    onClose={() => setPublishReviewOpen(false)} onPublish={publishChanges} />
+                    error={publishError} onClose={() => setPublishReviewOpen(false)} onPublish={publishChanges} />
             )}
             </MediaContext.Provider>
         </StoreBuilderShell>

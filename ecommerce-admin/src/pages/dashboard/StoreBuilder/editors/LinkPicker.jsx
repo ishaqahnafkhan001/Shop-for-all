@@ -55,7 +55,7 @@ function PagedDestinations({ group, query, renderRows }) {
     </>;
 }
 
-function DestinationDialog({ label, value, initialGroup, onSelect, close, collectionsOnly = false }) {
+function DestinationDialog({ label, value, initialGroup, onSelect, close, trigger, collectionsOnly = false }) {
     const dialog = useRef(null);
     const titleId = useId();
     const { groups, searchProducts, searchCollections } = useContext(LinkOptions);
@@ -70,13 +70,13 @@ function DestinationDialog({ label, value, initialGroup, onSelect, close, collec
 
     useLayoutEffect(() => {
         const node = dialog.current;
-        const trigger = document.activeElement;
+        // Tapping a button in WebKit does not necessarily give it focus.
         node.showModal();
         return () => {
             node.close();
-            trigger?.focus?.({ preventScroll: true });
+            if (trigger.isConnected) trigger.focus({ preventScroll: true });
         };
-    }, []);
+    }, [trigger]);
 
     const renderRows = rows => rows.length ? (
         <div className="grid gap-2 sm:grid-cols-2">
@@ -144,12 +144,12 @@ function DestinationDialog({ label, value, initialGroup, onSelect, close, collec
 }
 
 export function CollectionSearch({ disabled, onChange, selected }) {
-    const [open, setOpen] = useState(false);
+    const [trigger, setTrigger] = useState(null);
     const { onCollectionFound } = useContext(LinkOptions);
-    const close = () => setOpen(false);
+    const close = () => setTrigger(null);
     return <>
-        <BuilderButton disabled={disabled} variant="secondary" onClick={() => setOpen(true)}>Search all collections</BuilderButton>
-        {open && <DestinationDialog label="Product source" initialGroup="Collections" collectionsOnly close={close}
+        <BuilderButton disabled={disabled} variant="secondary" onClick={event => setTrigger(event.currentTarget)}>Search all collections</BuilderButton>
+        {trigger && <DestinationDialog trigger={trigger} label="Product source" initialGroup="Collections" collectionsOnly close={close}
             value={selected ? '/collections/' + encodeURIComponent(selected.slug) : ''}
             onSelect={({ collection }) => { onCollectionFound(collection); onChange(collection._id); close(); }} />}
     </>;
@@ -157,12 +157,12 @@ export function CollectionSearch({ disabled, onChange, selected }) {
 
 export function LinkPicker({ label, value = '', onChange, disabled, path, optional = false }) {
     const { groups, onProductsFound, onCollectionFound } = useContext(LinkOptions);
-    const [open, setOpen] = useState(false);
+    const [trigger, setTrigger] = useState(null);
     const target = value === '#products' ? '/#products' : value;
     const group = Object.keys(groups).find(key => groups[key].some(item => item.url === target));
     const selected = groups[group]?.find(item => item.url === target);
     const Icon = icons[group] || Link2;
-    const close = () => setOpen(false);
+    const close = () => setTrigger(null);
     const choose = item => {
         if (item.product) onProductsFound?.([item.product]);
         if (item.collection) onCollectionFound?.(item.collection);
@@ -175,7 +175,7 @@ export function LinkPicker({ label, value = '', onChange, disabled, path, option
             <div className="flex items-center gap-1">
                 <button type="button" disabled={disabled} aria-label={label} aria-haspopup="dialog" data-field-path={path}
                     className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg border border-slate-200 bg-white p-2 text-left hover:border-indigo-400 focus-visible:outline-indigo-500 disabled:opacity-60"
-                    onClick={() => setOpen(true)}>
+                    onClick={event => setTrigger(event.currentTarget)}>
                     <Icon size={16} className="shrink-0 text-indigo-600" aria-hidden="true" />
                     <span className="min-w-0 flex-1 text-sm text-slate-900">
                         <span className="block truncate">{selected?.label || (value === '#' ? 'Menu heading' : value || 'Choose destination')}</span>
@@ -186,7 +186,7 @@ export function LinkPicker({ label, value = '', onChange, disabled, path, option
                 {optional && value && <button type="button" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" aria-label={`Clear ${label}`}
                     disabled={disabled} onClick={() => onChange('')}><X size={16} /></button>}
             </div>
-            {open && <DestinationDialog label={label} value={value} initialGroup={group || (value && value !== '#' ? 'Custom URL' : 'Pages')}
+            {trigger && <DestinationDialog trigger={trigger} label={label} value={value} initialGroup={group || (value && value !== '#' ? 'Custom URL' : 'Pages')}
                 close={close} onSelect={choose} />}
         </div>
     );

@@ -465,6 +465,8 @@ const shopSchema = new mongoose.Schema({
             }
         },
         hero: {
+            // Leave unset for older shops that still inherit basic branding.
+            hidden: Boolean,
             variant: {
                 type: String,
                 enum: ['fullBleed', 'split', 'centered', 'editorial', 'minimal'],

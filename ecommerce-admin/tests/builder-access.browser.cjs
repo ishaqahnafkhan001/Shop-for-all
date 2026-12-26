@@ -53,7 +53,9 @@ test('EA-17 builder rejects changed actors and recovers a draft across interrupt
         status: 503, json: { error: 'Logo upload unavailable' },
         headers: { 'Access-Control-Allow-Origin': fixture.origin, 'Access-Control-Allow-Credentials': 'true' }
     }));
-    await page.locator('[data-store-builder-editor] input[type=file]').first().setInputFiles({
+    // The editor opens on the banner. Select the logo field explicitly.
+    await page.getByRole('button', { name: 'Brand', exact: true }).click();
+    await page.getByLabel('Upload storefront logo').setInputFiles({
         name: 'logo.png', mimeType: 'image/png', buffer: Buffer.from('synthetic-media')
     });
     await page.getByText('Logo upload unavailable', { exact: true }).waitFor();

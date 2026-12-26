@@ -20,6 +20,7 @@ const {
     suggestStoreSeo,
     getStoreBuilderReviews,
     getStoreBuilderCollections,
+    getStoreBuilderCatalog,
     getSectionProducts,
     getStoreBuilderDraft,
     saveStoreBuilderDraft,
@@ -264,6 +265,15 @@ router.get(
     requirePermission('storeBuilder'),
     requireShopFeature('storeBuilder'),
     getStoreBuilderCollections
+);
+
+router.get(
+    '/admin/catalog',
+    protect,
+    authorize('VendorAdmin', 'VendorStaff'),
+    requirePermission('storeBuilder'),
+    requireShopFeature('storeBuilder'),
+    getStoreBuilderCatalog
 );
 
 router.get(

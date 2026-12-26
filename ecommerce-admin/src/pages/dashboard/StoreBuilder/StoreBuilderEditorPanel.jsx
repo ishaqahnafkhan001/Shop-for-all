@@ -1,48 +1,86 @@
-import { useEffect, useRef, useState } from 'react';
-import { ChevronsDown, ChevronsUp, LockKeyhole, PanelRightClose } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+    ChevronDown, ChevronsDown, ChevronsUp, CreditCard, FileText, Image, Layers, LayoutTemplate,
+    LockKeyhole, Palette, PanelBottom, PanelTop, Search, ShoppingBag, SlidersHorizontal,
+    Smartphone, Store, Type, X
+} from 'lucide-react';
+import './inspector.css';
+
+const inspectorIcons = {
+    brand: Store, colors: Palette, typography: Type, navigation: PanelTop, layout: LayoutTemplate,
+    hero: Image, seo: Search, products: ShoppingBag, sections: Layers, checkout: CreditCard,
+    mobile: Smartphone, footer: PanelBottom, policies: FileText
+};
 
 export function StoreBuilderEditorPanel({
     mobileWorkspace,
     inspectorOpen,
+    activeGroup,
     selectedLabel,
     selectedIsLockedLayout,
     planRestriction,
     setMobileWorkspace,
     onCloseInspector,
+    onRetrySave,
+    retryDisabled,
     children
 }) {
     const [expanded, setExpanded] = useState(false);
     const sheet = useRef(null);
     const startY = useRef(null);
     const editing = mobileWorkspace === 'edit';
+    const Icon = inspectorIcons[activeGroup] || SlidersHorizontal;
+    const title = activeGroup === 'hero' ? 'Main banner' : selectedLabel;
+
+    // Reset a long inspector when selecting another group, without unmounting edits.
+    useLayoutEffect(() => {
+        if (inspectorOpen || editing) sheet.current.scrollTop = 0;
+    }, [activeGroup, inspectorOpen, editing]);
+
     useEffect(() => {
         if (!editing) return;
         const node = sheet.current;
+        const toolbar = node.closest('.store-builder-shell')?.querySelector('[data-builder-header]');
         const viewport = window.visualViewport;
         let frame;
         const resize = () => {
-            const keyboard = viewport ? Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop) : 0;
+            const visibleHeight = viewport?.height || window.innerHeight;
+            const visibleBottom = visibleHeight + (viewport?.offsetTop || 0);
+            const keyboard = Math.max(0, window.innerHeight - visibleBottom);
             node.style.setProperty('--keyboard-offset', keyboard + 'px');
-            node.style.setProperty('--visible-height', (viewport?.height || window.innerHeight) + 'px');
+            node.style.setProperty('--visible-height', visibleHeight + 'px');
+            // A save warning can consume more room than the keyboard. Use the
+            // real toolbar edge, including when the warning appears after focus.
+            const available = visibleBottom - (toolbar?.getBoundingClientRect().bottom || 0);
+            const compact = (visibleHeight < 280 || available < 150) && node.matches(':focus-within');
+            node.toggleAttribute('data-compact-keyboard', compact);
             cancelAnimationFrame(frame);
             // The virtual keyboard can shrink the panel after focus has moved.
             // Scroll only the panel, leaving the preview and page in place.
-            if (!viewport || window.innerHeight - viewport.height < 100) return;
             frame = requestAnimationFrame(() => {
                 const field = document.activeElement;
                 if (!node.contains(field) || !field.matches('input, textarea, select')) return;
                 const rect = field.getBoundingClientRect();
                 const top = node.firstElementChild.getBoundingClientRect().bottom + 8;
-                const bottom = node.getBoundingClientRect().bottom - 8;
+                const bottom = Math.min(visibleBottom, node.getBoundingClientRect().bottom) - 6;
                 if (rect.top < top || rect.height > bottom - top) node.scrollTop += rect.top - top;
                 else if (rect.bottom > bottom) node.scrollTop += rect.bottom - bottom;
             });
         };
         resize();
+        const observer = new ResizeObserver(resize);
+        if (toolbar) observer.observe(toolbar);
+        observer.observe(node);
+        node.addEventListener('focusin', resize);
+        window.addEventListener('resize', resize);
         viewport?.addEventListener('resize', resize);
         viewport?.addEventListener('scroll', resize);
         return () => {
             cancelAnimationFrame(frame);
+            observer.disconnect();
+            node.removeAttribute('data-compact-keyboard');
+            node.removeEventListener('focusin', resize);
+            window.removeEventListener('resize', resize);
             viewport?.removeEventListener('resize', resize);
             viewport?.removeEventListener('scroll', resize);
         };
@@ -59,11 +97,28 @@ export function StoreBuilderEditorPanel({
             tabIndex={-1}
             data-store-builder-editor
             aria-label="Storefront settings inspector"
-            className={`${mobileWorkspace === 'edit' ? 'block' : 'hidden'} max-xl:fixed max-xl:inset-x-0 max-xl:bottom-[var(--keyboard-offset,0px)] max-xl:z-[60] max-xl:max-h-[calc(var(--visible-height,100dvh)-56px)] max-xl:overflow-y-auto max-xl:overscroll-contain max-xl:rounded-t-2xl max-xl:border-t max-xl:border-slate-200 max-xl:bg-slate-50 max-xl:px-3 max-xl:pb-[calc(1rem+env(safe-area-inset-bottom))] max-xl:shadow-[0_-6px_32px_rgba(15,23,42,0.16)] max-xl:scroll-pt-20 ${expanded ? 'max-xl:h-[76dvh]' : 'max-xl:h-[48dvh]'} min-w-0 space-y-4 xl:fixed xl:bottom-0 xl:right-0 xl:top-16 xl:mt-[calc(var(--builder-toolbar-bottom,174px)-4rem)] 2xl:mt-0 xl:z-40 xl:w-[380px] xl:overflow-y-auto xl:border-l xl:border-slate-200 xl:bg-slate-50 xl:p-4 xl:shadow-2xl ${inspectorOpen ? 'xl:block' : 'xl:hidden'} 2xl:static 2xl:z-auto 2xl:block 2xl:w-auto 2xl:overflow-visible 2xl:border-0 2xl:bg-transparent 2xl:p-0 2xl:shadow-none`}
+            data-expanded={expanded}
+            className={`sb-inspector ${editing ? 'block' : 'hidden'} ${inspectorOpen ? 'xl:block' : 'xl:hidden'}`}
         >
-            <div className="sticky top-0 z-20 rounded-lg border border-slate-200 bg-white/95 px-2 pb-1 shadow-sm backdrop-blur xl:px-4 xl:py-3">
+            <div className="sticky top-0 z-20 flex items-center gap-1 border-b border-(--sb-line) bg-white py-2 xl:gap-2 xl:py-3">
+                <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-(--sb-soft) text-(--sb-brand) max-[360px]:hidden">
+                    <Icon size={17} aria-hidden />
+                </span>
+                <div className="relative flex min-w-0 flex-1 items-center">
+                    <h2 className="truncate text-base font-semibold tracking-tight text-(--sb-ink)" title={title}>{title}</h2>
+                    <button type="button" onClick={() => leaveSheet('structure')} aria-label="Back to Store"
+                        className="flex shrink-0 items-center rounded-lg px-1 after:absolute after:inset-0 xl:hidden">
+                        <ChevronDown size={16} className="shrink-0 text-slate-500" aria-hidden />
+                    </button>
+                </div>
+                {selectedIsLockedLayout && !planRestriction && (
+                    <span className="hidden items-center gap-1 text-xs text-slate-500 xl:inline-flex" title="This section has a fixed position">
+                        <LockKeyhole size={12} aria-hidden /> Fixed
+                    </span>
+                )}
+                {planRestriction && <span className="shrink-0 rounded-md bg-blue-50 px-2 py-1 text-xs font-semibold text-blue-800">Plan locked</span>}
                 <button type="button" aria-label={expanded ? 'Shrink settings panel' : 'Expand settings panel'} aria-expanded={expanded}
-                    className="flex h-7 w-full touch-none items-center justify-center rounded outline-offset-2 xl:hidden"
+                    className="flex size-11 shrink-0 touch-none items-center justify-center rounded-lg text-slate-600 hover:bg-slate-50 md:hidden"
                     onPointerDown={event => { startY.current = event.clientY; event.currentTarget.setPointerCapture(event.pointerId); }}
                     onPointerUp={event => {
                         if (startY.current == null) return;
@@ -76,45 +131,22 @@ export function StoreBuilderEditorPanel({
                         if (!event.detail || Math.abs(startY.current || 0) <= 30) setExpanded(value => !value);
                         startY.current = null;
                     }}>
-                    <span className="h-1 w-12 rounded-full bg-slate-300" />
-                    {expanded ? <ChevronsDown size={16} /> : <ChevronsUp size={16} />}
+                    {expanded ? <ChevronsDown size={18} /> : <ChevronsUp size={18} />}
                 </button>
-                <div className="flex items-center justify-between gap-2 xl:items-start xl:gap-3">
-                    <button type="button" onClick={() => leaveSheet('structure')} aria-label="Back to Store" className="min-h-11 shrink-0 text-xs font-semibold text-indigo-700 xl:hidden">← Store</button>
-                    <div className="min-w-0">
-                        <p className="hidden text-[11px] font-black uppercase tracking-[0.14em] text-slate-400 xl:block">Editing</p>
-                        <div className="mt-1 flex flex-wrap items-center gap-2">
-                            <h2 className="truncate text-base font-black text-slate-950">{selectedLabel}</h2>
-                            {selectedIsLockedLayout && !planRestriction && (
-                                <span className="hidden items-center gap-1 rounded-full sm:inline-flex bg-amber-50 px-2 py-0.5 text-[10px] font-black uppercase text-amber-800">
-                                    <LockKeyhole size={10} /> Fixed
-                                </span>
-                            )}
-                            {planRestriction && (
-                                <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-black uppercase text-blue-700">Plan locked</span>
-                            )}
-                        </div>
-                    </div>
-                    <button
-                        type="button"
-                        onClick={() => leaveSheet('preview')}
-                        className="min-h-11 shrink-0 rounded-lg bg-indigo-600 px-3 py-2 text-sm font-bold text-white hover:bg-indigo-700 xl:hidden"
-                    >
-                        Done
-                    </button>
-                    <button
-                        type="button"
-                        onClick={onCloseInspector}
-                        aria-label="Close settings panel"
-                        title="Close settings"
-                        className="hidden min-h-10 min-w-10 rounded-lg border border-slate-200 bg-white p-2 text-slate-500 transition hover:bg-slate-50 hover:text-slate-900 xl:block 2xl:hidden"
-                    >
-                        <PanelRightClose className="mx-auto" size={17} />
-                    </button>
-                </div>
-                {planRestriction && <p className="mt-2 text-xs leading-5 text-blue-700">{planRestriction}</p>}
+                {onRetrySave && <button type="button" onClick={onRetrySave} disabled={retryDisabled}
+                    className="sb-compact-retry min-h-11 shrink-0 rounded-lg bg-amber-100 px-2 text-xs font-semibold text-amber-950">
+                    Retry save
+                </button>}
+                <button type="button" onClick={() => leaveSheet('preview')}
+                    className="min-h-11 shrink-0 rounded-lg bg-(--sb-brand) px-4 py-2 text-sm font-semibold text-white xl:hidden">
+                    Done
+                </button>
+                <button type="button" onClick={onCloseInspector} aria-label="Close settings panel" title="Close settings"
+                    className="hidden size-9 shrink-0 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-50 xl:flex">
+                    <X size={18} />
+                </button>
             </div>
-            {children}
+            <div className="sb-inspector-body">{children}</div>
         </aside>
     );
 }

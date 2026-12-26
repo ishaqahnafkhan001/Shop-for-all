@@ -101,12 +101,12 @@ const VerificationBanner = ({ compact = false }) => {
         <Icon size={15} className="shrink-0" />
         <span>{config === statusCopy.approved ? 'Verify phone' : config.title} · {status.daysLeft > 0 ? status.daysLeft + ' days left' : deadline}</span>
     </>;
-    const compactClass = `my-1 inline-flex min-h-11 min-w-0 items-center gap-1 rounded-lg border px-2 text-xs font-semibold xl:hidden ${config.tone}`;
-    return <>
-        {compact && (user.role === 'VendorAdmin'
+    const compactClass = `my-1 inline-flex min-h-11 min-w-0 items-center gap-1 rounded-lg border px-2 text-xs font-semibold ${config.tone}`;
+    if (compact) return user.role === 'VendorAdmin'
             ? <Link to="/dashboard/verification" aria-label={`Open verification · ${config.title} · ${deadline}`} className={compactClass}>{compactLabel}</Link>
-            : <span className={compactClass}>{compactLabel}</span>)}
-        <div className={`${compact ? 'hidden xl:flex' : 'flex'} mt-3 flex-col gap-3 rounded-xl border px-4 py-3 text-sm shadow-sm sm:flex-row sm:items-center sm:justify-between ${config.tone}`}>
+            : <span className={compactClass}>{compactLabel}</span>;
+    return <>
+        <div className={`flex mt-3 flex-col gap-3 rounded-xl border px-4 py-3 text-sm shadow-sm sm:flex-row sm:items-center sm:justify-between ${config.tone}`}>
             <div className="flex gap-3">
                 <Icon className="mt-0.5 h-5 w-5 shrink-0" />
                 <div>

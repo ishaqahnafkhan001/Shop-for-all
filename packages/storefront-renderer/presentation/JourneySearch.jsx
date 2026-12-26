@@ -27,7 +27,7 @@ const layouts = {
 export const hasJourneySearch = id => Object.hasOwn(layouts,id);
 
 // Presentation only. Live requests use the existing catalog search and pagination.
-// The Builder supplies an in-memory result from its own preview products.
+// The Builder supplies a read-only catalog and retains local draft metadata.
 export function JourneySearch({theme,dialogRef,query,change,result,retry,close,page,changePage,Link,preview}) {
     const id=theme.presentationVariant;
     const layout=layouts[id];
@@ -62,17 +62,35 @@ export function JourneySearch({theme,dialogRef,query,change,result,retry,close,p
     </div>;
 }
 
-export function PreviewSearch({theme,products,Link,close}) {
-    const [query,change]=useState('');
+export function PreviewSearch({theme,products,Link,close,catalog}) {
+    const [localQuery,change]=useState('');
     const [page,go]=useState(1);
+    const query=catalog?.actions.catalogSearch ?? localQuery;
     const needle=query.trim().toLowerCase();
     const records=theme.studio?.[theme.presentationVariant]?.records||[];
-    const matching=products.filter(p=>{
-        const item=records.find(row=>row.productId===p._id);
-        return [p.title,p.description,item?.number,item?.author,item?.isbn,...(p.variants||[]).map(v=>v.sku)]
-            .join(' ').toLowerCase().includes(needle);
-    });
+    const draftText=item=>[item?.number,item?.author,item?.isbn].join(' ');
+    const productText=p=>[p.description,...(p.variants||[]).map(v=>v.sku)].join(' ');
+    const matching=products.filter(p=>[p.title,productText(p),draftText(records.find(row=>row.productId===p._id))]
+        .join(' ').toLowerCase().includes(needle));
     const result={total:matching.length,pages:Math.ceil(matching.length/12),
         products:matching.slice((page-1)*12,needle?page*12:4)};
-    return <JourneySearch {...{theme,query,result,Link,close,page}} preview changePage={go} change={text=>{go(1);change(text);}}/>;
+    // Merge draft-only identifiers with catalog title matches before paging.
+    // The server still checks each product against the shop and visibility rules.
+    const controls=catalog?.actions;
+    const remote=controls && needle;
+    const search=text=>{
+        go(1);
+        if(!controls) return change(text);
+        const term=text.trim().slice(0,80).toLowerCase();
+        const ids=term ? [...new Set([
+            ...records.filter(row=>draftText(row).toLowerCase().includes(term)).map(row=>row.productId),
+            ...products.filter(p=>productText(p).toLowerCase().includes(term)).map(p=>p._id)
+        ])].filter(Boolean).slice(0,100) : [];
+        controls.onCatalogSearchChange({target:{value:text}},ids.length ? ids.join(',') : undefined);
+    };
+    const output=remote ? (controls.loading ? null : catalog.failed ? {error:true} :
+        {...controls.pagination,products:catalog.products}) : result;
+    return <JourneySearch {...{theme,query,Link,close}} preview result={output} retry={catalog?.retry}
+        page={remote?controls.pagination.page:page} changePage={remote?controls.onPageChange:go}
+        change={search}/>;
 }

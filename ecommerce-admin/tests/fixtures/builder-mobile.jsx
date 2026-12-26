@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { StoreBuilderShell } from '../../src/pages/dashboard/StoreBuilder/shell/StoreBuilderShell.jsx';
+import { BuilderDock } from '../../src/pages/dashboard/StoreBuilder/shell/BuilderDock.jsx';
 import { StoreBuilderHeader } from '../../src/pages/dashboard/StoreBuilder/StoreBuilderHeader.jsx';
 import { StoreBuilderSidebar } from '../../src/pages/dashboard/StoreBuilder/StoreBuilderSidebar.jsx';
 import { StoreBuilderEditorPanel } from '../../src/pages/dashboard/StoreBuilder/StoreBuilderEditorPanel.jsx';
@@ -23,19 +24,24 @@ function Fixture() {
     const [drawer, setDrawer] = useState('');
     const [action, setAction] = useState('No action');
     const [dirty, setDirty] = useState(false);
+    const [inspectorOpen, setInspectorOpen] = useState(true);
+    const [shopper, setShopper] = useState(false);
     const preview = usePreviewMode();
-    const choose = value => { setSelection(value); selectWorkspace('edit'); };
+    const choose = value => { setSelection(value); setInspectorOpen(true); selectWorkspace('edit'); };
     const command = (group, key, value) => { setTheme(current => updateBuilderThemeSetting(current, group, key, value)); setDirty(true); };
     return <StoreBuilderShell>
-        <StoreBuilderHeader hasUnsavedChanges={dirty} autosaveStatus="idle" canUndo canRedo validationCount={0} mobileWorkspace={workspace} onWorkspaceChange={selectWorkspace}
+        <StoreBuilderHeader hasUnsavedChanges={dirty} autosaveStatus="idle" canUndo canRedo validationCount={0}
+            inspectorOpen={inspectorOpen} onOpenInspector={() => setInspectorOpen(true)} shopperMode={shopper} onToggleShopper={setShopper}
+            onOpenTool={setDrawer}
             onUndo={() => setAction('Undo callback')} onRedo={() => setAction('Redo callback')} onSave={() => setDrawer('Publish review fixture')}
             onSaveDraft={() => setAction('Save draft callback')} onOpenThemes={() => setDrawer('Theme gallery fixture')} onOpenIssues={() => setDrawer('Issues fixture')}
             onOpenHistory={() => setDrawer('History fixture')} />
         <p className="px-4 py-2 text-xs text-slate-500">UI fixture. Publication and history callbacks are stubs; no server writes. <output aria-label="Last action">{action}</output></p>
-        <div className="mx-auto grid max-w-[1800px] grid-cols-1 gap-4 p-3 xl:grid-cols-[280px_minmax(0,1fr)] 2xl:grid-cols-[280px_minmax(520px,1fr)_380px]">
+        <div className="sb-workspace-grid" data-shopper={shopper} data-inspector={inspectorOpen} data-workspace={workspace}>
+            {!shopper && <BuilderDock workspace={workspace} onWorkspaceChange={selectWorkspace} onAssistant={() => setDrawer('AI assistant fixture')} onAdd={() => choose('sections')} />}
             <StoreBuilderSidebar mobileWorkspace={workspace} activeElement={selection} activeGroup={selection} theme={theme} planAccess={full} selectEditorTarget={choose} selectSettingsGroup={choose} />
-            <StoreBuilderPreviewPanel mobileWorkspace={workspace} setMobileWorkspace={selectWorkspace} {...preview} previewPages={previewPages} theme={theme} planAccess={full} shopName="Mobile fixture" availableProducts={products} productCategories={[]} activeElement={selection} selectEditorTarget={choose} />
-            <StoreBuilderEditorPanel mobileWorkspace={workspace} inspectorOpen selectedLabel={selection} setMobileWorkspace={selectWorkspace} onCloseInspector={() => selectWorkspace('preview')}>
+            <StoreBuilderPreviewPanel mobileWorkspace={workspace} shopperMode={shopper} setShopperMode={setShopper} {...preview} previewPages={previewPages} theme={theme} planAccess={full} shopName="Mobile fixture" availableProducts={products} productCategories={[]} activeElement={selection} selectEditorTarget={choose} />
+            <StoreBuilderEditorPanel mobileWorkspace={workspace} inspectorOpen={inspectorOpen} selectedLabel={selection} activeGroup={selection} setMobileWorkspace={selectWorkspace} onCloseInspector={() => setInspectorOpen(false)}>
                 {selection === 'typography' ? <TypographyEditor theme={theme} setThemeGroup={command} /> : selection === 'mobile' ? <MobileEditor theme={theme} setThemeGroup={command} toggleThemeGroup={(group,key) => command(group,key,!theme[group][key])} planAccess={full} /> : <p className="rounded-lg bg-white p-4">Selected {selection}. Use Typography or Mobile for editable fixture controls.</p>}
             </StoreBuilderEditorPanel>
         </div>

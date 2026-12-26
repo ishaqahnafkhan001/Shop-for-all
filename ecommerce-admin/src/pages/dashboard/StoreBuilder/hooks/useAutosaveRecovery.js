@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import API from '../../../../api/api.js';
 import { createDraftWriteQueue } from './draftWriteQueue';
+import { useDraftNavigationGuard } from './useDraftNavigationGuard';
 
 const LOCAL_PREFIX = 'scaleup:store-builder:draft:';
 export const readLocalDraft = key => {
@@ -31,6 +32,12 @@ export function useAutosaveRecovery({ shopKey, enabled, hasUnsavedChanges, curre
     const timerRef = useRef(null);
     const queueRef = useRef(null);
     const initialVersionRef = useRef(initialDraftVersion);
+
+    // A successful device write can be superseded by another tab. Verify the
+    // actual stored copy at navigation time, including during the debounce.
+    const hasBackup = () => (lastSentSnapshot.current === currentSnapshot && status !== 'conflict')
+        || readLocalDraft(shopKey)?.snapshot === currentSnapshot;
+    useDraftNavigationGuard(hasUnsavedChanges, hasBackup);
 
     useLayoutEffect(() => {
         latestSnapshot.current = currentSnapshot;
@@ -174,7 +181,7 @@ export function useAutosaveRecovery({ shopKey, enabled, hasUnsavedChanges, curre
         setStatus('idle');
     }, []);
 
-    return { status, lastSavedAt, savedSnapshot: savedDraft?.snapshot, reconcilePublished, clearRecovery, pause,
+    return { status, lastSavedAt, savedSnapshot: savedDraft?.snapshot, reconcilePublished, clearRecovery, pause, hasBackup,
         resume: () => queueRef.current?.resume(),
         resetVersion,
         recover: async (payload, snapshot) => {

@@ -58,8 +58,14 @@ async function resolveCatalog(query, filters, context) {
 
 // Both initial/forced storefront loads and subsequent catalog requests must
 // filter and order by the same variant and sale price the customer sees.
-async function getStorefrontCatalogPage({ shopId, filters, page, limit, now = new Date(), searchContext }) {
+async function getStorefrontCatalogPage({ shopId, filters, page, limit, now = new Date(), searchContext, previewSearch, draftMatches = [] }) {
     const base = buildProductListQuery({ shopId, filters, isStorefrontRequest: true });
+    // The builder matches a literal phrase in the catalog, including numeric
+    // title suffixes. Apply that match before counting and slicing the page.
+    if (previewSearch) {
+        base.$or = ['title', 'category', 'tags'].map(field => ({ [field]: previewSearch }));
+        if (draftMatches.length) base.$or.push({ _id: { $in: draftMatches } });
+    }
     const { query, pitstop } = await resolveCatalog(base, filters, searchContext);
     const skip = (page - 1) * limit;
     const sale = String(filters.sale).toLowerCase() === 'true';

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Sparkles, X } from 'lucide-react';
 import { getThemeCapabilities } from '@scaleup/storefront-theme';
 import API from '../../../../api/api.js';
@@ -6,10 +6,11 @@ import { useAiOperation } from '../../../../hooks/useAiOperation.js';
 import CreditRefresh from './CreditRefresh.jsx';
 import { applyDesign, designTargets, layouts, palettes, templateFor } from './designProposal.js';
 
-const field = 'mt-1 block min-h-11 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal text-slate-900';
+const field = 'mt-1 block min-h-11 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-base font-normal text-slate-900';
 const secondary = 'min-h-11 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50';
 const primary = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-indigo-700 px-4 text-sm font-bold text-white hover:bg-indigo-800 disabled:opacity-50';
 const copyFields = [['headline', 'Headline', 70], ['description', 'Description', 160], ['button', 'Button text', 32]];
+const sessionKey = item => JSON.stringify([item.pageId, item.targetId]);
 
 function Choice({ label, checked, toggle, children }) {
     return <div className={'min-w-0 rounded-xl border p-3 ' + (checked ? 'border-indigo-200 bg-indigo-50/40' : 'border-slate-200')}>
@@ -20,19 +21,65 @@ function Choice({ label, checked, toggle, children }) {
     </div>;
 }
 
-export default function DesignAssistant({ shopKey, theme, shopName, planAccess, branding, products = [], page, onApply, onClose }) {
+// Keep the operation hook (including its original request ID) alive only for
+// open or unresolved requests. Re-read each target from the current draft.
+export default function DesignAssistant({ pages = [], page, open = true, onApply, onClose, ...props }) {
+    const [pending, setPending] = useState([]);
+    const [choice, setChoice] = useState(null);
+    const targetsFor = item => designTargets(props.theme, item, props.planAccess, props.branding);
+    const targets = targetsFor(page);
+    const last = pending.find(item => item.pageId === page?.id);
+    const targetId = choice?.targetId || last?.targetId;
+    const selected = targets.find(item => item.id === targetId);
+    const target = selected || targets[0];
+    const current = { pageId: page?.id, targetId: target.id };
+    const sessions = pending.flatMap(item => {
+        if (open && item.pageId === current.pageId && item.targetId === current.targetId) return [];
+        const owner = item.pageId && pages.find(candidate => candidate.id === item.pageId);
+        if (item.pageId && !owner) return [];
+        const original = targetsFor(owner).find(t => t.id === item.targetId);
+        return original ? [{ item, owner, target: original }] : [];
+    });
+    const others = sessions.map(s => s.item);
+    const retain = preserve => {
+        const next = preserve ? [current, ...others] : others;
+        setPending(next);
+        return next.length > 0;
+    };
+    if (open) sessions.push({ item: current, owner: page, target });
+    // Opening a pending request must not move its mounted hook among siblings.
+    // React Strict Mode replays effect cleanup on moves, cancelling the result.
+    sessions.sort((a, b) => sessionKey(a.item).localeCompare(sessionKey(b.item)));
+    return sessions.map(({ item, owner, target: sessionTarget }) => {
+        return <AssistantDialog key={sessionKey(item)} {...props}
+            page={owner} targets={targets} target={sessionTarget} open={item === current}
+            missingTarget={Boolean(targetId && !selected)} initial={choice}
+            onSwitch={(id, preserve, fields) => {
+                retain(preserve);
+                setChoice({ targetId: id, ...fields });
+            }}
+            onClose={preserve => {
+                setChoice(null);
+                onClose(retain(preserve));
+            }}
+            onApply={(nextTheme, preserve) => {
+                setChoice(null);
+                onApply(nextTheme, retain(preserve));
+            }} />;
+    });
+}
+
+function AssistantDialog({ shopKey, theme, shopName, planAccess, branding, products = [], page, targets, target,
+    initial, missingTarget, onApply, onClose, onSwitch, open }) {
     const dialog = useRef(null);
     const review = useRef(null);
-    const targets = designTargets(theme, page, planAccess, branding);
-    const [targetId, setTargetId] = useState(targets[0].id);
-    const target = targets.find(item => item.id === targetId) || targets[0];
-    const [goal, setGoal] = useState('discover');
-    const [brief, setBrief] = useState('');
-    const [language, setLanguage] = useState('auto');
+    const [goal, setGoal] = useState(initial?.goal || 'discover');
+    const [brief, setBrief] = useState(initial?.brief || '');
+    const [language, setLanguage] = useState(initial?.language || 'auto');
     const [proposal, setProposal] = useState(null);
     const [selected, setSelected] = useState({});
     const input = { expectedShopId: shopKey, goal, brief: brief.trim(), language, target: target.kind };
-    const operation = useAiOperation({ feature: 'store.design', entity: page?.id || 'home', input: { ...input, targetId: target.id } });
+    const operation = useAiOperation({ feature: 'store.design', entity: page?.id ?? null, input: { ...input, targetId: target.id } });
     const caps = getThemeCapabilities(theme, planAccess);
     const copy = target.kind === 'style' ? [] : copyFields.filter(([key]) => Object.hasOwn(target, key));
     const layout = proposal && layouts[proposal.layout];
@@ -40,16 +87,24 @@ export default function DesignAssistant({ shopKey, theme, shopName, planAccess, 
     const active = proposal && (proposal.local || operation.canApply()) && proposal.targetId === target.id;
     const invalid = proposal && copy.some(([key, , limit]) => selected[key] && (!proposal[key]?.trim() || proposal[key].length > limit));
     const canApply = active && !invalid && Object.values(selected).some(Boolean);
+    const retryable = operation.state === 'retryable' || operation.state === 'cancelled';
+    const dismiss = () => {
+        // A local preview must not cover a pending request when reopened.
+        if (proposal?.local) setProposal(null);
+        onClose(operation.loading || retryable);
+    };
 
-    useEffect(() => {
+    useLayoutEffect(() => {
+        if (!open) return;
         const node = dialog.current;
         const trigger = document.activeElement;
         node.showModal();
+        if (initial) node.querySelector('select')?.focus({ preventScroll: true });
         return () => { node.close(); trigger?.focus?.({ preventScroll: true }); };
-    }, []);
-    useEffect(() => {
-        if (active) review.current?.focus();
-    }, [active]);
+    }, [open, initial]);
+    useLayoutEffect(() => {
+        if (open && active) review.current?.focus();
+    }, [active, open]);
 
     const show = (suggestion, local) => {
         setProposal({ ...suggestion, local, targetId: target.id });
@@ -63,18 +118,21 @@ export default function DesignAssistant({ shopKey, theme, shopName, planAccess, 
     };
     const toggle = key => () => setSelected(prev => ({ ...prev, [key]: !prev[key] }));
 
-    return <dialog ref={dialog} aria-labelledby="assistant-title" onCancel={onClose}
+    if (!open) return null;
+    return <dialog ref={dialog} aria-labelledby="assistant-title" onCancel={dismiss}
         className="fixed inset-0 m-auto max-h-[92dvh] w-[min(94vw,660px)] max-w-none rounded-2xl bg-white text-slate-900 shadow-xl backdrop:bg-slate-950/50">
         <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-100 bg-white px-4 py-3">
             <h2 id="assistant-title" className="flex items-center gap-2 font-bold"><Sparkles size={18} aria-hidden /> AI design assistant</h2>
-            <button type="button" aria-label="Close assistant" className="grid h-10 w-10 place-items-center rounded-lg hover:bg-slate-100" onClick={onClose}><X size={18} /></button>
+            <button type="button" aria-label="Close assistant" className="grid h-11 w-11 place-items-center rounded-lg hover:bg-slate-100" onClick={dismiss}><X size={18} /></button>
         </div>
         <div className="space-y-4 p-4 sm:p-5">
             {!active && <>
                 <p className="text-sm text-slate-600">Get ideas for your store, then choose what to keep. Your draft stays unchanged until you apply them.</p>
+                {missingTarget && <p role="alert" className="text-sm text-amber-900">The previous section or slide is unavailable. Choose a target for a new suggestion.</p>}
                 <fieldset className="grid min-w-0 gap-3 text-sm font-semibold sm:grid-cols-2" disabled={operation.loading}>
                     <label className="min-w-0 sm:col-span-2">Edit suggestions for
-                        <select className={field} value={target.id} onChange={e => setTargetId(e.target.value)}>
+                        <select className={field} value={target.id}
+                            onChange={e => onSwitch(e.target.value, retryable, { goal, brief, language })}>
                             {targets.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
                         </select>
                     </label>
@@ -101,7 +159,7 @@ export default function DesignAssistant({ shopKey, theme, shopName, planAccess, 
                 {(!operation.access.allowed || operation.error) && <p role="alert" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{operation.error || operation.access.message}</p>}
                 {['pending', 'exhausted'].includes(operation.access.reason) && <CreditRefresh shopKey={shopKey} />}
                 <div className="flex flex-wrap gap-2">
-                    {operation.state === 'retryable'
+                    {retryable
                         ? <button type="button" className={primary} onClick={() => generate(true)}>Retry request</button>
                         : <button type="button" className={primary} disabled={!operation.access.allowed || operation.loading} onClick={() => generate(false)}>
                             {operation.loading ? 'Generating…' : 'Generate with AI'}
@@ -125,7 +183,11 @@ export default function DesignAssistant({ shopKey, theme, shopName, planAccess, 
                             Links to {target.destination}. {!target.suggestButton && 'Check that the wording matches this destination before applying.'}
                         </p>}
                         <Input aria-label={'Suggested ' + label.toLowerCase()} className={field} maxLength={limit} value={proposal[key]}
-                            onChange={e => { setProposal({ ...proposal, [key]: e.target.value }); setSelected({ ...selected, [key]: true }); }} />
+                            onChange={e => {
+                                const value = e.target.value;
+                                setProposal(prev => ({ ...prev, [key]: value }));
+                                setSelected(prev => ({ ...prev, [key]: true }));
+                            }} />
                     </Choice>;
                 })}
                 <div className="grid gap-3 sm:grid-cols-2">
@@ -147,8 +209,11 @@ export default function DesignAssistant({ shopKey, theme, shopName, planAccess, 
         </div>
         {active && <div className="sticky bottom-0 flex flex-wrap justify-end gap-2 border-t border-slate-100 bg-white p-3">
             <button className={secondary} type="button" onClick={() => setProposal(null)}>Back</button>
-            <button className={primary} type="button" disabled={!canApply} onClick={() =>
-                onApply(applyDesign({ theme, page, planAccess, branding, target, suggestion: proposal, selected }))}>Apply to draft</button>
+            <button className={primary} type="button" disabled={!canApply} onClick={() => {
+                const next = applyDesign({ theme, page, planAccess, branding, target, suggestion: proposal, selected });
+                if (proposal.local) setProposal(null);
+                onApply(next, retryable);
+            }}>Apply to draft</button>
         </div>}
     </dialog>;
 }

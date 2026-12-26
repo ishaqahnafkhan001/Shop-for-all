@@ -291,7 +291,7 @@ const PlatformNavigation = ({ groups, onNavigate, user, searchQuery }) => {
     );
 };
 
-const Sidebar = ({ isOpen, setIsOpen }) => {
+const Sidebar = ({ isOpen, setIsOpen, overlay = false }) => {
     const { user } = useAuth();
     const location = useLocation();
     const isPlatformUser = isPlatformRole(user?.role);
@@ -374,15 +374,15 @@ const Sidebar = ({ isOpen, setIsOpen }) => {
             {isOpen && (
                 <button
                     type="button"
-                    className="fixed inset-0 z-40 bg-slate-950/45 backdrop-blur-[2px] md:hidden"
+                    className={`fixed inset-0 bg-slate-950/45 backdrop-blur-[2px] ${overlay ? 'z-[80]' : 'z-40 md:hidden'}`}
                     onClick={closeMobileNavigation}
                     aria-label="Close navigation"
                 />
             )}
 
             <aside
-                className={`fixed inset-y-0 left-0 z-50 flex h-dvh w-64 shrink-0 flex-col border-r border-slate-200/80 bg-white shadow-[8px_0_30px_-24px_rgba(15,23,42,0.25)] transition-transform duration-300 ease-out motion-reduce:transition-none md:static md:translate-x-0 md:shadow-none ${
-                    isOpen ? 'translate-x-0' : 'invisible -translate-x-full md:visible'
+                className={`fixed inset-y-0 left-0 flex h-dvh w-64 shrink-0 flex-col border-r border-slate-200/80 bg-white shadow-[8px_0_30px_-24px_rgba(15,23,42,0.25)] transition-transform duration-300 ease-out motion-reduce:transition-none ${overlay ? 'z-[81]' : 'z-50 md:static md:translate-x-0 md:shadow-none md:visible'} ${
+                    isOpen ? 'translate-x-0' : 'invisible -translate-x-full'
                 }`}
                 id="dashboard-navigation"
                 aria-label="Dashboard navigation"
@@ -400,7 +400,7 @@ const Sidebar = ({ isOpen, setIsOpen }) => {
                         type="button"
                         ref={closeButton}
                         onClick={closeMobileNavigation}
-                        className="-mr-2 flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 md:hidden"
+                        className={`-mr-2 flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl text-slate-500 transition hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${overlay ? '' : 'md:hidden'}`}
                         aria-label="Close navigation"
                     >
                         <X className="h-[18px] w-[18px]" aria-hidden="true" />

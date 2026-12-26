@@ -32,6 +32,7 @@ export const {
     cloneTheme,
     normalizeTheme,
     mergeThemePatch,
+    HERO_TEXT_LIMITS,
     resolveHeroSlideFields,
     getSectionDisplayTitles,
     PRODUCT_CARD_STYLE_FIELDS,

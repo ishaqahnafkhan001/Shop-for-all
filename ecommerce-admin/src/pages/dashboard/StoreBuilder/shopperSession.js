@@ -1,7 +1,7 @@
 import { getInitialAttributes, getProductPresentation } from '@scaleup/storefront-renderer/product-data';
 
-// A preview session is deliberately transient. It only reads the builder's
-// published-product snapshot. No cart provider, browser storage or shop API.
+// The cart is transient. The builder supplies published products without
+// touching the public cart provider, browser storage or checkout API.
 export const startShopping = () => ({
     route: { page: 'home' }, history: [], cart: [], wishlist: [], message: ''
 });
@@ -90,7 +90,7 @@ export function previewListing(route, products, categories, collections) {
     if (route.page === 'collection') {
         const collection = collections.find(item => item.slug === route.value || String(item._id) === route.value);
         if (!collection) return null;
-        return { title: collection.title, products: products.filter(item =>
+        return { title: collection.title, collectionId: collection._id, products: products.filter(item =>
             includesId(item.collections, collection._id) || includesId(collection.productIds, item._id)) };
     }
     if (route.page === 'search') return { title: 'Search products', products };

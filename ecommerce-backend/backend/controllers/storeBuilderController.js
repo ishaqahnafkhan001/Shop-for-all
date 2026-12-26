@@ -10,6 +10,8 @@ const { applyEffectiveStoreTheme, getChapterVisibility } = require('../services/
 const { generateStoreSeoSuggestion } = require('../services/storeSeoAiService');
 const { buildPublicProductQuery } = require('../services/products/publicProductQueryService');
 const { getAutomaticSectionProducts } = require('../services/products/automaticSectionProducts');
+const { getStorefrontCatalogPage } = require('../services/products/storefrontCatalogService');
+const { buildPagination } = require('../utils/pagination');
 const { sanitizePublicProducts } = require('../services/publicProductSerializer');
 const { applyScheduledSalesToProducts } = require('../services/sales/scheduledSaleService');
 const { AUTOMATIC_PRODUCT_SOURCES } = require('@scaleup/storefront-theme');
@@ -461,6 +463,65 @@ exports.getStoreBuilderCollections = async (req, res) => {
     }
 };
 
+// Keep the card and its test-checkout details on the same sale clock. Recheck
+// public eligibility when projecting variants, just as for an automatic row.
+async function withPreviewDetails(shopId, cards, now) {
+    const ids = cards.map(card => card._id);
+    const raw = ids.length ? await Product.find(buildPublicProductQuery(shopId, { _id: { $in: ids } }))
+        .select(PREVIEW_PRODUCT_FIELDS).lean() : [];
+    const details = sanitizePublicProducts(await applyScheduledSalesToProducts({ shopId, now, products: raw }));
+    const byId = new Map(details.map(item => [String(item._id), item]));
+    return cards.filter(card => byId.has(String(card._id))).map(card => ({
+        ...byId.get(String(card._id)), previewCard: card
+    }));
+}
+
+// Bootstrap supplies nine cards for the grid. Builder-only staff can also use
+// this public projection for the ten-row picker without product-admin access.
+exports.getStoreBuilderCatalog = async (req, res) => {
+    const page = Number(req.query.page || 1);
+    if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger((page - 1) * 10)) {
+        return res.status(400).json({ success: false, error: 'Invalid catalog page.' });
+    }
+    try {
+        const picker = req.query.picker === 'true';
+        const limit = picker ? 10 : 9;
+        const shopId = req.tenantId;
+        const now = new Date();
+        const filters = {};
+        const search = typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 80) : '';
+        if (typeof req.query.category === 'string') filters.category = req.query.category.trim();
+        if (picker) filters.search = search;
+        else {
+            for (const key of ['sort', 'stock', 'minRating', 'minPrice', 'maxPrice']) {
+                if (typeof req.query[key] === 'string') filters[key] = req.query[key];
+            }
+            if (req.query.collection) {
+                if (!mongoose.isObjectIdOrHexString(req.query.collection) ||
+                    !await Collection.exists({ shop_id: shopId, _id: req.query.collection, isActive: true })) {
+                    return res.status(400).json({ success: false, error: 'Invalid collection.' });
+                }
+                filters.collection = new mongoose.Types.ObjectId(req.query.collection);
+            }
+        }
+        const draftMatches = !picker && search && typeof req.query.draftMatches === 'string'
+            ? req.query.draftMatches.split(',', 100).filter(id => mongoose.isObjectIdOrHexString(id))
+                .map(id => new mongoose.Types.ObjectId(id))
+            : [];
+        const { products, total } = await getStorefrontCatalogPage({
+            shopId, filters, page, limit, now,
+            draftMatches,
+            previewSearch: !picker && search ? new RegExp(escapeRegex(search), 'i') : undefined
+        });
+        const cards = sanitizePublicProducts(products);
+        const items = !picker && req.query.shopper === 'true' ? await withPreviewDetails(shopId, cards, now) : cards;
+        res.set('Cache-Control', 'private, no-store');
+        return res.json({ success: true, products: items, pagination: buildPagination({ total, page, limit }) });
+    } catch {
+        return res.status(500).json({ success: false, error: 'Could not load this catalog page.' });
+    }
+};
+
 // Read the same public cards as the live grid. The extra public product details
 // keep variant selection and checkout working inside the isolated shopper preview.
 exports.getSectionProducts = async (req, res) => {
@@ -476,14 +537,7 @@ exports.getSectionProducts = async (req, res) => {
             shopId, now,
             sections: [{ id: 'preview', type: 'FeaturedProducts', source: { type, collectionId, limit: 12 } }]
         });
-        const ids = preview.map(card => card._id);
-        const raw = ids.length ? await Product.find(buildPublicProductQuery(shopId, { _id: { $in: ids } }))
-            .select(PREVIEW_PRODUCT_FIELDS).lean() : [];
-        const details = sanitizePublicProducts(await applyScheduledSalesToProducts({ shopId, now, products: raw }));
-        const byId = new Map(details.map(item => [String(item._id), item]));
-        const products = preview.filter(card => byId.has(String(card._id))).map(card => ({
-            ...byId.get(String(card._id)), previewCard: card
-        }));
+        const products = await withPreviewDetails(shopId, preview, now);
         res.set('Cache-Control', 'private, no-store');
         return res.json({ success: true, products });
     } catch {

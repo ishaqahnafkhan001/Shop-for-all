@@ -1,18 +1,9 @@
 import { getThemeCapabilities, getThemeEditorRestriction } from '@scaleup/storefront-theme';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
-    AlertCircle,
-    ChevronDown,
-    ChevronRight,
-    ChevronUp,
-    Copy,
-    Eye,
-    EyeOff,
-    GripVertical,
-    LockKeyhole,
-    Search,
-    Trash2,
-    X
+    AlertCircle, ArrowDown, ArrowUp, ChevronDown, ChevronRight, Copy, Ellipsis, Eye, EyeOff,
+    GripVertical, Image, Layers, LayoutGrid, LockKeyhole, Palette, PanelBottom, PanelTop,
+    Plus, Search, Sparkles, Trash2, X
 } from 'lucide-react';
 import {
     builderSectionItems,
@@ -22,6 +13,7 @@ import {
     themeSettingItems
 } from './storeBuilderConstants.jsx';
 import { useSectionReordering } from './hooks/useSectionReordering.js';
+import './StoreBuilderSidebar.css';
 
 const DESIGN_SETTING_IDS = new Set(['brand', 'colors', 'typography', 'layout', 'mobile']);
 const EXPERIENCE_SETTING_IDS = new Set(['checkout', 'policies']);
@@ -37,271 +29,134 @@ const matchesSearch = (item, search) => {
 
 const cx = (...classes) => classes.filter(Boolean).join(' ');
 
-const LockBadge = ({ lockedByPlan }) => (
-    <span
-        className={cx(
-            'inline-flex shrink-0 items-center gap-1 rounded-full border px-1.5 py-0.5',
-            'text-[10px] font-bold uppercase tracking-[0.08em]',
-            lockedByPlan
-                ? 'border-amber-200 bg-amber-50 text-amber-700'
-                : 'border-slate-200 bg-slate-50 text-slate-500'
-        )}
-    >
-        <LockKeyhole size={10} aria-hidden="true" />
-        {lockedByPlan ? 'Plan' : 'Fixed'}
-    </span>
-);
+const layoutIcons = { navbar: PanelTop, hero: Image, allProducts: LayoutGrid, footer: PanelBottom };
 
-const NavigationRow = ({ item, active, lockedByPlan, onSelect }) => {
-    const Icon = item.icon;
-    const isLocked = item.locked || lockedByPlan;
-
+function NavigationRow({ item, active, lockedByPlan, onSelect }) {
+    const Icon = layoutIcons[item.id] || item.icon;
     return (
         <button
             type="button"
             onClick={onSelect}
             aria-current={active ? 'page' : undefined}
-            className={cx(
-                'group relative flex min-h-12 w-full items-start gap-2 rounded-xl px-2 py-2.5 text-left',
-                'outline-none transition-all duration-150',
-                'focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1',
-                active
-                    ? 'bg-indigo-50 text-indigo-950 shadow-[inset_0_0_0_1px_rgba(99,102,241,0.14)]'
-                    : 'text-slate-600 hover:bg-slate-50 hover:text-slate-950'
-            )}
+            className="sb-nav-link"
+            title={item.description}
         >
-            <span
-                aria-hidden="true"
-                className={cx(
-                    'absolute inset-y-2 left-0 w-0.5 rounded-full bg-indigo-600 transition-opacity',
-                    active ? 'opacity-100' : 'opacity-0'
-                )}
-            />
-
-            <span
-                className={cx(
-                    'mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition',
-                    active
-                        ? 'bg-white text-indigo-600 shadow-sm ring-1 ring-indigo-100'
-                        : 'bg-slate-100/80 text-slate-400 group-hover:bg-white group-hover:text-slate-600 group-hover:shadow-sm'
-                )}
-            >
-                <Icon size={16} aria-hidden="true" />
-            </span>
-
-            <span className="min-w-0 flex-1 pt-0.5">
-                <span className="flex min-w-0 items-center gap-2">
-                    <span className={cx('min-w-0 break-words text-sm font-semibold leading-5', active && 'text-indigo-900')}>
-                        {item.label}
-                    </span>
-                    {isLocked && <LockBadge lockedByPlan={lockedByPlan} />}
+            <Icon size={17} aria-hidden />
+            <span className="flex-1">{item.label}</span>
+            {lockedByPlan ? (
+                <span className="inline-flex items-center gap-1 rounded bg-amber-50 px-1.5 py-1 text-[11px] text-amber-800">
+                    <LockKeyhole size={12} aria-hidden />Plan
                 </span>
-
-                {item.description && (
-                    <span
-                        className={cx(
-                            'mt-0.5 block overflow-hidden text-xs leading-4 transition-all',
-                            active ? 'max-h-10 text-indigo-700/70' : 'max-h-0 text-slate-400 opacity-0'
-                        )}
-                    >
-                        {item.description}
-                    </span>
-                )}
-            </span>
-
-            <ChevronRight
-                size={15}
-                aria-hidden="true"
-                className={cx(
-                    'mt-2 shrink-0 transition-all',
-                    active
-                        ? 'translate-x-0 text-indigo-500 opacity-100'
-                        : '-translate-x-1 text-slate-300 opacity-0 group-hover:translate-x-0 group-hover:opacity-100'
-                )}
-            />
+            ) : item.locked && (
+                <span title="Fixed position" className="text-slate-400">
+                    <LockKeyhole size={13} aria-hidden /><span className="sr-only">Fixed position</span>
+                </span>
+            )}
         </button>
     );
-};
+}
 
-const NavigationGroup = ({ title, description, children }) => (
-    <section className="border-t border-slate-100 pt-3 first:border-0 first:pt-0">
-        <div className="mb-1.5 px-3">
-            <h2 className="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-400">{title}</h2>
-            {description && <p className="mt-0.5 text-[11px] leading-4 text-slate-400">{description}</p>}
-        </div>
-        <div className="space-y-1">{children}</div>
-    </section>
-);
-
-const ActionButton = ({ label, disabled, destructive = false, onClick, children }) => (
-    <button
-        type="button"
-        aria-label={label}
-        title={label}
-        disabled={disabled}
-        onClick={onClick}
-        className={cx(
-            'inline-flex h-8 w-8 items-center justify-center rounded-lg border outline-none transition',
-            'focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1',
-            'disabled:cursor-not-allowed disabled:opacity-30',
-            destructive
-                ? 'border-transparent text-rose-600 hover:border-rose-100 hover:bg-rose-50'
-                : 'border-transparent text-slate-500 hover:border-slate-200 hover:bg-white hover:text-slate-900 hover:shadow-sm'
-        )}
-    >
-        {children}
-    </button>
-);
-
-const SectionStatus = ({ hidden, issueCount }) => (
-    <span className="mt-1 flex flex-wrap items-center gap-1.5">
-        {hidden && (
-            <span className="inline-flex items-center rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-slate-500">
-                Hidden
-            </span>
-        )}
-
-        {issueCount > 0 && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-1.5 py-0.5 text-[10px] font-bold text-rose-700 ring-1 ring-inset ring-rose-100">
-                <AlertCircle size={10} aria-hidden="true" />
-                {issueCount} issue{issueCount === 1 ? '' : 's'}
-            </span>
-        )}
-    </span>
-);
-
-const DynamicSectionRow = ({
-                               section,
-                               index,
-                               reorder,
-                               canMoveUp,
-                               canMoveDown,
-                               selected,
-                               locked,
-                               issueCount,
-                               canEditStructure,
-                               onSelect,
-                               onMoveSection,
-                               onDuplicateSection,
-                               onToggleSectionVisibility,
-                               onRemoveSection
-                           }) => {
+function DynamicSectionRow({
+    section, index, reorder, canMoveUp, canMoveDown, selected, locked, issueCount,
+    canEditStructure, onSelect, onMoveSection, onDuplicateSection, onToggleSectionVisibility, onRemoveSection
+}) {
     const hidden = section.isEnabled === false;
     const label = section.title || section.settings?.visualLabel || section.type;
     const drop = reorder?.drop;
     const movable = reorder && canEditStructure && !locked && (canMoveUp || canMoveDown);
+    const [expanded, setExpanded] = useState(null);
+    const [confirmDelete, setConfirmDelete] = useState(false);
+    const showActions = expanded ?? selected;
+    const toggleLabel = hidden ? 'Show' : 'Hide';
 
     return (
         <div
             data-builder-row={index}
-            className={cx(
-                'group relative rounded-xl border transition-colors duration-150',
-                drop?.from === index && 'opacity-50',
-                selected
-                    ? 'border-indigo-200 bg-indigo-50/80 shadow-sm'
-                    : 'border-transparent bg-transparent hover:border-slate-200 hover:bg-slate-50/80'
-            )}
+            className={cx('sb-nav-item relative', selected && 'is-selected', drop?.from === index && 'opacity-50')}
         >
             {drop?.to === index && (
-                <div aria-hidden="true" className={cx('pointer-events-none absolute inset-x-0 z-10 h-1 rounded-full bg-indigo-600', drop.from < index ? '-bottom-1' : '-top-1')} />
+                <div aria-hidden className={cx('pointer-events-none absolute inset-x-0 z-10 h-1 rounded-full bg-[var(--sb-brand)]',
+                    drop.from < index ? '-bottom-1' : '-top-1')} />
             )}
-            {movable && (
-                <button type="button"
-                    {...reorder.handleProps(index, label)}
-                    className="absolute left-0 top-1 inline-flex h-11 w-11 cursor-grab touch-none items-center justify-center rounded-lg text-slate-400 hover:bg-indigo-100 hover:text-indigo-700 focus-visible:outline-2 focus-visible:outline-indigo-500 active:cursor-grabbing">
-                    <GripVertical size={17} aria-hidden="true" />
-                </button>
-            )}
-            <button
-                type="button"
-                onClick={onSelect}
-                aria-current={selected ? 'true' : undefined}
-                className={cx(
-                    'flex min-h-12 w-full items-start gap-2 rounded-xl px-2.5 py-2 text-left outline-none',
-                    movable && 'pl-12',
-                    'focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1'
+            <div className="flex items-center">
+                {movable && (
+                    <button type="button" {...reorder.handleProps(index, label)}
+                        className="sb-nav-icon sb-nav-grip">
+                        <GripVertical size={16} aria-hidden />
+                    </button>
                 )}
-            >
-                <span
-                    className={cx(
-                        'mt-1.5 h-2 w-2 shrink-0 rounded-full ring-4 transition',
-                        hidden
-                            ? 'bg-slate-300 ring-slate-100'
-                            : selected
-                                ? 'bg-indigo-500 ring-indigo-100'
-                                : 'bg-emerald-500 ring-emerald-50'
-                    )}
-                    aria-hidden="true"
-                />
-
-                <span className="min-w-0 flex-1">
-                    <span className="flex items-start justify-between gap-2">
-                        <span className={cx('truncate text-sm font-semibold', selected ? 'text-indigo-950' : 'text-slate-800')}>
-                            {label}
-                        </span>
-                        {locked && (
-                            <span
-                                className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-amber-50 text-amber-600 ring-1 ring-inset ring-amber-100"
-                                aria-label="Fixed section"
-                                title="This section is fixed"
-                            >
-                                <LockKeyhole size={11} aria-hidden="true" />
+                <button
+                    type="button"
+                    onClick={onSelect}
+                    aria-current={selected ? 'true' : undefined}
+                    className="sb-nav-target"
+                    title={section.type}
+                >
+                    {!movable && <Layers size={16} aria-hidden />}
+                    <span className="min-w-0">
+                        <span className={cx('block', hidden && 'text-slate-500 line-through')}>{label}</span>
+                        {hidden && <span className="sr-only">Hidden</span>}
+                        {issueCount > 0 && (
+                            <span className="flex items-center gap-1 text-xs text-rose-700">
+                                <AlertCircle size={13} aria-hidden />{issueCount} issue{issueCount === 1 ? '' : 's'}
                             </span>
                         )}
                     </span>
-
-                    <span className="mt-0.5 block truncate text-[11px] font-medium capitalize text-slate-400">
-                        {String(section.type || '').replaceAll('-', ' ')}
+                </button>
+                {locked ? (
+                    <span className="px-2 text-slate-500" title="This section is fixed">
+                        <LockKeyhole size={14} aria-hidden /><span className="sr-only">Fixed section</span>
                     </span>
-                    <SectionStatus hidden={hidden} issueCount={issueCount} />
-                </span>
-            </button>
-
-            {selected && !locked && (
-                <div className="mx-2 mb-2 flex items-center justify-between gap-2 rounded-lg border border-indigo-100 bg-white/75 px-1.5 py-1 backdrop-blur-sm">
-                    <div className="flex items-center gap-0.5">
-                        <ActionButton
-                            label="Move section up"
-                            disabled={!canEditStructure || !canMoveUp}
-                            onClick={() => onMoveSection?.(index, -1)}
-                        >
-                            <ChevronUp size={14} aria-hidden="true" />
-                        </ActionButton>
-                        <ActionButton
-                            label="Move section down"
-                            disabled={!canEditStructure || !canMoveDown}
-                            onClick={() => onMoveSection?.(index, 1)}
-                        >
-                            <ChevronDown size={14} aria-hidden="true" />
-                        </ActionButton>
-                        <ActionButton
-                            label="Duplicate section"
-                            disabled={!canEditStructure}
-                            onClick={() => onDuplicateSection?.(index)}
-                        >
-                            <Copy size={14} aria-hidden="true" />
-                        </ActionButton>
-                        <ActionButton
-                            label={hidden ? 'Show section' : 'Hide section'}
-                            onClick={() => onToggleSectionVisibility?.(index, hidden)}
-                        >
-                            {hidden ? <Eye size={14} aria-hidden="true" /> : <EyeOff size={14} aria-hidden="true" />}
-                        </ActionButton>
-                    </div>
-
-                    <ActionButton
-                        label="Delete section"
-                        destructive
-                        disabled={!canEditStructure}
-                        onClick={() => onRemoveSection?.(index)}
-                    >
-                        <Trash2 size={14} aria-hidden="true" />
-                    </ActionButton>
+                ) : (
+                    <>
+                        <button type="button" className="sb-nav-icon" title={toggleLabel + ' section'}
+                            aria-label={toggleLabel + ' section' + (selected ? '' : ' ' + label)}
+                            onClick={() => onToggleSectionVisibility?.(index, hidden)}>
+                            {hidden ? <EyeOff size={16} aria-hidden /> : <Eye size={16} aria-hidden />}
+                        </button>
+                        {canEditStructure && (
+                            <button type="button" className="sb-nav-icon" aria-label={'More actions for ' + label}
+                                aria-expanded={showActions} title="Reorder, duplicate or delete"
+                                onClick={() => { setExpanded(!showActions); setConfirmDelete(false); }}>
+                                <Ellipsis size={17} aria-hidden />
+                            </button>
+                        )}
+                    </>
+                )}
+            </div>
+            {showActions && !locked && canEditStructure && (
+                <div className="sb-nav-actions" role="group" aria-label={label + ' actions'}>
+                    {confirmDelete ? (
+                        <>
+                            <button type="button" className="flex-1 text-xs font-semibold" onClick={() => setConfirmDelete(false)}>Cancel</button>
+                            <button type="button" className="flex-1 text-xs font-semibold text-rose-700"
+                                onClick={() => onRemoveSection?.(index)}>Confirm delete</button>
+                        </>
+                    ) : (
+                        <>
+                            <button type="button" className="sb-nav-icon" aria-label="Move section up" title="Move up"
+                                disabled={!canMoveUp} onClick={() => onMoveSection?.(index, -1)}>
+                                <ArrowUp size={16} aria-hidden />
+                            </button>
+                            <button type="button" className="sb-nav-icon" aria-label="Move section down" title="Move down"
+                                disabled={!canMoveDown} onClick={() => onMoveSection?.(index, 1)}>
+                                <ArrowDown size={16} aria-hidden />
+                            </button>
+                            <button type="button" className="sb-nav-icon" aria-label="Duplicate section" title="Duplicate"
+                                onClick={() => onDuplicateSection?.(index)}>
+                                <Copy size={15} aria-hidden />
+                            </button>
+                            <button type="button" className="sb-nav-icon" aria-label="Delete section" title="Delete"
+                                onClick={() => setConfirmDelete(true)}>
+                                <Trash2 size={15} aria-hidden className="text-rose-700" />
+                            </button>
+                        </>
+                    )}
                 </div>
             )}
         </div>
     );
-};
+}
 
 const SeoScoreBadge = ({ score = 0 }) => {
     const tone = score >= 80
@@ -318,31 +173,20 @@ const SeoScoreBadge = ({ score = 0 }) => {
 };
 
 export function StoreBuilderSidebar({
-                                        mobileWorkspace,
-                                        pageTitle,
-                                        pageTools,
-                                        setupTools,
-                                        settingResults,
-                                        onSettingSearchChange,
-                                        moveSectionTo,
-                                        activeElement,
-                                        activeGroup,
-                                        selectEditorTarget,
-                                        selectSettingsGroup,
-                                        planAccess,
-                                        theme,
-                                        validation = [],
-                                        seoHealth,
-                                        onMoveSection,
-                                        onDuplicateSection,
-                                        onToggleSectionVisibility,
-                                        onRemoveSection
-                                    }) {
+    mobileWorkspace, pageTitle, pageTools, setupTools, settingResults, onSettingSearchChange,
+    moveSectionTo, activeElement, activeGroup, selectEditorTarget, selectSettingsGroup,
+    planAccess, theme, validation = [], seoHealth, onMoveSection, onDuplicateSection,
+    onToggleSectionVisibility, onRemoveSection, onOpenAssistant, onAddSection, onOpenDesign,
+    shortcutsDisabled = false
+}) {
+    const searchInput = useRef(null);
+    const scroller = useRef(null);
     const capabilities = getThemeCapabilities(theme, planAccess);
     const [navigationSearch, setNavigationSearch] = useState('');
     const [sectionsExpanded, setSectionsExpanded] = useState(true);
 
     const updateSearch = value => {
+        if (scroller.current) scroller.current.scrollTop = 0;
         setNavigationSearch(value);
         onSettingSearchChange?.(value);
     };
@@ -420,217 +264,153 @@ export function StoreBuilderSidebar({
         <NavigationRow
             key={item.id}
             item={item}
-            active={activeElement === item.target || item.relatedTargets?.includes(activeElement)}
+            active={activeElement === item.target || item.relatedTargets?.includes(activeElement) ||
+                (item.id === 'hero' && activeElement?.startsWith('hero')) ||
+                (item.id === 'navbar' && activeElement?.startsWith('navigation-'))}
             onSelect={() => selectEditorTarget(item.target)}
         />
     );
+
+    const sectionGroupLabel = pageTitle ? 'Page sections' : 'Homepage sections';
+    const expanded = Boolean(sectionsExpanded || search);
+    const clearSearch = () => {
+        updateSearch('');
+        searchInput.current?.focus();
+    };
 
     return (
         <aside
             id="builder-workspace-structure"
             tabIndex={-1}
             aria-label="Store structure and theme settings"
-            className={cx(
-                mobileWorkspace === 'structure' ? 'block' : 'hidden',
-                'min-w-0 xl:sticky xl:top-24 xl:block xl:max-h-[calc(100vh-7rem)] xl:self-start'
-            )}
+            className={cx('sb-structure order-1 xl:flex', mobileWorkspace === 'structure' ? 'flex' : 'hidden')}
         >
-            <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_8px_30px_rgba(15,23,42,0.06)]">
-                <div className="border-b border-slate-100 bg-gradient-to-b from-slate-50/80 to-white px-3.5 pb-3 pt-3.5">
-                    {setupTools}
-                    <label className="group relative block">
-                        <span className="sr-only">Find Store Builder settings</span>
-                        <Search
-                            size={16}
-                            aria-hidden="true"
-                            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 transition group-focus-within:text-indigo-500"
-                        />
-                        <input
-                            type="search"
-                            value={navigationSearch}
-                            onChange={event => updateSearch(event.target.value)}
-                            placeholder="Search settings"
-                            className={cx(
-                                'min-h-11 w-full rounded-xl border border-slate-200 bg-white pl-9 pr-9 text-sm text-slate-900 shadow-sm outline-none transition',
-                                'placeholder:text-slate-400 hover:border-slate-300',
-                                'focus:border-indigo-400 focus:ring-4 focus:ring-indigo-500/10'
-                            )}
-                        />
-                        {navigationSearch && (
-                            <button
-                                type="button"
-                                aria-label="Clear search"
-                                title="Clear search"
-                                onClick={() => updateSearch('')}
-                                className="absolute right-2 top-1/2 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 outline-none transition hover:bg-slate-100 hover:text-slate-700 focus-visible:ring-2 focus-visible:ring-indigo-500"
-                            >
-                                <X size={14} aria-hidden="true" />
-                            </button>
-                        )}
-                    </label>
-                </div>
-
-                <span className="sr-only" aria-live="polite">{reorder.announcement}</span>
-                <div data-builder-scroller className="max-h-[calc(100vh-15rem)] overflow-y-auto overscroll-contain px-2.5 py-3 [scrollbar-gutter:stable]">
-                    {!search && pageTools}
-                    {!hasResults ? (
-                        <div className="mx-0.5 rounded-xl border border-dashed border-slate-200 bg-slate-50/80 px-4 py-8 text-center">
-                            <span className="mx-auto flex h-9 w-9 items-center justify-center rounded-full bg-white text-slate-400 shadow-sm ring-1 ring-slate-200">
-                                <Search size={16} aria-hidden="true" />
-                            </span>
-                            <p className="mt-3 text-sm font-semibold text-slate-700">No matching settings</p>
-                            <p className="mt-1 text-xs leading-5 text-slate-500">
-                                Try a section name, design setting, or “SEO”.
-                            </p>
-                            <button
-                                type="button"
-                                onClick={() => updateSearch('')}
-                                className="mt-3 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-indigo-600 outline-none transition hover:bg-indigo-50 focus-visible:ring-2 focus-visible:ring-indigo-500"
-                            >
-                                Clear search
-                            </button>
-                        </div>
-                    ) : (
-                        <nav className="space-y-4" aria-label="Store Builder">
-                            {search && settingResults}
-                            {hasLayoutResults && (
-                                <NavigationGroup title="Store layout" description="Arrange what shoppers see on your storefront.">
-                                    {beforeSections.map(renderLayoutItem)}
-
-                                    {showDynamicSections && (
-                                        <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50/40">
-                                            <div className="flex items-center gap-1 p-1">
-                                                <button
-                                                    type="button"
-                                                    onClick={() => selectEditorTarget('sections')}
-                                                    aria-current={activeElement === 'sections' ? 'page' : undefined}
-                                                    className={cx(
-                                                        'flex min-h-10 min-w-0 flex-1 items-center justify-between gap-2 rounded-lg px-2.5 text-left outline-none transition',
-                                                        'focus-visible:ring-2 focus-visible:ring-indigo-500',
-                                                        activeElement === 'sections'
-                                                            ? 'bg-white text-indigo-700 shadow-sm ring-1 ring-slate-200'
-                                                            : 'text-slate-700 hover:bg-white/80'
-                                                    )}
-                                                >
-                                                    <span className="min-w-0">
-                                                        <span className="block truncate text-sm font-semibold">{pageTitle ? 'Page sections' : 'Homepage sections'}</span>
-                                                        <span className="block text-[11px] text-slate-400">Reusable content blocks</span>
-                                                    </span>
-                                                    <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold tabular-nums text-slate-500">
-                                                        {dynamicSections.length}
-                                                    </span>
-                                                </button>
-
-                                                <button
-                                                    type="button"
-                                                    aria-label={(sectionsExpanded || search ? 'Collapse ' : 'Expand ') + (pageTitle ? 'page sections' : 'homepage sections')}
-                                                    title={search ? 'Clear search to collapse sections' : sectionsExpanded ? 'Collapse sections' : 'Expand sections'}
-                                                    aria-expanded={Boolean(sectionsExpanded || search)}
-                                                    disabled={Boolean(search)}
-                                                    onClick={() => setSectionsExpanded(value => !value)}
-                                                    className="inline-flex h-10 w-9 shrink-0 items-center justify-center rounded-lg text-slate-400 outline-none transition hover:bg-white hover:text-slate-700 focus-visible:ring-2 focus-visible:ring-indigo-500"
-                                                >
-                                                    <ChevronDown
-                                                        size={15}
-                                                        aria-hidden="true"
-                                                        className={cx('transition-transform duration-200', !sectionsExpanded && '-rotate-90')}
-                                                    />
-                                                </button>
-                                            </div>
-
-                                            {(sectionsExpanded || Boolean(search)) && (
-                                                <div className="space-y-1 border-t border-slate-200/70 bg-white p-1.5">
-                                                    {matchingDynamicSections.length > 0 ? (
-                                                        matchingDynamicSections.map(({ section, index }) => {
-                                                            const selectionId = getSectionSelectionId(section, index);
-                                                            const selected = activeElement === selectionId;
-                                                            const locked = isHomepageSectionLocked(section) || !capabilities.sections[section.type]?.editable;
-
-                                                            return (
-                                                                <DynamicSectionRow
-                                                                    key={section.id || section._id || index}
-                                                                    section={section}
-                                                                    index={index}
-                                                                    reorder={!search && moveSectionTo ? reorder : null}
-                                                                    canMoveUp={canMovePast(dynamicSections[index - 1])}
-                                                                    canMoveDown={canMovePast(dynamicSections[index + 1])}
-                                                                    selected={selected}
-                                                                    locked={locked}
-                                                                    issueCount={issueCounts.get(index) || 0}
-                                                                    canEditStructure={canEditStructure}
-                                                                    onSelect={() => selectEditorTarget(selectionId)}
-                                                                    onMoveSection={onMoveSection}
-                                                                    onDuplicateSection={onDuplicateSection}
-                                                                    onToggleSectionVisibility={onToggleSectionVisibility}
-                                                                    onRemoveSection={onRemoveSection}
-                                                                />
-                                                            );
-                                                        })
-                                                    ) : (
-                                                        <div className="px-3 py-4 text-center text-xs text-slate-400">
-                                                            {search ? 'No sections match your search.' : (
-                                                                <button type="button" className="min-h-11 rounded-lg border border-dashed border-indigo-300 px-3 font-bold text-indigo-700 hover:bg-indigo-50"
-                                                                    onClick={() => selectEditorTarget('sections')}>Choose your first section</button>
-                                                            )}
-                                                        </div>
-                                                    )}
-                                                </div>
-                                            )}
+            <div className="sb-nav-search">
+                <Search size={16} aria-hidden />
+                <input
+                    ref={searchInput}
+                    type="search"
+                    aria-label="Find Store Builder settings"
+                    value={navigationSearch}
+                    onChange={event => updateSearch(event.target.value)}
+                    placeholder="Search settings"
+                />
+                {navigationSearch && (
+                    <button type="button" aria-label="Clear search" className="sb-nav-icon" onClick={clearSearch}>
+                        <X size={16} aria-hidden />
+                    </button>
+                )}
+            </div>
+            <span className="sr-only" aria-live="polite">{reorder.announcement}</span>
+            <div ref={scroller} data-builder-scroller className="sb-nav-scroll">
+                {pageTools}
+                {!hasResults ? (
+                    <div className="px-4 py-6 text-center">
+                        <p className="text-sm font-semibold">No matching settings</p>
+                        <p className="mt-1 text-xs leading-5 text-slate-500">Try a section name, design setting, or “SEO”.</p>
+                        <button type="button" onClick={clearSearch} className="mt-2 min-h-10 px-2 text-xs font-semibold text-[var(--sb-brand)]">
+                            Show all settings
+                        </button>
+                    </div>
+                ) : (
+                    <nav aria-label="Store Builder" className="sb-nav-list">
+                        {search && settingResults}
+                        {hasLayoutResults && (
+                            <section>
+                                <h2 className="sb-nav-caption">{pageTitle || 'Page layout'}</h2>
+                                {beforeSections.map(renderLayoutItem)}
+                                {showDynamicSections && (
+                                    <>
+                                        <div className={cx('sb-nav-item flex items-center', activeElement === 'sections' && 'is-selected')}>
+                                            <button type="button" onClick={() => selectEditorTarget('sections')}
+                                                aria-current={activeElement === 'sections' ? 'page' : undefined}
+                                                className="sb-nav-target">
+                                                <Layers size={17} aria-hidden />
+                                                <span className="flex-1">{sectionGroupLabel}</span>
+                                                <span className="text-xs tabular-nums">{dynamicSections.length}</span>
+                                            </button>
+                                            <button type="button" className="sb-nav-icon"
+                                                aria-label={(expanded ? 'Collapse ' : 'Expand ') + sectionGroupLabel.toLowerCase()}
+                                                title={search ? 'Clear search to collapse sections' : expanded ? 'Collapse sections' : 'Expand sections'}
+                                                aria-expanded={expanded} disabled={Boolean(search)}
+                                                onClick={() => setSectionsExpanded(value => !value)}>
+                                                <ChevronDown size={16} aria-hidden className={expanded ? '' : '-rotate-90'} />
+                                            </button>
                                         </div>
-                                    )}
-
-                                    {afterSections.map(renderLayoutItem)}
-                                </NavigationGroup>
-                            )}
-
-                            {settingGroups.design.length > 0 && (
-                                <NavigationGroup title="Brand & design" description="Control your visual identity and presentation.">
-                                    {settingGroups.design.map(renderSetting)}
-                                </NavigationGroup>
-                            )}
-
-                            {settingGroups.experience.length > 0 && (
-                                <NavigationGroup title="Store experience" description="Configure shopper-facing behavior.">
-                                    {settingGroups.experience.map(renderSetting)}
-                                </NavigationGroup>
-                            )}
-
-                            {showSeo && (
-                                <NavigationGroup title="More tools">
-                                    <a
-                                        href="/dashboard/seo"
-                                        className={cx(
-                                            'group flex min-h-12 items-start gap-3 rounded-xl px-3 py-2.5 text-slate-600 outline-none transition-all',
-                                            'hover:bg-slate-50 hover:text-slate-950',
-                                            'focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1'
+                                        {expanded && matchingDynamicSections.map(({ section, index }) => {
+                                            const selectionId = getSectionSelectionId(section, index);
+                                            return (
+                                                <DynamicSectionRow
+                                                    key={section.id || section._id || index}
+                                                    section={section}
+                                                    index={index}
+                                                    reorder={!search && moveSectionTo ? reorder : null}
+                                                    canMoveUp={canMovePast(dynamicSections[index - 1])}
+                                                    canMoveDown={canMovePast(dynamicSections[index + 1])}
+                                                    selected={activeElement === selectionId}
+                                                    locked={isHomepageSectionLocked(section) || !capabilities.sections[section.type]?.editable}
+                                                    issueCount={issueCounts.get(index) || 0}
+                                                    canEditStructure={canEditStructure}
+                                                    onSelect={() => selectEditorTarget(selectionId)}
+                                                    onMoveSection={onMoveSection}
+                                                    onDuplicateSection={onDuplicateSection}
+                                                    onToggleSectionVisibility={onToggleSectionVisibility}
+                                                    onRemoveSection={onRemoveSection}
+                                                />
+                                            );
+                                        })}
+                                        {canEditStructure && !search && (
+                                            <button type="button" className="sb-nav-link sb-nav-add"
+                                                disabled={shortcutsDisabled} aria-label="Add section to this page"
+                                                onClick={onAddSection || (() => selectEditorTarget('sections'))}>
+                                                <Plus size={16} aria-hidden /> Add section
+                                            </button>
                                         )}
-                                    >
-                                        <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-400 transition group-hover:bg-white group-hover:text-slate-600 group-hover:shadow-sm">
-                                            <seoStatusItem.icon size={16} aria-hidden="true" />
-                                        </span>
-
-                                        <span className="min-w-0 flex-1 pt-0.5">
-                                            <span className="flex items-center justify-between gap-2">
-                                                <span className="text-sm font-semibold">Homepage SEO</span>
-                                                <SeoScoreBadge score={seoHealth?.score || 0} />
-                                            </span>
-                                            <span className="mt-0.5 block text-xs leading-4 text-slate-400">
-                                                Improve search visibility and sharing
-                                            </span>
-                                        </span>
-
-                                        <ChevronRight
-                                            size={15}
-                                            aria-hidden="true"
-                                            className="mt-2 -translate-x-1 text-slate-300 opacity-0 transition-all group-hover:translate-x-0 group-hover:opacity-100"
-                                        />
-                                    </a>
-                                </NavigationGroup>
+                                    </>
+                                )}
+                                {afterSections.map(renderLayoutItem)}
+                            </section>
+                        )}
+                        <div>
+                            {settingGroups.design.length > 0 && (
+                                <section>
+                                    <h2 className="sb-nav-caption">Brand & design</h2>
+                                    {settingGroups.design.map(renderSetting)}
+                                </section>
                             )}
-                        </nav>
+                            {(settingGroups.experience.length > 0 || showSeo) && (
+                                <section>
+                                    <h2 className="sb-nav-caption">Store experience</h2>
+                                    {settingGroups.experience.map(renderSetting)}
+                                    {showSeo && (
+                                        <a href="/dashboard/seo" className="sb-nav-link" title="Improve search visibility and sharing">
+                                            <seoStatusItem.icon size={16} aria-hidden />
+                                            <span className="flex-1">Homepage SEO</span>
+                                            <SeoScoreBadge score={seoHealth?.score || 0} />
+                                            <ChevronRight size={15} aria-hidden />
+                                        </a>
+                                    )}
+                                </section>
+                            )}
+                        </div>
+                    </nav>
+                )}
+                {!search && setupTools && <div className="sb-nav-setup">{setupTools}</div>}
+            </div>
+            {(onOpenDesign || onOpenAssistant) && (
+                <div className="sb-nav-tools hidden xl:grid">
+                    {onOpenDesign && (
+                        <button type="button" className="sb-nav-link" onClick={onOpenDesign} disabled={shortcutsDisabled}>
+                            <Palette size={17} aria-hidden /> Store design
+                        </button>
+                    )}
+                    {onOpenAssistant && (
+                        <button type="button" className="sb-nav-link" onClick={onOpenAssistant} disabled={shortcutsDisabled}>
+                            <Sparkles size={17} aria-hidden className="text-violet-600" /> AI assistant
+                        </button>
                     )}
                 </div>
-            </div>
+            )}
         </aside>
     );
 }

@@ -2,7 +2,7 @@ import { ChevronDown, Monitor, Smartphone, Tablet } from 'lucide-react';
 
 export const BuilderButton = ({ children, variant = 'primary', className = '', type = 'button', ...props }) => {
     const variants = {
-        primary: 'bg-slate-950 text-white hover:bg-slate-800 border-slate-950',
+        primary: 'bg-[var(--sb-brand,#10684f)] text-white hover:brightness-90 border-transparent',
         secondary: 'bg-white text-slate-700 hover:bg-slate-50 border-slate-200',
         subtle: 'bg-slate-100 text-slate-700 hover:bg-slate-200 border-slate-100',
         danger: 'bg-white text-red-600 hover:bg-red-50 border-red-200'
@@ -24,14 +24,14 @@ export const HelpText = ({ children, tone = 'neutral' }) => (
 );
 
 export const FieldShell = ({ label, help, error, children }) => (
-    <label className="block space-y-1.5">
-        <span className="text-sm font-semibold text-slate-800">{label}</span>
+    <label className="block min-w-0 space-y-1.5">
+        <span className="block text-[13px] font-semibold text-slate-800">{label}</span>
         {children}
         {error ? <HelpText tone="error">{error}</HelpText> : help ? <HelpText>{help}</HelpText> : null}
     </label>
 );
 
-export const inputClass = 'w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 disabled:bg-slate-50 disabled:text-slate-400';
+export const inputClass = 'w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 disabled:bg-slate-50 disabled:text-slate-400';
 
 export const BuilderInput = ({ label, help, error, ...props }) => (
     <FieldShell label={label} help={help} error={error}>
@@ -81,15 +81,15 @@ export const SettingsGroup = ({ title, hint, children }) => (
 );
 
 export const BuilderCard = ({ title, description, icon: Icon, children, actions }) => (
-    <section className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+    <section className="sb-settings-card rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
         <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
             <div className="flex min-w-0 flex-[1_1_12rem] items-start gap-3">
                 {Icon && (
-                    <span className="rounded-lg bg-slate-100 p-2 text-slate-700">
+                    <span className="sb-settings-icon rounded-lg bg-slate-100 p-2 text-slate-700">
                         <Icon size={18} />
                     </span>
                 )}
-                <div>
+                <div className="min-w-0">
                     <h2 className="text-base font-bold text-slate-950">{title}</h2>
                     {description && <p className="mt-1 text-sm leading-5 text-slate-500">{description}</p>}
                 </div>

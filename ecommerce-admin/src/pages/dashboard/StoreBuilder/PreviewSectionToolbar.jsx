@@ -1,53 +1,55 @@
-import { Eye, EyeOff, Lock, Pencil } from 'lucide-react';
+import { ArrowDown, ArrowUp, Eye, EyeOff, Lock, Pencil } from 'lucide-react';
+import { useEffect, useRef } from 'react';
 
 export const PreviewSectionToolbar = ({
     id,
-    label,
+    label = 'Section',
     locked,
-    section,
-    sectionIndex,
     onSelectElement,
-    onToggleSectionVisibility
+    onMove,
+    canMoveUp,
+    canMoveDown,
+    visible,
+    onToggleVisibility
 }) => {
-    const isDynamicSection = (id?.startsWith('section:') || id?.startsWith('section-')) && Number.isInteger(sectionIndex) && sectionIndex >= 0;
-    const isVisible = section?.isEnabled !== false;
-    const stop = (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-    };
-    const handleAction = (event, action) => {
-        stop(event);
-        action?.();
-    };
-    const buttonClass = 'inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-black text-slate-700 shadow-sm transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700 disabled:cursor-not-allowed disabled:opacity-40';
+    const controls = useRef(null);
+    useEffect(() => {
+        // Sidebar selection can target a section far down the page. Scroll just
+        // the preview document, without moving the merchant's settings panel.
+        const node = controls.current;
+        const viewport = node.ownerDocument.defaultView;
+        const frame = requestAnimationFrame(() => {
+            const { top, bottom, height } = node.getBoundingClientRect();
+            if (height && (top < 0 || bottom > viewport.innerHeight)) {
+                viewport.scrollBy({ top: top - 24, behavior: 'instant' });
+            }
+        });
+        return () => cancelAnimationFrame(frame);
+    }, [id]);
 
+    // The storefront's selection frame is itself keyboard-activatable. Keep
+    // events from these nested controls from re-opening the inspector.
+    const stop = event => event.stopPropagation();
+    const toggleLabel = `${visible ? 'Hide' : 'Show'} ${label}`;
     return (
-        <div
-            className="absolute right-3 top-3 z-[90] flex max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-1.5 rounded-xl border border-slate-200 bg-white/95 p-1.5 shadow-xl shadow-slate-950/15 backdrop-blur"
-            onMouseDown={stop}
-            onClick={stop}
-        >
-            <span className="max-w-[160px] truncate rounded-lg bg-slate-950 px-2.5 py-1.5 text-xs font-black text-white">
-                {label || 'Section'}
-            </span>
-            {locked && (
-                <span className="inline-flex h-8 items-center gap-1 rounded-lg bg-amber-50 px-2 text-[11px] font-black text-amber-800">
-                    <Lock size={12} />
-                    Locked layout
-                </span>
-            )}
-            <button type="button" className={buttonClass} onClick={event => handleAction(event, () => onSelectElement?.(id))} aria-label={`Edit ${label || 'section'}`}>
-                <Pencil size={13} />
-                Edit
+        <div ref={controls} className="sb-section-tools" role="group" aria-label={`${label} controls`}
+            onMouseDown={stop} onKeyDown={stop} onClick={stop}>
+            <button type="button" aria-label={`Edit ${label}`} title={`Edit ${label}`} onClick={() => onSelectElement(id)}>
+                <Pencil size={14} aria-hidden />
+                <span>{label}</span>
+                {locked && <Lock size={13} aria-label="Locked layout" />}
             </button>
-            {isDynamicSection && (
-                <>
-                    <button type="button" className={buttonClass} onClick={event => handleAction(event, () => onToggleSectionVisibility?.(sectionIndex, !isVisible))} aria-label={`${isVisible ? 'Hide' : 'Show'} ${label || 'section'}`}>
-                        {isVisible ? <EyeOff size={13} /> : <Eye size={13} />}
-                        {isVisible ? 'Hide' : 'Show'}
-                    </button>
-                </>
-            )}
+            {onMove && <>
+                <button type="button" disabled={!canMoveUp} aria-label={`Move ${label} up`} title="Move up" onClick={() => onMove(-1)}>
+                    <ArrowUp size={16} aria-hidden />
+                </button>
+                <button type="button" disabled={!canMoveDown} aria-label={`Move ${label} down`} title="Move down" onClick={() => onMove(1)}>
+                    <ArrowDown size={16} aria-hidden />
+                </button>
+            </>}
+            {onToggleVisibility && <button type="button" aria-label={toggleLabel} title={toggleLabel} onClick={onToggleVisibility}>
+                {visible ? <EyeOff size={15} aria-hidden /> : <Eye size={15} aria-hidden />}
+            </button>}
         </div>
     );
 };

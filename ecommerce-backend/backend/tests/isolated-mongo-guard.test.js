@@ -54,7 +54,9 @@ test('browser network policy permits only these exact owned loopback origins', (
     const { allowRequest } = require('../../../ecommerce-admin/tests/helpers/isolatedBrowser.cjs');
     const origins = new Set(['http://localhost:41000', 'http://launchshopa.localhost:42000']);
     for (const origin of origins) assert.equal(allowRequest(origin + '/checkout', origins), true);
+    assert.equal(allowRequest('blob:http://localhost:41000/local-image', origins), true);
     for (const url of ['http://localhost:41001', 'https://localhost:41000', 'http://localhost:41000@remote.invalid',
+        'blob:null/unknown', 'blob:http://localhost:41001/foreign', 'blob:https://other.invalid/image',
         'http://example.invalid', 'http://127.0.0.1:41000', 'http://localhost.remote.invalid:41000',
         'http://user@localhost:41000', 'file:///private', 'ws://localhost:41000']) {
         assert.equal(allowRequest(url, origins), false);

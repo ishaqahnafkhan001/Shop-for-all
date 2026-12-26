@@ -1,3 +1,6 @@
+import { isStudio } from '@scaleup/storefront-theme';
+import { studioSettings } from './studioSettings.js';
+
 // Keep the field path shared by search, validation and the inspector.
 const groups = {
     brand: 'Store identity', colors: 'Colors', typography: 'Fonts & text', layout: 'Layout',
@@ -51,7 +54,20 @@ export const settingsRegistry = [
 const colorLabel = label => /color/i.test(label) ? label : label + ' color';
 
 export function buildSettingIndex(theme, slides, colorGroups, legacyColors, capabilities) {
-    const index = [...settingsRegistry];
+    const id = theme.presentationVariant;
+    const studio = isStudio(id);
+    const studioPanels = studio && capabilities.sectionStructure.editable;
+    const noHeroStyle = id === 'nordic-living' || id === 'single-product';
+    const index = settingsRegistry.filter(item => {
+        if (studioPanels && ['layout', 'products', 'mobile'].includes(item.group)) return false;
+        if (studio && item.path === 'hero.variant') return false;
+        return !noHeroStyle || item.group !== 'hero';
+    });
+    if (studioPanels) {
+        for (const { group, path, label, key } of studioSettings(id)) {
+            index.push(field(group, path, label, groups[group], key === 'stickyDetails' ? 'sticky checkout button' : ''));
+        }
+    }
     const add = (group, prefix, labels, area) => index.push(...fields(group, prefix, labels, area));
     colorGroups.forEach(group => group.fields.forEach(({ path, label, help }) => {
         if (capabilities.colors.editable || path === 'brand.primary') {
@@ -63,8 +79,9 @@ export function buildSettingIndex(theme, slides, colorGroups, legacyColors, capa
     }
     slides.forEach((slide, i) => add('hero', 'hero.bannerSlides.' + i, {
         title: 'Headline', subtitle: 'Subtitle', badgeText: 'Badge text', discountText: 'Offer text',
-        desktopImage: 'Desktop image', mobileImage: 'Mobile image', primaryCtaText: 'Primary button text',
-        primaryCtaLink: 'Primary button link', secondaryCtaText: 'Secondary button text', secondaryCtaLink: 'Secondary button link'
+        desktopImage: 'Desktop image', ...(id !== 'nordic-living' && { mobileImage: 'Mobile image' }),
+        ...(id !== 'single-product' && { primaryCtaText: 'Primary button text', primaryCtaLink: 'Primary button link',
+            secondaryCtaText: 'Secondary button text', secondaryCtaLink: 'Secondary button link' })
     }, 'Main banner · Slide ' + (i + 1) + (slide.title ? ' · ' + slide.title : '')));
     const addLinks = (group, links, prefix, parent) => (links || []).forEach((link, i) => {
         const path = prefix + '.' + i;

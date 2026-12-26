@@ -91,7 +91,8 @@ test('F07 F08 F09 F10 F19 editor typing, close control, zoom, offline copy, retr
     await button(page, 'Publish').click();
     const modal = page.getByRole('dialog', { name: 'Publish storefront changes?' });
     await modal.waitFor();
-    assert.ok(await button(page, 'Continue editing').evaluate(el => el === document.activeElement));
+    assert.ok(await modal.locator('#publish-store-title').evaluate(el => el === document.activeElement));
+    assert.equal(await modal.evaluate(el => el.scrollTop), 0);
     for (const key of ['Tab', 'Tab', 'Shift+Tab', 'Shift+Tab']) {
         await page.keyboard.press(key);
         assert.ok(await modal.evaluate(el => el.contains(document.activeElement)));

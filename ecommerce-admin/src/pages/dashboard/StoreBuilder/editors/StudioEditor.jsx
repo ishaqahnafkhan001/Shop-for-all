@@ -1,20 +1,10 @@
 import {useState} from 'react';
-import * as JourneyData from '@scaleup/storefront-theme/journeys';
+import { journeys, studioSettings } from '../registry/studioSettings.js';
 import RecordManager from './RecordManager';
-const catalog=(JourneyData.default||JourneyData).definitions;
 import {studioOptions} from '@scaleup/storefront-theme';
 import {getPrebuiltTheme} from '@scaleup/storefront-theme/prebuilt';
 import {searchLinkProducts} from '../searchLinkProducts';
 
-const fields = {
-    phone:'Phone catalog layout', stickyDetails:'Sticky purchase controls on phones',tileFit:'Product image fit',
-    aisles:'Category sidebar',dense:'Compact shelves',basket:'Persistent basket',quickAdd:'Quick add',promotions:'Promotional banners',
-    rooms:'Room navigation',hotspots:'Show product hotspots',gallery:'Gallery',materials:'Materials and craftsmanship',
-    ticker:'Announcement',pattern:'Grid pattern',scale:'Campaign text',sizeGuide:'Size guide',campaigns:'Campaign switcher',
-    lighting:'Accent lighting',specifications:'Show specifications and filters',compare:'Enable comparison',panels:'Hardware panels',
-    layout:'Product layout',productId:'Featured product',benefits:'Benefits, one per line',video:'Use product video',
-    comparison:'Compare the first two images',sticky:'Persistent purchase bar',story:'Show product story'
-};
 const choices={phone:['standard','expanded'],tileFit:['cover','contain'],gallery:['paired','alternating'],pattern:['mixed','uniform'],scale:['oversize','regular'],layout:['grid','list']};
 const input='w-full min-w-0 rounded-md border border-slate-300 px-3 py-2 text-sm font-normal text-slate-900';
 function ProductSelect({products,onProducts,value,onChange}) {
@@ -25,7 +15,7 @@ function ProductSelect({products,onProducts,value,onChange}) {
         try {
             const result=await searchLinkProducts({query,page:1});
             onProducts(result.products);
-            notify(result.products.length?'Matches added to the list.':'No published products matched.');
+            notify(result.products.some(product=>product.previewCard!==null)?'Matches added to the list.':'No published products matched.');
         } catch {notify('Search failed. Try again.');}
     };
     return <div className="grid gap-2">
@@ -35,7 +25,7 @@ function ProductSelect({products,onProducts,value,onChange}) {
         <select className={input} aria-label="Select product" value={value} onChange={e=>onChange(e.target.value)}>
             <option value="">Choose a product</option>
             {value && !products.some(p=>p._id===value) && <option value={value}>Unavailable</option>}
-            {products.map(p=><option key={p._id} value={p._id}>{p.title}</option>)}
+            {products.map(p=><option key={p._id} value={p._id} disabled={p.previewCard===null}>{p.title}{p.previewCard===null?' (unavailable)':''}</option>)}
         </select>
     </div>;
 }
@@ -73,11 +63,11 @@ function SceneEditor({slides,points,update,...props}) {
 export default function StudioEditor({theme,setTheme,group,...props}) {
     const id=theme.presentationVariant;
     const definition=getPrebuiltTheme(id);
-    const journey=catalog[id];
-    const options={...studioOptions(id),...theme.studio?.[id]};
+    const journey=journeys[id];
+    const defaults=studioOptions(id);
+    const options={...defaults,...theme.studio?.[id]};
     const update=(key,value)=>setTheme(prev=>({...prev,studio:{...prev.studio,[id]:{...prev.studio?.[id],[key]:value}}}));
-    const visible=key=>journey?.tables[key]?false:['phone','stickyDetails'].includes(key)?group==='mobile':
-        key==='tileFit'?group==='products':group==='layout';
+    const visible=studioSettings(id).filter(field=>group===field.group);
     return <section className="grid gap-4 text-sm text-slate-800"><h3 className="text-lg font-bold">{definition.name}</h3>
         <p>{definition.description}</p>
         {journey && group==='layout' && <>
@@ -85,17 +75,17 @@ export default function StudioEditor({theme,setTheme,group,...props}) {
             <RecordManager {...props} definition={journey} options={options} theme={theme} onSave={tables=>setTheme(prev=>({...prev,
                 studio:{...prev.studio,[id]:{...prev.studio?.[id],...tables}}}))}/>
         </>}
-        {Object.keys(studioOptions(id)).filter(visible).map(key=>{
+        {visible.map(({key,path,label})=>{
             const value=options[key];
-            if(key==='points') return <SceneEditor key={key} {...props} slides={theme.hero.bannerSlides||[]} points={value} update={v=>update(key,v)}/>;
-            if(key==='productId') return <div key={key}>{fields[key]}<ProductSelect {...props} value={value} onChange={v=>update(key,v)}/></div>;
-            return <label key={key} className="grid gap-2 font-semibold">{journey?.labels?.[key] || fields[key]}
+            if(key==='points') return <div key={key} data-field-path={path}><SceneEditor {...props} slides={theme.hero.bannerSlides||[]} points={value} update={v=>update(key,v)}/></div>;
+            if(key==='productId') return <div key={key} data-field-path={path}>{label}<ProductSelect {...props} value={value} onChange={v=>update(key,v)}/></div>;
+            return <label key={key} data-field-path={path} className="grid gap-2 font-semibold">{label}
                 {key==='studioColor'?<input type="color" value={value} onChange={e=>update(key,e.target.value)}/>:choices[key]?<select className={input} value={value} onChange={e=>update(key,e.target.value)}>{choices[key].map(v=><option key={v}>{v}</option>)}</select>:
                     typeof value==='boolean'?<input className="h-5 w-5" type="checkbox" checked={value} onChange={e=>update(key,e.target.checked)}/>:
                         <textarea className={input} rows={4} maxLength={key==='ticker'?180:1800} value={value} onChange={e=>update(key,e.target.value)}/>}
             </label>;
         })}
         <p>{group==='mobile'?'Expanded gives products a full row and larger controls on phones.':group==='products'?'Contain keeps the entire photograph in view. Use Layout for shopping settings.':'Use Hero for imagery and Sections for FAQs, reviews and featured collections.'}</p>
-        <button type="button" className={input} onClick={()=>setTheme(prev=>({...prev,studio:{...prev.studio,[id]:{...prev.studio?.[id],...Object.fromEntries(Object.entries(studioOptions(id)).filter(([key])=>visible(key)))}}}))}>Reset these settings</button>
+        <button type="button" className={input} onClick={()=>setTheme(prev=>({...prev,studio:{...prev.studio,[id]:{...prev.studio?.[id],...Object.fromEntries(visible.map(({key})=>[key,defaults[key]]))}}}))}>Reset these settings</button>
     </section>;
 }

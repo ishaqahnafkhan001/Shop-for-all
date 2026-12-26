@@ -1,26 +1,32 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bookmark, FilePlus2, Pencil, Trash2, X } from 'lucide-react';
+import { Bookmark, ChevronDown, FilePlus2, FileText, House, Pencil, Trash2, X } from 'lucide-react';
 import { pageProblem, pageSlug } from '../pageWorkspace.js';
 import { MENU_LINK_LIMIT } from '../storeBuilderLinks.js';
 
 const button = 'inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50';
-const primary = 'min-h-11 rounded-lg bg-indigo-700 px-4 text-sm font-bold text-white hover:bg-indigo-800 disabled:opacity-50';
+const primary = 'min-h-11 rounded-lg bg-[var(--sb-brand)] px-4 text-sm font-semibold text-white hover:brightness-90 disabled:opacity-50';
 const input = 'mt-1 block min-h-11 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 text-sm font-normal text-slate-900';
 
 export function PageTools({ page, pages, saved, onSwitch, onOpen }) {
-    return <div className="mb-3 space-y-1.5">
-        <div className="flex items-end gap-1">
-            <label className="min-w-0 flex-1 text-xs font-bold text-slate-700">Editing page
-                <select className={input} value={page?.id || ''} onChange={e => onSwitch(e.target.value)}>
+    const PageIcon = page ? FileText : House;
+    const pageAction = 'inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg text-xs font-medium text-[var(--sb-brand)] hover:bg-[var(--sb-soft)]';
+    return <div className="mb-2 border-b border-[var(--sb-line)] pb-1">
+        <div className="flex items-center gap-1">
+            <label className="relative flex min-w-0 flex-1 items-center">
+                <PageIcon size={16} aria-hidden className="pointer-events-none absolute left-3" />
+                <select id="builder-page-picker" aria-label="Editing page"
+                    className="min-h-11 w-full min-w-0 appearance-none truncate rounded-[9px] border border-[var(--sb-line)] bg-white pr-8 pl-9 text-[13px] font-semibold hover:border-[var(--sb-brand)] xl:min-h-10"
+                    value={page?.id || ''} onChange={e => onSwitch(e.target.value)}>
                     <option value="">Homepage</option>
                     {pages.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
                 </select>
+                <ChevronDown size={15} aria-hidden className="pointer-events-none absolute right-3" />
             </label>
-            {page && <button type="button" aria-label="Page settings" title="Page settings" className={button + ' h-11 w-10'} onClick={() => onOpen({ kind: 'page', page })}><Pencil size={16} /></button>}
+            {page && <button type="button" aria-label="Page settings" title="Page settings" className={button + ' h-11 w-11 shrink-0'} onClick={() => onOpen({ kind: 'page', page })}><Pencil size={16} /></button>}
         </div>
-        <div className="grid grid-cols-2 gap-1">
-            <button type="button" onClick={() => onOpen({ kind: 'page' })} className={button} disabled={pages.length >= 10}><FilePlus2 size={15} /> Add page</button>
-            <button type="button" onClick={() => onOpen({ kind: 'library' })} className={button}><Bookmark size={15} /> Saved ({saved.length})</button>
+        <div className="mt-1 grid grid-cols-2 gap-1">
+            <button type="button" onClick={() => onOpen({ kind: 'page' })} className={pageAction} disabled={pages.length >= 10}><FilePlus2 size={15} aria-hidden /> Add page</button>
+            <button type="button" onClick={() => onOpen({ kind: 'library' })} className={pageAction}><Bookmark size={15} aria-hidden /> Saved ({saved.length})</button>
         </div>
     </div>;
 }

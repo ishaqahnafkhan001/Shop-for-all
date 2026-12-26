@@ -106,7 +106,7 @@ const LiveStoreButton = ({ href, compact }) => (
         target="_blank"
         rel="noopener noreferrer"
         className={[
-            compact ? 'max-sm:min-w-11 max-sm:justify-center' : '',
+            compact ? 'max-[400px]:hidden max-sm:min-w-11 max-sm:justify-center' : '',
             'group inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200/90 bg-white px-2.5 py-2 sm:min-h-10 sm:gap-2 sm:px-3.5',
             'text-sm font-bold text-slate-700 shadow-sm outline-none transition duration-200',
             'hover:border-indigo-200 hover:bg-indigo-50/60 hover:text-indigo-700',
@@ -493,7 +493,7 @@ const TopbarNotifications = () => {
     );
 };
 
-const Topbar = ({ onOpenMenu, menuButton, menuOpen, builder = false }) => {
+const Topbar = ({ onOpenMenu, menuButton, menuOpen, builder = false, children }) => {
     const { user, logout } = useAuth();
 
     const isVendorUser = ['VendorAdmin', 'VendorStaff'].includes(user?.role);
@@ -508,8 +508,8 @@ const Topbar = ({ onOpenMenu, menuButton, menuOpen, builder = false }) => {
     return (
         <header
             className={[
-                'sticky top-0 z-30 flex h-16 shrink-0 items-center border-b border-slate-200/80',
-                'bg-white px-3 backdrop-blur-xl sm:px-5 lg:px-6'
+                'sticky top-0 flex shrink-0 items-center border-b border-slate-200/80 bg-white backdrop-blur-xl',
+                builder ? 'z-[55] h-12 px-2 sm:px-4' : 'z-30 h-16 px-3 sm:px-5 lg:px-6'
             ].join(' ')}
         >
             <div className="flex w-full min-w-0 items-center justify-between gap-1.5 sm:gap-3">
@@ -519,7 +519,7 @@ const Topbar = ({ onOpenMenu, menuButton, menuOpen, builder = false }) => {
                         aria-expanded={menuOpen}
                         aria-controls="dashboard-navigation"
                         onClick={onOpenMenu}
-                        className="-ml-1 md:hidden"
+                        className={builder ? '-ml-1 min-h-11 min-w-11' : '-ml-1 md:hidden'}
                         aria-label="Open navigation"
                     >
                         <Menu className="h-5 w-5" aria-hidden="true" />
@@ -529,9 +529,9 @@ const Topbar = ({ onOpenMenu, menuButton, menuOpen, builder = false }) => {
                         <p className="max-w-32 truncate text-sm font-bold tracking-tight text-slate-950">
                             {getStoreName(user, isVendorUser)}
                         </p>
-                        <p className="truncate text-[10px] font-semibold text-slate-400">
-                            {builder ? 'Store Builder' : isVendorUser ? 'Store workspace' : 'Admin workspace'}
-                        </p>
+                        {!builder && <p className="truncate text-[10px] font-semibold text-slate-400">
+                            {isVendorUser ? 'Store workspace' : 'Admin workspace'}
+                        </p>}
                     </div>
 
                     <StoreIdentity
@@ -541,6 +541,7 @@ const Topbar = ({ onOpenMenu, menuButton, menuOpen, builder = false }) => {
                 </div>
 
                 <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+                    {children}
                     {isVendorUser && liveStoreUrl && (
                         <LiveStoreButton href={liveStoreUrl} compact={builder} />
                     )}
@@ -553,10 +554,11 @@ const Topbar = ({ onOpenMenu, menuButton, menuOpen, builder = false }) => {
                         <TopbarNotifications key={`${user.id}:${user.shopId}`} />
                     )}
 
-                    <UserIdentity user={user} />
+                    {builder ? <div className="hidden sm:block"><UserIdentity user={user} /></div> : <UserIdentity user={user} />}
 
                     <IconButton
                         onClick={logout}
+                        data-builder-exit={builder || undefined}
                         className="text-slate-400 hover:bg-rose-50 hover:text-rose-600"
                         title="Log out"
                         aria-label="Log out"

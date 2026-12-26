@@ -239,12 +239,23 @@ const DashboardLayout = () => {
 
     <div className="flex h-dvh overflow-hidden bg-slate-50 font-sans text-slate-900 selection:bg-indigo-100 selection:text-indigo-900">
 
-        <Sidebar isOpen={isSidebarOpen} setIsOpen={setIsSidebarOpen} />
+        <Sidebar isOpen={isSidebarOpen} setIsOpen={setIsSidebarOpen} overlay={builder} />
 
         {/* Main Content Wrapper */}
         <div inert={isSidebarOpen ? true : undefined} className="flex-1 flex flex-col min-w-0 overflow-hidden relative">
 
-            <Topbar builder={builder} menuButton={menuButton} menuOpen={isSidebarOpen} onOpenMenu={() => setIsSidebarOpen(true)} />
+            <Topbar builder={builder} menuButton={menuButton} menuOpen={isSidebarOpen} onOpenMenu={() => setIsSidebarOpen(true)}>
+                {builder && <>
+                    <button type="button" popoverTarget="builder-guide" aria-label="Store Builder guide"
+                        className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100 sm:px-2">
+                        <CircleHelp size={17} aria-hidden="true" /><span className="hidden sm:inline">Guide</span>
+                    </button>
+                    <div id="builder-guide" popover="auto" className="fixed inset-x-3 bottom-auto top-14 mx-auto max-w-md rounded-xl border border-slate-200 bg-white p-4 text-sm leading-6 text-slate-700 shadow-xl">
+                        <h2 className="mb-1 font-semibold text-slate-950">{helpText.title} guide</h2>
+                        <p>{helpText.body}</p>
+                    </div>
+                </>}
+            </Topbar>
             <ProductActivity />
 
             {/*
@@ -260,15 +271,15 @@ const DashboardLayout = () => {
                       to use the full width of the screen if they need to.
                     */}
                 <div className="w-full h-full animate-in fade-in duration-500">
-                    <div className={`mx-auto max-w-7xl px-4 pt-4 sm:px-6 lg:px-8 ${builder ? 'max-xl:flex max-xl:flex-wrap max-xl:items-center max-xl:justify-between max-xl:gap-x-2 max-xl:px-2 max-xl:pt-0' : ''}`}>
-                        <details key={location.pathname} className="group text-sm text-slate-600">
+                    <div className={builder ? 'px-2 sm:px-4' : 'mx-auto max-w-7xl px-4 pt-4 sm:px-6 lg:px-8'}>
+                        {!builder && <details key={location.pathname} className="group text-sm text-slate-600">
                             <summary className="inline-flex min-h-10 cursor-pointer list-none items-center gap-2 rounded-lg px-2 font-medium hover:bg-indigo-100">
                                 <CircleHelp size={16} aria-hidden="true" />
-                                <span className={builder ? 'max-xl:hidden' : ''}>{helpText.title} </span>{builder ? 'Guide' : 'guide'}
+                                <span>{helpText.title} </span>guide
                                 <ChevronDown size={14} className="transition-transform group-open:rotate-180" aria-hidden="true" />
                             </summary>
                             <p className="max-w-3xl px-2 pb-2 leading-6">{helpText.body}</p>
-                        </details>
+                        </details>}
                         <VerificationBanner compact={builder} />
                     </div>
                     <Outlet />

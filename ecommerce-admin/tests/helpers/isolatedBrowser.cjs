@@ -89,6 +89,8 @@ async function frontend(fixture, kind, origin, api) {
 
 function allowRequest(url, origins) {
     const target = new URL(url);
+    // WebKit routes local object URLs through the request guard when cropping.
+    if (target.protocol === 'blob:') return origins.has(target.origin) && url.startsWith('blob:' + target.origin + '/');
     return target.protocol === 'http:' && origins.has(target.origin) && !target.username && !target.password;
 }
 

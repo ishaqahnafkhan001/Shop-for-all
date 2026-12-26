@@ -24,9 +24,10 @@ export function designTargets(theme, page, planAccess, branding) {
     const targets = [];
     const caps = getThemeCapabilities(theme, planAccess);
     if (!page) {
-        getBuilderHeroSlides(resolveBuilderHero(theme.hero, branding)).forEach((slide, index) => {
-            if (slide.enabled === false) return;
-            targets.push({ id: 'slide:' + index, kind: 'banner', index, slideId: slide.id,
+        const slides = getBuilderHeroSlides(resolveBuilderHero(theme.hero, branding));
+        slides.forEach((slide, index) => {
+            if (slide.enabled === false || slides.some((other, i) => i !== index && other.id === slide.id)) return;
+            targets.push({ id: 'slide:' + slide.id, kind: 'banner', slideId: slide.id,
                 label: 'Main banner · Slide ' + (index + 1), headline: slide.title, description: slide.subtitle,
                 ...buttonTarget(slide.primaryCtaText, slide.primaryCtaLink, theme) });
         });
@@ -40,13 +41,13 @@ export function designTargets(theme, page, planAccess, branding) {
         const banner = section.type === 'Banner';
         if (!banner && !['BrandStory', 'PromoBlock', 'TextBlock'].includes(section.type)) return;
         targets.push({
-            id: 'section:' + section.id, sectionId: section.id, kind: banner ? 'banner' : 'section',
+            id: 'section:' + section.id, sectionId: section.id, pageId: page?.id, kind: banner ? 'banner' : 'section',
             label: (page?.title || 'Homepage') + ' · ' + titles[index],
             headline: banner ? (settings.title || section.title) : section.title, description: banner ? settings.subtitle : settings.text,
             ...(banner && buttonTarget(settings.buttonText, settings.buttonLink, theme))
         });
     });
-    return targets.length ? targets : [{ id: 'style', kind: 'style', label: 'Store design' }];
+    return targets.length ? targets : [{ id: 'style', kind: 'style', pageId: page?.id, label: 'Store design' }];
 }
 
 export function templateFor(goal, shopName, products) {
@@ -73,6 +74,11 @@ export function templateFor(goal, shopName, products) {
 // Accept only the suggested fields selected in this dialog. All URLs, assets,
 // scheduling, section order and manual settings come from the current draft.
 export function applyDesign({ theme, page, planAccess, branding, target, suggestion, selected }) {
+    // Resolve the same item in the current draft, even if it moved while the
+    // suggestion was being generated. Never substitute a different target.
+    const current = designTargets(theme, page, planAccess, branding).find(item => item.id === target.id);
+    if (!current || current.kind !== target.kind || current.pageId !== target.pageId || current.slideId !== target.slideId ||
+        current.sectionId !== target.sectionId || (suggestion.targetId && suggestion.targetId !== current.id)) return theme;
     const caps = getThemeCapabilities(theme, planAccess);
     let next = { ...theme };
     if (selected.palette && caps.colors.editable) {
@@ -88,13 +94,12 @@ export function applyDesign({ theme, page, planAccess, branding, target, suggest
     if (target.kind === 'style' || !(selected.headline || selected.description || selected.button)) return next;
     const headline = selected.headline && suggestion.headline.trim();
     const description = selected.description && suggestion.description.trim();
-    const button = selected.button && Object.hasOwn(target, 'button') && suggestion.button.trim();
+    const button = selected.button && Object.hasOwn(current, 'button') && suggestion.button.trim();
     if (target.slideId && !page) {
         const hero = resolveBuilderHero(theme.hero, branding);
         const slides = getBuilderHeroSlides(hero);
-        const slide = slides[target.index];
-        if (!slide || slide.enabled === false || target.slideId !== slide.id) return next;
-        slides[target.index] = { ...slide, ...(headline && { title: headline }),
+        const index = slides.findIndex(slide => slide.id === target.slideId);
+        slides[index] = { ...slides[index], ...(headline && { title: headline }),
             ...(description && { subtitle: description }), ...(button && { primaryCtaText: button }) };
         next.hero = syncHeroLegacyFields(hero, slides);
         return next;

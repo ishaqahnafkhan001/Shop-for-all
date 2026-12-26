@@ -1,13 +1,15 @@
 import { getThemeCapabilities, MANUAL_PRODUCT_LIMIT } from '@scaleup/storefront-theme';
 import { unavailableIds } from '../sectionEditing.js';
-import { ChevronDown, ChevronUp, LayoutTemplate, Lock, Plus, Search, Trash2, Unlock, Upload, X } from 'lucide-react';
+import {
+    BadgeCheck, BookOpen, ChevronDown, ChevronUp, CircleHelp, Columns2, Grid2X2, Image, LayoutTemplate,
+    Lock, Mail, Megaphone, MessageSquareQuote, Plus, Search, ShoppingBag, Trash2, Unlock, Upload, X
+} from 'lucide-react';
 import { LinkPicker } from './LinkPicker.jsx';
 import { ProductSourceControls } from './ProductSourceControls.jsx';
 import { MediaTools } from '../media/MediaTools.jsx';
-import { useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
     BuilderButton,
-    BuilderCard,
     BuilderInput,
     BuilderSelect,
     BuilderTextarea,
@@ -18,11 +20,39 @@ import {
 import {
     editorSectionOptions,
     getSectionIndexFromSelection,
-    getSectionSelectionId,
     inlineSectionPresets,
     isHomepageSectionLocked,
     sectionVariantOptions
 } from '../storeBuilderConstants.jsx';
+
+function BannerImageActions({ device, position, total, locked, move, remove }) {
+    const name = device + ' image ' + (position + 1);
+    const button = 'grid size-11 shrink-0 place-items-center rounded-lg disabled:opacity-30';
+    const act = (event, direction) => {
+        const group = event.currentTarget.closest('[data-banner-images]');
+        if (direction) move(direction);
+        else remove();
+        requestAnimationFrame(() => {
+            const cards = group.querySelectorAll('[data-banner-card]');
+            const next = cards[Math.min(position + direction, cards.length - 1)];
+            (next || group.querySelector('input[type="file"]'))?.focus();
+        });
+    };
+    return <div className="flex items-center justify-between px-1 py-1">
+        <button type="button" aria-label={'Move ' + name + ' up'} onClick={event => act(event, -1)}
+            disabled={locked || position === 0} className={button + ' text-slate-600 hover:bg-slate-100'}>
+            <ChevronUp size={18} aria-hidden />
+        </button>
+        <button type="button" aria-label={'Move ' + name + ' down'} onClick={event => act(event, 1)}
+            disabled={locked || position === total - 1} className={button + ' text-slate-600 hover:bg-slate-100'}>
+            <ChevronDown size={18} aria-hidden />
+        </button>
+        <button type="button" aria-label={'Delete ' + name} onClick={event => act(event, 0)}
+            disabled={locked} className={button + ' text-red-700 hover:bg-red-50'}>
+            <Trash2 size={17} aria-hidden />
+        </button>
+    </div>;
+}
 
 const getCategoryOption = (category, index) => {
     const value = typeof category === 'string'
@@ -68,18 +98,66 @@ function UnavailableSelections({ ids, kind, locked, onRemove }) {
     </div>;
 }
 
+const presetIcons = {
+    grid: ShoppingBag, image: Image, chips: Grid2X2, split: Columns2, quotes: MessageSquareQuote,
+    strip: Megaphone, list: CircleHelp, mail: Mail, story: BookOpen, badges: BadgeCheck
+};
+
+function FeaturedProductOrder({ ids, products, locked, onChange, onRemove }) {
+    // Unavailable IDs stay in their original slots until the merchant removes them.
+    const move = (from, to) => {
+        if (locked || !products[from] || !products[to]) return;
+        const source = ids.findIndex(id => String(id) === String(products[from]._id));
+        const target = ids.findIndex(id => String(id) === String(products[to]._id));
+        if (source < 0 || target < 0) return;
+        const next = [...ids];
+        [next[source], next[target]] = [next[target], next[source]];
+        onChange(next);
+    };
+    const control = 'grid size-9 shrink-0 place-items-center rounded-lg text-slate-600 hover:bg-slate-100 disabled:opacity-30';
+    return (
+        <ol aria-label="Featured product order" className="mb-3 divide-y divide-(--sb-line) rounded-lg bg-white">
+            {products.map((product, i) => {
+                const image = product.images?.[0] || product.previewCard?.images?.[0] || product.imageUrl;
+                const src = typeof image === 'string' ? image : image?.url;
+                return (
+                    <li key={product._id} className="flex items-center gap-1 py-1 pl-1">
+                        <span className="grid size-8 shrink-0 place-items-center overflow-hidden rounded-md bg-slate-50">
+                            {src ? <img loading="lazy" src={src} alt="" className="size-full object-cover" /> : <ShoppingBag size={15} />}
+                        </span>
+                        <div className="min-w-0 flex-1 text-xs">
+                            <span className="block truncate font-semibold" title={product.title}>{product.title}</span>
+                            {product.pricing?.sellingPrice != null && <span className="text-slate-600">৳ {product.pricing.sellingPrice}</span>}
+                        </div>
+                        <div className="flex">
+                            {products.length > 1 && <>
+                                <button type="button" aria-label={`Move ${product.title} up`} onClick={() => move(i, i - 1)}
+                                    disabled={locked || i === 0} className={control}><ChevronUp size={16} /></button>
+                                <button type="button" aria-label={`Move ${product.title} down`} onClick={() => move(i, i + 1)}
+                                    disabled={locked || i === products.length - 1} className={control}><ChevronDown size={16} /></button>
+                            </>}
+                            <button type="button" aria-label={`Remove ${product.title}`} onClick={() => onRemove(product._id)}
+                                disabled={locked} className={control}><X size={15} /></button>
+                        </div>
+                    </li>
+                );
+            })}
+        </ol>
+    );
+}
+
 export function DynamicSectionsEditor({
+    initiallyOpenLibrary = false,
     theme,
     activeElement,
     availableProducts,
-    productOptions,
     collections = [],
     availableReviews,
     productCategories,
     productPicker,
-    setProductPicker,
+    changeProductSearch,
     reviewPicker,
-    setReviewPicker,
+    changeReviewSearch,
     uploadingThemeImage,
     handleThemeImageUpload,
     addHomepageSection,
@@ -103,148 +181,111 @@ export function DynamicSectionsEditor({
     updateReviewSelection,
     capabilities = getThemeCapabilities(theme)
 }) {
-    const [sectionLibraryOpen, setSectionLibraryOpen] = useState(false);
+    const [sectionLibraryOpen, setSectionLibraryOpen] = useState(initiallyOpenLibrary);
     const selectedSectionIndex = getSectionIndexFromSelection(activeElement, theme);
     const selectedSectionEntries = selectedSectionIndex >= 0 && theme.homepageSections?.[selectedSectionIndex]
         ? [{ section: theme.homepageSections[selectedSectionIndex], index: selectedSectionIndex }]
         : [];
 
+    const libraryVisible = sectionLibraryOpen && capabilities.sectionStructure.editable;
+    const current = !libraryVisible && selectedSectionEntries[0]?.section;
+    const source = current?.settings?.source || current?.source;
+    const manual = current?.type === 'FeaturedProducts' && (!source?.type || source.type === 'manual');
+    const picker = manual ? productPicker : current?.type === 'Reviews' ? reviewPicker : null;
+    const load = manual ? loadProductOptions : loadReviewOptions;
+    useEffect(() => {
+        if (picker && !picker.page && !picker.loading && !picker.dirty && !picker.error) load?.();
+    }, [picker, load]);
+    const productOptions = productPicker?.options || [];
+    const reviewOptions = reviewPicker?.options || [];
+    const root = useRef(null);
+    useLayoutEffect(() => {
+        // Opening the library from the bottom of a long section should show its first option.
+        const inspector = root.current?.closest('[data-store-builder-editor]');
+        if (inspector) inspector.scrollTop = 0;
+    }, [libraryVisible, activeElement]);
+
+    const savedButton = onSavedSections && <BuilderButton variant="secondary" onClick={onSavedSections}>Saved sections</BuilderButton>;
+    const tools = (
+        <div className="flex flex-wrap gap-2">
+            <BuilderButton variant="secondary" disabled={!capabilities.sectionStructure.editable} onClick={() => setSectionLibraryOpen(true)}>
+                <Plus size={16} /> Add section
+            </BuilderButton>
+            {savedButton}
+        </div>
+    );
+
     return (
-                    <BuilderCard
-                        title={pageTitle ? 'Page sections' : 'Homepage sections'}
-                        description="Add a section or select one from the Store Layout list to edit it."
-                        icon={LayoutTemplate}
-                        actions={<BuilderButton type="button" variant="secondary" disabled={!capabilities.sectionStructure.editable} onClick={() => setSectionLibraryOpen(open => !open)}><Plus size={16} /> Add section</BuilderButton>}
-                    >
-                        <div className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-600">
-                            <span>{pageTitle ? 'Between the shared header and footer' : capabilities.composition.orderingHelp}</span>
-                            <span className="shrink-0 rounded-full bg-white px-2 py-1 font-black text-slate-500">{theme.homepageSections?.length || 0} sections</span>
+        <div className="space-y-3" ref={root}>
+            {libraryVisible && (
+                <div className="grid grid-cols-1 gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <div className="min-w-0 flex-1">
+                            <h3 className="text-sm font-semibold">Add section</h3>
+                            <p className="text-xs text-slate-600">{pageTitle || 'Homepage'}</p>
                         </div>
-
-                        {onSavedSections && <div className="flex flex-wrap gap-2">
-                            {selectedSectionEntries.length > 0 && <BuilderButton variant="secondary" type="button"
-                                onClick={() => onSaveSection(selectedSectionEntries[0].section)}>Save section</BuilderButton>}
-                            <BuilderButton variant="secondary" type="button" onClick={onSavedSections}>Saved sections</BuilderButton>
-                        </div>}
-                        {sectionLibraryOpen && <div className="rounded-lg border border-indigo-200 bg-white p-3 shadow-sm">
-                            <div className="mb-3">
-                                <div className="flex items-start justify-between gap-3">
-                                    <div>
-                                        <p className="text-xs font-black uppercase tracking-wide text-indigo-600">Section library</p>
-                                        <p className="mt-1 text-sm text-slate-500">Choose one layout to add to this page.</p>
-                                    </div>
-                                    <button type="button" aria-label="Close section library" onClick={() => setSectionLibraryOpen(false)} className="min-h-10 min-w-10 rounded-lg p-2 text-slate-500 hover:bg-slate-100"><X className="mx-auto" size={16} /></button>
-                                </div>
+                        {savedButton}
+                        <button type="button" aria-label="Close section library" onClick={() => setSectionLibraryOpen(false)}
+                            className="grid size-10 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-slate-100"><X size={16} /></button>
+                    </div>
+                    {inlineSectionPresets.filter(preset => capabilities.sections[preset.type]?.addable).map(preset => {
+                        const Icon = presetIcons[preset.thumbnail] || LayoutTemplate;
+                        return (
+                            <button key={preset.templateId} type="button" title={preset.useCase}
+                                onClick={() => { addHomepageSection(preset); setSectionLibraryOpen(false); }}
+                                className="flex items-center gap-3 rounded-xl border border-(--sb-line) bg-white p-3 text-left hover:border-(--sb-brand)">
+                                <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-(--sb-soft) text-(--sb-brand)">
+                                    <Icon size={17} aria-hidden />
+                                </span>
+                                <span className="min-w-0 flex-1">
+                                    <span className="block text-sm font-semibold text-slate-900">{preset.label}</span>
+                                    <span className="mt-0.5 block text-xs leading-4 text-slate-600">{preset.description}</span>
+                                </span>
+                                <Plus size={16} aria-hidden className="shrink-0 text-slate-500" />
+                            </button>
+                        );
+                    })}
+                </div>
+            )}
+            {!libraryVisible && !selectedSectionEntries.length && (
+                <div className="space-y-3 text-sm text-slate-600">
+                    {tools}
+                    <p className="mb-1 font-semibold text-slate-800">{theme.homepageSections?.length || 0} {theme.homepageSections?.length === 1 ? 'section' : 'sections'}</p>
+                    <p>{pageTitle ? 'Page sections appear between the shared header and footer.' : capabilities.composition.orderingHelp}</p>
+                    {!!theme.homepageSections?.length && <p className="mt-2">Select a section in the list or preview to edit it.</p>}
+                </div>
+            )}
+            {!libraryVisible && selectedSectionEntries.map(({ section, index }) => {
+                    const path = key => `homepageSections.${index}.${key}`;
+                    const sectionCapabilities = capabilities.sections[section.type];
+                    const locked = isHomepageSectionLocked(section) || !sectionCapabilities?.editable;
+                    const variantOptions = (sectionVariantOptions[section.type] || []).filter(option => sectionCapabilities?.variants?.allowed.includes(option.value));
+                    const selectedProductIds = section.settings?.productIds || section.settings?.source?.productIds || [];
+                    const productSource = section.settings?.source || section.source || {};
+                    const selectedProducts = selectedProductIds
+                        .map(productId => availableProducts.find(product => String(product._id) === String(productId)))
+                        .filter(product => product && product.previewCard !== null);
+                    const selectedReviewIds = section.settings?.reviewIds || [];
+                    const selectedReviews = selectedReviewIds
+                        .map(reviewId => availableReviews.find(review => String(review._id) === String(reviewId)))
+                        .filter(Boolean);
+                    const availableCategoryOptions = getCategoryOptions(productCategories.length
+                        ? productCategories
+                        : [...new Set(availableProducts.map(product => product.category).filter(Boolean))]);
+                    return (
+                        <div key={section.id || section._id || index} className="space-y-3">
+                            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                                {onSaveSection && <BuilderButton variant="secondary" onClick={() => onSaveSection(section)}>Save section</BuilderButton>}
+                                <BuilderButton variant="secondary" disabled={!sectionCapabilities?.editable}
+                                    onClick={() => toggleHomepageSectionLock(index)} title={locked ? 'Unlock section' : 'Lock section'}>
+                                    {locked ? <Unlock size={15} /> : <Lock size={15} />}
+                                    {locked ? 'Unlock' : 'Lock'}
+                                </BuilderButton>
                             </div>
-                            <div className="grid grid-cols-1 gap-3">
-                                {inlineSectionPresets.filter(preset => capabilities.sections[preset.type]?.addable).map(preset => (
-                                    <button
-                                        key={preset.templateId}
-                                        type="button"
-                                        onClick={() => {
-                                            addHomepageSection(preset);
-                                            setSectionLibraryOpen(false);
-                                        }}
-                                        className="group grid grid-cols-[72px_minmax(0,1fr)] gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-left transition hover:border-indigo-200 hover:bg-indigo-50"
-                                    >
-                                        <span className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-white p-2 shadow-sm">
-                                            <span className="grid h-full w-full grid-cols-2 gap-1">
-                                                {[0, 1, 2, 3].map(item => (
-                                                    <span
-                                                        key={item}
-                                                        className={`rounded-md ${
-                                                            preset.thumbnail === 'image'
-                                                                ? 'bg-teal-100'
-                                                                : preset.thumbnail === 'strip'
-                                                                    ? 'col-span-2 bg-indigo-100'
-                                                                    : preset.thumbnail === 'quotes'
-                                                                        ? 'bg-amber-100'
-                                                                        : 'bg-slate-100'
-                                                        }`}
-                                                    />
-                                                ))}
-                                            </span>
-                                        </span>
-                                        <span className="min-w-0">
-                                            <span className="flex items-center justify-between gap-2">
-                                                <span className="text-sm font-black text-slate-900 group-hover:text-indigo-800">{preset.label}</span>
-                                                <Plus size={15} className="shrink-0 text-slate-400 group-hover:text-indigo-600" />
-                                            </span>
-                                            <span className="mt-1 block text-xs font-semibold leading-5 text-slate-500">{preset.description}</span>
-                                            <span className="mt-2 block text-[11px] font-bold uppercase tracking-wide text-slate-400">{preset.useCase}</span>
-                                        </span>
-                                    </button>
-                                ))}
-                            </div>
-                        </div>}
-                        {(theme.homepageSections || []).length === 0 && (
-                            <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-4 text-sm text-slate-500">
-                                No sections yet. Add a banner, featured products, reviews, or promotional content block.
-                            </div>
-                        )}
-                        {(theme.homepageSections || []).length > 0 && selectedSectionEntries.length === 0 && !sectionLibraryOpen && (
-                            <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-5 text-center">
-                                <p className="text-sm font-bold text-slate-700">Select a section to edit</p>
-                                <p className="mt-1 text-xs leading-5 text-slate-500">Choose it from Store Layout or click it in the live preview.</p>
-                            </div>
-                        )}
-                        {selectedSectionEntries.map(({ section, index }) => {
-                            const path = key => `homepageSections.${index}.${key}`;
-                            const sectionCapabilities = capabilities.sections[section.type];
-                            const locked = isHomepageSectionLocked(section) || !sectionCapabilities?.editable;
-                            const variantOptions = (sectionVariantOptions[section.type] || []).filter(option => sectionCapabilities?.variants?.allowed.includes(option.value));
-                            const selectedProductIds = section.settings?.productIds || section.settings?.source?.productIds || [];
-                            const productSource = section.settings?.source || section.source || {};
-                            const selectedProducts = selectedProductIds
-                                .map(productId => availableProducts.find(product => String(product._id) === String(productId)))
-                                .filter(product => product && product.previewCard !== null);
-                            const selectedReviewIds = section.settings?.reviewIds || [];
-                            const selectedReviews = selectedReviewIds
-                                .map(reviewId => availableReviews.find(review => String(review._id) === String(reviewId)))
-                                .filter(Boolean);
-                            const availableCategoryOptions = getCategoryOptions(productCategories.length
-                                ? productCategories
-                                : [...new Set(availableProducts.map(product => product.category).filter(Boolean))]);
-                            const sectionSelectionId = getSectionSelectionId(section, index);
-                            const isSelectedSection = activeElement === sectionSelectionId;
-
-                            return (
-                            <div
-                                key={section.id || section._id || index}
-                                className={`rounded-lg border p-3 transition ${
-                                    isSelectedSection
-                                        ? 'border-indigo-300 bg-indigo-50/60 ring-2 ring-indigo-100'
-                                        : locked
-                                            ? 'border-amber-200 bg-amber-50/40'
-                                            : 'border-slate-200 bg-white'
-                                }`}
-                            >
-                                <div className="mb-3 flex items-center justify-between gap-3">
-                                    <div>
-                                        <div className="flex items-center gap-2">
-                                            <p className="text-sm font-bold text-slate-900">{section.title || section.type}</p>
-                                            {isSelectedSection && (
-                                                <span className="inline-flex items-center gap-1 rounded-full bg-indigo-100 px-2 py-0.5 text-[11px] font-bold text-indigo-800">
-                                                    Editing
-                                                </span>
-                                            )}
-                                            {locked && (
-                                                <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">
-                                                    <Lock size={12} /> Locked
-                                                </span>
-                                            )}
-                                        </div>
-                                        <p className="text-xs text-slate-500">
-                                            {locked ? 'Unlock to edit this section.' : 'Changes are saved to your draft.'}
-                                        </p>
-                                    </div>
-                                    <div className="flex items-center gap-1">
-                                        <button type="button" onClick={() => toggleHomepageSectionLock(index)} className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-xs font-black text-slate-600 hover:bg-slate-50" title={locked ? 'Unlock section' : 'Lock section'}>
-                                            {locked ? <Unlock size={16} /> : <Lock size={16} />}
-                                            {locked ? 'Unlock' : 'Lock'}
-                                        </button>
-                                    </div>
-                                </div>
+                            {locked && <p className="mb-3 rounded-lg bg-amber-50 p-2 text-xs text-amber-900">
+                                {sectionCapabilities?.editable ? 'Unlock to edit this section.' : 'This section is fixed by your theme.'}
+                            </p>}
+                            <div>
                                 <BuilderInput label="Section title" data-field-path={path('title')} value={section.title || ''} onChange={e => updateHomepageSection(index, 'title', e.target.value)} disabled={locked} />
                                 {section.type === 'Banner' && (
                                     <div className="mt-3 grid grid-cols-1 gap-3">
@@ -254,7 +295,7 @@ export function DynamicSectionsEditor({
                                         ].map(({ key, label, help }) => {
                                             const images = getBannerImages(section, key);
                                             return (
-                                                <div key={key} className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                                                <div key={key} data-banner-images className="rounded-lg border border-slate-200 bg-slate-50 p-3">
                                                     <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                                                         <div>
                                                             <p className="text-sm font-bold text-slate-900">{label}</p>
@@ -266,6 +307,7 @@ export function DynamicSectionsEditor({
                                                             <input
                                                                 type="file"
                                                                 multiple
+                                                                aria-label={'Upload ' + label.toLowerCase()}
                                                                 accept="image/png,image/jpeg,image/webp"
                                                                 className="sr-only"
                                                                 disabled={locked || uploadingThemeImage || images.length >= 5}
@@ -279,24 +321,19 @@ export function DynamicSectionsEditor({
                                                     {images.length === 0 ? (
                                                         <p className="rounded-lg border border-dashed border-slate-300 bg-white p-3 text-xs text-slate-500">No images added yet.</p>
                                                     ) : (
-                                                        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                                                        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,148px),1fr))] gap-3">
                                                             {images.map((image, imageIndex) => (
-                                                                <div key={image} className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+                                                                <div key={image} data-banner-card tabIndex={-1} role="group"
+                                                                    aria-label={label + ' · ' + (imageIndex + 1) + ' of ' + images.length}
+                                                                    className="overflow-hidden rounded-lg border border-slate-200 bg-white focus-visible:outline-2">
                                                                     <img src={image} alt="" className="h-24 w-full object-cover" />
                                                                     <MediaTools label={label + ' ' + (imageIndex + 1)} value={image} editOnly
                                                                         preset={key === 'mobileImages' ? 'mobile' : 'desktop'} disabled={locked}
                                                                         onChoose={url => updateBannerImages(index, key, images.map(item => item === image ? url : item))} />
-                                                                    <div className="flex items-center justify-between gap-1 p-2">
-                                                                        <button type="button" onClick={() => moveBannerImage(index, key, imageIndex, -1)} disabled={locked || imageIndex === 0} className="rounded p-1 text-slate-500 hover:bg-slate-100 disabled:opacity-30">
-                                                                            <ChevronUp size={14} />
-                                                                        </button>
-                                                                        <button type="button" onClick={() => moveBannerImage(index, key, imageIndex, 1)} disabled={locked || imageIndex === images.length - 1} className="rounded p-1 text-slate-500 hover:bg-slate-100 disabled:opacity-30">
-                                                                            <ChevronDown size={14} />
-                                                                        </button>
-                                                                        <button type="button" onClick={() => removeBannerImage(index, key, imageIndex)} disabled={locked} className="rounded p-1 text-red-500 hover:bg-red-50 disabled:opacity-30">
-                                                                            <Trash2 size={14} />
-                                                                        </button>
-                                                                    </div>
+                                                                    <BannerImageActions device={key === 'mobileImages' ? 'mobile' : 'desktop'}
+                                                                        position={imageIndex} total={images.length} locked={locked}
+                                                                        move={direction => moveBannerImage(index, key, imageIndex, direction)}
+                                                                        remove={() => removeBannerImage(index, key, imageIndex)} />
                                                                 </div>
                                                             ))}
                                                         </div>
@@ -368,23 +405,16 @@ export function DynamicSectionsEditor({
                                         <UnavailableSelections kind="product" ids={unavailableIds(selectedProductIds, availableProducts)}
                                             locked={locked} onRemove={ids => updateFeaturedProductsSelection(index, ids, false)} />
                                         {selectedProducts.length > 0 && (
-                                            <div className="mb-3 flex flex-wrap gap-2">
-                                                {selectedProducts.map(product => (
-                                                    <span key={product._id} className="inline-flex items-center gap-2 rounded-full bg-white px-3 py-1 text-xs font-bold text-slate-600 shadow-sm">
-                                                        {product.title}
-                                                        <button type="button" aria-label={`Remove ${product.title}`} onClick={() => updateFeaturedProductsSelection(index, product._id, false)} disabled={locked} className="min-h-11 min-w-11 grid place-items-center text-red-500 disabled:opacity-40">
-                                                            <X size={12} />
-                                                        </button>
-                                                    </span>
-                                                ))}
-                                            </div>
+                                            <FeaturedProductOrder ids={selectedProductIds} products={selectedProducts} locked={locked}
+                                                onChange={productIds => updateHomepageSectionSetting(index, 'source', { type: 'manual', productIds })}
+                                                onRemove={id => updateFeaturedProductsSelection(index, id, false)} />
                                         )}
                                         <div className="mb-3 grid grid-cols-1 gap-2">
                                             <label className="relative">
                                                 <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                                                 <input
-                                                    value={productPicker.search} data-field-path={path('settings.productIds')} aria-label="Search products"
-                                                    onChange={e => setProductPicker(prev => ({ ...prev, search: e.target.value }))}
+                                                    enterKeyHint="search" value={productPicker.search} data-field-path={path('settings.productIds')} aria-label="Search products"
+                                                    onChange={e => changeProductSearch(e.target.value)}
                                                     onKeyDown={e => {
                                                         if (e.key === 'Enter') {
                                                             e.preventDefault();
@@ -400,7 +430,6 @@ export function DynamicSectionsEditor({
                                                 value={productPicker.category} aria-label="Product category"
                                                 onChange={e => {
                                                     const category = e.target.value;
-                                                    setProductPicker(prev => ({ ...prev, category }));
                                                     loadProductOptions({ page: 1, search: productPicker.search, category });
                                                 }}
                                                 className={inputClass}
@@ -416,15 +445,20 @@ export function DynamicSectionsEditor({
                                             </BuilderButton>
                                         </div>
                                         <div className="max-h-56 space-y-2 overflow-y-auto">
-                                            {productOptions.length === 0 ? (
-                                                <p className="rounded-lg border border-dashed border-slate-300 bg-white p-3 text-xs text-slate-500">No published products available yet.</p>
+                                            {productPicker.loading || productPicker.error || productPicker.dirty || productOptions.length === 0 ? (
+                                                <p role="status" className="rounded-lg border border-dashed border-slate-300 bg-white p-3 text-xs text-slate-500">
+                                                    {productPicker.loading ? 'Loading products…' : productPicker.error ? 'Could not load products. Search again to retry.'
+                                                        : productPicker.dirty ? 'Press Search to see matching products.'
+                                                            : productPicker.search || productPicker.category !== 'All' ? 'No matching products. Try another search or category.' : 'No published products available yet.'}
+                                                </p>
                                             ) : productOptions.map(product => {
                                                 const productId = product._id;
                                                 const selected = selectedProductIds.map(String).includes(String(productId));
                                                 return (
-                                                    <label key={productId} className="flex items-center justify-between gap-3 rounded-lg bg-white px-3 py-2 text-sm">
+                                                    <label key={productId} className="flex min-h-11 items-center justify-between gap-3 rounded-lg bg-white px-3 py-2 text-sm">
                                                         <span className="min-w-0">
                                                             <span className="block truncate font-semibold text-slate-800">{product.title}</span>
+                                                            {product.previewCard === null && <span className="block text-xs text-amber-800">Unavailable to shoppers</span>}
                                                             <span className="text-xs text-slate-500">{product.category || 'No category'} · ৳ {product.pricing?.sellingPrice || 0}</span>
                                                         </span>
                                                         <input
@@ -438,7 +472,7 @@ export function DynamicSectionsEditor({
                                                 );
                                             })}
                                         </div>
-                                        {productPicker.page < productPicker.pages && (
+                                        {!productPicker.dirty && !productPicker.error && productPicker.page < productPicker.pages && (
                                             <BuilderButton
                                                 type="button"
                                                 variant="secondary"
@@ -498,8 +532,8 @@ export function DynamicSectionsEditor({
                                             <label className="relative">
                                                 <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                                                 <input
-                                                    value={reviewPicker.search} data-field-path={path('settings.reviewIds')} aria-label="Search reviews"
-                                                    onChange={e => setReviewPicker(prev => ({ ...prev, search: e.target.value }))}
+                                                    enterKeyHint="search" value={reviewPicker.search} data-field-path={path('settings.reviewIds')} aria-label="Search reviews"
+                                                    onChange={e => changeReviewSearch(e.target.value)}
                                                     onKeyDown={e => {
                                                         if (e.key === 'Enter') {
                                                             e.preventDefault();
@@ -516,9 +550,13 @@ export function DynamicSectionsEditor({
                                             </BuilderButton>
                                         </div>
                                         <div className="max-h-64 space-y-2 overflow-y-auto">
-                                            {availableReviews.length === 0 ? (
-                                                <p className="rounded-lg border border-dashed border-slate-300 bg-white p-3 text-xs text-slate-500">No 5-star reviews found yet.</p>
-                                            ) : availableReviews.map(review => {
+                                            {reviewPicker.loading || reviewPicker.error || reviewPicker.dirty || reviewOptions.length === 0 ? (
+                                                <p role="status" className="rounded-lg border border-dashed border-slate-300 bg-white p-3 text-xs text-slate-500">
+                                                    {reviewPicker.loading ? 'Loading reviews…' : reviewPicker.error ? 'Could not load reviews. Search again to retry.'
+                                                        : reviewPicker.dirty ? 'Press Search to see matching reviews.'
+                                                            : reviewPicker.search ? 'No matching reviews. Try another search.' : 'No 5-star reviews found yet.'}
+                                                </p>
+                                            ) : reviewOptions.map(review => {
                                                 const selected = selectedReviewIds.map(String).includes(String(review._id));
                                                 return (
                                                     <label key={review._id} className="flex items-start justify-between gap-3 rounded-lg bg-white px-3 py-2 text-sm">
@@ -539,7 +577,7 @@ export function DynamicSectionsEditor({
                                                 );
                                             })}
                                         </div>
-                                        {reviewPicker.page < reviewPicker.pages && (
+                                        {!reviewPicker.dirty && !reviewPicker.error && reviewPicker.page < reviewPicker.pages && (
                                             <BuilderButton
                                                 type="button"
                                                 variant="secondary"
@@ -593,7 +631,7 @@ export function DynamicSectionsEditor({
                                                 accept="image/png,image/jpeg,image/webp"
                                                 className="sr-only"
                                                 disabled={locked || uploadingThemeImage}
-                                                onChange={event => handleThemeImageUpload(event, url => updateHomepageSectionSetting(index, 'imageUrl', url), section.settings?.imageUrl)}
+                                                onChange={event => handleThemeImageUpload(event, url => updateHomepageSectionSetting(index, 'imageUrl', url), { sectionId: section.id })}
                                             />
                                         </label>
                                         <MediaTools label="Story image" value={section.settings?.imageUrl} preset="original" disabled={locked}
@@ -671,8 +709,10 @@ export function DynamicSectionsEditor({
                                     </SettingsGroup>
                                 </div>
                             </div>
-                            );
-                        })}
-                    </BuilderCard>
+                            {tools}
+                        </div>
+                    );
+            })}
+        </div>
     );
 }

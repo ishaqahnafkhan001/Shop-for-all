@@ -33,6 +33,7 @@ test.before(async () => {
             if (id.includes('/components/search/SearchModal')) return 'virtual:search';
             return null;
         }, load(id) {
+            if (id.endsWith('.css')) return { code: '', moduleType: 'js' };
             if (id === 'virtual:parity') return `
                 export * from '${builder}/StorefrontPreview.jsx';
                 export * from '${builder}/themes/ThemeGallery.jsx';
@@ -158,7 +159,9 @@ test('new picker cards replace stale prices and excluded products without expand
         previewCatalog: { products: [], productsById: { 'product-11': product(11, { title: 'Stale price' }) } } };
     const fresh = render(React.createElement(ui.StorefrontPreviewContent, props));
     assert.match(fresh, /Fresh scheduled price/); assert.doesNotMatch(fresh, /Stale price/);
-    const removed = render(React.createElement(ui.StorefrontPreviewContent, { ...props, availableProducts: [product(11, { previewCard: null })] }));
+    const removed = render(React.createElement(ui.StorefrontPreviewContent, { ...props,
+        previewCatalog: { ...props.previewCatalog, products: [product(11)] },
+        availableProducts: [product(11, { previewCard: null })] }));
     assert.doesNotMatch(removed, /Fresh scheduled price|Stale price|Product 11/);
 });
 

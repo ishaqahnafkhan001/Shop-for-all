@@ -100,7 +100,7 @@ module.exports = ({ normalizeTheme, mergeThemePatch, FALLBACK_THEME, cloneTheme,
                     imageUrl: branding.heroImageUrl,
                     ctaLabel: branding.heroCta?.label || '',
                     ctaUrl: branding.heroCta?.url || '',
-                    hidden: branding.heroHidden
+                    hidden: hero.hidden ?? branding.heroHidden
                 }
             };
         }

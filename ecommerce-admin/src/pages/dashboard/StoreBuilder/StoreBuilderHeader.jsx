@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AlertCircle, ChartNoAxesColumn, CalendarClock, Columns2, Sparkles, Cloud, Ellipsis, ExternalLink, History, LayoutTemplate, Redo2, RefreshCw, RotateCcw, Save, Trash2, Undo2 } from 'lucide-react';
+import { AlertCircle, ChartNoAxesColumn, CalendarClock, Columns2, Sparkles, Cloud, Ellipsis, ExternalLink, History, LayoutTemplate, Redo2, RefreshCw, RotateCcw, ArrowRight, Eye, PanelRightOpen, Pencil, ShoppingBag, Trash2, Undo2 } from 'lucide-react';
 import { useNarrowBuilder } from './hooks/useNarrowBuilder.js';
 import { MobileBuilderDialog } from './shell/MobileBuilderDialog.jsx';
 import { BuilderButton } from './builderUi.jsx';
@@ -58,8 +58,10 @@ export const StoreBuilderHeader = ({
     autosaveStatus,
     revision,
     conflict,
-    mobileWorkspace,
-    onWorkspaceChange
+    shopperMode,
+    onToggleShopper,
+    inspectorOpen,
+    onOpenInspector
 }) => {
     const [menuOpen, setMenuOpen] = useState(false);
     const mobile = useNarrowBuilder();
@@ -105,37 +107,48 @@ export const StoreBuilderHeader = ({
         { key: 'analytics', label: 'Analytics', icon: ChartNoAxesColumn }
     ];
     return (
-        <header data-builder-header className="sticky top-0 z-50 border-b border-slate-200 bg-white/95 backdrop-blur">
-            <div className="mx-auto flex max-w-[1800px] flex-wrap items-center justify-between gap-1 px-2 py-1 sm:gap-3 sm:px-4 sm:py-3">
-                <div className="min-w-0 max-sm:max-w-[calc(100%-14rem)]">
-                    <div className="flex flex-wrap items-center gap-2">
-                        <h1 className="max-sm:sr-only text-lg font-black text-slate-950">Store Builder</h1>
-                        <span role="status" aria-live="polite" className={`rounded-full px-2.5 py-1 text-xs font-black max-sm:rounded-xl max-sm:px-1.5 max-sm:leading-tight max-sm:[overflow-wrap:anywhere] ${status.tone}`}>{status.label}</span>
+        <header data-builder-header className="sb-toolbar">
+            <div className="sb-toolbar-row">
+                <div className="sb-toolbar-title">
+                    <span className="sb-logo" aria-hidden><ShoppingBag size={20} /></span>
+                    <div>
+                        <h1>Store Builder</h1>
+                        <p className="hidden text-xs text-slate-500 xl:block">Revision {revision || 0} · Published {lastPublishedLabel || 'not yet'}</p>
                     </div>
-                    <p className="mt-1 hidden text-xs text-slate-500 sm:block">Revision {revision || 0} · Published {lastPublishedLabel || 'not yet'}</p>
+                    <span className={`sb-status ${status.tone}`} role="status" aria-live="polite">
+                        <Cloud size={15} aria-hidden /><span>{status.label}</span>
+                    </span>
                 </div>
-
-                <div className="flex flex-wrap items-center justify-end gap-1 sm:gap-2">
-                    <button type="button" disabled={locked} onClick={onOpenThemes} className="hidden min-h-10 items-center gap-2 rounded-lg border border-slate-200 px-3 text-sm font-black text-slate-700 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 xl:inline-flex"><LayoutTemplate size={16} /> Themes</button>
-                    {tools.map(({ key, label, icon: Icon }) => <button key={key} type="button"
-                        onClick={() => onOpenTool(key)} disabled={locked}
-                        className="hidden min-h-10 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50 min-[1380px]:inline-flex">
+                <div className="sb-toolbar-actions">
+                    <button type="button" disabled={locked} onClick={onOpenThemes} className="sb-secondary-tool">
+                        <LayoutTemplate size={16} aria-hidden /> Themes
+                    </button>
+                    {tools.filter(tool => tool.key !== 'ai').map(({ key, label, icon: Icon }) => <button key={key} type="button"
+                        onClick={() => onOpenTool(key)} disabled={locked} className="sb-secondary-tool">
                         <Icon size={16} aria-hidden /> {label}
                     </button>)}
-                    <button type="button" aria-label="Undo last change" title="Undo" onClick={onUndo} disabled={!canUndo || saving} className="min-h-10 min-w-10 rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:opacity-40"><Undo2 className="mx-auto" size={17} /></button>
-                    <button type="button" aria-label="Redo last change" title="Redo" onClick={onRedo} disabled={!canRedo || saving} className="min-h-10 min-w-10 rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:opacity-40"><Redo2 className="mx-auto" size={17} /></button>
-                    <button type="button" onClick={onOpenIssues} className={`hidden min-h-10 items-center gap-2 rounded-lg border px-3 text-sm font-black focus:outline-none focus:ring-2 focus:ring-indigo-500 xl:inline-flex ${validationCount ? 'border-red-200 bg-red-50 text-red-700' : 'border-slate-200 text-slate-600 hover:bg-slate-50'}`}><AlertCircle size={16} /> Issues {validationCount || 0}</button>
-                    <BuilderButton type="button" className="max-sm:!gap-1 max-sm:!px-2 max-sm:[&_svg]:hidden" onClick={onSave} disabled={locked || validationCount > 0}><Save size={16} /> {saving ? 'Publishing…' : 'Publish'}</BuilderButton>
-
+                    {!inspectorOpen && !shopperMode && onOpenInspector && <button type="button" className="sb-secondary-tool"
+                        onClick={onOpenInspector} aria-label="Open settings panel" title="Open settings panel">
+                        <PanelRightOpen size={17} aria-hidden />
+                    </button>}
+                    <span className="sb-toolbar-rule" />
+                    <button type="button" aria-label="Undo last change" title="Undo" onClick={onUndo} disabled={!canUndo || saving}><Undo2 size={17} /></button>
+                    <button type="button" aria-label="Redo last change" title="Redo" onClick={onRedo} disabled={!canRedo || saving}><Redo2 size={17} /></button>
+                    {onToggleShopper && <button type="button" className="sb-secondary-tool sb-preview-action" onClick={() => onToggleShopper(!shopperMode)}
+                        disabled={locked}>{shopperMode ? <><Pencil size={16} /> Back to editor</> : <><Eye size={16} /> Preview</>}</button>}
+                    <button type="button" className="sb-publish" onClick={onSave} disabled={locked || validationCount > 0}>
+                        {saving ? 'Publishing…' : 'Publish'} <ArrowRight size={16} aria-hidden />
+                    </button>
                     <div ref={menuRef} className="relative">
-                        <button ref={menuButtonRef} type="button" aria-label="More Store Builder actions" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(value => !value)} className="min-h-10 min-w-10 rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500"><Ellipsis className="mx-auto" size={18} /></button>
+                        <button ref={menuButtonRef} type="button" className="sb-more" aria-label="More Store Builder actions" aria-haspopup="menu"
+                            aria-expanded={menuOpen} onClick={() => setMenuOpen(value => !value)}><Ellipsis size={19} /></button>
                         {menuOpen && (
                             <ActionMenu mobile={mobile} dismiss={() => setMenuOpen(false)} onKeyDown={handleMenuKey}>
                                 <button role="menuitem" type="button" disabled={locked} onClick={() => runMenuAction(onOpenThemes)} className="flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-left text-sm font-bold text-slate-700 hover:bg-slate-50 xl:hidden"><LayoutTemplate size={16} /> Choose a theme</button>
-                                <button role="menuitem" type="button" onClick={() => runMenuAction(onOpenIssues)} className="flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-left text-sm font-bold text-slate-700 hover:bg-slate-50 xl:hidden"><AlertCircle size={16} /> Issues {validationCount || 0}</button>
+                                <button role="menuitem" type="button" onClick={() => runMenuAction(onOpenIssues)} className="flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-left text-sm font-bold text-slate-700 hover:bg-slate-50"><AlertCircle size={16} /> Issues {validationCount || 0}</button>
                                 {tools.map(({ key, label, icon: Icon }) => <button key={key} role="menuitem" type="button" disabled={locked}
                                     onClick={() => runMenuAction(() => onOpenTool(key))}
-                                    className="flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-left text-sm font-bold text-slate-700 hover:bg-slate-50 min-[1380px]:hidden">
+                                    className={`flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-left text-sm font-bold text-slate-700 hover:bg-slate-50 ${key !== 'ai' ? 'xl:hidden' : ''}`}>
                                     <Icon size={16} aria-hidden /> {label}
                                 </button>)}
                                 <button role="menuitem" type="button" disabled={saving || uploading} onClick={() => runMenuAction(() => onOpenTool('schedule'))}
@@ -160,14 +173,10 @@ export const StoreBuilderHeader = ({
                     <BuilderButton variant="secondary" disabled={locked} onClick={onSaveDraft}>Retry save</BuilderButton>
                 </div>
             )}
-            {validationCount > 0 && <button type="button" onClick={onOpenIssues} className="w-full border-t border-red-100 bg-red-50 px-4 py-2 text-center text-xs font-bold text-red-800">Review {validationCount} publish-blocking issue{validationCount === 1 ? '' : 's'}</button>}
-            <nav className="mx-auto grid max-w-[1800px] grid-cols-3 gap-1 border-t border-slate-100 bg-slate-50 p-1 xl:hidden" aria-label="Store Builder workspace">
-                {[
-                    ['structure', 'Store'],
-                    ['preview', 'Preview'],
-                    ['edit', 'Settings']
-                ].map(([id, label]) => <button key={id} type="button" aria-current={mobileWorkspace === id ? 'page' : undefined} aria-controls={`builder-workspace-${id}`} onClick={() => onWorkspaceChange(id)} className={`min-h-11 rounded-md px-3 text-sm font-black focus:outline-none focus:ring-2 focus:ring-indigo-500 ${mobileWorkspace === id ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-500'}`}>{label}</button>)}
-            </nav>
+            {validationCount > 0 && <button type="button" onClick={onOpenIssues}
+                className="flex w-full items-center justify-center gap-2 border-t border-red-100 bg-red-50 px-4 py-2 text-xs font-semibold text-red-800">
+                <AlertCircle size={16} aria-hidden /> Issues {validationCount} · Review before publishing
+            </button>}
         </header>
     );
 };

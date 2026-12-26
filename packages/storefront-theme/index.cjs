@@ -718,6 +718,10 @@ const getSectionDisplayTitles = (sections = []) => {
         ? title : ('Section ' + (index + 1) + ' · ' + title).slice(0, 120));
 };
 
+const HERO_TEXT_LIMITS = Object.freeze({
+    title: 140, subtitle: 280, badgeText: 80, discountText: 80, primaryCtaText: 80, secondaryCtaText: 80
+});
+
 const normalizeHeroSlide = (slide = {}, index = 0, hero = {}) => {
     const resolved = resolveHeroSlideFields(slide, index, hero);
     return {
@@ -725,13 +729,13 @@ const normalizeHeroSlide = (slide = {}, index = 0, hero = {}) => {
         id: cleanText(resolved.id, 80),
         desktopImage: sanitizeThemeUrl(resolved.desktopImage),
         mobileImage: sanitizeThemeUrl(resolved.mobileImage),
-        title: cleanText(resolved.title, 140),
-        subtitle: cleanText(resolved.subtitle, 280),
-        badgeText: cleanText(resolved.badgeText, 80),
-        discountText: cleanText(resolved.discountText, 80),
-        primaryCtaText: cleanText(resolved.primaryCtaText, 80),
+        title: cleanText(resolved.title, HERO_TEXT_LIMITS.title),
+        subtitle: cleanText(resolved.subtitle, HERO_TEXT_LIMITS.subtitle),
+        badgeText: cleanText(resolved.badgeText, HERO_TEXT_LIMITS.badgeText),
+        discountText: cleanText(resolved.discountText, HERO_TEXT_LIMITS.discountText),
+        primaryCtaText: cleanText(resolved.primaryCtaText, HERO_TEXT_LIMITS.primaryCtaText),
         primaryCtaLink: sanitizeThemeUrl(resolved.primaryCtaLink),
-        secondaryCtaText: cleanText(resolved.secondaryCtaText, 80),
+        secondaryCtaText: cleanText(resolved.secondaryCtaText, HERO_TEXT_LIMITS.secondaryCtaText),
         secondaryCtaLink: sanitizeThemeUrl(resolved.secondaryCtaLink),
     };
 };
@@ -943,6 +947,7 @@ const normalizeTheme = (candidate = {}) => {
     normalizePageContent(theme);
     const legacyAllProducts = (Array.isArray(theme.homepageSections) ? theme.homepageSections : []).find(isLegacyAllProductsSection);
     const hero = mergeObject(FALLBACK_THEME.hero, theme.hero);
+    if (typeof hero.hidden !== 'boolean') delete hero.hidden;
     hero.variant = normalizeStructuralVariant(theme.hero?.variant, STRUCTURAL_VARIANTS.hero);
     hero.overlayOpacity = clamp(theme.hero?.overlayOpacity, 0, 80, FALLBACK_THEME.hero.overlayOpacity);
     hero.height = ['Compact', 'Medium', 'Tall'].includes(theme.hero?.height)
@@ -1214,6 +1219,7 @@ module.exports = {
     cloneTheme,
     normalizeTheme,
     mergeThemePatch,
+    HERO_TEXT_LIMITS,
     resolveHeroSlideFields,
     getSectionDisplayTitles,
     PRODUCT_CARD_STYLE_FIELDS,

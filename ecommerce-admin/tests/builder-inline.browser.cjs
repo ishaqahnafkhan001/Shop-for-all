@@ -35,6 +35,18 @@ test('inline editing and drag or keyboard section ordering change the draft only
     const title = field('main banner heading');
     await edit(title, 'Cancel this edit', 'Escape');
     assert.equal(await title.textContent(), 'Summer sale');
+    for (const invalid of ['x'.repeat(155), 'a'.repeat(139) + '🌟']) {
+        await title.fill(invalid);
+        await page.getByText(/main banner heading allows 140 characters/).waitFor();
+        await title.press('Enter');
+        assert.equal(await title.textContent(), 'Summer sale');
+    }
+    const valid = 'a'.repeat(138) + '🌟';
+    await title.fill(valid);
+    await title.press('Enter');
+    assert.equal(await title.textContent(), valid);
+    await button(page, 'Undo last change').click();
+    assert.equal(await title.textContent(), 'Summer sale');
     await edit(title, 'Winter offers');
     await button(page, 'Undo last change').click();
     assert.equal(await title.textContent(), 'Summer sale');

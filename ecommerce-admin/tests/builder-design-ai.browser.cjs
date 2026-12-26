@@ -70,6 +70,11 @@ test('assistant reviews AI and local suggestions separately and applies only che
         assert.equal(pending.status(), 409);
         await button(dialog, 'Retry request').waitFor();
         assert.equal(await button(dialog, 'Generate with AI').count(), 0);
+        await button(dialog, 'Close assistant').click();
+        await dialog.waitFor({ state: 'hidden' });
+        await open();
+        await button(dialog, 'Retry request').waitFor();
+        assert.equal(await dialog.getByLabel('AI brief (optional)').inputValue(), 'Highlight products for everyday use.');
     }
     const [response] = await Promise.all([waitFor(page, 'POST', base + '/design/ai-suggest'), button(dialog, 'Retry request').click()]);
     assert.equal(response.status(), 200, await response.text());

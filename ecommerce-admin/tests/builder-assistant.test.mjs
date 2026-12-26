@@ -47,6 +47,39 @@ test('assistant presets synchronize the rendered catalog grid without materializ
     }
 });
 
+test('a delayed suggestion follows the original slide and rejects removed or disabled targets', () => {
+    const theme = loadBuilderTheme({ hero: { bannerSlides: [
+        { id: 'spring', title: 'Spring' }, { id: 'winter', title: 'Winter' }
+    ] } });
+    const [spring, winter] = theme.hero.bannerSlides;
+    const [target] = designTargets(theme, null, planAccess);
+    const proposal = { planAccess, target, suggestion: { targetId: target.id, headline: 'Spring arrivals', layout: 'catalog' },
+        selected: { headline: true, layout: true } };
+    const withSlides = (...bannerSlides) => ({ ...theme, hero: { ...theme.hero, bannerSlides } });
+    const moved = withSlides(winter, spring);
+    const reordered = designTargets(moved, null, planAccess);
+    assert.equal(reordered[1].id, target.id);
+    assert.equal(reordered[1].label, 'Main banner · Slide 2');
+    const edited = applyDesign({ ...proposal, theme: moved });
+    assert.deepEqual(edited.hero.bannerSlides.map(s => s.title), ['Winter', 'Spring arrivals']);
+    assert.equal(edited.hero.title, 'Winter');
+    assert.equal(applyDesign({ ...proposal, theme: moved, target: reordered[0] }), moved);
+    for (const stale of [withSlides(winter), withSlides(winter, { ...spring, enabled: false }), withSlides(spring, spring)]) {
+        assert.equal(applyDesign({ ...proposal, theme: stale }), stale);
+    }
+});
+
+test('the same section ID on another page cannot accept a previous suggestion', () => {
+    const pages = ['about', 'contact'].map(id => ({ id, title: id, sections: [
+        { id: 'intro', type: 'TextBlock', title: 'Introduction', settings: { text: 'Welcome' } }
+    ] }));
+    const theme = loadBuilderTheme({ customPages: pages });
+    const [target] = designTargets(theme, pages[0], planAccess);
+    assert.equal(target.sectionId, 'intro');
+    assert.equal(applyDesign({ theme, target, page: pages[1], planAccess,
+        selected: { headline: true }, suggestion: { headline: 'About us' } }), theme);
+});
+
 test('banner targets use visible headlines, disambiguate repeated titles and respect cleared links', () => {
     const sections = ['Spring', 'Winter', 'Winter', 'Summer'].map((title, index) => ({
         type: 'Banner', id: 'banner-' + index, title: 'Promotional banner',

@@ -11,11 +11,11 @@ export function SetupTools({ shopKey, firstVisit, readiness, onSetup, onCheck })
         try { window.localStorage.setItem(key, 'seen'); } catch { /* Keep it optional with blocked storage. */ }
     };
     const invite = firstVisit && !dismissed;
-    return <div className="mb-3 space-y-2">
+    return <div className="space-y-2">
         {invite && <div className="rounded-lg bg-indigo-50 p-3 text-xs leading-5 text-indigo-950">
             <p className="text-sm font-bold">Build your first storefront</p>
             Choose a theme, logo and featured products in six steps.
-            <button type="button" onClick={dismiss} className="mt-1 block min-h-8 font-semibold underline">Skip and edit manually</button>
+            <button type="button" onClick={dismiss} className="mt-1 block min-h-8 font-semibold text-(--sb-brand) underline underline-offset-2">Skip and edit manually</button>
         </div>}
         <div className="grid grid-cols-2 gap-2">
             <button type="button" onClick={() => { dismiss(); onSetup(); }} className="flex min-h-11 items-center justify-center gap-1.5 rounded-lg bg-indigo-600 px-1 text-xs font-bold text-white hover:bg-indigo-700">

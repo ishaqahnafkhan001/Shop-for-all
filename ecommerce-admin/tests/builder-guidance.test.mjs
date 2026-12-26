@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { evaluateReadiness } from '../src/pages/dashboard/StoreBuilder/readiness.js';
 import { buildSettingIndex, searchSettings } from '../src/pages/dashboard/StoreBuilder/registry/settingsRegistry.js';
 import { addFeaturedPicks, featuredTarget, recommend } from '../src/pages/dashboard/StoreBuilder/guidedSetup.js';
+import { STUDIO_IDS } from '@scaleup/storefront-theme';
 
 const capabilities = { colors: { editable: true }, sections: { FeaturedProducts: { editable: true } }, sectionStructure: { editable: true } };
 const theme = {
@@ -14,6 +15,18 @@ const theme = {
         { id: 'banner', type: 'Banner', title: 'Winter', settings: {} }
     ]
 };
+
+test('Studio search indexes the actual theme controls instead of unsupported standard fields', () => {
+    for (const id of STUDIO_IDS) {
+        const index = buildSettingIndex({ presentationVariant: id }, [{}], [], [], capabilities);
+        for (const path of ['allProducts.title', 'layout.productColumnsMobile', 'hero.variant', 'mobile.stickyCheckoutButton']) {
+            assert.equal(index.some(item => item.path === path), false, id + ' / ' + path);
+        }
+        assert.equal(searchSettings(index, 'Product image fit')[0].path, 'studio.' + id + '.tileFit');
+        assert.equal(searchSettings(index, 'Sticky checkout button')[0].path, 'studio.' + id + '.stickyDetails');
+        assert.equal(index.some(item => !item.label), false);
+    }
+});
 
 test('setting search disambiguates slide text from color settings and indexes nested labels', () => {
     const index = buildSettingIndex(theme, [{ title: 'Spring' }, { title: 'Fall' }], [

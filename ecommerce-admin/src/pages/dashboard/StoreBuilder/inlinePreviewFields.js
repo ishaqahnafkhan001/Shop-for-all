@@ -1,12 +1,12 @@
 import { createElement } from 'react';
-import { getThemeCapabilities } from '@scaleup/storefront-theme';
+import { getThemeCapabilities, HERO_TEXT_LIMITS } from '@scaleup/storefront-theme';
 import { getBuilderHeroSlides, resolveBuilderHero, syncHeroLegacyFields } from './storeBuilderThemeUtils.js';
 import { InlinePreviewText } from './InlinePreviewText.jsx';
 
 const slideFields = {
-    title: ['main banner heading', 140], subtitle: ['main banner subtitle', 280],
-    primaryCtaText: ['primary button', 80], secondaryCtaText: ['secondary button', 80],
-    badgeText: ['banner badge', 80], discountText: ['banner offer', 80],
+    title: 'main banner heading', subtitle: 'main banner subtitle',
+    primaryCtaText: 'primary button', secondaryCtaText: 'secondary button',
+    badgeText: 'banner badge', discountText: 'banner offer',
 };
 const idOf = section => String(section.id || section._id);
 
@@ -39,7 +39,7 @@ export function inlinePreviewFields(theme, planAccess, setTheme, branding) {
     };
     return {
         heroText(slide, field) {
-            return text(`${slide.id}:${field}`, slide[field], slideFields[field], (previous, next) => {
+            return text(`${slide.id}:${field}`, slide[field], [slideFields[field], HERO_TEXT_LIMITS[field]], (previous, next) => {
                 const hero = resolveBuilderHero(previous.hero, branding);
                 const slides = getBuilderHeroSlides(hero);
                 const index = slides.findIndex(item => item.id === slide.id);
