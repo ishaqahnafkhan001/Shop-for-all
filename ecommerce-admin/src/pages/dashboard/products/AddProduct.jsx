@@ -679,12 +679,13 @@ const AddProductForm = ({ recovery, localDraft, readOnly = false }) => {
                                                 <X size={14} />
                                             </button>
                                         </div>
+                                        {photo?.originalFallback && <p className="mt-1 text-xs text-amber-800">Compression took too long. Using the original file.</p>}
                                         {photo?.state === 'failed' ? <div className="mt-2 space-y-1">
                                             <p className="text-xs text-rose-700">{photo.error}</p>
                                             <button type="button" onClick={() => photoQueue.add(preview.file, true)} className="min-h-9 text-xs font-bold text-indigo-700 underline"
                                                 aria-label={`Retry photo ${index + 1}`}>Retry photo</button>
                                         </div> : <p className="mt-1 text-xs text-slate-600">
-                                            {photo?.state === 'ready' ? 'Uploaded' : photo?.state === 'uploading'
+                                            {photo?.state === 'ready' ? 'Uploaded' : photo?.checking ? 'Checking upload…' : photo?.state === 'uploading'
                                                 ? photo.percent === 100 ? 'Processing' : photo.percent > 0 ? `Uploading ${photo.percent}%` : 'Preparing photo'
                                                 : 'Queued'}
                                         </p>}

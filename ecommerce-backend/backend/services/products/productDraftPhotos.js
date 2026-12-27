@@ -64,14 +64,18 @@ async function takeDraftPhotos(req, ids, session) {
     const query = { ...scope(req), _id: { $in: ids }, ...ready() };
     const photos = await Photo.find(query).session(session).lean();
     if (photos.length !== ids.length) {
-        throw Object.assign(new Error('Some product photos are unavailable or expired. Review and retry the save.'), { statusCode: 409 });
+        throw Object.assign(new Error('Some product photos are unavailable or expired. Review and retry the save.'), {
+            statusCode: 409, code: 'DRAFT_PHOTO_UNAVAILABLE'
+        });
     }
     const deleted = await Photo.deleteMany(query, { session });
     if (deleted.deletedCount !== ids.length) {
-        throw Object.assign(new Error('Some product photos changed. Review and retry the save.'), { statusCode: 409 });
+        throw Object.assign(new Error('Some product photos changed. Review and retry the save.'), {
+            statusCode: 409, code: 'DRAFT_PHOTO_UNAVAILABLE'
+        });
     }
     const urls = new Map(photos.map(photo => [String(photo._id), photo.url]));
-    return ids.map(id => urls.get(id));
+    return ids.map(id => urls.get(id.toLowerCase()));
 }
 
 async function cleanupDraftPhotos(limit = 50) {

@@ -13,6 +13,9 @@ export const AuthProvider = ({ children }) => {
     const pathname = usePathname() || '';
     const [user, setUser] = useState(null);
     const [loading, setLoading] = useState(true);
+    // Public pages render before the deferred session request. Until it
+    // completes, a null user does not identify a guest.
+    const [sessionResolved, setSessionResolved] = useState(false);
     const authCheckedRef = useRef(false);
 
     const [sequence] = useState(sessionSequence);
@@ -27,11 +30,13 @@ export const AuthProvider = ({ children }) => {
             });
             if (!sequence.current(ticket)) return;
             setUser(data.authenticated === false ? null : data.user);
+            setSessionResolved(true);
             setIssue('');
         } catch (error) {
             if (!sequence.current(ticket)) return;
             if (error.response?.status === 401) {
                 setUser(null);
+                setSessionResolved(true);
                 setIssue('');
             } else setIssue('Could not check your session. Check your connection and retry.');
         } finally {
@@ -70,14 +75,20 @@ export const AuthProvider = ({ children }) => {
 
     const login = async (email, password, subdomain) => {
         const ticket = sequence.change();
+        setSessionResolved(false);
         authCheckedRef.current = true;
         try {
             const { data } = await API.post('/auth/login', { email, password, subdomain, audience: 'customer' });
             if (!sequence.current(ticket)) return { success: false, message: 'A newer session was requested.' };
             setUser(data.user);
+            setSessionResolved(true);
             setIssue('');
             return { success: true };
         } catch (error) {
+            if (sequence.current(ticket)) {
+                sequence.finish(ticket);
+                void checkAuthStatus(subdomain);
+            }
             return { success: false, message: error.response ? 'Login failed' : 'Cannot reach the sign-in service.' };
         } finally {
             if (sequence.current(ticket)) setLoading(false);
@@ -87,11 +98,13 @@ export const AuthProvider = ({ children }) => {
 
     const logout = async () => {
         const ticket = sequence.change();
+        setSessionResolved(false);
         authCheckedRef.current = true;
         try {
             await API.post('/auth/logout');
             if (!sequence.current(ticket)) return;
             setUser(null);
+            setSessionResolved(true);
             setIssue('');
         } catch {
             if (sequence.current(ticket)) setIssue('Could not confirm sign-out. Retry before leaving this device.');
@@ -102,7 +115,7 @@ export const AuthProvider = ({ children }) => {
     };
 
     return (
-        <AuthContext.Provider value={{ user, loading, login, logout, checkAuthStatus }}>
+        <AuthContext.Provider value={{ user, loading, login, logout, checkAuthStatus, sessionResolved: sessionResolved && !issue }}>
             {issue && <div role="alert" className="bg-amber-50 p-3 text-center text-amber-950">
                 {issue} <button onClick={() => checkAuthStatus()} className="font-semibold underline">Check session</button>
             </div>}

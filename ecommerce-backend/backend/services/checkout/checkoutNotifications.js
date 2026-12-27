@@ -23,7 +23,7 @@ async function enqueueCheckoutNotifications({ shop_id, order, customer, session,
     const scopes = requests.map(({ queue, name, idempotencyKey }) => ({ queue, name, idempotencyKey }));
     const existing = await Job.find({ shop_id, $or: scopes })
         .select('queue name idempotencyKey +inputFingerprint').session(session)
-        .setOptions({ timeoutMS: checkDeadline() }).lean();
+        .setOptions({ maxTimeMS: checkDeadline() }).lean();
     const pending = [];
     for (const request of requests) {
         const { queue, name, idempotencyKey, payload, maxAttempts } = request;
@@ -42,7 +42,7 @@ async function enqueueCheckoutNotifications({ shop_id, order, customer, session,
     if (!pending.length) return;
     // Job has no document save hooks. Keep schema validation, timestamps,
     // scoped uniqueness and ordered insertion. Never accept a partial write.
-    const saved = await Job.insertMany(pending, { session, ordered: true, timeoutMS: checkDeadline() });
+    const saved = await Job.insertMany(pending, { session, ordered: true, maxTimeMS: checkDeadline() });
     if (saved.length !== pending.length) throw new Error('Incomplete checkout notifications.');
 }
 

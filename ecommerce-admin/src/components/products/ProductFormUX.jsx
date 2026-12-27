@@ -47,7 +47,7 @@ export const ImageEmptyState = ({ selectedCount = 0, max = 5 }) => (
             {selectedCount > 0 ? `${selectedCount} image${selectedCount === 1 ? '' : 's'} selected` : 'Add clear product images'}
         </p>
         <p className="mt-1 text-sm leading-6 text-slate-500">
-            Upload up to {max} images. Use the first image as the best front view because it appears in product cards.
+            Upload up to {max} JPG, PNG or WebP images, each up to 10 MiB. Select <strong>Make cover</strong> to choose the photo shown on product cards.
         </p>
     </div>
 );

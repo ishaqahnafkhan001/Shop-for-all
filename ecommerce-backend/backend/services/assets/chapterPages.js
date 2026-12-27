@@ -1,5 +1,6 @@
 'use strict';
 
+const boundedTransaction = require('../boundedTransaction');
 const mongoose = require('mongoose');
 const sharp = require('sharp');
 const { hasChapterStorage } = require('../../config/db');
@@ -10,9 +11,9 @@ const { authorizeSale } = require('../billing/orderAccess');
 
 const day = 86400000;
 const oid = id => typeof id === 'string' && /^[0-9a-f]{24}$/.test(id);
-const available = shopId => ({
+const available = (shopId, at = new Date()) => ({
     shop_id: shopId, withdrawnAt: null,
-    $or: [{ expiresAt: null }, { expiresAt: { $gt: new Date() } }]
+    $or: [{ expiresAt: null }, { expiresAt: { $gt: at } }]
 });
 const invalid = () => Object.assign(new Error('Choose authorized sample pages for this book from this store.'), {
     statusCode: 400, code: 'INVALID_CHAPTER_PAGE'
@@ -76,7 +77,7 @@ async function readPublished(req,res) {
     const shopId = req.tenantId;
     if (!shopId || !oid(req.params.id)) return missing(res);
     try {
-        const page = await mongoose.connection.transaction(async session => {
+        const page = await boundedTransaction(mongoose.connection, async session => {
             const access = await authorizeSale(shopId, session);
             if (!access.permitsSelections(shopId,session)) return null;
             const shop = await Shop.findOne({_id:shopId,'theme.presentationVariant':'chapter'})
@@ -89,15 +90,20 @@ async function readPublished(req,res) {
     } catch { return missing(res); }
 }
 
-// Recheck thumbnail ownership on every draft, publish and restore. A deleted
-// reference is irrevocable on publication, even through an earlier revision.
-async function validatePages(shopId,theme) {
+// Staged uploads must survive until the requested publication time. Keep
+// their original TTL and recheck again when the worker actually publishes.
+async function validatePages(shopId, theme, { publishAt, session = null } = {}) {
     const refs = bindings(theme);
     if (!refs.length) return;
     if (!hasChapterStorage()) throw invalid();
-    const matches = await Page.countDocuments({ shop_id:shopId, withdrawnAt:null,
-        $and:[{$or:refs},{$or:available(shopId).$or}] });
-    if (matches !== refs.length) throw invalid();
+    const matches = await Page.countDocuments({ $and: [{ $or: refs }, available(shopId, publishAt)] }).session(session);
+    if (matches === refs.length) return;
+    if (publishAt) {
+        throw Object.assign(new Error('A CHAPTER sample page will be unavailable at that time. Schedule an earlier publication or upload the page again.'), {
+            statusCode: 400, code: 'CHAPTER_PAGE_UNAVAILABLE_AT_PUBLICATION'
+        });
+    }
+    throw invalid();
 }
 async function publishPages(shopId,previous,theme,session) {
     const before = bindings(previous);

@@ -22,6 +22,7 @@ COPY --from=dependencies --chown=node:node /app/ecommerce-backend/backend/node_m
 WORKDIR /app/ecommerce-backend/backend
 USER node
 
-EXPOSE 4000
+# Standalone API default. Railway assigns PORT to each service at runtime.
+EXPOSE 5000
 
 CMD ["npm", "start"]

@@ -34,7 +34,7 @@ async function checkoutCatalog({ items, shopId, session, checkDeadline }) {
     }));
     const ids = [...new Set(lines.map(line => line.id))];
     const products = await Product.find({ shop_id: shopId, isDeleted: false, _id: { $in: ids } },
-        projection, { timeoutMS: checkDeadline(), lean: true }).session(session);
+        projection, { maxTimeMS: checkDeadline(), lean: true }).session(session);
     const byId = new Map(products.map(p => [String(p._id), checkoutProduct(p)]));
     lines.sort((a,b) => a.id.localeCompare(b.id) || a.index - b.index);
     return { byId, lines, saleContext: { productIds: ids, checkDeadline } };

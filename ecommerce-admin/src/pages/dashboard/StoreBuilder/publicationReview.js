@@ -1,5 +1,15 @@
 import { summarizeThemeChanges } from '@scaleup/storefront-theme';
 
+// The builder can inherit banner visibility from the shop's branding.
+export function printEditorIssue(theme, effectiveHero) {
+    if (theme.presentationVariant !== 'forma' || !effectiveHero?.hidden ||
+        !theme.studio?.forma?.records?.some(record => record.customOnly === true)) return null;
+    return {
+        path: 'hero.hidden', group: 'hero',
+        message: 'Turn on “Show main banner” to keep the print editor available for design-only products.'
+    };
+}
+
 const visibility = section => {
     if (!section) return 'absent';
     if (section.isEnabled === false) return 'hidden';

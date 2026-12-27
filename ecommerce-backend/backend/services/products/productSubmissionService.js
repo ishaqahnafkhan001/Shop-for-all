@@ -21,6 +21,15 @@ const checkScope = (req, res) => {
     return true;
 };
 
+// Older editors send neither header. A staged photo must always be attached
+// by the same shop and actor that selected it, even after a login change.
+exports.checkProductUpdateScope = (req, res, next) => {
+    const scoped = req.body?.draftPhotoIds !== undefined ||
+        req.get('X-Product-Shop') !== undefined || req.get('X-Product-Actor') !== undefined;
+    if (scoped && !checkScope(req, res)) return;
+    next();
+};
+
 exports.getProductSubmission = async (req, res, next) => {
     if (!checkScope(req, res)) return;
     if (!validKey(req.params.key)) return res.status(400).json({ error: 'Invalid submission identifier.' });

@@ -1,12 +1,13 @@
 import { establishedDimensions, matchesDimensions } from '@scaleup/storefront-theme/variant-dimensions';
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
 import { Boxes, DollarSign, FileText, Image as ImageIcon, ListChecks, PackagePlus, Plus, Search, Trash2, ChevronDown, ChevronUp, X, ArrowLeft, Check, Clock3, Save, Loader2, RotateCcw } from 'lucide-react';
 import API from '../../../api/api';
 import { productImageLimit, mergeProductFiles, toPublishInstant, variantMetadataPayload, productVariantKey, productOptionCombinationCount, productImageSources, MAX_VARIANTS } from '../../../utils/productEditor.js';
 import { useProductImagePreviews } from '../../../hooks/useProductImagePreviews.js';
-import { optimizeProductImages } from '../../../utils/optimizeProductImages.js';
+import { useProductDraftPhotos } from '../../../hooks/useProductDraftPhotos.js';
+import { productSubmissionScope, submissionHeaders } from '../../../services/productSubmissionManager.js';
 import { hasStaffPermission } from '../../../utils/staffPermissions.js';
 import Input from '../../../components/ui/Input';
 import Button from '../../../components/ui/Button';
@@ -69,12 +70,12 @@ const isSafeImageUrl = value => {
     return (url.startsWith('/') && !url.startsWith('//')) || /^https:\/\/[^\s]+$/i.test(url);
 };
 
-const readableError = error => {
+const readableError = (error, fallback) => {
     const body = error?.response?.data;
     for (const value of [body?.error, body?.message, body?.details]) {
         if (typeof value === 'string' && value.trim()) return value;
     }
-    return error?.request ? 'Network error. Your changes may not have reached the server.' : 'Could not complete the action. Please try again.';
+    return fallback || (error?.request ? 'Network error. Your changes may not have reached the server.' : 'Could not complete the action. Please try again.');
 };
 
 const normalizeVariantForEdit = (variant = {}) => {
@@ -137,14 +138,24 @@ const buildProductFormState = (product = {}) => ({
 });
 
 const EditProduct = () => {
-    const navigate    = useNavigate();
-    const { id }      = useParams();
+    const { id } = useParams();
     const { user } = useAuth();
+    const scope = productSubmissionScope(user);
+    if (!scope) return <p role="alert">Sign in to your shop before editing products.</p>;
+    // A new route or shop must start with an empty queue and a fresh form.
+    return <EditProductForm key={`${scope}:${id}`} id={id} user={user} scope={scope} />;
+};
+
+const EditProductForm = ({ id, user, scope }) => {
+    const navigate = useNavigate();
     const imageLimit = productImageLimit(user?.planAccess?.limits?.imagesPerProduct);
     const canSchedulePublishing = hasFeature(user, 'scheduledProductPublishing') && hasStaffPermission(user, 'productsSchedule');
 
     const [loading,      setLoading]      = useState(true);
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [saveUncertain, setSaveUncertain] = useState(false);
+    const saveRequestRef = useRef(null);
+    useLayoutEffect(() => () => saveRequestRef.current?.abort(), []);
     const [stockSubmittingId, setStockSubmittingId] = useState('');
     const stockIdempotencyCounterRef = useRef(0);
     const stockRequestRef = useRef(null);
@@ -186,8 +197,12 @@ const EditProduct = () => {
     });
     const [newImageFiles, setNewImageFiles] = useState([]);
     const newImagePreviews = useProductImagePreviews(newImageFiles);
+    const [draftMediaId] = useState(() => crypto.randomUUID());
+    const photoQueue = useProductDraftPhotos(scope, draftMediaId, newImageFiles, !saveUncertain);
+    const uploadedPhotos = newImageFiles.filter(file => photoQueue.status(file)?.state === 'ready').length;
     const [removedImages, setRemovedImages] = useState([]);
     const [coverImageIndex, setCoverImageIndex] = useState(0);
+    const chosenCoverRef = useRef(null);
     const retainedImageCount = productImageSources(formData).length;
 
     // Track locally edited variant metadata / unsaved new variants.
@@ -234,6 +249,7 @@ const EditProduct = () => {
         coverImageIndex !== initialCoverIndex
     );
     const isBusy = isSubmitting || Boolean(stockSubmittingId) || isAddingOption || Boolean(actionPending);
+    const saveDisabled = !isDirty || isBusy || saveUncertain;
 
     useEffect(() => {
         if (!isDirty) return undefined;
@@ -309,6 +325,7 @@ const EditProduct = () => {
                 setNewImageFiles([]);
                 setRemovedImages([]);
                 setChangedStocks({});
+                chosenCoverRef.current = null;
                 setCoverImageIndex(safeCoverIndex);
             } catch (error) {
                 if (!active) return;
@@ -355,6 +372,12 @@ const EditProduct = () => {
         catch (error) { toast.error(error.message); }
     };
 
+    const chooseCover = (image, index) => {
+        // Restoring images can shift every index. Remember the URL or File the seller chose.
+        chosenCoverRef.current = image;
+        setCoverImageIndex(index);
+    };
+
     const removeExistingImage = (imageUrl, index) => {
         setFormData(previous => ({
             ...previous,
@@ -366,21 +389,19 @@ const EditProduct = () => {
 
     const removeNewImage = index => {
         const absoluteIndex = formData.images.length + index;
+        if (chosenCoverRef.current === newImageFiles[index]) chosenCoverRef.current = null;
         setNewImageFiles(previous => previous.filter((_, position) => position !== index));
         setCoverImageIndex(current => current > absoluteIndex ? current - 1 : current === absoluteIndex ? 0 : current);
     };
 
     const restoreRemovedImages = () => {
         if (!removedImages.length) return;
-        setFormData(previous => {
-            const toRestore = new Set(removedImages);
-            const original = originalImages;
-            const restored = original.filter(url => previous.images.includes(url) || toRestore.has(url));
-            const other = previous.images.filter(url => !original.includes(url));
-            return { ...previous, images: [...restored, ...other] };
-        });
+        const other = formData.images.filter(url => !originalImages.includes(url));
+        const images = [...originalImages, ...other];
+        const chosen = [...images, ...newImageFiles].indexOf(chosenCoverRef.current);
+        setFormData(previous => ({ ...previous, images }));
         setRemovedImages([]);
-        setCoverImageIndex(initialCoverIndex);
+        setCoverImageIndex(chosen >= 0 ? chosen : initialCoverIndex);
     };
 
     // ── Stock handler ─────────────────────────────────────────────────────────
@@ -777,7 +798,7 @@ const EditProduct = () => {
         { label: 'Product title is clear', done: Boolean(formData.title.trim()), helper: 'Use the name customers search for.' },
         { label: 'Category is selected', done: Boolean(formData.category.trim()), helper: 'Categories help filters and sections work correctly.' },
         { label: 'Selling price is set', done: selling > 0, helper: 'A product needs a customer-facing price.' },
-        { label: 'Product image is set', done: Boolean(formData.images?.length || newImageFiles.length), helper: 'The first image becomes the product card cover.' },
+        { label: 'Product image is set', done: Boolean(formData.images?.length || newImageFiles.length), helper: 'Select Make cover on the photo shoppers should see first.' },
         { label: 'Image alt text added', done: Boolean(formData.imageAltText.trim()), helper: 'Describe the main product image for search and accessibility.' },
         { id: 'stock', label: 'Stock is available', done: totalStock > 0, helper: 'Keep stock updated to avoid cancelled orders.' },
         { label: 'Description helps shoppers', done: formData.description.trim().length >= 20, helper: 'Explain material, use case, or key benefit.' },
@@ -818,7 +839,7 @@ const EditProduct = () => {
     // ── Main submit (scalar + variant metadata + new variants) ────────────────
     const handleSubmit = async event => {
         event.preventDefault();
-        if (isBusy) return;
+        if (saveDisabled || saveRequestRef.current) return;
         if (!formData.title.trim() || !formData.description.trim()) {
             toast.error('A product title and description are required.');
             return;
@@ -862,7 +883,10 @@ const EditProduct = () => {
             }
         }
 
+        const request = new AbortController();
+        saveRequestRef.current = request;
         setIsSubmitting(true);
+        let patchStarted = false;
         try {
             const body = new FormData();
             body.append('title', formData.title.trim());
@@ -884,8 +908,6 @@ const EditProduct = () => {
             body.append('existingImages', JSON.stringify(formData.images || []));
             body.append('removedImages', JSON.stringify(removedImages));
             if (coverImageIndex >= 0) body.append('coverImageIndex', JSON.stringify(coverImageIndex));
-            const uploadImages = await optimizeProductImages(newImageFiles);
-            uploadImages.forEach(file => body.append('images', file));
 
             // Existing stock is NEVER sent through this endpoint: inventory has its own audited route.
             if (Object.keys(changedStocks).length > 0) {
@@ -897,14 +919,34 @@ const EditProduct = () => {
                 if (variantsPayload.length > 0) body.append('variants', JSON.stringify(variantsPayload));
             }
 
-            // The PATCH response is sufficient for success; a failed follow-up GET must not
-            // turn an already committed edit into a misleading 'update failed' message.
-            await API.patch(`/admin/products/${encodeURIComponent(id)}`, body);
+            // finish returns IDs in selection order, even when transfers finish out of order.
+            const draftPhotoIds = await photoQueue.finish(newImageFiles);
+            if (request.signal.aborted) return;
+            if (draftPhotoIds.length) body.append('draftPhotoIds', JSON.stringify(draftPhotoIds));
+
+            patchStarted = true;
+            const { data } = await API.patch(`/admin/products/${encodeURIComponent(id)}`, body, {
+                headers: submissionHeaders(scope), signal: request.signal, timeout: 120000
+            });
+            if (request.signal.aborted) return;
+            if (!data?.success) throw new Error('Could not confirm the product update.');
             toast.success(formData.status === 'Draft' ? 'Product saved as draft.' : 'Product changes saved.');
             navigate('/dashboard/products');
         } catch (error) {
-            toast.error(readableError(error));
-        } finally {
+            if (request.signal.aborted) return;
+            const status = error.response?.status;
+            const code = error.response?.data?.code;
+            // Only a failed final write can have consumed photos or added variants.
+            // Keep the form visible, but never replay an update with an unknown result.
+            if (patchStarted && (!status || status === 408 || status >= 500 || code === 'PRODUCT_UPDATE_UNCERTAIN')) {
+                setSaveUncertain(true);
+                if (status) toast.error(readableError(error, 'Reload the product to check whether it was saved.'));
+            } else {
+                if (status === 409 && code === 'DRAFT_PHOTO_UNAVAILABLE') await photoQueue.invalidate(newImageFiles);
+                if (request.signal.aborted) return;
+                saveRequestRef.current = null;
+                toast.error(patchStarted ? readableError(error) : error.message || 'Check your photos before saving.');
+            }
             setIsSubmitting(false);
         }
     };
@@ -937,14 +979,14 @@ const EditProduct = () => {
                             <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${formData.publicationStatus === 'scheduled' ? 'bg-violet-50 text-violet-700' : formData.status === 'Published' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>
                                 {formData.publicationStatus === 'scheduled' ? 'Scheduled' : formData.status}
                             </span>
-                            {isDirty && <span role="status" className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800"><span className="h-1.5 w-1.5 rounded-full bg-amber-500" /> Unsaved changes</span>}
+                            {isDirty && <span role="status" className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800"><span className="h-1.5 w-1.5 rounded-full bg-amber-500" /> {saveUncertain ? 'Check save status' : 'Unsaved changes'}</span>}
                         </div>
                         <h1 className="break-words text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl">Edit product</h1>
                         <p className="mt-1 max-w-2xl break-words text-sm text-slate-500">{formData.title || 'Untitled product'} · Keep details, pricing and inventory accurate for your customers.</p>
                     </div>
                     <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
                         <button type="button" onClick={handleCancel} disabled={isBusy} className="min-h-10 flex-1 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50 sm:flex-none">Cancel</button>
-                        <button type="submit" form="edit-product-form" disabled={isBusy || !isDirty} className="inline-flex min-h-10 flex-1 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none">
+                        <button type="submit" form="edit-product-form" disabled={saveDisabled} className="inline-flex min-h-10 flex-1 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none">
                             {isSubmitting ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
                             {isSubmitting ? 'Saving…' : 'Save changes'}
                         </button>
@@ -959,7 +1001,8 @@ const EditProduct = () => {
                 ))}
             </div>
 
-            <form id="edit-product-form" onSubmit={handleSubmit} className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+            <form id="edit-product-form" onSubmit={handleSubmit} aria-busy={isSubmitting}>
+                <fieldset disabled={isSubmitting || saveUncertain} className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
                 <div className="min-w-0 space-y-6">
 
                     {/* ── BASIC ─────────────────────────────────────────────── */}
@@ -1084,13 +1127,14 @@ const EditProduct = () => {
                     <div id="edit-media" className="scroll-mt-24" />
                     <ProductFormSection
                         title="3. Product images"
-                        description="Add, remove, or choose the cover image shown on product cards."
+                        description="New photos upload as you edit. Choose your cover and save changes to update the product."
                         icon={ImageIcon}
                     >
                         <ImageEmptyState selectedCount={(formData.images?.length || 0) + newImageFiles.length} max={imageLimit} />
                         <div className="space-y-2">
-                            <label className="text-sm font-medium text-gray-600">Add images</label>
+                            <label htmlFor="edit-product-images" className="text-sm font-medium text-gray-600">Add images</label>
                             <input
+                                id="edit-product-images"
                                 type="file"
                                 accept="image/jpeg,image/png,image/webp"
                                 multiple
@@ -1100,6 +1144,9 @@ const EditProduct = () => {
                             <p className="text-xs text-gray-500">
                                 Images: {retainedImageCount + newImageFiles.length} of {imageLimit} used, including variant images. Existing over-limit images stay until you remove them, but no new images can be added.
                             </p>
+                            {newImageFiles.length > 0 && <p role="status" className="text-xs font-medium text-indigo-700">
+                                {uploadedPhotos} of {newImageFiles.length} photos uploaded
+                            </p>}
                         </div>
 
                         {removedImages.length > 0 && (
@@ -1117,7 +1164,7 @@ const EditProduct = () => {
                                         <div className="mt-2 flex items-center justify-between gap-2">
                                             <button
                                                 type="button"
-                                                onClick={() => setCoverImageIndex(index)}
+                                                onClick={() => chooseCover(imageUrl, index)}
                                                 className={`rounded-full px-2 py-1 text-[11px] font-bold ${coverImageIndex === index ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'}`}
                                             >
                                                 {coverImageIndex === index ? 'Cover' : 'Make cover'}
@@ -1135,13 +1182,14 @@ const EditProduct = () => {
                                 ))}
                                 {newImagePreviews.map((preview, index) => {
                                     const absoluteIndex = formData.images.length + index;
+                                    const photo = photoQueue.status(preview.file);
                                     return (
                                         <div key={`${preview.file.name}-${index}`} className="relative overflow-hidden rounded-xl border border-indigo-200 bg-indigo-50 p-2">
                                             <img src={preview.url} alt={`New product image ${index + 1}`} className="aspect-square w-full rounded-lg object-cover" />
                                             <div className="mt-2 flex items-center justify-between gap-2">
                                                 <button
                                                     type="button"
-                                                    onClick={() => setCoverImageIndex(absoluteIndex)}
+                                                    onClick={() => chooseCover(preview.file, absoluteIndex)}
                                                     className={`rounded-full px-2 py-1 text-[11px] font-bold ${coverImageIndex === absoluteIndex ? 'bg-indigo-600 text-white' : 'bg-white text-indigo-700'}`}
                                                 >
                                                     {coverImageIndex === absoluteIndex ? 'Cover' : 'Make cover'}
@@ -1155,6 +1203,18 @@ const EditProduct = () => {
                                                     <X size={14} />
                                                 </button>
                                             </div>
+                                            {photo?.state === 'failed' ? <div className="mt-2 space-y-1">
+                                                <p className="break-words text-xs text-rose-700">{photo.error}</p>
+                                                <button type="button" onClick={() => photoQueue.add(preview.file, true)}
+                                                        className="min-h-9 text-xs font-bold text-indigo-700 underline"
+                                                        aria-label={`Retry photo ${index + 1}`}>Retry photo</button>
+                                            </div> : <p className="mt-1 text-xs text-slate-600">
+                                                {photo?.state === 'ready' ? 'Uploaded' : photo?.checking ? 'Checking upload…'
+                                                    : photo?.state === 'uploading'
+                                                        ? photo.percent === 100 ? 'Processing' : photo.percent > 0 ? `Uploading ${photo.percent}%` : 'Preparing photo'
+                                                        : 'Queued'}
+                                            </p>}
+                                            {photo?.originalFallback && <p className="mt-1 text-xs text-amber-800">Compression took too long. Using the original file.</p>}
                                         </div>
                                     );
                                 })}
@@ -1211,7 +1271,7 @@ const EditProduct = () => {
                         {Object.keys(changedStocks).length > 0 && (
                             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm">
                                 <span>{Object.keys(changedStocks).length} unsaved variant {Object.keys(changedStocks).length === 1 ? 'edit' : 'edits'}</span>
-                                <Button type="submit" disabled={isBusy}>Save product changes</Button>
+                                <Button type="submit" disabled={saveDisabled}>Save product changes</Button>
                             </div>
                         )}
                         {incomplete.map(v => (
@@ -1730,19 +1790,25 @@ const EditProduct = () => {
                     </div>
                 </div>
 
+                </fieldset>
             </form>
 
             <div className="sticky bottom-3 z-30 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white/95 px-4 py-3 shadow-[0_15px_50px_rgba(15,23,42,0.16)] backdrop-blur-xl sm:px-5">
-                <div className="min-w-0">
+                {saveUncertain ? <div role="alert" className="min-w-0 flex-1 basis-80 text-sm text-amber-900">
+                    <p className="font-semibold">We couldn’t confirm whether your changes were saved.</p>
+                    <p>Copy any edits you want to keep, then reload to check the saved product before editing again.</p>
+                    <button type="button" className="min-h-9 font-bold text-indigo-700 underline" onClick={() => window.location.reload()}>Reload product</button>
+                </div> : <div className="min-w-0">
                     <p aria-live="polite" className="flex items-center gap-2 text-sm font-semibold text-slate-800">
                         {isDirty ? <Clock3 size={16} className="text-amber-500" /> : <Check size={16} className="text-emerald-600" />}
-                        {isDirty ? 'You have unsaved changes' : 'No pending changes'}
+                        {isSubmitting && uploadedPhotos < newImageFiles.length ? 'Finishing photo uploads…'
+                            : isDirty ? 'You have unsaved changes' : 'No pending changes'}
                     </p>
                     <p className="hidden text-xs text-slate-500 sm:block">Existing stock adjustments save separately.</p>
-                </div>
+                </div>}
                 <div className="flex items-center gap-2">
                     <button type="button" onClick={handleCancel} disabled={isBusy} className="min-h-10 rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">Cancel</button>
-                    <button type="submit" form="edit-product-form" disabled={!isDirty || isBusy}
+                    <button type="submit" form="edit-product-form" disabled={saveDisabled}
                             className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50">
                         {isSubmitting ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
                         {isSubmitting ? 'Saving…' : 'Save changes'}

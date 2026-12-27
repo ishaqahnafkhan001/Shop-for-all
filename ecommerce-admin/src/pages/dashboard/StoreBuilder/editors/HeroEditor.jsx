@@ -15,6 +15,7 @@ export function HeroEditor({ focusPath, ...props }) {
 
 // Field search and validation can open a non-default slide or panel directly.
 function modeForPath(path = '') {
+    if (path === 'hero.hidden') return 'more';
     if (/^hero\.(variant|height|overlayOpacity)$/.test(path)) return 'style';
     if (/(Image|FocalPoint)\b/.test(path)) return 'image';
     if (/\.(enabled|badgeText|discountText|secondaryCtaText|secondaryCtaLink)$/.test(path)) return 'more';
@@ -92,7 +93,9 @@ function SlideEditor({ start, focusPath, heroSelection, theme, uploadingThemeIma
         <BuilderToggle
             label="Show main banner" data-field-path="hero.hidden"
             checked={!theme.hero?.hidden}
-            help="Controls the whole banner, including every slide."
+            help={theme.presentationVariant === 'forma'
+                ? 'The banner contains the print editor. Keep it visible when any product requires a design.'
+                : 'Controls the whole banner, including every slide.'}
             onChange={event => setThemeGroup('hero', 'hidden', !event.target.checked)}
         />
         <BuilderToggle

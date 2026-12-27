@@ -15,6 +15,7 @@ test.before(async () => {
     const src = path.join(root, 'ecommerce-storefront/src').replaceAll('\\', '/');
     const bundle = await rolldown({
         input: 'virtual:first-render', platform: 'node',
+        tsconfig: false, // Node runs this bundle directly. Skip Next's JSX-preserving jsconfig.
         external: ['react', 'react/jsx-runtime', 'react-dom', 'lucide-react', 'crypto'],
         resolve: { alias: { '@': src, '@scaleup/storefront-theme': path.join(root, 'packages/storefront-theme/index.mjs') } },
         plugins: [{ name: 'first-render', resolveId(id) {

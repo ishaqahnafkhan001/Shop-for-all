@@ -300,12 +300,6 @@ exports.getStorefrontBootstrap = async (req, res) => {
         const allReviewIds = [...new Set(Object.values(reviewIdsBySection).flat())];
         let sectionProducts = {};
         let sectionReviews = {};
-        if (shop.theme?.presentationVariant && isStudio(shop.theme.presentationVariant)) {
-            const ids = [...new Set([...pricedProducts.map(p => String(p._id)), ...studioProductIds(shop.theme)])];
-            const details = ids.length ? await Product.find({ _id: { $in: ids }, shop_id: shopObjectId,
-                isDeleted: false, isActive: true, status: 'Published' }).select(studioSelection).lean({virtuals:true}) : [];
-            sectionProducts.__studio = sanitizePublicProducts(await applyScheduledSalesToProducts({ shopId, products:details, now:bannerTime }));
-        }
 
         if (allManualProductIds.length > 0) {
             const manualProducts = await Product.aggregate([
@@ -322,10 +316,9 @@ exports.getStorefrontBootstrap = async (req, res) => {
             ]);
             const pricedManualProducts = await applyScheduledSalesToProducts({ shopId, products: manualProducts, now: bannerTime });
             const productMap = new Map(sanitizePublicProducts(pricedManualProducts).map(product => [String(product._id), product]));
-            sectionProducts = Object.entries(manualIdsBySection).reduce((acc, [sectionId, productIds]) => {
-                acc[sectionId] = productIds.map(id => productMap.get(String(id))).filter(Boolean);
-                return acc;
-            }, {});
+            for (const [sectionId, productIds] of Object.entries(manualIdsBySection)) {
+                sectionProducts[sectionId] = productIds.map(id => productMap.get(String(id))).filter(Boolean);
+            }
         }
 
         if (pageSections.some(section => section?.type === 'FeaturedProducts' && section.isEnabled !== false
@@ -334,6 +327,15 @@ exports.getStorefrontBootstrap = async (req, res) => {
                 ...sectionProducts,
                 ...await getAutomaticSectionProducts({ shopId, sections: pageSections, now: bannerTime })
             };
+        }
+
+        // Keep this reserved entry last. Even a legacy section named __studio
+        // must never replace the product details needed by a shopper editor.
+        if (shop.theme?.presentationVariant && isStudio(shop.theme.presentationVariant)) {
+            const ids = [...new Set([...pricedProducts.map(p => String(p._id)), ...studioProductIds(shop.theme)])];
+            const details = ids.length ? await Product.find({ _id: { $in: ids }, shop_id: shopObjectId,
+                isDeleted: false, isActive: true, status: 'Published' }).select(studioSelection).lean({virtuals:true}) : [];
+            sectionProducts.__studio = sanitizePublicProducts(await applyScheduledSalesToProducts({ shopId, products:details, now:bannerTime }));
         }
 
         if (allReviewIds.length > 0) {

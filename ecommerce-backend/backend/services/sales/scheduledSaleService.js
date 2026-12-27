@@ -287,7 +287,7 @@ const readActiveScheduledSales = async ({ shopId, productIds = [], now = new Dat
 
     const request = ScheduledSale.find(query).sort({ priority: -1, createdAt: 1, _id: 1 });
     if (session) request.session(session);
-    if (checkDeadline) request.setOptions({ timeoutMS: checkDeadline() });
+    if (checkDeadline) request.setOptions({ maxTimeMS: checkDeadline() });
     return request.lean();
 };
 
@@ -302,7 +302,7 @@ async function nextSaleStart({ shopId, productIds, now, session, checkDeadline }
             { scope: 'selected_products', productIds: { $in: productIds } }
         ]
     }).sort({ startsAt: 1 }).select('startsAt').session(session);
-    if (checkDeadline) query.setOptions({ timeoutMS: checkDeadline() });
+    if (checkDeadline) query.setOptions({ maxTimeMS: checkDeadline() });
     return (await query.lean())?.startsAt ?? null;
 }
 
@@ -317,7 +317,7 @@ const getCollectionMembershipForProducts = async ({ shopId, productIds = [], sal
         { $ifNull: ['$productIds', []] }, ids.map(id => new mongoose.Types.ObjectId(id))
     ] } }).lean();
     if (session) request.session(session);
-    if (checkDeadline) request.setOptions({ timeoutMS: checkDeadline() });
+    if (checkDeadline) request.setOptions({ maxTimeMS: checkDeadline() });
 
     const collections = await request;
     const membership = new Map();

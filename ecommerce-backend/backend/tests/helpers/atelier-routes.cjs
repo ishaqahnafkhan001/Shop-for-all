@@ -22,6 +22,7 @@ async function loadRoutes({
   const bundle = await rolldown({
     input: 'virtual:route-entry',
     platform: 'node',
+    tsconfig: false, // Node runs this bundle directly. Skip Next's JSX-preserving jsconfig.
     external: ['react', 'react/jsx-runtime', 'react-dom', 'lucide-react'],
     moduleTypes: {
       '.js': 'jsx'

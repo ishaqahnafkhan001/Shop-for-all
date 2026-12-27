@@ -8,6 +8,10 @@ const path = require('node:path');
 const { safeEnvironment, verifyActiveFixture } = require('../../../ecommerce-backend/backend/tests/helpers/ownedMongo.cjs');
 
 const workspace = path.resolve(__dirname, '../../..');
+// CI discards captures with the owned replica. Manual gallery runs keep the
+// documented report layout for the offline viewers.
+const browserReportRoot = (env = process.env) =>
+    path.join(env.CI === 'true' ? safeEnvironment(env).dbPath : workspace, 'reports');
 const listen = async server => {
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
@@ -145,4 +149,4 @@ async function openBrowser(fixture, context) {
     };
 }
 
-module.exports = { browserFixture, openBrowser, allowRequest };
+module.exports = { browserFixture, openBrowser, allowRequest, browserReportRoot };

@@ -1,10 +1,13 @@
 import { backendApiUrl, platformDomain } from './src/lib/deployment.mjs'
+import { validateStorefrontBuild } from '../packages/http/hostedBuild.mjs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 if (process.env.NODE_ENV === 'production') {
   backendApiUrl()
   platformDomain()
+  // Local end-to-end tests start Next against an isolated loopback API.
+  if (process.env.VERCEL === '1' || process.env.VERCEL_ENV) validateStorefrontBuild(process.env)
 }
 
 const projectRoot = path.dirname(fileURLToPath(import.meta.url))

@@ -71,25 +71,14 @@ export function Result({group}){
 }
 // Saved lists are account-owned when signed in. Anonymous storage stays within this shop.
 export function useLibrary(kind,initial) {
-    const {library,subdomain}=useStudio();
-    const [local,setLocal]=useSaved(kind,initial);
-    const [remote,set]=useState(null);
-    const [error,warn]=useState('');
-    const queue=useRef(Promise.resolve());
-    useEffect(()=>{
-        if(!library)return;
-        let active=true;
-        library.read(kind).then(data=>{if(active)set({owner:library.id,data});})
-            .catch(()=>{if(active)warn('Saved list unavailable. Try reloading.');});
-        return ()=>{active=false;};
-    },[kind,library,subdomain]);
-    if(!library)return [local,setLocal,''];
-    function save(data){
-        set({owner:library.id,data});
-        queue.current=queue.current.then(()=>library.save(kind,data)).then(()=>warn(''))
-            .catch(()=>warn('Could not save changes to your account.'));
-    }
-    return [remote?.owner===library.id?remote.data:initial,save,error];
+    const {accountList}=useStudio();
+    const [local,setLocal,ready]=useSaved(kind,initial);
+    if(!accountList)return [local,ready ? setLocal : null,null];
+    if(accountList.accountChanged)return [initial,null,<p role="alert">Your account changed. <button type="button" onClick={()=>window.location.reload()}>Reload page</button></p>];
+    const {data,save,saving,error,retry}=accountList;
+    const notice=error ? <p role="alert">{error} <button type="button" onClick={retry}>Reload saved list</button></p>
+        : !save && <p role="status">{saving?'Saving changes…':'Loading saved list…'}</p>;
+    return [data||initial,save,notice];
 }
 export function useSaved(name,initial,session=false){
     const {subdomain}=useStudio();

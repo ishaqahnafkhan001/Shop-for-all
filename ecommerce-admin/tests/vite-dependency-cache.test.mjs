@@ -48,7 +48,10 @@ test('cold startup and lazy Store Builder imports keep React DOM in one cache ge
   const clientUrl = main.match(/from ["']([^"']*react-dom_client\.js[^"']*)["']/)?.[1];
   assert.ok(clientUrl, 'Entry point must resolve the optimized React DOM client');
   const clientBefore = await read(clientUrl);
-  const domUrl = clientBefore.match(/from ["']([^"']*\/react-dom\.js[^"']*)["']/)?.[1];
+  // Vite can link the client directly to react-dom.js or split the implementation
+  // into a hashed chunk shared with the public react-dom.js entry.
+  const domImport = source => source.match(/\bfrom\s+["']([^"']*\/react-dom(?:-[\w-]+)?\.js(?:\?[^"']*)?)["']/)?.[1];
+  const domUrl = domImport(clientBefore);
   assert.ok(domUrl, 'React DOM client must resolve its matching React DOM module');
   const domBefore = await read(domUrl);
   const metadataFile = path.join(cacheDir, 'deps/_metadata.json');
@@ -58,6 +61,13 @@ test('cold startup and lazy Store Builder imports keep React DOM in one cache ge
   // must not rebuild React and change private interop exports under cached URLs.
   await read('/src/pages/dashboard/StoreBuilder/StoreBuilderPage.jsx');
   await read('/src/pages/dashboard/StoreBuilder/StorefrontPreview.jsx');
+  const frame = await read('/src/pages/dashboard/StoreBuilder/StorefrontPreviewFrame.jsx');
+  const portalUrl = domImport(frame);
+  assert.ok(portalUrl, 'Preview must resolve its optimized React DOM entry');
+  const portalBefore = await read(portalUrl);
+  if (portalUrl !== domUrl) {
+    assert.equal(domImport(portalBefore), domUrl, 'Preview and client must use the same React DOM chunk and version');
+  }
   await read('/src/pages/dashboard/StoreBuilder/PreviewCommercePages.jsx');
   await read('/src/pages/dashboard/StoreBuilder/themes/ThemeGallery.jsx');
   await delay(300);
@@ -65,10 +75,13 @@ test('cold startup and lazy Store Builder imports keep React DOM in one cache ge
   assert.equal(metadataAfter.browserHash, metadataBefore.browserHash);
   assert.equal(await read(clientUrl), clientBefore);
   assert.equal(await read(domUrl), domBefore);
+  assert.equal(await read(portalUrl), portalBefore);
 
   // Native ESM linking also catches missing generated exports such as 't'.
   // It initializes the library only; it never mounts UI or contacts any API.
   const client = await import(pathToFileURL(path.join(cacheDir, 'deps/react-dom_client.js')).href);
   assert.equal(typeof client.default.createRoot, 'function');
   assert.equal(typeof client.default.hydrateRoot, 'function');
+  const dom = await import(pathToFileURL(path.join(cacheDir, 'deps/react-dom.js')).href);
+  assert.equal(typeof dom.default.createPortal, 'function');
 });

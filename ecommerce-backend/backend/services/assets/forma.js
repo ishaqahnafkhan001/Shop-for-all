@@ -1,5 +1,6 @@
 'use strict';
 
+const boundedTransaction = require('../boundedTransaction');
 const mongoose = require('mongoose');
 const { timingSafeEqual, createHash } = require('node:crypto');
 const { mac, candidates, material } = require('../identity/keys');
@@ -25,7 +26,7 @@ const sealInput = (shopId, template, groupId, design) => JSON.stringify([
 
 async function lookup(shopId, { productId, variantId, recordId, groupId }) {
     if (!id(productId) || !id(variantId) || !key(recordId) || !key(groupId)) invalid();
-    return mongoose.connection.transaction(async session => {
+    return boundedTransaction(mongoose.connection, async session => {
         const access = await authorizeSale(shopId, session);
         if (!access.permitsSelections(shopId, session)) throw Object.assign(Error(), { code: 'SELECTION_RESTRICTED' });
         const shop = await Shop.findOne({ _id:shopId, 'theme.presentationVariant':'forma' })

@@ -109,13 +109,16 @@ Create `ecommerce-storefront/.env.local`:
 
 ```dotenv
 API_URL=http://localhost:4000/api
-NEXT_PUBLIC_API_URL=http://localhost:4000/api
-NEXT_PUBLIC_PLATFORM_DOMAIN=localhost:3000
-NEXT_PUBLIC_ADMIN_PANEL_URL=http://localhost:5173
+NEXT_PUBLIC_PLATFORM_DOMAIN=shop.example
+NEXT_PUBLIC_BASE_DOMAIN=localhost:3000
+NEXT_PUBLIC_ADMIN_URL=http://localhost:5173
+NEXT_PUBLIC_ADMIN_PANEL_URL=http://localhost:5173/login
 STOREFRONT_PROXY_SECRET=<same-private-proxy-secret-as-backend>
 ```
 
-`STOREFRONT_PROXY_SECRET` is server-only. Do not prefix it with `NEXT_PUBLIC_`.
+Keep `API_URL` and `STOREFRONT_PROXY_SECRET` server-only. Storefront browsers use the tenant's `/api` route.
+
+For hosted builds, replace `shop.example` with your bare storefront domain and use it for `VITE_API_DOMAIN`, `NEXT_PUBLIC_PLATFORM_DOMAIN` and `NEXT_PUBLIC_BASE_DOMAIN`. Set `VITE_API_URL` and `API_URL` to the HTTPS API base ending in `/api`. Set the admin URLs to the HTTPS admin origin and its `/login` page. Rebuild both frontends after changing public settings.
 
 ## Running Locally
 

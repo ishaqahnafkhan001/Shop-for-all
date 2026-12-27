@@ -11,7 +11,7 @@ const FRESH_MS = 30000;
 async function databaseReady(connection = mongoose.connection) {
     if (connection.readyState !== 1 || !connection.db) return false;
     try {
-        const result = await connection.db.command({ ping: 1 }, { timeoutMS: 1500, readPreference: 'primary' });
+        const result = await connection.db.command({ ping: 1, maxTimeMS: 1500 }, { signal: AbortSignal.timeout(1500), readPreference: 'primary' });
         return result.ok === 1;
     } catch { return false; }
 }
@@ -19,17 +19,17 @@ async function workerReady() {
     if (!await databaseReady()) return false;
     try {
         return Boolean(await WorkerLease.exists({ key: HEARTBEAT, lockedUntil: { $gt: new Date() } })
-            .setOptions({ timeoutMS: 1500 }));
+            .setOptions({ maxTimeMS: 1500 }));
     } catch { return false; }
 }
 async function queueMetrics(now = new Date()) {
     const [due, stale, held, legacy] = await Promise.all([
         Job.findOne({ status: { $in: ['queued', 'failed'] }, runAt: { $lte: now } })
-            .select('runAt').sort({ runAt: 1 }).setOptions({ timeoutMS: 2500 }).lean(),
-        Job.countDocuments({ status: 'running', lockedAt: { $lte: new Date(+now - 300000) } }).setOptions({ timeoutMS: 2500 }),
-        Job.countDocuments({ status: 'dead', handoffAt: { $type: 'date' } }).setOptions({ timeoutMS: 2500 }),
+            .select('runAt').sort({ runAt: 1 }).setOptions({ maxTimeMS: 2500 }).lean(),
+        Job.countDocuments({ status: 'running', lockedAt: { $lte: new Date(+now - 300000) } }).setOptions({ maxTimeMS: 2500 }),
+        Job.countDocuments({ status: 'dead', handoffAt: { $type: 'date' } }).setOptions({ maxTimeMS: 2500 }),
         Job.countDocuments({ status: { $in: ['running', 'queued', 'failed'] },
-            $or: [{ inputFingerprint: null }, { idempotencyKey: null }] }).setOptions({ timeoutMS: 2500 })
+            $or: [{ inputFingerprint: null }, { idempotencyKey: null }] }).setOptions({ maxTimeMS: 2500 })
     ]);
     return { oldestDueMs: due ? +now - due.runAt : 0, stale, held, legacy };
 }
@@ -41,14 +41,14 @@ function heartbeat({ ownerId, snapshot, onMetrics = () => {} }) {
         const now = new Date();
         await WorkerLease.updateOne({ key: HEARTBEAT }, { $set: { ownerId, lastCompletedAt: now,
             lockedUntil: new Date(+now + FRESH_MS), lastSummary: state } },
-        { upsert: true, writeConcern: { w: 'majority' }, timeoutMS: 2500 });
+        { upsert: true, writeConcern: { w: 'majority' }, maxTimeMS: 2500 });
         lastBeat = +now;
         if (stopping) await revoke();
     };
     const revoke = async () => {
         stopping = true;
         await WorkerLease.updateOne({ key: HEARTBEAT, ownerId }, { $set: { lockedUntil: new Date(0) } },
-            { timeoutMS: 2500, writeConcern: { w: 'majority' } });
+            { maxTimeMS: 2500, writeConcern: { w: 'majority' } });
     };
     const ready = async () => !stopping && Date.now() - lastBeat < FRESH_MS && snapshot().ready && await databaseReady();
     return { pulse, revoke, ready, report: async () => onMetrics(await queueMetrics()) };

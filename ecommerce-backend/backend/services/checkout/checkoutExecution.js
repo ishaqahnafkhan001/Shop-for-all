@@ -154,7 +154,7 @@ const unknown = err => err.hasErrorLabel?.('UnknownTransactionCommitResult') ||
     ['MongoOperationTimeoutError', 'MongoNetworkError', 'MongoNetworkTimeoutError', 'MongoServerSelectionError'].includes(err.name);
 
 const repository = {
-    start: remaining => mongoose.startSession({ defaultTimeoutMS: remaining }),
+    start: () => mongoose.startSession(),
     find: id => recovery.latest(CheckoutAttempt.findOne({ _id: id._id, shop_id: id.shopId })),
     initialGuest: id => initialGuestAttempt(id, repository.find),
     fetch: recovery.findOrder,
@@ -175,7 +175,7 @@ const repository = {
             }, { ...record, previousOperation: id.previousOperation }, { ...recovery.WRITE, runValidators: true });
             if (changed.matchedCount !== 1) throw fault('CHECKOUT_IN_PROGRESS');
         } else {
-            await new CheckoutAttempt(record).save({ w: 'majority', timeoutMS: 3500 });
+            await CheckoutAttempt.insertMany([record], { ...recovery.WRITE, ordered: true });
         }
     },
     beginCommit: recovery.beginCommit,
@@ -251,7 +251,7 @@ function execution(store) {
                 let reserved = false, reservation;
                 try {
                     session.startTransaction({ readConcern: { level: 'snapshot' },
-                        writeConcern: { w: 'majority' }, maxCommitTimeMS: 4000 });
+                        writeConcern: { w: 'majority' }, maxCommitTimeMS: checkDeadline() });
                     const result = await place(session, id.key, checkDeadline);
                     const { order, proofUntil } = result;
                     await store.notify({ shop_id: shopId, order, session, customer: result.customer,
@@ -271,7 +271,7 @@ function execution(store) {
                     // after crossing this boundary or start a second purchase.
                     for (let commit = 1; ; commit++) {
                         try {
-                            await session.commitTransaction({ timeoutMS: Math.max(1, Math.min(deadline - Date.now(), 4000)) });
+                            await session.commitTransaction();
                             break;
                         } catch (err) {
                             if (await recover(id, req, res, 'commit')) return;

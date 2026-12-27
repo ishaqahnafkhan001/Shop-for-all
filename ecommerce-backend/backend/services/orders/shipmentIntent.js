@@ -1,5 +1,6 @@
 'use strict';
 
+const boundedTransaction = require('../boundedTransaction');
 const { createHash, randomUUID } = require('node:crypto');
 const mongoose = require('mongoose');
 const Shipment = require('../../models/ShipmentIntent');
@@ -165,7 +166,7 @@ async function queue({ shopId, orderId, provider, body }, session) {
 
 async function dispatch(req, res, provider, body) {
     try {
-        const { order, jobId, replay } = await mongoose.connection.transaction(session =>
+        const { order, jobId, replay } = await boundedTransaction(mongoose.connection, session =>
             queue({ orderId: req.params.id, shopId: req.tenantId, provider, body }, session),
         { readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' }, timeoutMS: 12000 });
         return res.status(202).json({ success: true, status: order.shipmentState, jobId,

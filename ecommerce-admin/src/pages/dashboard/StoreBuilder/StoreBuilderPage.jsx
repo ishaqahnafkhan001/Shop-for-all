@@ -36,7 +36,7 @@ import { useStoreBuilderBootstrap } from './hooks/useStoreBuilderBootstrap.js';
 import { readLocalDraft, useAutosaveRecovery } from './hooks/useAutosaveRecovery.js';
 import { draftChoices } from './draftChoices.js';
 import { DraftRecovery } from './DraftRecovery.jsx';
-import { publicationChanges, publicationWarnings } from './publicationReview.js';
+import { printEditorIssue, publicationChanges, publicationWarnings } from './publicationReview.js';
 import { PublishReviewDialog } from './shell/PublishReviewDialog.jsx';
 import { LinkOptionsProvider } from './editors/LinkPicker.jsx';
 import { MediaContext } from './media/mediaContext.js';
@@ -555,8 +555,9 @@ const StoreBuilderPage = () => {
                         : 'brand'
         }));
 
-        return [...contractErrors, ...colorErrors, ...nestedColorErrors, ...discountErrors, ...getBuilderLinkIssues(theme), ...navErrors, ...productColorErrors];
-    }, [theme, storewideDiscount]);
+        const printIssue = printEditorIssue(theme, editingHero);
+        return [...(printIssue ? [printIssue] : []), ...contractErrors, ...colorErrors, ...nestedColorErrors, ...discountErrors, ...getBuilderLinkIssues(theme), ...navErrors, ...productColorErrors];
+    }, [theme, editingHero, storewideDiscount]);
     const pageIssues = useMemo(() => {
         if (!page) return validationDetails;
         return validationDetails.flatMap(issue => {

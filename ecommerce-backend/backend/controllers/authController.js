@@ -358,7 +358,7 @@ exports.sendOTP = async (req, res) => {
 };
 
 const registrationOptions = {
-    readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' }, readPreference: 'primary'
+    readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' }, readPreference: 'primary', maxCommitTimeMS: 4000
 };
 
 // Retry only the same commit, never the enrollment or its OTP consumption.
@@ -366,7 +366,7 @@ const registrationOptions = {
 async function commitRegistration(session) {
     for (let attempt = 0; ; attempt++) {
         try {
-            await session.commitTransaction({ timeoutMS: 4000 });
+            await session.commitTransaction();
             return;
         } catch (error) {
             const unknown = error.hasErrorLabel?.('UnknownTransactionCommitResult');

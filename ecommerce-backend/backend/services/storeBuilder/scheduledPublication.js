@@ -13,7 +13,7 @@ const { verificationBlocked } = require('../identity/access');
 const { getShopPlanAccess } = require('../billing/planAccessService');
 const { logAudit } = require('../auditLogService');
 const { enqueueJob, owned, inputFingerprint } = require('../jobQueueService');
-const { publishStoreBuilder, buildRevisionFilter } = require('./storeBuilderService');
+const { publishStoreBuilder, buildRevisionFilter, assertFormaEditorVisible, usesChapterPages } = require('./storeBuilderService');
 const { draftConflict, draftWriteFilter } = require('./draftConcurrency');
 const cache = require('../cacheService');
 const logger = require('../logger');
@@ -90,10 +90,14 @@ async function schedulePublication(req) {
         throw problem(400, 'DRAFT_VERSION_REQUIRED', 'Wait for a saved draft before scheduling.');
     }
     return Job.db.transaction(async session => {
-        const shop = await shopQuery(shopId).session(session);
-        const draft = await draftQuery(shopId).session(session);
+        const shop = await shopQuery(shopId).select('branding.heroHidden').session(session);
+        const draft = await draftQuery(shopId).select('theme').session(session);
         if (!shop || !draft || Number(shop.themeRevision || 0) !== expectedRevision ||
             draft.basedOnRevision !== expectedRevision || draft.updatedAt.toISOString() !== expectedDraftUpdatedAt) throw draftConflict();
+        assertFormaEditorVisible(draft.theme, shop.branding);
+        if (usesChapterPages(draft.theme)) {
+            await require('../assets/chapterPages').validatePages(shopId, draft.theme, { publishAt: target, session });
+        }
         const previous = await currentJob(shop, session);
         if (previous && open.includes(previous.status)) {
             if (sameDraft(previous.payload, shop, draft)) {

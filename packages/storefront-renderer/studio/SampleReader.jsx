@@ -26,15 +26,14 @@ function FixedPage({Control,page,zoom,number}) {
         onError={()=>setSrc('error')}/>;
 }
 
-export default function SampleReader({Control='button',book,product,initial=0,onMark,close,paper}) {
+export default function SampleReader({Control='button',book,product,initial,notice,onMark,close,paper}) {
     const {title,description}=product;
     const variants=choices(product);
     const fixed=Boolean(book.pages?.length);
     const pages=fixed?book.pages:book.sample.split(/\r?\n---\r?\n/);
-    const [index,go]=useState(Math.max(0,Math.min(pages.length-1,initial)));
+    const [index,go]=useState(Math.max(0,Math.min(pages.length-1,initial ?? 0)));
     const [size,scale]=useState(22);
     const [zoom,magnify]=useState(100);
-    const [marked,mark]=useState(null);
     return <Dialog Control={Control} title="Read sample" close={close}>
         <div className="ch-spread">
         <aside aria-label="About this book" tabIndex={0}>
@@ -60,9 +59,9 @@ export default function SampleReader({Control='button',book,product,initial=0,on
             <section key={index} tabIndex={0} aria-label={'Sample page '+(index+1)} aria-live="polite" style={{fontSize:size}}>
                 {fixed ? <FixedPage Control={Control} page={pages[index]} number={index+1} zoom={zoom}/> : pages[index]}
             </section>
-            <footer><Control disabled={!index} onClick={()=>go(index-1)}>← Previous</Control>
-                <Control aria-pressed={marked===index} onClick={()=>{onMark(index);mark(index);}}>{marked===index?'Saved ✓':'Bookmark'}</Control>
-                <Control disabled={index===pages.length-1} onClick={()=>go(index+1)}>Next →</Control></footer>
+            <div>{notice}<footer><Control disabled={!index} onClick={()=>go(index-1)}>← Previous</Control>
+                <Control disabled={!onMark} aria-pressed={initial===index} onClick={()=>onMark(index)}>{initial===index?'Saved ✓':'Bookmark'}</Control>
+                <Control disabled={index===pages.length-1} onClick={()=>go(index+1)}>Next →</Control></footer></div>
         </article>
         </div>
     </Dialog>;

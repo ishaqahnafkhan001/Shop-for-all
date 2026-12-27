@@ -6,6 +6,31 @@ const { randomBytes } = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 const cli = require.resolve('../../../scripts/verification/staging-preflight.cjs');
 const { deployment, inspect, synthetic } = require(cli);
+const { validateAdminBuild, validateStorefrontBuild } = require('../../../packages/http/hostedBuild.mjs');
+
+test('hosted frontends reject development settings, synthetic outputs and inconsistent links before bundling', () => {
+    const admin = { VITE_API_URL: 'https://api.example.org/api', VITE_API_DOMAIN: 'example.org' };
+    const next = {
+        API_URL: admin.VITE_API_URL, NEXT_PUBLIC_PLATFORM_DOMAIN: 'example.org', NEXT_PUBLIC_BASE_DOMAIN: 'example.org',
+        NEXT_PUBLIC_ADMIN_URL: 'https://admin.example.org', NEXT_PUBLIC_ADMIN_PANEL_URL: 'https://admin.example.org/login'
+    };
+    validateAdminBuild(admin);
+    validateStorefrontBuild(next);
+    assert.throws(() => validateAdminBuild(synthetic().admin));
+    assert.throws(() => validateStorefrontBuild(synthetic().nextBuild));
+    for (const value of [undefined, 'http://localhost:4000/api', 'https://api.localhost/api', 'https://127.0.0.1/api',
+        'https://api.example.org:444/api', 'https://api.example.org/api?private-marker', 'https://private-marker@api.example.org/api']) {
+        const safe = error => error.message.includes('API_URL') && !error.message.includes('private-marker');
+        assert.throws(() => validateAdminBuild({ ...admin, VITE_API_URL: value }), safe);
+        assert.throws(() => validateStorefrontBuild({ ...next, API_URL: value }), safe);
+    }
+    assert.throws(() => validateAdminBuild({ ...admin, VITE_API_DOMAIN: 'example.org:4000' }));
+    assert.throws(() => validateAdminBuild({ ...admin, VITE_CUSTOM_DOMAIN_DNS_TARGET: 'localhost' }));
+    for (const invalid of [{ NEXT_PUBLIC_BASE_DOMAIN: 'other.example.org' }, { NEXT_PUBLIC_ADMIN_URL: 'http://localhost' },
+        { NEXT_PUBLIC_ADMIN_PANEL_URL: next.NEXT_PUBLIC_ADMIN_URL }, { NEXT_PUBLIC_API_URL: next.API_URL }]) {
+        assert.throws(() => validateStorefrontBuild({ ...next, ...invalid }));
+    }
+});
 
 test('EA-31 staging descriptors preserve separate probes, restart, startup and frontend build contracts', () => {
     assert.deepEqual(inspect(synthetic()), { staging: 'BLOCKED', production: 'BLOCKED', passed: true, failures: [] });

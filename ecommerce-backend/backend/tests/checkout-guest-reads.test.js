@@ -64,7 +64,7 @@ test('CO-39 only exact majority presence triggers individual guest receipt reads
     const results = await Promise.all([first, second, first, wrongShop]
         .map(key => initialGuestAttempt(key, individual)));
     assert.deepEqual(calls, [{ filter: { $or: [scope(first), scope(second), scope(wrongShop)] },
-        fields: '_id shop_id', limit: 4, read: 'primary', concern: 'majority', options: { timeoutMS: 3500 } }]);
+        fields: '_id shop_id', limit: 4, read: 'primary', concern: 'majority', options: { maxTimeMS: 3500 } }]);
     assert.deepEqual(reads, [first, first]);
     assert.deepEqual(results.map(row => row?.receipt.marker), [1, undefined, 2, undefined]);
     assert.equal(results[1], null);

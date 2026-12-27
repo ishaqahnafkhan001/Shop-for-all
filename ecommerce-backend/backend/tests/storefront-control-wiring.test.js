@@ -22,6 +22,7 @@ test.before(async () => {
     const base = path.join(root, 'ecommerce-admin/src/pages/dashboard/StoreBuilder').replaceAll('\\', '/');
     const shared = path.join(root, 'packages/storefront-renderer').replaceAll('\\', '/');
     const bundle = await rolldown({ input: 'virtual:controls', platform: 'node', external: ['react', 'react/jsx-runtime', 'react-dom', 'lucide-react'],
+        tsconfig: false, // Node runs this bundle directly. Skip Next's JSX-preserving jsconfig.
         resolve: { alias: { '@scaleup/storefront-theme': path.join(root, 'packages/storefront-theme/index.mjs'), '@': path.join(root, 'ecommerce-storefront/src') } },
         plugins: [{ name: 'controls', resolveId: id => id === 'virtual:controls' ? id : ['next/link', 'next/image', 'next/navigation'].includes(id) ? `virtual:${id}` : id.includes('useStorefrontProductActions') ? 'virtual:product-actions' : null,
             load: id => id === 'virtual:next/link' ? `import React from 'react'; export default function Link({children, prefetch, ...props}) { return React.createElement('a', props, children); }`

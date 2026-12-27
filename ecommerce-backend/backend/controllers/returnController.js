@@ -1,3 +1,4 @@
+const boundedTransaction = require('../services/boundedTransaction');
 const { receiveReturnInventory } = require('../services/returns/returnSettlementService');
 const reportingCache = require('../services/cacheService');
 const refundValue = require('../services/returns/refundValue');
@@ -225,7 +226,7 @@ exports.updateReturnStatus = async (req, res) => {
     try {
         const { status, note } = req.body;
         let request, before, restored, restoredLogs;
-        await session.withTransaction(async () => {
+        await boundedTransaction(session, async () => {
             request = await ReturnRequest.findOne({
                 _id: req.params.id,
                 shop_id: req.tenantId,
@@ -360,7 +361,7 @@ exports.deleteReturns = async (req, res) => {
         if (ids.length < 1 || ids.length > 50 || !ids.every(id => typeof id === 'string' && isObjectId(id)) ||
             new Set(ids).size !== ids.length) reject('Supply up to 50 unique return IDs.', 'INVALID_RETURN', 400);
         const shopId = req.tenantId;
-        const data = await mongoose.connection.transaction(async session => {
+        const data = await boundedTransaction(mongoose.connection, async session => {
             const requests = await ReturnRequest.find({ _id: { $in: ids }, shop_id: shopId })
                 .sort({ order_id: 1, _id: 1 }).select('+operationKey').session(session);
             if (requests.length !== ids.length) reject('A return was not found.', 'RETURN_NOT_FOUND', 404);

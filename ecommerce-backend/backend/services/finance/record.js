@@ -1,5 +1,6 @@
 'use strict';
 
+const boundedTransaction = require('../boundedTransaction');
 const mongoose = require('mongoose');
 const Entry = require('../../models/FinanceEntry');
 const Order = require('../../models/Order');
@@ -178,7 +179,7 @@ const route = handler => async (req, res) => {
 const record = route(async (req, res) => {
     principal(req);
     validate(req.body, !!req.params.operationId);
-    const row = await mongoose.connection.transaction(session => write(req, session), {
+    const row = await boundedTransaction(mongoose.connection, session => write(req, session), {
         readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' }, timeoutMS: 12000
     });
     if (row.event === 'hold') review();

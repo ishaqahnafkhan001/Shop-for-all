@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 const {
+    applyBrandingToPublicTheme,
     assertSupportedThemeVersion,
     getThemeCapabilityMetadata,
     normalizeSearchAliases,
@@ -148,6 +149,19 @@ async function checkStudioMedia(shop, theme) {
 }
 
 const usesChapterPages = theme => theme?.studio?.chapter?.records?.some(row => row.pages?.length);
+
+// FORMA's editor lives in the banner. Drafts may be incomplete, but every
+// live change must preserve the purchase path for design-only variants.
+function assertFormaEditorVisible(theme, branding) {
+    if (theme?.presentationVariant !== 'forma' ||
+        !theme.studio?.forma?.records?.some(record => record.customOnly === true)) return;
+    const effective = applyBrandingToPublicTheme({ theme, branding, storeBuilderEnabled: true });
+    if (effective.hero?.hidden) {
+        throw Object.assign(new Error('Show the FORMA banner so shoppers can design their products, or turn off “Require a design for this product” on all print templates.'), {
+            statusCode: 400, code: 'FORMA_EDITOR_REQUIRED'
+        });
+    }
+}
 
 async function checkStudioProducts(shop, theme) {
     await checkStudioMedia(shop, theme);
@@ -555,6 +569,7 @@ const publishStoreBuilder = async ({
     }
 
     const normalizedTheme = await normalizeThemeForShop(theme, current, { changeScope });
+    assertFormaEditorVisible(normalizedTheme, current.branding);
     // Validate the actual snapshot at the persistence boundary, including restore
     // and direct service callers. Homepage SEO has its own independently gated flow.
     if (changeScope !== 'homepage-seo') {
@@ -871,6 +886,8 @@ module.exports = {
     REVISION_RETENTION,
     PREVIEW_PRODUCT_FIELDS,
     BUILDER_SHOP_FIELDS,
+    assertFormaEditorVisible,
+    usesChapterPages,
     normalizeShopAliases,
     normalizeThemeForShop,
     safePlanAccess,

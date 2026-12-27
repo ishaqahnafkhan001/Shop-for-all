@@ -109,4 +109,3 @@ test('Hidden branding stays private, publish feedback is visible and banner taps
     assert.deepEqual(errors, []);
     await context.close();
 });
-

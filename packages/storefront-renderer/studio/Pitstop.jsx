@@ -13,7 +13,7 @@ const fitOf=(r,id)=>id&&r?.excludes?.includes(id)?'incompatible':r?.universal===
 const status=(record,id)=>labels[fitOf(record,id)];
 export function Nav({menu,brand,search,cart,settings}){
     const {journey,setJourney}=useStudio();
-    const [garage,save,error]=useLibrary('pitstop',{vehicleIds:[],activeVehicleId:''});
+    const [garage,save,notice]=useLibrary('pitstop',{vehicleIds:[],activeVehicleId:''});
     const vehicle=settings.vehicles.find(v=>v.id===garage.activeVehicleId);
     const key=vehicle?.id;
     // The navbar stays mounted on direct product, search and category visits too.
@@ -21,23 +21,24 @@ export function Nav({menu,brand,search,cart,settings}){
     const toggle=garageOpen=>setJourney?.(prev=>({...prev,garageOpen}));
     return <><div className="su-head">{brand}{menu}{search}
         {!!settings.vehicles.length && <button className="ps-chip" onClick={()=>toggle(true)}>{describe(vehicle)} ▾</button>}{cart}</div>
-        {error&&<p role="alert">{error}</p>}
-        {journey.garageOpen && <Garage {...{vehicle,garage,save,vehicles:settings.vehicles}} close={()=>toggle(false)}/>}
+        {!journey.garageOpen && notice}
+        {journey.garageOpen && <Garage {...{vehicle,garage,save,notice,vehicles:settings.vehicles}} close={()=>toggle(false)}/>}
     </>;
 }
-function Garage({vehicles,garage,save,close,vehicle}){
+function Garage({vehicles,garage,save,notice,close,vehicle}){
     const [query,type]=useState('');
     const choose=id=>{save({vehicleIds:[...new Set([...garage.vehicleIds,id])],activeVehicleId:id});close();};
     return <Dialog title="My garage" close={close}><div className="ps-garage">
         <h2>My garage</h2>
+        {notice}
         {vehicles.filter(v=>garage.vehicleIds.includes(v.id)).map(v=><div key={v.id}>
-            <button aria-pressed={vehicle?.id===v.id} onClick={()=>choose(v.id)}>{describe(v)}</button>
-            <button aria-label={'Remove '+v.model} onClick={()=>save({...garage,vehicleIds:garage.vehicleIds.filter(id=>id!==v.id),
+            <button disabled={!save} aria-pressed={vehicle?.id===v.id} onClick={()=>choose(v.id)}>{describe(v)}</button>
+            <button disabled={!save} aria-label={'Remove '+v.model} onClick={()=>save({...garage,vehicleIds:garage.vehicleIds.filter(id=>id!==v.id),
                 activeVehicleId:vehicle?.id===v.id?'':garage.activeVehicleId})}>Remove</button></div>)}
         <label>Make, model, year or trim<input value={query} onChange={e=>type(e.target.value)} placeholder="Find a vehicle"/></label>
         {vehicles.filter(v=>(describe(v)+' '+v.alias).toLowerCase().includes(query.trim().toLowerCase())).map(v=>
-            <button key={v.id} onClick={()=>choose(v.id)}>+ {describe(v)}</button>)}
-        <button onClick={()=>{save({...garage,activeVehicleId:''});close();}}>Browse all parts</button>
+            <button key={v.id} disabled={!save} onClick={()=>choose(v.id)}>+ {describe(v)}</button>)}
+        <button disabled={!save} onClick={()=>{save({...garage,activeVehicleId:''});close();}}>Browse all parts</button>
     </div></Dialog>;
 }
 export function Hero(props){

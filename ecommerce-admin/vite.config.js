@@ -3,6 +3,8 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
+import process from 'node:process'
+import { validateAdminBuild } from '../packages/http/hostedBuild.mjs'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const fromAdminNodeModules = (pkgPath) => path.resolve(__dirname, 'node_modules', pkgPath)
@@ -42,6 +44,14 @@ export const watchStorefrontPackages = () => ({
 
 export default defineConfig({
   plugins: [
+    {
+      name: 'validate-admin-deployment',
+      apply: 'build',
+      configResolved({ env }) {
+        if (!env.VITE_API_URL) throw Error('Configure VITE_API_URL')
+        if (process.env.VERCEL === '1' || process.env.VERCEL_ENV) validateAdminBuild(env)
+      }
+    },
     react(),
     tailwindcss(),
     watchStorefrontPackages()

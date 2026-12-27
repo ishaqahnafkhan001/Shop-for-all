@@ -4,6 +4,7 @@ const Collection = require('../models/Collection');
 const StoreBuilderAsset = require('../models/StoreBuilderAsset');
 const cache = require('../services/cacheService');
 const { logAudit } = require('../services/auditLogService');
+const { assertFormaEditorVisible } = require('../services/storeBuilder/storeBuilderService');
 const {
     BRANDING_ASSET_FIELDS,
     BRANDING_REMOVAL_FIELDS,
@@ -154,13 +155,20 @@ exports.getStoreBrandingDestinations = async (req, res) => {
 
 exports.updateStoreBranding = async (req, res) => {
     try {
-        const shop = await Shop.findById(req.tenantId).select(BRANDING_SELECT).lean();
+        const shop = await Shop.findById(req.tenantId)
+            .select(BRANDING_SELECT + ' themeRevision theme.presentationVariant theme.studio.forma.records.customOnly').lean();
         if (!shop) return res.status(404).json({ success: false, code: 'SHOP_NOT_FOUND', message: 'Shop not found.' });
 
         const { expectedVersion, next } = await buildBrandingUpdate({ shop, payload: req.body || {} });
+        const filter = versionFilter(shop._id, expectedVersion);
+        if (next.heroHidden) {
+            assertFormaEditorVisible(shop.theme, next);
+            // A concurrent Builder publication may have made the banner mandatory.
+            filter.themeRevision = shop.themeRevision ?? { $exists: false };
+        }
         const now = new Date();
         const updated = await Shop.findOneAndUpdate(
-            versionFilter(shop._id, expectedVersion),
+            filter,
             {
                 $set: {
                     ...storedBrandingFields(next),

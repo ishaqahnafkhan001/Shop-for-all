@@ -26,7 +26,7 @@ const {
 const { getShopPlanAccess, buildLimitError } = require('../services/billing/planAccessService');
 const { SUBSCRIPTION_EVENTS, emitSubscriptionEvent } = require('../services/billing/subscriptionEvents');
 const Product = require('../models/Product');
-const { claimProductSubmission, getProductSubmission, interruptedUploadMessage, recordInterruptedProductUpload } = require('../services/products/productSubmissionService');
+const { claimProductSubmission, checkProductUpdateScope, getProductSubmission, interruptedUploadMessage, recordInterruptedProductUpload } = require('../services/products/productSubmissionService');
 const {
     reserveQuota
 } = require('../services/billing/planQuotaReservationService');
@@ -1003,6 +1003,7 @@ router.patch(
     blockVerificationSuspendedShop,
     attachPlanAccess,
     productMediaUpload,
+    checkProductUpdateScope,
     reserveProductImageCapacity,
     updateProduct
 );

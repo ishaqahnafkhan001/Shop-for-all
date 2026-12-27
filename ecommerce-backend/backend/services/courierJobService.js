@@ -1,5 +1,6 @@
 'use strict';
 
+const boundedTransaction = require('./boundedTransaction');
 const mongoose = require('mongoose');
 const { randomUUID } = require('node:crypto');
 const { isDeepStrictEqual } = require('node:util');
@@ -23,7 +24,7 @@ const lease = intent => ({
     _id: intent._id, shop_id: intent.shop_id, active: true, operationId: intent.operationId,
     state: intent.state, fence: intent.fence, owner: intent.owner, $expr: { $gt: ['$leaseUntil', '$$NOW'] }
 });
-const transact = fn => mongoose.connection.transaction(fn, {
+const transact = fn => boundedTransaction(mongoose.connection, fn, {
     readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' }, maxCommitTimeMS: 4000, timeoutMS: 10000
 });
 const checkWrite = async query => {
@@ -220,7 +221,7 @@ async function processCourierJob(job) {
                 'lateObservation.reference': null }, { $set: {
                 lateObservation: { reference: result, observedAt: new Date(), fence: intent.fence },
                 intervention: true
-            } }, { writeConcern: { w: 'majority' }, timeoutMS: 3500 }).catch(() => {});
+            } }, { writeConcern: { w: 'majority' }, maxTimeMS: 3500 }).catch(() => {});
         }
         return cancelled('Shipment outcome uncertain.');
     }
@@ -229,7 +230,7 @@ async function processCourierJob(job) {
 async function recoverExpiredSubmissions(limit = 20) {
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw Error('Invalid sweep limit.');
     const expired = await Intent.find({ state: 'submitting', active: true, leaseUntil: { $lte: new Date() } })
-        .sort({ leaseUntil: 1 }).limit(limit).setOptions({ timeoutMS: 3500 }).lean();
+        .sort({ leaseUntil: 1 }).limit(limit).setOptions({ maxTimeMS: 3500 }).lean();
     let count = 0;
     for (const row of expired) {
         try {

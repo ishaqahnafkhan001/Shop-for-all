@@ -1,3 +1,4 @@
+const boundedTransaction = require('../services/boundedTransaction');
 const logger = require('../services/logger');
 const { executeCheckout, rejectCheckout, fault } = require('../services/checkout/checkoutExecution');
 const { checkAuthenticatedBuyer, buildCheckoutIdentity, guestContactDigest } = require('../services/checkout/checkoutIdentity');
@@ -241,7 +242,7 @@ exports.cancelOrder = async (req, res) => {
     }
     const shopId = req.tenantId;
     try {
-        const logs = await mongoose.connection.transaction(async session => {
+        const logs = await boundedTransaction(mongoose.connection, async session => {
             const order = await Order.findOne({ _id: req.params.id, shop_id: shopId, isDeleted: false })
                 .select('+payment.verifiedCollection').session(session).lean();
             if (!order) throw Object.assign(new Error('Order not found'), { statusCode: 404 });
