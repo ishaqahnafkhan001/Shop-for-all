@@ -6,12 +6,15 @@ import {useCart} from '@/context/CartContext';
 import {useStorefrontProductActions} from '@/hooks/useStorefrontProductActions';
 import API from '@/api/api';
 
+const pendingSession = { pending: true };
+
 export default function StudioBridge({theme, subdomain, children}) {
     const {cartItems, updateQuantity, addSelection} = useCart();
     const actions = useStorefrontProductActions({subdomain});
-    const {user} = useAuth();
+    const {user, sessionResolved} = useAuth();
     const customerId = user?.role === 'Customer' ? user._id || user.id : null;
     const library = useMemo(() => {
+        if (!sessionResolved) return pendingSession;
         if (!customerId) return null;
         const url = kind => {
             if (!['pitstop','chapter'].includes(kind)) throw new Error('Unsupported library.');
@@ -19,10 +22,18 @@ export default function StudioBridge({theme, subdomain, children}) {
         };
         return {
             id: customerId,
-            read: async kind => (await API.get(url(kind))).data.data,
-            save: async (kind, data) => (await API.post(url(kind), data)).data.data,
+            read: async kind => {
+                const {data} = await API.get(url(kind));
+                if (data.customerId !== customerId) {
+                    throw Object.assign(new Error('Account changed.'), { code: 'LIBRARY_ACCOUNT_CHANGED' });
+                }
+                return data.data;
+            },
+            save: async (kind, data, previous) => (await API.post(url(kind), {
+                ...data, expectedLibrary: { customerId, data: previous }
+            })).data.data,
         };
-    }, [customerId, subdomain]);
+    }, [customerId, subdomain, sessionResolved]);
     const load = useCallback(async ids => {
         const result = await API.get('/storefront/' + subdomain + '/products/batch', {params:{ids:ids.join(',')}});
         return result.data.data;

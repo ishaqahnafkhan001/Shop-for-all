@@ -98,6 +98,9 @@ async function browserEnvironment(env, files) {
     const engine = env.SFA_TEST_ENGINE || 'chromium';
     if (!['chromium','firefox','webkit'].includes(engine)) throw new Error('Unknown test browser.');
     const browserEnv = { SFA_TEST_PLAYWRIGHT_MODULE: modulePath, SFA_TEST_CHROME: chrome, SFA_TEST_ENGINE: engine };
+    // Pass only the CI flag. The browser fixtures derive their private report
+    // directory from the run identity, never from a caller-supplied path.
+    if (env.CI === 'true' || env.CI === '1') browserEnv.CI = 'true';
     if (engine !== 'chromium') {
         const directory = env.PLAYWRIGHT_BROWSERS_PATH;
         if (!directory || !path.isAbsolute(directory) || !(await fs.stat(directory)).isDirectory()) {

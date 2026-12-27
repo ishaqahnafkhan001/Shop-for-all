@@ -195,17 +195,6 @@ const PORT = process.env.PORT || 5000;
 const startServer = async () => {
     if (isProduction) {
         require('./services/identity/apiConfiguration').validateApiConfiguration();
-        const domain = process.env.PLATFORM_ROOT_DOMAIN;
-        if (!domain || !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(domain) ||
-            !process.env.API_HOSTS || !process.env.ADMIN_APP_URL || !process.env.PUBLIC_API_URL) {
-            throw Error('Explicit API and storefront origins required');
-        }
-        const api = new URL(process.env.PUBLIC_API_URL);
-        if (api.protocol !== 'https:' || api.username || api.password || api.port || api.search || api.hash ||
-            !['/', '/api', '/api/'].includes(api.pathname) ||
-            !process.env.API_HOSTS.split(',').map(value => value.trim()).includes(api.hostname)) {
-            throw Error('API destination mismatch');
-        }
     }
     if (!await require('./middlewares/trafficLimit').quotaReady()) throw Error('Shared traffic quotas unavailable');
     const host = process.env.NODE_ENV === 'development' && process.env.SFA_ISOLATED_DEV === '1' ? '127.0.0.1' : '0.0.0.0';

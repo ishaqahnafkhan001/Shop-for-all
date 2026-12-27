@@ -88,6 +88,14 @@ test('garage persistence is private and selected part retains its original vehic
     const saved = await owner.unsafePost(library, garage);
     assert.equal(saved.status, 200, saved.text);
     assert.deepEqual((await owner.get(library)).body.data, garage);
+    const customerId = String(ctx.data.identities.customerA.user._id);
+    const older = { vehicleIds: ['first'], activeVehicleId: 'first' };
+    assert.equal((await owner.unsafePost(library, { ...older, expectedLibrary: { customerId, data: older } })).status, 409);
+    assert.equal((await owner.unsafePost(library, { ...older, expectedLibrary: {
+        customerId: String(ctx.data.identities.customerB.user._id), data: garage
+    } })).status, 403);
+    assert.deepEqual((await owner.get(library)).body.data, garage);
+    assert.equal((await owner.unsafePost(library, { ...garage, expectedLibrary: { customerId, data: garage } })).status, 200);
     assert.ok([401, 403].includes((await other.get(library)).status));
     assert.ok([401, 403].includes((await ctx.client().get(library)).status));
     assert.equal((await owner.unsafePost(library, { activeVehicleId: 'foreign' })).status, 409);
@@ -197,6 +205,11 @@ test('reader bookmarks stay within published excerpts and physical hardcover pri
     await Shop.updateOne({ _id: shop._id }, { $set: { 'theme.studio.chapter': { records }, 'theme.presentationVariant': 'chapter' } });
     const saved = { bookIds: ['night'], bookmarks: { night: 1 } };
     assert.equal((await owner.unsafePost(library, saved)).status, 200);
+    assert.deepEqual((await owner.get(library)).body.data, saved);
+    const empty = { bookIds: [], bookmarks: {} };
+    assert.equal((await owner.unsafePost(library, { ...empty, expectedLibrary: {
+        customerId: String(ctx.data.identities.customerA.user._id), data: empty
+    } })).status, 409);
     assert.deepEqual((await owner.get(library)).body.data, saved);
     assert.equal((await owner.unsafePost(library, { ...saved, bookmarks: { night: 2 } })).status, 409);
     assert.equal((await owner.unsafePost(library, { ...saved, bookIds: ['foreign'] })).status, 409);

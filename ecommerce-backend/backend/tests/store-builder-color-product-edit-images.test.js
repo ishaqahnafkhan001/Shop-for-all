@@ -145,7 +145,7 @@ test('storefront color groups persist and apply across all storefront page wrapp
     assert.match(storefrontCss, /var\(--sf-surface/);
 });
 
-test('product edit image updates preserve kept images and submit new files through multipart contract', () => {
+test('product edits preserve kept images and submit confirmed photo IDs instead of re-uploading files', () => {
     const addProduct = readRepo('ecommerce-admin/src/pages/dashboard/products/AddProduct.jsx');
     const editProduct = readRepo('ecommerce-admin/src/pages/dashboard/products/EditProduct.jsx');
     const adminRoutes = readBackend('routes/adminRoutes.js');
@@ -166,8 +166,10 @@ test('product edit image updates preserve kept images and submit new files throu
     assert.match(editProduct, /body\.append\('existingImages'/);
     assert.match(editProduct, /body\.append\('removedImages'/);
     assert.match(editProduct, /body\.append\('coverImageIndex'/);
-    assert.match(editProduct, /const uploadImages = await optimizeProductImages\(newImageFiles\)/);
-    assert.match(editProduct, /uploadImages\.forEach\(file => body\.append\('images', file\)\)/);
+    assert.match(editProduct, /await photoQueue\.finish\(newImageFiles\)/);
+    assert.match(editProduct, /body\.append\('draftPhotoIds', JSON\.stringify\(draftPhotoIds\)\)/);
+    assert.doesNotMatch(editProduct, /body\.append\('images',/);
+    assert.match(editProduct, /photoQueue\.add\([^,]+, true\)/);
     assert.match(editProduct, /const images = \[\.\.\.\(formData\.images \|\| \[\]\), \.\.\.newImageFiles\]/);
     assert.match(editProduct, /const cover = images\[coverImageIndex\]/);
 

@@ -7,8 +7,8 @@ const Attempt = require('../../models/CheckoutAttempt');
 const Order = require('../../models/Order');
 const { normalizeBDPhone } = require('../../utils/phoneUtils');
 
-const WRITE = { writeConcern: { w: 'majority' }, timeoutMS: 3500 };
-const latest = query => query.read('primary').readConcern('majority').setOptions({ timeoutMS: 3500 }).lean();
+const WRITE = { writeConcern: { w: 'majority' }, maxTimeMS: 3500 };
+const latest = query => query.read('primary').readConcern('majority').setOptions({ maxTimeMS: 3500 }).lean();
 const hash = fields => createHash('sha256').update(JSON.stringify(fields)).digest('hex');
 const contactHashes = (shop, phone) => recoveryKeys.candidates('guest-contact',
     ['recent-guest-contact', String(shop), normalizeBDPhone(phone)]);

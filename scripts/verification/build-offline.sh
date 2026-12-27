@@ -6,7 +6,11 @@ root="$(cd "$(dirname "$0")/../.." && pwd)"
 runner="$root/ecommerce-backend/backend/scripts/runIsolatedMongo.cjs"
 environment=("HOME=$HOME" "PATH=$PATH")
 case "${1:-}" in
-  build-admin|build-storefront|build-deployment|backend|admin|lint-admin|lint-storefront)
+  build-admin|build-deployment)
+    # Check the compiled URLs as well as the service descriptors. Webpack
+    # browser journeys below use their own loopback configuration.
+    args=("$root/scripts/verification/check.cjs" "$1" --synthetic-staging) ;;
+  build-storefront|backend|admin|lint-admin|lint-storefront)
     args=("$root/scripts/verification/check.cjs" "$1") ;;
   integration|indexes|election|browser|restricted|worker-recovery|workload|smoke)
     environment+=("SFA_TEST_MONGOD=${SFA_TEST_MONGOD:?Missing mongod}")
@@ -19,7 +23,8 @@ case "${1:-}" in
     if [[ "$1" == indexes ]]; then args+=(--indexes); fi
     if [[ "$1" == browser ]]; then
       args+=(--browser)
-      environment+=("SFA_TEST_PLAYWRIGHT_MODULE=$root/scripts/verification/browser/node_modules/playwright"
+      environment+=("CI=true"
+                    "SFA_TEST_PLAYWRIGHT_MODULE=$root/scripts/verification/browser/node_modules/playwright"
                     "SFA_TEST_CHROME=${SFA_TEST_CHROME:?Missing Chrome}")
     fi ;;
   *) exit 2 ;;

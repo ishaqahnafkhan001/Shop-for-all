@@ -203,7 +203,7 @@ for (const guest of [true, false]) test('CO-39 ordered debits preserve repeated-
     const measured = t.mock.method(Product, 'bulkWrite', async function (ops, options) {
         assert.ok(options.session.inTransaction());
         assert.equal(options.ordered, true);
-        assert.ok(options.timeoutMS > 0 && options.timeoutMS <= 4000);
+        assert.ok(options.maxTimeMS > 0 && options.maxTimeMS <= 4000);
         assert.equal(ops.length, 2);
         for (const [i, { updateOne: op }] of ops.entries()) {
             assert.equal(String(op.filter.shop_id), String(f.shop._id));
@@ -279,7 +279,7 @@ for (const guest of [true, false]) test('CO-39 ' + (guest ? 'guest' : 'account')
     t.mock.method(Job, 'insertMany', async function (jobs, options) {
         assert.ok(options.session.inTransaction());
         assert.equal(options.ordered, true);
-        assert.ok(options.timeoutMS > 0 && options.timeoutMS <= 4000);
+        assert.ok(options.maxTimeMS > 0 && options.maxTimeMS <= 4000);
         assert.deepEqual(jobs.map(j => [j.name, j.maxAttempts]), [['order.placed_receipt', 3], ['shop.new_order', 5]]);
         for (const job of jobs) {
             assert.equal(String(job.shop_id), String(f.shop._id));

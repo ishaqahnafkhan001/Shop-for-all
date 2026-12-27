@@ -1,5 +1,6 @@
 'use strict';
 
+const boundedTransaction = require('../services/boundedTransaction');
 const mongoose = require('mongoose');
 const { createHash } = require('node:crypto');
 const DataRequest = require('../models/DataRequest');
@@ -36,7 +37,7 @@ async function owner(shop, customer, account, session) {
 
 exports.getCustomerDataRequests = async (req, res) => {
     try {
-        const data = await mongoose.connection.transaction(async session => {
+        const data = await boundedTransaction(mongoose.connection, async session => {
             const user = await owner(req.tenantId, req.user._id, req.user.accountId, session);
             return DataRequest.find({
                 shop_id: req.tenantId, customer_id: user._id, requesterAccount: req.user.accountId
@@ -54,7 +55,7 @@ exports.createCustomerDataRequest = async (req, res) => {
     try {
         const type = req.body?.type;
         if (!valid(type, DataRequest.REQUEST_TYPES)) fail(400, 'Invalid request type.');
-        const data = await mongoose.connection.transaction(async session => {
+        const data = await boundedTransaction(mongoose.connection, async session => {
             const user = await owner(req.tenantId, req.user._id, req.user.accountId, session);
             const [row] = await DataRequest.create([{ shop_id: req.tenantId, customer_id: user._id,
                 requesterAccount: req.user.accountId, type, note: clean(req.body.note, 1000) }], { session });
@@ -114,7 +115,7 @@ exports.updateAdminDataRequest = async (req, res) => {
     try {
         const { status } = req.body;
         if (!valid(status, ['processing', 'completed', 'rejected'])) fail(400, 'Invalid transition.');
-        const data = await mongoose.connection.transaction(async session => {
+        const data = await boundedTransaction(mongoose.connection, async session => {
             const row = await current(req, session);
             if (status === 'processing') {
                 row.disposition = row.type === 'delete' ? 'retention_hold' : 'review';
@@ -145,7 +146,7 @@ exports.updateAdminDataRequest = async (req, res) => {
 exports.prepareExport = async (req, res) => {
     try {
         if (!recentOwner(req)) fail(403, 'The shop owner must sign in again to prepare an export.');
-        const data = await mongoose.connection.transaction(async session => {
+        const data = await boundedTransaction(mongoose.connection, async session => {
             const row = await current(req, session);
             if (row.type !== 'export' || row.status !== 'processing') fail(409, 'An export review is required.');
             const user = await owner(req.tenantId, row.customer_id, row.requesterAccount, session);

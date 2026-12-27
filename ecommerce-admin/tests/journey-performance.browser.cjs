@@ -3,7 +3,7 @@ const test=require('node:test');
 const path=require('node:path');
 const fs=require('node:fs');
 const assert=require('node:assert/strict');
-const {browserFixture,openBrowser}=require('./helpers/isolatedBrowser.cjs');
+const {browserFixture,openBrowser,browserReportRoot}=require('./helpers/isolatedBrowser.cjs');
 const {createLaunchSafetyContext,Shop}=require('../../ecommerce-backend/backend/tests/helpers/launchSafetyHarness');
 const {resolvePrebuiltTheme}=require('@scaleup/storefront-theme/prebuilt');
 function observe() {
@@ -60,7 +60,7 @@ test('ordinary storefront resource control',async t=>{
         assert.equal(sample.editorFetched,false);
         await context.close();
     }
-    const output=path.resolve(__dirname,'../../reports/journeys');
+    const output=path.join(browserReportRoot(),'journeys');
     fs.mkdirSync(output,{recursive:true});
     fs.writeFileSync(path.join(output,'control.json'),JSON.stringify(runs,null,2));
 });

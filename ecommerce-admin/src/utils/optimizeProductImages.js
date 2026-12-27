@@ -2,6 +2,7 @@
 const MAX_EDGE = 1200;
 const MIN_BYTES_TO_OPTIMIZE = 512 * 1024;
 const QUALITY = 0.86;
+const PREPARE_TIMEOUT_MS = 20_000;
 const extensions = { 'image/webp': 'webp', 'image/jpeg': 'jpg', 'image/png': 'png' };
 
 async function isAnimated(file) {
@@ -25,14 +26,27 @@ async function isAnimated(file) {
 
 const encode = (canvas, type) => new Promise(resolve => canvas.toBlob(resolve, type, QUALITY));
 
-async function optimizeImage(file) {
-    if (file.size < MIN_BYTES_TO_OPTIMIZE || !Object.hasOwn(extensions, file.type) || await isAnimated(file)) return file;
-    const url = URL.createObjectURL(file);
-    const canvas = document.createElement('canvas');
+async function optimizeImage(file, { signal, onTimeout }) {
+    if (file.size < MIN_BYTES_TO_OPTIMIZE || !Object.hasOwn(extensions, file.type)) return file;
+    let timer, abort, url, image, canvas;
+    // One budget for header inspection, decode and encode. A stuck browser
+    // callback must not prevent the next photo from starting.
+    const deadline = new Promise((_, reject) => {
+        abort = () => reject(signal.reason);
+        signal?.addEventListener('abort', abort, { once: true });
+        timer = setTimeout(() => {
+            reject(new Error('Photo preparation timed out.'));
+            onTimeout?.(file);
+        }, PREPARE_TIMEOUT_MS);
+    });
+    const wait = task => Promise.race([task, deadline]);
     try {
-        const image = new Image();
+        if (await wait(isAnimated(file))) return file;
+        url = URL.createObjectURL(file);
+        canvas = document.createElement('canvas');
+        image = new Image();
         image.src = url;
-        await image.decode();
+        await wait(image.decode());
         const { naturalWidth: width, naturalHeight: height } = image;
         if (!width || !height) return file;
         const scale = Math.min(1, MAX_EDGE / Math.max(width, height));
@@ -43,21 +57,28 @@ async function optimizeImage(file) {
         context.imageSmoothingQuality = 'high';
         context.drawImage(image, 0, 0, canvas.width, canvas.height);
 
-        let blob = await encode(canvas, 'image/webp');
+        let blob = await wait(encode(canvas, 'image/webp'));
         // Browsers can return PNG if the requested encoder is unavailable.
-        if (blob?.type !== 'image/webp' && file.type === 'image/jpeg') blob = await encode(canvas, 'image/jpeg');
+        if (blob?.type !== 'image/webp' && file.type === 'image/jpeg') blob = await wait(encode(canvas, 'image/jpeg'));
         if (!blob?.size || blob.size >= file.size || !Object.hasOwn(extensions, blob.type)) return file;
         const base = file.name.replace(/\.[^.]+$/, '');
         return new File([blob], `${base}.${extensions[blob.type]}`, { type: blob.type, lastModified: file.lastModified });
     } finally {
-        canvas.width = canvas.height = 0;
-        URL.revokeObjectURL(url);
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', abort);
+        image?.removeAttribute('src');
+        if (canvas) canvas.width = canvas.height = 0;
+        if (url) URL.revokeObjectURL(url);
     }
 }
 
-export async function optimizeProductImages(files) {
+export async function optimizeProductImages(files, options = {}) {
     const prepared = [];
     // Decode one camera photo at a time to limit memory use on mobile.
-    for (const file of files) prepared.push(await optimizeImage(file).catch(() => file));
+    for (const file of files) {
+        options.signal?.throwIfAborted();
+        prepared.push(await optimizeImage(file, options).catch(() => file));
+        options.signal?.throwIfAborted();
+    }
     return prepared;
 }

@@ -50,6 +50,22 @@ test('runner strips application and provider configuration, Node preloads and ar
     await assert.rejects(testFiles(['--browser', 'checkout-recovery.integration.test.js']), /basenames/);
 });
 
+test('CI browser captures stay in the owned fixture while manual runs retain the gallery layout', async () => {
+    const { browserReportRoot } = require('../../../ecommerce-admin/tests/helpers/isolatedBrowser.cjs');
+    const root = path.resolve(__dirname, '../../..');
+    assert.equal(browserReportRoot(env), path.join(root, 'reports'));
+    assert.equal(browserReportRoot({ ...env, CI: 'true' }), path.join(owner.dbPath, 'reports'));
+    assert.throws(() => browserReportRoot({ CI: 'true' }), refusal);
+    const wrapper = await fs.readFile(path.join(root, 'scripts/verification/build-offline.sh'), 'utf8');
+    assert.match(wrapper, /environment\+=\("CI=true"\s+"SFA_TEST_PLAYWRIGHT_MODULE=/);
+    for (const name of ['gallery-classic.browser.cjs', 'premium-storefront.browser.cjs',
+        'journeyHarness.cjs', 'journey-performance.browser.cjs']) {
+        const source = await fs.readFile(path.join(root, 'ecommerce-admin/tests', name), 'utf8');
+        assert.match(source, /browserReportRoot\(\)/, name);
+        assert.doesNotMatch(source, /\.\.\/reports\//, name);
+    }
+});
+
 test('browser network policy permits only these exact owned loopback origins', () => {
     const { allowRequest } = require('../../../ecommerce-admin/tests/helpers/isolatedBrowser.cjs');
     const origins = new Set(['http://localhost:41000', 'http://launchshopa.localhost:42000']);

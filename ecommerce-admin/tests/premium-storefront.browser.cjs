@@ -3,14 +3,14 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
-const {browserFixture,openBrowser}=require('./helpers/isolatedBrowser.cjs');
+const {browserFixture,openBrowser,browserReportRoot}=require('./helpers/isolatedBrowser.cjs');
 const {createLaunchSafetyContext,Product,Shop,Order}=require('../../ecommerce-backend/backend/tests/helpers/launchSafetyHarness');
 const Collection=require('../../ecommerce-backend/backend/models/Collection');
 const Category=require('../../ecommerce-backend/backend/models/Category');
 const {sms}=require('../../ecommerce-backend/backend/tests/helpers/isolatedAcceptance.cjs');
 const {resolvePrebuiltTheme}=require('@scaleup/storefront-theme/prebuilt');
 const {studioOptions}=require('@scaleup/storefront-theme');
-const output=path.resolve(__dirname,'../../reports/premium');
+const output=path.join(browserReportRoot(),'premium');
 fs.mkdirSync(output,{recursive:true});
 const demos=[
   [

@@ -1,6 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { publicationChanges, publicationWarnings } from '../src/pages/dashboard/StoreBuilder/publicationReview.js';
+import { printEditorIssue, publicationChanges, publicationWarnings } from '../src/pages/dashboard/StoreBuilder/publicationReview.js';
+
+test('the publication issue targets a hidden Forma editor only for design-required products', () => {
+    const theme = { presentationVariant: 'forma', studio: { forma: { records: [{ customOnly: true }] } } };
+    const hidden = { hidden: true };
+    assert.equal(printEditorIssue(theme, hidden).path, 'hero.hidden');
+    assert.equal(printEditorIssue(theme, { hidden: false }), null);
+    assert.equal(printEditorIssue({ ...theme, presentationVariant: 'chapter' }, hidden), null);
+    theme.studio.forma.records[0].customOnly = false;
+    assert.equal(printEditorIssue(theme, hidden), null);
+});
 
 test('a browser icon alone is visible when added, replaced or removed', () => {
     const icon = faviconUrl => ({ theme: { faviconUrl } });

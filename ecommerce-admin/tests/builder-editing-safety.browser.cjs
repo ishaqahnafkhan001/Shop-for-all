@@ -95,4 +95,3 @@ test('mobile brand uploads keep newer choices, link actions undo separately and 
     assert.equal((await Shop.findById(shopId)).themeRevision, 0);
     await context.close();
 });
-

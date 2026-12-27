@@ -130,7 +130,8 @@
 [data-canvas-editor] {
     --sb-frame-brand: #10684f;
 }
-#storefront-preview-root [data-canvas-editor] dialog.su-dialog[open] {
+/* Both editor and shopper dialogs must fit the visible part of a zoomed frame. */
+#storefront-preview-root dialog.su-dialog[open] {
     inset-block: var(--sb-clip-top, 0px) var(--sb-clip-bottom, 0px);
     max-height: min(88dvh, max(96px, 100dvh - var(--sb-clip-top, 0px) - var(--sb-clip-bottom, 0px) - 8px));
     overflow-y: auto;

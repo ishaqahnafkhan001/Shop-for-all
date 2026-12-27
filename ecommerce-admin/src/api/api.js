@@ -14,7 +14,8 @@ const API = axios.create({
     baseURL,
     withCredentials: true
 });
-bindCsrf(API, () => axios.get(API.defaults.baseURL + '/auth/csrf-token', { withCredentials: true })
+// This preflight runs before the request's own timeout starts.
+bindCsrf(API, () => axios.get(API.defaults.baseURL + '/auth/csrf-token', { withCredentials: true, timeout: 10000 })
     .then(response => response.data.csrfToken), 'x-csrf-token');
 
 API.interceptors.response.use(undefined, error => {

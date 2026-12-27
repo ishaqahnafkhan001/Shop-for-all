@@ -18,6 +18,7 @@ test.before(async () => {
     const src = path.join(root, 'ecommerce-storefront/src').replaceAll('\\', '/');
     const builder = path.join(root, 'ecommerce-admin/src/pages/dashboard/StoreBuilder').replaceAll('\\', '/');
     const bundle = await rolldown({ input: 'virtual:parity', platform: 'node',
+        tsconfig: false, // Node runs this bundle directly. Skip Next's JSX-preserving jsconfig.
         external: ['react', 'react/jsx-runtime', 'react-dom', 'lucide-react'],
         resolve: { alias: { '@': src, '@scaleup/storefront-theme': path.join(root, 'packages/storefront-theme/index.mjs') } },
         plugins: [{ name: 'controlled-environment', resolveId(id) {

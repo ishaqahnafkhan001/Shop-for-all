@@ -20,6 +20,7 @@
     "dev:smoke": "node scripts/dev-isolated.cjs --smoke",
     "bootstrap:super-admin": "node scripts/bootstrap-super-admin.js",
     "check:redis": "node scripts/check-redis.js",
+    "check:cloudinary": "node scripts/check-cloudinary.cjs",
     "check:notifications": "node scripts/check-notification-config.js",
     "check:release": "node scripts/check-release-config.cjs",
     "test": "node --test tests/*.test.js",
@@ -41,27 +42,34 @@
   },
   "dependencies": {
     "@scaleup/storefront-theme": "file:../../packages/storefront-theme",
-    "axios": "^1.15.1",
+    "axios": "^1.23.0",
     "bcryptjs": "^3.0.3",
     "cloudinary": "^2.10.0",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.6",
     "dotenv": "^17.4.2",
-    "express": "^5.2.1",
+    "express": "^5.3.0",
     "express-mongo-sanitize": "^2.2.0",
     "express-rate-limit": "^8.3.2",
     "helmet": "^8.1.0",
     "ioredis": "^5.11.1",
-    "joi": "^18.1.2",
+    "joi": "^18.3.2",
     "jsonwebtoken": "^9.0.3",
-    "mongoose": "^9.5.0",
-    "morgan": "^1.10.1",
-    "multer": "^2.1.1",
-    "nodemailer": "^9.0.3",
-    "nodemon": "^3.1.14",
+    "mongoose": "^9.13.6",
+    "morgan": "^1.12.1",
+    "multer": "^2.5.0",
+    "nodemailer": "^10.6.11",
     "openai": "7.32.0",
     "sharp": "0.35.5",
     "uuid": "^14.0.0",
-    "zod": "^4.3.6"
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.14"
+  },
+  "overrides": {
+    "nodemon": {
+      "minimatch": "^11.0.28"
+    }
   }
 }

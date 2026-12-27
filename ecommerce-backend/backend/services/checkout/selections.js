@@ -214,7 +214,9 @@ async function readSelection(req, res, windowsOnly) {
             if (res.destroyed || Date.now() >= deadline) throw fault('CHECKOUT_RETRYABLE');
             return Math.min(4000, deadline - Date.now());
         };
-        session = await mongoose.startSession({ defaultTimeoutMS: checkDeadline() });
+        checkDeadline();
+        session = await mongoose.startSession();
+        checkDeadline();
         session.startTransaction({ readConcern: { level: 'snapshot' } });
         const admission = await authorizeSale(shopId, session);
         if (windowsOnly) {

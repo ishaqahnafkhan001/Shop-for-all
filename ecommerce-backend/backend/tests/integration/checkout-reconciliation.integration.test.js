@@ -37,7 +37,7 @@ test('CO-39 concurrent commit markers retain exact tenant, operation, phase, maj
     assert.equal(operations.length, 6);
     assert.ok(operations.every(op => op.updateOne && !op.updateOne.upsert));
     assert.equal(options.writeConcern.w, 'majority');
-    assert.equal(options.timeoutMS, 3500);
+    assert.equal(options.maxTimeMS, 3500);
     await mark(records[4]);
     await mark(records[3], { operationId: records[1].operationId });
     await assert.rejects(mark(records[2], { operationId: undefined }), /Missing checkout owner/);

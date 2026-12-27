@@ -62,9 +62,9 @@ function reflectBalance({ variant, afterStock }) {
     variant.inventory.stock = afterStock;
 }
 
-async function decrementVariantStockAtomically({ ProductModel = Product, session, timeoutMS, ...input }) {
+async function decrementVariantStockAtomically({ ProductModel = Product, session, maxTimeMS, ...input }) {
     const { filter, update, result } = prepareDebit(input);
-    const write = await ProductModel.updateOne(filter, update, { session, ...(timeoutMS ? { timeoutMS } : {}) });
+    const write = await ProductModel.updateOne(filter, update, { session, ...(maxTimeMS ? { maxTimeMS } : {}) });
     if ((write?.modifiedCount ?? write?.nModified) !== 1 || (write?.matchedCount ?? write?.n) !== 1) {
         throw new OutOfStockError(buildOutOfStockMessage({ product: input.product, ...result }));
     }
@@ -85,13 +85,13 @@ async function decrementCheckoutStock({ cart, shopId, session, checkDeadline }) 
     for (const { id, index, item } of lines) {
         const input = { product: byId.get(id), shopId, variantId: orderItems[index].variantId, quantity: item.quantity };
         if (lines.length === 1) {
-            return [await decrementVariantStockAtomically({ ...input, session, timeoutMS: checkDeadline() })];
+            return [await decrementVariantStockAtomically({ ...input, session, maxTimeMS: checkDeadline() })];
         }
         const { filter, update, result } = prepareDebit(input, planned);
         operations.push({ updateOne: { filter, update } });
         results[index] = result;
     }
-    const write = await Product.bulkWrite(operations, { ordered: true, session, timeoutMS: checkDeadline() });
+    const write = await Product.bulkWrite(operations, { ordered: true, session, maxTimeMS: checkDeadline() });
     if (write?.matchedCount !== operations.length || write?.modifiedCount !== operations.length) {
         throw new OutOfStockError('The stock balance changed during checkout.');
     }

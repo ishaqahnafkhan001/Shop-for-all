@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createHash, randomUUID } = require('node:crypto');
 const sharp = require('sharp');
+const { resolvePrebuiltTheme } = require('@scaleup/storefront-theme/prebuilt');
 const { assertSelectionTracking } = require('../helpers/selectionTracking.cjs');
 const mongoose = require('mongoose');
 const { addCheckoutProof, createLaunchSafetyContext, makeCheckoutPayload, setShopPlan, Order, Product, Shop }
@@ -12,6 +13,7 @@ const Asset = require('../../models/PrivateAsset');
 const { verifyDesign } = require('../../services/assets/forma');
 
 const path = '/api/storefront/launchshopa/forma/proof';
+const builder = '/api/store-builder/admin';
 async function createFixture(t) {
     const ctx = await createLaunchSafetyContext(t);
     const shop = ctx.data.shops.shopA;
@@ -41,6 +43,94 @@ async function createFixture(t) {
     });
     return { ctx, shop, product, variant, body, guest, selection, save, template, original };
 }
+
+function printTheme(template) {
+    const theme = resolvePrebuiltTheme({ presetId: 'forma' });
+    theme.homepageSections = [];
+    theme.studio = { forma: { records: [{ ...template, customOnly: true }] } };
+    return theme;
+}
+
+test('manual home rows retain FORMA details and their own public product cards', async t => {
+    const { ctx, guest, template } = await createFixture(t);
+    const theme = printTheme(template);
+    const vendor = ctx.vendorAClient();
+    const publish = async expectedRevision => {
+        const saved = await vendor.unsafePatch(builder, { theme, expectedRevision });
+        assert.equal(saved.status, 200, saved.body.error);
+        const response = await guest.get('/api/storefront/launchshopa/bootstrap');
+        assert.equal(response.status, 200, response.body.error);
+        return response.body.data.sectionProducts;
+    };
+    const before = await publish(0);
+    assert.ok(before.__studio.some(p => p._id === template.productId));
+    theme.homepageSections = [{
+        id: 'picks', title: 'Our picks', type: 'FeaturedProducts', isEnabled: true,
+        settings: { source: { type: 'manual', productIds: [template.productId] } }
+    }];
+    const after = await publish(1);
+    assert.deepEqual(after.picks.map(p => p._id), [template.productId]);
+    assert.equal(after.picks[0].variants, undefined);
+    const product = after.__studio.find(p => p._id === template.productId);
+    assert.equal(product.variants[0]._id, template.variantIds[0]);
+    assert.equal(product.variants[0].pricing.costPrice, undefined);
+    theme.homepageSections[0].id = '__studio';
+    const manual = await publish(2);
+    assert.equal(manual.__studio[0].variants[0]._id, template.variantIds[0]);
+    theme.homepageSections[0].settings.source = { type: 'newest', limit: 1 };
+    const automatic = await publish(3);
+    assert.equal(automatic.__studio[0].variants[0]._id, template.variantIds[0]);
+});
+
+test('a hidden FORMA editor can be drafted but cannot be published or scheduled for design-only products', async t => {
+    const { ctx, guest, shop, body, template } = await createFixture(t);
+    const vendor = ctx.vendorAClient();
+    const theme = printTheme(template);
+    theme.hero.hidden = false;
+    const visible = await vendor.unsafePatch(builder, { theme, expectedRevision: 0 });
+    assert.equal(visible.status, 200, visible.body.error);
+    theme.hero.hidden = true;
+    const draft = await vendor.unsafePut(builder + '/draft', { theme, basedOnRevision: 1, expectedDraftUpdatedAt: null });
+    assert.equal(draft.status, 200, draft.body.error);
+    const fields = { expectedRevision: 1, expectedDraftUpdatedAt: draft.body.data.updatedAt, expectedShopId: String(shop._id) };
+    const schedule = await vendor.unsafePost(builder + '/schedule', { ...fields, publishAt: new Date(Date.now() + 90000).toISOString() });
+    const publish = await vendor.unsafePatch(builder, { ...fields, theme });
+    for (const rejected of [schedule, publish]) {
+        assert.equal(rejected.status, 400, rejected.body.error);
+        assert.equal(rejected.body.code, 'FORMA_EDITOR_REQUIRED');
+        assert.match(rejected.body.error, /Show the FORMA banner/);
+    }
+    assert.equal((await vendor.get(builder + '/schedule')).body.data, null);
+    assert.equal((await Shop.findById(shop._id)).themeRevision, 1);
+    assert.equal((await guest.unsafePost(path, body)).status, 200);
+    theme.studio.forma.records[0].customOnly = false;
+    const optional = await vendor.unsafePatch(builder, { ...fields, theme });
+    assert.equal(optional.status, 200, optional.body.error);
+    assert.equal(optional.body.data.theme.hero.hidden, true);
+});
+
+test('branding cannot hide a required inherited editor and preserves a visible Builder override', async t => {
+    const { ctx, guest, body, template } = await createFixture(t);
+    const vendor = ctx.vendorAClient();
+    const theme = printTheme(template);
+    theme.hero = {};
+    const publish = expectedRevision => vendor.unsafePatch(builder, { theme, expectedRevision });
+    const hide = () => vendor.unsafePatch('/api/admin/store-branding', { heroHidden: true, expectedVersion: 0 });
+    const inherited = await publish(0);
+    assert.equal(inherited.status, 200, inherited.body.error);
+    const rejected = await hide();
+    assert.equal(rejected.status, 400, rejected.body.message);
+    assert.equal(rejected.body.code, 'FORMA_EDITOR_REQUIRED');
+    theme.hero.hidden = false;
+    assert.equal((await publish(1)).status, 200);
+    const hidden = await hide();
+    assert.equal(hidden.status, 200, hidden.body.message);
+    assert.equal((await guest.unsafePost(path, body)).status, 200);
+    delete theme.hero.hidden;
+    const fallback = await publish(3);
+    assert.equal(fallback.status, 400, fallback.body.error);
+    assert.equal(fallback.body.code, 'FORMA_EDITOR_REQUIRED');
+});
 
 test('private print proofs require valid input, a matching product, shop, template, group and live plan', async t => {
     const { ctx, shop, body, guest, selection, template } = await createFixture(t);

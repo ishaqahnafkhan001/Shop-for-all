@@ -1,6 +1,8 @@
 'use strict';
 
+const boundedTransaction = require('../boundedTransaction');
 const mongoose = require('mongoose');
+const { isDeepStrictEqual } = require('node:util');
 const User = require('../../models/User');
 const Shop = require('../../models/Shop');
 const { publishedChapterIds } = require('../products/publicChapter');
@@ -48,7 +50,7 @@ async function handler(req, res) {
     const write = req.method === 'POST';
     if (!['chapter', 'pitstop'].includes(kind)) return res.sendStatus(404);
     try {
-        const data = await mongoose.connection.transaction(async session => {
+        const data = await boundedTransaction(mongoose.connection, async session => {
             const buyer = await checkAuthenticatedBuyer({ shopId, user: req.user, session });
             const admission = await authorizeSale(shopId, session);
             if (!admission.permitsSelections(shopId, session)) throw fault('SELECTION_RESTRICTED');
@@ -58,12 +60,21 @@ async function handler(req, res) {
                 _id: buyer._id, shop_id: shopId, account_id: buyer.account_id,
                 membership_id: buyer.membership_id, role: 'Customer', status: 'Active'
             };
-            const stored = !write && await User.findOne(filter).select('shopperLibrary').session(session).lean();
+            const conditional = write && Object.hasOwn(req.body || {}, 'expectedLibrary');
+            const stored = (!write || conditional) && await User.findOne(filter).select('shopperLibrary').session(session).lean();
             const input = write ? req.body : stored?.shopperLibrary?.[kind];
             const settings = shop.theme.studio?.[kind];
             if (kind === 'chapter' && Array.isArray(settings?.records)) {
                 const published = new Set(await publishedChapterIds(shopId, settings.records, session));
                 settings.records = settings.records.filter(row => published.has(row.productId));
+            }
+            // Compare the visible selection inside the same transaction as the replacement.
+            // Concurrent updates retry this check against the new snapshot.
+            if (conditional) {
+                const expected = req.body.expectedLibrary;
+                if (expected?.customerId !== String(buyer._id)) throw fault('CHECKOUT_AUTH_EXPIRED');
+                const current = libraryData(kind, stored?.shopperLibrary?.[kind], settings, false);
+                if (!isDeepStrictEqual(expected.data, current)) throw fault('SELECTION_UNAVAILABLE');
             }
             const result = libraryData(kind, input, settings, write);
             if (write) {
@@ -72,7 +83,7 @@ async function handler(req, res) {
             }
             return result;
         }, { readConcern: { level: 'snapshot' }, timeoutMS: 5000 });
-        return res.status(200).json({ success: true, data });
+        return res.status(200).json({ success: true, customerId: String(req.user._id), data });
     } catch (error) {
         return rejectCheckout(req, res, error);
     }

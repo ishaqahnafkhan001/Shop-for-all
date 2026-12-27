@@ -755,7 +755,7 @@ for (const audience of ['guest', 'customer']) for (const [override, expected] of
             assert.equal(options.lean, true);
             assert.match(projection, /variants/);
             queries.push(filter);
-            assert.ok(options.timeoutMS > 0);
+            assert.ok(options.maxTimeMS > 0);
             assert.equal(filter.isDeleted, false);
             assert.deepEqual(Array.from(filter._id.$in), [product._id]);
             return { session: async tx => {

@@ -34,4 +34,6 @@ The index gate must pass independently. It checks every model against the cumula
 
 Install `npm ci --ignore-scripts` in `scripts/verification/browser` and use the Webpack build from the first checkout. Set `SFA_TEST_PLAYWRIGHT_MODULE` to the absolute path to its installed `node_modules/playwright` directory and `SFA_TEST_CHROME` to the absolute path to a sandbox-capable Chromium or Chrome executable. Use a non-root account. From the backend run `node scripts/runIsolatedMongo.cjs --browser`. The runner also accepts individual journey basenames. Direct execution without the ownership checks fails closed.
 
+Set `CI=true` to keep browser captures inside the disposable fixture. The Linux CI wrapper sets this automatically. The runner removes these files on exit so the release identity check can verify a clean checkout. For a manual gallery refresh in a disposable checkout, leave `CI` unset. The gallery suites then write images and JSON under `reports/classic`, `reports/premium` and `reports/journeys`, replacing existing captures.
+
 The [CI workflow](../.github/workflows/ci.yml) provisions dependencies before using Linux network namespaces to isolate checks. The [browser report](remediation/batch-02/06-BROWSER-VERIFICATION.md) describes the local safeguards and the [release gates](remediation/08-RELEASE-GATES.md) describe remaining verification.

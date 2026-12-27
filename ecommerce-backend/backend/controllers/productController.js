@@ -137,6 +137,30 @@ const retryCatalog = res => res.status(409).json({
     success: false, code: 'CATALOG_RETRY_REQUIRED', error: 'Catalog or capacity changed. Refresh and retry the same operation.'
 });
 
+// Retry only the commit on this session. Once a reply is lost, a later
+// error cannot prove the first commit failed or make deleting uploads safe.
+async function commitProductChange(req, session) {
+    for (let attempt = 1; ; attempt++) {
+        try {
+            await session.commitTransaction();
+            req.productCommitted = true;
+            req.productCommitUncertain = false;
+            return;
+        } catch (error) {
+            if (!error.hasErrorLabel?.('UnknownTransactionCommitResult') &&
+                !['MongoNetworkError', 'MongoNetworkTimeoutError', 'MongoOperationTimeoutError',
+                    'MongoServerSelectionError', 'MongoWriteConcernError'].includes(error.name)) throw error;
+            req.productCommitUncertain = true;
+            if (attempt >= 3) throw error;
+        }
+    }
+}
+
+async function afterProductCommit(label, run) {
+    try { await run(); }
+    catch (error) { console.error(`Product ${label} failed:`, error.message); }
+}
+
 const getPlanContext = async (req) => req.planAccess || getShopPlanAccess(req.tenantId);
 
 const assertProductImageLimit = async (req, productOrCount, previousProduct = null) => {
@@ -639,22 +663,10 @@ exports.createProduct = async (req, res) => {
 
         await enqueueScheduledProductPublication({ product, shopId: req.tenantId, session });
         await completeProductSubmission(req, product._id, session);
-        try {
-            // Retry the same commit, never the transaction body, on a lost commit reply.
-            for (let attempt = 0; ; attempt++) {
-                try { await session.commitTransaction(); break; }
-                catch (error) {
-                    if (!error.hasErrorLabel?.('UnknownTransactionCommitResult') || attempt >= 2) throw error;
-                }
-            }
-        } catch (error) {
-            req.productCommitUncertain = Boolean(error.hasErrorLabel?.('UnknownTransactionCommitResult'));
-            throw error;
-        }
-        req.productCommitted = true;
-        await invalidateProductReadCaches(req.tenantId).catch(error => console.error('Product cache invalidation failed:', error.message));
+        await commitProductChange(req, session);
+        await afterProductCommit('cache invalidation', () => invalidateProductReadCaches(req.tenantId));
 
-        await logAudit({
+        await afterProductCommit('audit', () => logAudit({
             req,
             shop_id: req.tenantId,
             action: 'product.created',
@@ -667,7 +679,7 @@ exports.createProduct = async (req, res) => {
                 category: product.category,
                 price: product.pricing?.sellingPrice
             }
-        }).catch(error => console.error('Product audit failed:', error.message));
+        }));
 
         return res.status(201).json({
             success: true,
@@ -703,7 +715,6 @@ exports.updateProduct = async (req, res) => {
 
     try {
         const shopId = req.tenantId;
-        const uploadedImageUrls = req.files?.images?.map(f => f.path).filter(Boolean) || [];
         const uploadedVideoUrls = req.files?.videos?.map(f => f.path).filter(Boolean) || [];
         let parsedBody;
         try {
@@ -717,7 +728,11 @@ exports.updateProduct = async (req, res) => {
         const directImagesInput = parsedBody.images;
         const removedImagesInput = parsedBody.removedImages;
         const coverImageIndexInput = parsedBody.coverImageIndex;
-        const hasImageUpdateIntent = existingImagesInput !== undefined || directImagesInput !== undefined || removedImagesInput !== undefined || coverImageIndexInput !== undefined || uploadedImageUrls.length > 0;
+        const draftPhotoIds = parsedBody.draftPhotoIds;
+        if (draftPhotoIds !== undefined && (req.files?.images?.length || directImagesInput !== undefined)) {
+            throw Object.assign(new Error('Choose one upload method for the new product photos.'), { statusCode: 400 });
+        }
+        delete parsedBody.draftPhotoIds;
         delete parsedBody.existingImages;
         delete parsedBody.removedImages;
         delete parsedBody.coverImageIndex;
@@ -744,6 +759,13 @@ exports.updateProduct = async (req, res) => {
         const previousMedia = product.toObject();
         const previousCollections = (product.collections || []).map(String);
 
+        // Consume the draft rows in the same transaction as the edit. Any
+        // rejected save leaves the photos ready for another attempt.
+        const uploadedImageUrls = draftPhotoIds !== undefined
+            ? await takeDraftPhotos(req, draftPhotoIds, session)
+            : req.files?.images?.map(f => f.path).filter(Boolean) || [];
+        const hasImageUpdateIntent = existingImagesInput !== undefined || directImagesInput !== undefined ||
+            removedImagesInput !== undefined || coverImageIndexInput !== undefined || uploadedImageUrls.length > 0;
         if (hasImageUpdateIntent) {
             const currentImages = Array.isArray(product.images) ? product.images.map(String).filter(Boolean) : [];
             const requestedExistingImages = Array.isArray(existingImagesInput)
@@ -930,13 +952,12 @@ exports.updateProduct = async (req, res) => {
         }
 
         await enqueueScheduledProductPublication({ product, shopId, session });
-        await session.commitTransaction();
-        await invalidateProductReadCaches(shopId);
-        await require('../services/ai/aiContentHistoryService').confirmProductSave(shopId, product, req.user._id);
-
-        await enqueueLowStockAlertsForLogs(logsToInsert);
-
-        await logAudit({
+        await commitProductChange(req, session);
+        await afterProductCommit('cache invalidation', () => invalidateProductReadCaches(shopId));
+        await afterProductCommit('AI history', () =>
+            require('../services/ai/aiContentHistoryService').confirmProductSave(shopId, product, req.user._id));
+        await afterProductCommit('stock alerts', () => enqueueLowStockAlertsForLogs(logsToInsert));
+        await afterProductCommit('audit', () => logAudit({
             req,
             shop_id: shopId,
             action: 'product.updated',
@@ -951,7 +972,7 @@ exports.updateProduct = async (req, res) => {
                 price: product.pricing?.sellingPrice,
                 totalStock: product.variants.reduce((sum, variant) => sum + Number(variant.stock || 0), 0)
             }
-        });
+        }));
 
         return res.status(200).json({
             success: true,
@@ -960,11 +981,19 @@ exports.updateProduct = async (req, res) => {
         });
 
     } catch (err) {
+        if (req.productCommitUncertain) {
+            return res.status(503).json({
+                success: false, code: 'PRODUCT_UPDATE_UNCERTAIN',
+                error: 'We could not confirm the save. Refresh the product and check your changes before trying again.'
+            });
+        }
         if (session.inTransaction()) await session.abortTransaction();
         if (transactionConflict(err)) return retryCatalog(res);
         if (err?.payload) return res.status(err.statusCode || 403).json(err.payload);
         console.error('Update product error:', err);
-        return res.status(err.statusCode || 400).json({ success: false, error: err.message });
+        return res.status(err.statusCode || 400).json({
+            success: false, error: err.message, code: err.statusCode ? err.code : undefined
+        });
     } finally {
         session.endSession();
     }

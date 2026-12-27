@@ -3,7 +3,7 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
-const {browserFixture}=require('./helpers/isolatedBrowser.cjs');
+const {browserFixture,browserReportRoot}=require('./helpers/isolatedBrowser.cjs');
 const {Product,Shop,Order}=require('../../ecommerce-backend/backend/tests/helpers/launchSafetyHarness');
 const Collection=require('../../ecommerce-backend/backend/models/Collection');
 const Category=require('../../ecommerce-backend/backend/models/Category');
@@ -11,7 +11,7 @@ const {sms}=require('../../ecommerce-backend/backend/tests/helpers/isolatedAccep
 const {resolvePrebuiltTheme}=require('@scaleup/storefront-theme/prebuilt');
 const {studioOptions}=require('@scaleup/storefront-theme');
 const engine=process.env.SFA_TEST_ENGINE||'chromium';
-const output=path.resolve(__dirname,'../../reports/journeys',engine==='chromium'?'.':engine);
+const output=path.join(browserReportRoot(),'journeys',engine==='chromium'?'.':engine);
 fs.mkdirSync(output,{recursive:true});
 
 async function seed(ctx,demo) {

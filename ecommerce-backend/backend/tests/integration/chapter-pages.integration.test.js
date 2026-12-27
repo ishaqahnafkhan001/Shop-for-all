@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const sharp = require('sharp');
+const Page = require('../../models/ChapterPage');
 const { resolvePrebuiltTheme } = require('@scaleup/storefront-theme/prebuilt');
 const { createLaunchSafetyContext, setShopPlan, Product } = require('../helpers/launchSafetyHarness');
 
@@ -19,16 +20,57 @@ async function fixture(t) {
         .withExif({IFD0:{Artist:'PRIVATE_METADATA'}}).webp().toBuffer();
     const params = {src:dataUri(image),approved:true,recordId:'night',productId};
     const upload = edits => merchant.unsafePost(base,{...params,...edits});
-    const publish = (pages,expectedRevision=0,overrides={}) => {
+    const makeTheme = (pages, overrides = {}) => {
         const theme = resolvePrebuiltTheme({presetId:'chapter'});
         const book = {id:'night', productId,author:'Author',profile:'',publisher:'',isbn:'',language:'English',
             genre:'',series:'',position:1,sample:'',pages,editions:[{id:'e1',variantId:String(variant._id),format:'Paperback',edition:'First'}],
             ...overrides};
         theme.studio={chapter:{records:[book]}};
-        return merchant.unsafePatch('/api/store-builder/admin',{theme,expectedRevision});
+        return theme;
     };
-    return {ctx, merchant, customer, params, upload, publish};
+    const publish = (pages, expectedRevision = 0, overrides = {}) =>
+        merchant.unsafePatch('/api/store-builder/admin', { theme: makeTheme(pages, overrides), expectedRevision });
+    return {ctx, merchant, customer, params, upload, publish, makeTheme};
 }
+
+test('a scheduled CHAPTER draft must have every staged page available after its publication time', async t => {
+    const { ctx, merchant, upload, makeTheme, publish } = await fixture(t);
+    const builder = '/api/store-builder/admin';
+    const save = async (pages, expectedDraftUpdatedAt = null) => {
+        const draft = await merchant.unsafePut(builder + '/draft', {
+            theme: makeTheme(pages), basedOnRevision: 1, expectedDraftUpdatedAt
+        });
+        assert.equal(draft.status, 200, draft.body.error);
+        return publishAt => merchant.unsafePost(builder + '/schedule', {
+            expectedShopId: String(ctx.data.shops.shopA._id), expectedRevision: 1,
+            expectedDraftUpdatedAt: draft.body.data.updatedAt, publishAt: publishAt.toISOString()
+        });
+    };
+    const live = { id: (await upload({})).body.id, alt: 'One' };
+    assert.equal((await publish([live])).status, 200);
+    const later = new Date(Date.now() + 8 * 86400000);
+    const scheduleLive = await save([live]);
+    const retained = await scheduleLive(later);
+    assert.equal(retained.status, 200, retained.body.error);
+    assert.equal((await merchant.unsafeDelete(builder + '/schedule/' + retained.body.data.id)).status, 200);
+
+    // An older upload can expire well before seven days from the draft save.
+    const staged = { id: (await upload({})).body.id, alt: 'Two' };
+    const expiresAt = new Date(Date.now() + 3600000);
+    await Page.updateOne({ _id: staged.id }, { $set: { expiresAt } });
+    const schedule = await save([live, staged], retained.body.data.expectedDraftUpdatedAt);
+    for (const target of [expiresAt, later]) {
+        const rejected = await schedule(target);
+        assert.equal(rejected.status, 400, rejected.body.error);
+        assert.equal(rejected.body.code, 'CHAPTER_PAGE_UNAVAILABLE_AT_PUBLICATION');
+        assert.match(rejected.body.error, /earlier publication/);
+        assert.equal((await merchant.get(builder + '/schedule')).body.data.status, 'cancelled');
+    }
+    const earlier = await schedule(new Date(+expiresAt - 60000));
+    assert.equal(earlier.status, 200, earlier.body.error);
+    assert.equal(earlier.body.data.status, 'scheduled');
+    assert.equal(+(await Page.findById(staged.id)).expiresAt, +expiresAt);
+});
 
 test('merchant approval, static images only, product validation and plan restrictions', async t => {
     const {ctx,upload,params}=await fixture(t);

@@ -16,6 +16,24 @@ const rules = {
     databaseAuth: /\b(?:mongodb(?:\+srv)?|rediss?|postgres(?:ql)?):\/\/[a-z0-9._%-]+:[a-z0-9._%+!-]{10,}@/i,
     assignedSecret: /\b(?:access_token|api[_-]?key|client[_-]?secret|password|secret[_-]?key|auth[_-]?token)\s*[:=]\s*['"][A-Za-z0-9+/=_-]{32,}['"]/i
 };
+const registryArtifact = pkg => Boolean(pkg?.version &&
+    /^https:\/\/registry\.npmjs\.org\/[^?#]+\.tgz$/.test(pkg.resolved || '') &&
+    /^sha512-[a-zA-Z0-9+/]{86}==$/.test(pkg.integrity || ''));
+
+function verifiedPackage(packages, entry) {
+    const pkg = packages[entry];
+    if (!pkg?.inBundle) return registryArtifact(pkg);
+    // Bundled children have no separate tarball. Only accept a direct child
+    // listed by its verified parent, with no alternate download or link.
+    const split = entry.lastIndexOf('/node_modules/');
+    if (split < 0 || !pkg.version || pkg.link || 'resolved' in pkg || 'integrity' in pkg) return false;
+    const parent = packages[entry.slice(0, split)];
+    const child = entry.slice(split + '/node_modules/'.length);
+    return pkg.inBundle === true && registryArtifact(parent) &&
+        !parent.link && !parent.inBundle && Array.isArray(parent.bundleDependencies) &&
+        parent.bundleDependencies.includes(child) && Object.hasOwn(parent.dependencies || {}, child);
+}
+
 function run() {
     const files = git('ls-files', '-z').split('\0').filter(Boolean).sort();
     const findings = [], locks = [], catalog = [];
@@ -51,8 +69,7 @@ function run() {
                 }
                 continue;
             }
-            if (!/^https:\/\/registry\.npmjs\.org\/[^?#]+\.tgz$/.test(pkg.resolved || '') ||
-                !/^sha512-[a-zA-Z0-9+/]{86}==$/.test(pkg.integrity || '') || !pkg.version) {
+            if (!verifiedPackage(lock.packages, entry)) {
                 findings.push({ name, entry, rule: 'registryOrIntegrity' });
             }
             if (pkg.hasInstallScript) installHooks.push(entry);
@@ -76,4 +93,4 @@ if (require.main === module) {
     console.log(JSON.stringify(report));
     if (report.findings.length) process.exitCode = 1;
 }
-module.exports = { run, rules };
+module.exports = { run, rules, verifiedPackage };

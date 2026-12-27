@@ -191,7 +191,7 @@ const quoteHandler = guest => async (req, res) => {
             return Math.min(remaining, 4000);
         };
         checkDeadline();
-        session = await mongoose.startSession({ defaultTimeoutMS: Math.max(1, deadline - Date.now()) });
+        session = await mongoose.startSession();
         checkDeadline();
         session.startTransaction({ readConcern: { level: 'snapshot' } });
         const customer = guest ? null : await checkAuthenticatedBuyer({ shopId, user: req.user, session });

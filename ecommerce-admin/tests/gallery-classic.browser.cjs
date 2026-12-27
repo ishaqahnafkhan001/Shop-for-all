@@ -6,12 +6,12 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const {browserFixture,openBrowser} = require('./helpers/isolatedBrowser.cjs');
+const {browserFixture,openBrowser,browserReportRoot} = require('./helpers/isolatedBrowser.cjs');
 const {createLaunchSafetyContext,Product,Shop,Order} = require('../../ecommerce-backend/backend/tests/helpers/launchSafetyHarness');
 const Collection = require('../../ecommerce-backend/backend/models/Collection');
 const Category = require('../../ecommerce-backend/backend/models/Category');
 const {getPrebuiltThemes,resolvePrebuiltTheme} = require('@scaleup/storefront-theme/prebuilt');
-const output = path.resolve(__dirname,'../../reports/classic');
+const output = path.join(browserReportRoot(),'classic');
 const demos = [
     {
         id:'modern-general', name:'Daypack', title:'Sound for the road', subtitle:'Take the music with you, from morning walks to weekend trips.',

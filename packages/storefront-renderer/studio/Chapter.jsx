@@ -12,7 +12,7 @@ const sortBy=['author','genre','language','publisher','series'];
 export function Nav({brand,menu,cart,search,Link}){
     return <div className="su-head">{menu}<Link href="/#studio">Shelves</Link>{brand}{search}{cart}</div>;
 }
-function Sample({book,product,library,save,paper}){
+function Sample({book,product,library,save,notice,paper}){
     const [open,show]=useState(false);
     const {readerButton:Control='button'}=useStudio('chapter');
     const button=useRef(null);
@@ -20,10 +20,11 @@ function Sample({book,product,library,save,paper}){
     if(!book.sample?.trim() && !book.pages?.length)return null;
     return <><Control className="ch-sample" ref={button} onClick={()=>show(true)}>Read sample ↗</Control>
         {open&&<Suspense fallback={<p role="status">Opening sample…</p>}><Reader Control={Control} book={book} product={product} paper={paper}
-            initial={library.bookmarks?.[book.id]} onMark={index=>save({...library,bookmarks:{...library.bookmarks,[book.id]:index}})}
+            notice={notice} initial={library.bookmarks?.[book.id]}
+            onMark={save && (index=>save({...library,bookmarks:{...library.bookmarks,[book.id]:index}}))}
             close={close}/></Suspense>}</>;
 }
-function Title({row,library,save,settings,LinkComponent}){
+function Title({row,library,save,notice,settings,LinkComponent}){
     const {product,book}=row;
     const [id,set]=useState('');
     const [quantity,count]=useState(1);
@@ -38,8 +39,8 @@ function Title({row,library,save,settings,LinkComponent}){
             <h1>{product.title}</h1>
             {book.profile?<details><summary>{book.author||'Author profile'}</summary><p>{book.profile}</p></details>:<p>{book.author}</p>}
             <p>{product.description}</p>
-            <div className="ch-tools"><Sample book={book} product={product} {...{library,save,paper:settings.paper}}/>
-                <button aria-pressed={listed} onClick={()=>save({...library,bookIds:listed?library.bookIds.filter(b=>b!==book.id):[...library.bookIds,book.id]})}>
+            <div className="ch-tools"><Sample book={book} product={product} {...{library,save,notice,paper:settings.paper}}/>
+                <button disabled={!save} aria-pressed={listed} onClick={()=>save({...library,bookIds:listed?library.bookIds.filter(b=>b!==book.id):[...library.bookIds,book.id]})}>
                     {listed?'On reading list ✓':'+ Reading list'}</button>
                 <LinkSlot href={productUrl(product)} LinkComponent={LinkComponent}>Book details ↗</LinkSlot></div>
             <fieldset><legend>Choose a physical edition</legend>
@@ -57,7 +58,7 @@ function Title({row,library,save,settings,LinkComponent}){
 }
 export function Hero(props) {
     const {settings,details,LinkComponent}=props;
-    const [library,save,error]=useLibrary('chapter',empty);
+    const [library,save,notice]=useLibrary('chapter',empty);
     const [state,set]=useSaved('shelf',{book:'',by:'',value:''},true);
     const [list,view]=useState(false);
     const strip=useRef(null);
@@ -76,8 +77,8 @@ export function Hero(props) {
                 {[...new Set(rows.map(r=>r.book[k]).filter(Boolean))].map(v=><option value={v} key={v}>{v}</option>)}</select>)}
             <button onClick={()=>set({by:'list',value:'',book:''})}>Reading list ({library.bookIds.length})</button>
         </nav>
-        {error&&<p role="alert">{error}</p>}
-        {active?<Title key={active.book.id} row={active} {...{library,save,settings,LinkComponent}}/>:<h1 className="su-empty">This shelf is empty. Choose another shelf.</h1>}
+        {notice}
+        {active?<Title key={active.book.id} row={active} {...{library,save,notice,settings,LinkComponent}}/>:<h1 className="su-empty">This shelf is empty. Choose another shelf.</h1>}
         <div className="ch-next"><h2>{state.value||'On the shelf'}</h2>
             <button onClick={()=>view(!list)}>{list?'Covers':'List view'}</button>
             <button aria-label="Previous book" disabled={!active} onClick={()=>change(-1)}>←</button>
@@ -93,11 +94,12 @@ export function Purchase(props){
 }
 export function Extra({product,settings}){
     const book=settings.records.find(r=>r.productId===product._id);
-    const [library,save]=useLibrary('chapter',empty);
+    const [library,save,notice]=useLibrary('chapter',empty);
     return book&&<div className="ch-info"><p>{[book.author,book.language,book.publisher].filter(Boolean).join(' · ')}</p>
         {book.isbn&&<p>ISBN {book.isbn}</p>}
         {book.editions.map(e=><p key={e.id}>{e.format} · {e.edition}</p>)}
-        <Sample book={book} product={product} library={library} save={save} paper={settings.paper}/>
+        {notice}
+        <Sample book={book} product={product} library={library} save={save} notice={notice} paper={settings.paper}/>
         <Link href="/#studio">← Return to shelf</Link></div>;
 }
 export function Card({product,LinkComponent}){

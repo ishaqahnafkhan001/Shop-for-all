@@ -94,6 +94,13 @@ export function Hero(props){
     useEffect(()=>{
         if(!ready||!box)return;
         if(group.previous.length && loaded!==group.editing){set(fromGroup(group.previous));mark(group.editing);return;}
+        // Switching sizes, restoring a draft or reopening an older cart can
+        // leave a note for a box that no longer has a message field.
+        if(!box.messageLimit && draft.message && (!draft.recordId || draft.recordId===box.id)){
+            set({...draft,message:''});
+            notify('This box does not accept messages. Your gift message was removed.');
+            return;
+        }
         const url=new URL(window.location.href);
         const gift=url.searchParams.get('gift');
         if(gift && !group.editing && !url.searchParams.has('editSelection')){
@@ -126,7 +133,8 @@ export function Hero(props){
     const over=Number(draft.budget)>0&&diff<0;
     const rows=[...packaging,...content];
     const differentBox=draft.recordId&&draft.recordId!==box.id;
-    const invalid=differentBox||(box.variantId&&pack.variantId!==box.variantId)||(wrap&&!box.wraps.includes(wrap))||(draft.card&&!box.cards.includes(draft.card))||used>box.capacity||rows.some(r=>!r.stock||r.quantity>r.stock)||content.some(r=>!r.units)||draft.message.length>box.messageLimit;
+    const messageTooLong=draft.message.length>box.messageLimit;
+    const invalid=differentBox||(box.variantId&&pack.variantId!==box.variantId)||(wrap&&!box.wraps.includes(wrap))||(draft.card&&!box.cards.includes(draft.card))||used>box.capacity||rows.some(r=>!r.stock||r.quantity>r.stock)||content.some(r=>!r.units)||messageTooLong;
     const adjust=(id,variantId,delta)=>{
         const found=draft.items.find(i=>i.id===id&&i.variantId===variantId);
         edit({items:found?draft.items.map(i=>i===found?{...i,count:i.count+delta}:i).filter(i=>i.count>0):[...draft.items,{id,variantId,count:1}]});
@@ -184,7 +192,8 @@ export function Hero(props){
             <div role="status">{draft.budget>0&&<p>{over?'Over budget by ':'Remaining budget '}{money(Math.abs(diff))}</p>}
                 {differentBox&&<p>Your original box is unavailable. <button onClick={()=>edit({recordId:box.id,wrap:'',card:'',packaging:{}})}>Review these gifts in {box.name}</button></p>}
                 {rows.map((row,i)=>row.missing?<p key={i}>{row.missing} · option unavailable. Choose a replacement.</p>:null)}
-                {invalid&&<p>Review unavailable items, wrapping and capacity.</p>}
+                {messageTooLong && box.messageLimit>0 ? <p>Shorten your gift message to {box.messageLimit} characters or fewer.</p> :
+                    invalid&&<p>Review unavailable items, wrapping and capacity.</p>}
                 {!used && draft.step===4&&<p>Add at least one gift.</p>}{notice}</div>
             <Result group={group}/>
             <div className="bx-action">

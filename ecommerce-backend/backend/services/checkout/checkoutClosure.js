@@ -6,7 +6,7 @@ const { randomUUID, timingSafeEqual } = require('node:crypto');
 const { Types } = require('mongoose');
 const Attempt = require('../../models/CheckoutAttempt');
 const { digest, fault } = require('./checkoutExecution');
-const { latest, receiptDigest } = require('./checkoutReconciliation');
+const { latest, receiptDigest, WRITE } = require('./checkoutReconciliation');
 
 const name = id => 'checkoutClosure_' + id.slice(0, 24);
 const signatures = (shop, id, session, expires) => recoveryKeys.candidates('checkout-closure',
@@ -50,7 +50,7 @@ async function closeUnstarted(req, { _id, sessionDigest }) {
     };
     record.receiptDigest = receiptDigest(record);
     try {
-        await new Attempt(record).save({ w: 'majority', timeoutMS: 3500 });
+        await Attempt.insertMany([record], { ...WRITE, ordered: true });
     } catch (err) {
         if (err.code !== 11000) throw err;
         const prior = await latest(Attempt.findOne({ _id, shop_id: shop, actor, sessionDigest,
