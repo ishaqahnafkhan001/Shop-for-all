@@ -46,6 +46,52 @@ export const variantMetadataPayload = (variant, baseline) => {
 
 export const productCombinationCount = attributes => attributes.reduce((count, attr) => count * attr.options.length, 1);
 
+export function productOptionsState(attributes) {
+    const rows = attributes.map(row => ({ name: row.name.trim().toLowerCase(), options: row.options }));
+    const validAttrs = rows.filter(row => row.name && row.options.length);
+    const count = validAttrs.length ? productCombinationCount(validAttrs) : 0;
+    let error = '';
+    if (count > MAX_VARIANTS) {
+        error = `${count} combinations exceed the limit of ${MAX_VARIANTS}. Remove values from ${validAttrs.map(row => row.name).join(' or ')} to continue.`;
+    } else if (rows.some(row => Boolean(row.name) !== Boolean(row.options.length))) {
+        error = 'Complete or remove unfinished variant attributes.';
+    } else if (new Set(validAttrs.map(row => row.name)).size !== validAttrs.length) {
+        error = 'Each variant attribute name must be unique.';
+    } else if (validAttrs.length > 5 || validAttrs.some(row => row.name.length > 50 || row.options.length > 50 ||
+        row.options.some(value => !value.trim() || value.trim().length > 80))) {
+        error = 'Use up to five attributes, 50 characters per name and 50 values of up to 80 characters each.';
+    }
+    return { validAttrs, count, error };
+}
+
+export const firstListedPrice = (...choices) => {
+    const value = choices.find(item => item != null && String(item).trim() !== '');
+    return value !== undefined && Number.isFinite(Number(value)) ? Number(value) : undefined;
+};
+
+export function productTagError(tags) {
+    const values = (Array.isArray(tags) ? tags : String(tags || '').split(',')).map(tag => tag.trim()).filter(Boolean);
+    if (values.length > 30) return 'Use up to 30 tags.';
+    if (values.some(tag => tag.length > 50)) return 'Keep each tag within 50 characters.';
+    return '';
+}
+
+// Summarize the same active rows used in the writing prompt without exposing
+// internal codes or buying prices to the generation service.
+export function productAiOptions(variants = []) {
+    const groups = new Map();
+    let count = 0;
+    for (const row of variants) {
+        if (row.isActive === false || (row.status && row.status !== 'active') || !row.attributes?.length) continue;
+        count++;
+        for (const { name, value } of row.attributes) {
+            if (!groups.has(name)) groups.set(name, new Set());
+            groups.get(name).add(value);
+        }
+    }
+    return { count, groups: Array.from(groups, ([name, values]) => ({ name, values: [...values] })) };
+}
+
 export const productVariantKey = variant => JSON.stringify((variant.attributes || [])
     .map(attribute => [String(attribute.name || '').trim().toLowerCase(), String(attribute.value || '').trim().toLowerCase()])
     .sort((a, b) => a[0].localeCompare(b[0])));

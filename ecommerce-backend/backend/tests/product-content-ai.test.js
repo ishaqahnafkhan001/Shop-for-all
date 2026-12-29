@@ -13,6 +13,171 @@ const root = path.resolve(__dirname, '..');
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 const readProject = (file) => fs.readFileSync(path.join(root, '../..', file), 'utf8');
 
+const scriptedWriter = (...drafts) => {
+    const requests = [];
+    const providerOptions = {
+        config: { apiKey: 'mock', model: 'mock-model', operationTimeoutMs: 8000, attemptTimeoutMs: 3000, outputTokens: 2400 },
+        clientFactory: () => ({ responses: { create: async request => {
+            requests.push(request);
+            const draft = drafts.shift();
+            if (draft instanceof Error) throw draft;
+            return { status: 'completed', output_text: JSON.stringify(draft) };
+        } } })
+    };
+    return { providerOptions, requests };
+};
+
+test('AI omits alt in the schema, metadata and copy when the cover is unavailable', async () => {
+    for (const imageAlt of ['No product image provided.', 'ছবি দেওয়া হয়নি।']) {
+        const { providerOptions, requests } = scriptedWriter({ imageAlt, description: 'A zippered bag.' });
+        const body = { title: 'Travel bag', requestedSections: ['description', 'imageAlt'] };
+        const result = await generateProductContentSuggestion({ body, providerOptions });
+        assert.equal(result.data.imageAlt, '');
+        assert.equal(result.meta.fieldOrigins.imageAlt, undefined);
+        assert.deepEqual(result.meta.requestedSections, ['description']);
+        assert.equal(requests[0].text.format.schema.properties.imageAlt, undefined);
+        assert.equal(result.meta.source, 'provider');
+        await assert.rejects(generateProductContentSuggestion({
+            body: { ...body, requestedSections: ['imageAlt'] }, providerOptions,
+            files: [{ mimetype: 'image/png', buffer: Buffer.from('unreadable') }]
+        }), { code: 'AI_IMAGE_REQUIRED' });
+        assert.equal(requests.length, 1);
+    }
+});
+
+test('branded SEO uses the trusted published site name and keeps it out of provider input', async () => {
+    const { productTitleBudget } = require('../services/products/productAiCopy');
+    const shop = { shopName: 'Fallback', theme: { seo: { siteName: 'Published Store' } }, showPlatformBranding: true };
+    const title = 'Model 12 Storage Container | Extra details that will not fit';
+    const body = { title: 'Model 12 Storage Container', requestedSections: ['seoTitle'], shopName: 'Untrusted Name', seoTitleBudget: 70 };
+    const { providerOptions, requests } = scriptedWriter({ seoTitle: title });
+    const result = await generateProductContentSuggestion({ body, providerOptions, getSeoShop: async () => shop });
+    const budget = 70 - 'Published Store | '.length - ' | Scaleup'.length;
+    assert.equal(productTitleBudget(shop), budget);
+    assert.equal(result.data.seoTitle, body.title);
+    assert.ok(result.data.seoTitle.length <= budget);
+    const request = requests[0];
+    assert.match(request.text.format.schema.properties.seoTitle.description, new RegExp('at most ' + budget));
+    assert.doesNotMatch(JSON.stringify(request), /Published Store|Untrusted Name/);
+    for (const draft of [{ seoTitle: body.title }, {}]) {
+        const branded = await generateProductContentSuggestion({
+            body, providerOptions: scriptedWriter(draft, draft).providerOptions,
+            getSeoShop: async () => ({ shopName: 'X'.repeat(60), showPlatformBranding: true })
+        });
+        assert.equal(branded.data.seoTitle, body.title);
+        assert.match(branded.data.confidenceNotes[0], /site name or SEO title/);
+    }
+});
+
+test('unrequested text cannot turn empty standalone selling points into a paid result', async () => {
+    const draft = { whyBuy: [], imageAlt: 'Unrequested alt text', description: 'A description.' };
+    const { requests, providerOptions } = scriptedWriter(draft, draft);
+    const result = await generateProductContentSuggestion({
+        body: { title: 'Bag', requestedSections: ['sellingPoints'] }, providerOptions
+    });
+    assert.equal(requests.length, 2);
+    assert.equal(result.meta.source, 'deterministic_fallback');
+    assert.deepEqual(result.data.sellingPoints, []);
+});
+
+test('AI retains all 50 active option values, long names, long codes and deliberate zeroes', () => {
+    const name = 'n'.repeat(50);
+    const variants = Array.from({ length: 50 }, (_, i) => ({
+        attributes: [{ name, value: 'x'.repeat(78) + String(i).padStart(2, '0') }],
+        priceOverride: i ? 0 : '', stock: i ? 0 : ''
+    }));
+    variants.push({ status: 'archived', attributes: [{ name: 'Old', value: 'Removed' }] });
+    const context = __test.buildContext({ title: 'Product', variants, sellingPrice: ' ' });
+    assert.equal(context.catalogOptions[0].name, name);
+    assert.equal(context.catalogOptions[0].values.length, 50);
+    assert.equal(context.catalogOptions[0].values[49], variants[49].attributes[0].value);
+    assert.equal(context.catalogOptions.length, 1);
+    assert.equal(context.sellingPrice, undefined);
+    assert.equal(context.variants[0].price, undefined);
+    assert.equal(context.variants[0].stock, undefined);
+    assert.equal(context.variants[1].price, 0);
+    assert.equal(context.variants[1].stock, 0);
+    assert.equal(__test.buildFallbackSuggestion(context).specifications.length, 0);
+});
+
+test('source commentary or a rejected benefit triggers one bounded rewrite without shopper-facing editor notes', async () => {
+    for (const [languageHint, bad, valid] of [
+        ['en', 'Seller-supplied material information identifies cotton.', 'Made of cotton.'],
+        ['bn', 'বিক্রেতার তথ্য অনুযায়ী এটি সুতি কাপড়।', 'সুতি কাপড়ে তৈরি।']
+    ]) {
+        const body = { title: 'Top', languageHint, requestedSections: ['description', 'sellingPoints'] };
+        const corrected = { description: valid, whyBuy: [{ point: languageHint === 'bn' ? 'কাপড়' : 'Fabric', reason: valid }] };
+        for (const invalid of [{ ...corrected, description: bad }, { ...corrected, whyBuy: [{ point: 'Fabric', reason: bad }] }]) {
+            const { providerOptions, requests } = scriptedWriter(invalid, corrected);
+            const result = await generateProductContentSuggestion({ body, providerOptions });
+            assert.equal(requests.length, 2);
+            assert.equal(result.meta.source, 'provider');
+            assert.equal(result.data.description, valid);
+            assert.equal(result.data.sellingPoints[0].reason, valid);
+        }
+    }
+});
+
+test('circular benefits are omitted without repairing usable English or Bangla drafts', async () => {
+    for (const [languageHint, description, fillers, useful] of [
+        ['en', 'This container is 20 cm tall.', [
+            'Check the material against your preferred shirt fabric.',
+            'Choose a 100% cotton shirt if that material suits your preferences.',
+            'The package includes one jar and one lid, so you can account for both parts when choosing.'
+        ], { point: 'Shelf fit', reason: 'Check that you have 20 cm of space between shelves.' }],
+        ['bn', 'পাত্রটির উচ্চতা ২০ সেমি।', [
+            'কাপড়ের উপাদান আপনার পছন্দের সঙ্গে মেলে কি না দেখে নিন।',
+            'সুতির উপাদানের শার্ট চাইলে এই বিকল্পটি বেছে নিতে পারেন।'
+        ], { point: 'তাকের মাপ', reason: 'তাকে রাখতে চাইলে ২০ সেমি জায়গা আছে কি না দেখে নিন।' }]
+    ]) {
+        const body = { title: 'Container', languageHint, requestedSections: ['description', 'sellingPoints'] };
+        for (const keep of [true, false]) {
+            const whyBuy = fillers.map(reason => ({ point: useful.point, reason }));
+            if (keep) whyBuy.push(useful);
+            const { requests, providerOptions } = scriptedWriter({ description, whyBuy });
+            const result = await generateProductContentSuggestion({ body, providerOptions });
+            assert.equal(requests.length, 1);
+            assert.equal(result.data.description, description);
+            assert.deepEqual(result.data.sellingPoints.map(row => row.reason), keep ? [useful.reason] : []);
+        }
+    }
+});
+
+test('photo claims require seller evidence for component counts and uncertainty limits confidence', async () => {
+    const png = await require('sharp')({ create: { width: 16, height: 16, channels: 3, background: 'blue' } }).png().toBuffer();
+    const file = { mimetype: 'image/png', buffer: png };
+    for (const [languageHint, bad, valid] of [
+        ['en', 'Blue tote with two dark blue handles.', 'Blue tote with a yellow circle.'],
+        ['bn', 'নীল ব্যাগে দুটি গাঢ় নীল হাতল আছে।', 'নীল ব্যাগে হলুদ বৃত্তের নকশা।']
+    ]) {
+        const body = { title: 'Tote', languageHint, requestedSections: ['description'] };
+        const analysis = { summary: bad, visibleAttributes: [bad], confidence: 'high' };
+        const { requests, providerOptions } = scriptedWriter(
+            { description: bad, imageAnalysis: analysis }, { description: valid, imageAnalysis: analysis });
+        const result = await generateProductContentSuggestion({ body, file, providerOptions });
+        assert.equal(requests.length, 2);
+        assert.ok(requests[0].text.format.schema.required.includes('imageAnalysis'));
+        assert.equal(result.data.description, valid);
+        assert.equal(result.data.imageAnalysis.confidence, 'medium');
+        assert.ok(result.data.imageAnalysis.uncertainAttributes.length);
+        assert.deepEqual(result.data.imageAnalysis.visibleAttributes, []);
+        const confirmed = await generateProductContentSuggestion({ body: { ...body, existingDescription: bad }, file,
+            providerOptions: scriptedWriter({ description: bad }).providerOptions });
+        assert.equal(confirmed.data.description, bad);
+    }
+});
+
+test('budget denials retain the actionable code without a new provider attempt', async () => {
+    const denied = Object.assign(new Error('Budget unavailable'), { code: 'AI_BUDGET_UNAVAILABLE' });
+    for (const webSearchEnabled of [true, false]) {
+        const { requests, providerOptions } = scriptedWriter(denied);
+        await assert.rejects(generateProductContentSuggestion({
+            body: { title: 'Test product', webSearchEnabled, requestedSections: ['seo'] }, providerOptions
+        }), { code: 'AI_BUDGET_UNAVAILABLE' });
+        assert.equal(requests.length, 1);
+    }
+});
+
 test('product content AI route is protected and mounted before product id route', () => {
     const adminRoutes = read('routes/adminRoutes.js');
     const contentRouteIndex = adminRoutes.indexOf("'/products/ai/content-suggest'");
@@ -76,6 +241,8 @@ test('product content AI builds text-only and image-aware prompts without privat
 
     assert.match(textPrompt, /Image available: no/);
     assert.match(imagePrompt, /Image available: yes/);
+    assert.match(imagePrompt, /avoid plurals.*handles.*হাতলগুলো/);
+    assert.match(imagePrompt, /If unclear, omit the feature/);
     assert.match(textPrompt, /গঙ্গা যমুনা বালা/);
     assert.doesNotMatch(JSON.stringify(context), /250/);
     assert.doesNotMatch(JSON.stringify(context), /buyingPrice|costPrice|supplier/i);
@@ -112,7 +279,7 @@ test('product content AI accepts one to three ordered images and does not requir
             clientFactory: () => ({ responses: { create: async body => {
                 request = body;
                 return { status: 'completed', output_text: JSON.stringify({ seoTitle: '', seoDescription: '', whyBuy: [{
-                    point: 'Soft fabric', reason: 'The seller lists cotton as the material, making the fabric detail clear.'
+                    point: 'Cotton fabric', reason: 'Choose cotton if you prefer a shirt made from a natural fibre.'
                 }], specifications: [], extraNotes: [] }) };
             } } }) }
     });
@@ -125,6 +292,9 @@ test('product content AI accepts one to three ordered images and does not requir
     assert.deepEqual(result.data.specifications, [{ label: 'Material', value: 'Cotton' }]);
     assert.deepEqual(result.data.extraNotes, ['Wash in cool water']);
     assert.equal(result.fallback, false);
+    assert.equal(result.meta.source, 'mixed');
+    assert.deepEqual(result.meta.fallbackFields, ['seoTitle', 'seoDescription', 'specifications', 'extraNotes']);
+    assert.equal(result.meta.fieldOrigins.sellingPoints, 'provider');
 });
 
 test('product content AI drafts a title, description and alt text from a photo without a product title', async () => {
@@ -139,14 +309,14 @@ test('product content AI drafts a title, description and alt text from a photo w
                 assert.ok(request.input[0].content.some(item => item.type === 'input_image'));
                 return { status: 'completed', output_text: JSON.stringify({
                     productTitle: 'Blue canvas bag',
-                    description: 'A blue bag with two carry handles.',
+                    description: 'A blue bag with a dark blue handle.',
                     imageAlt: 'Blue bag shown from the front'
                 }) };
             } } })
         }
     });
     assert.equal(result.data.productTitle, 'Blue canvas bag');
-    assert.equal(result.data.description, 'A blue bag with two carry handles.');
+    assert.equal(result.data.description, 'A blue bag with a dark blue handle.');
     assert.equal(result.usedImage, true);
     const { applyProductContentSuggestion } = await import('../../../ecommerce-admin/src/utils/applyProductContentSuggestion.js');
     assert.equal(applyProductContentSuggestion({ title: '' }, result.data, ['productTitle']).title, 'Blue canvas bag');
@@ -262,7 +432,8 @@ test('product content AI normalizes shapes and length limits', () => {
 test('product content AI malformed JSON path falls back only to evidence-based content', () => {
     const controller = read('controllers/productController.js');
     const start = controller.indexOf('exports.generateProductContent');
-    const end = controller.indexOf('/**', start + 1);
+    const end = controller.indexOf('\n};', start + 1);
+    assert.ok(start >= 0 && end > start);
     const block = controller.slice(start, end);
     const fallback = __test.buildFallbackSuggestion({
         title: 'গঙ্গা যমুনা বালা',
@@ -389,6 +560,45 @@ test('research drafts receive only exact-model facts carrying provider citations
     assert.doesNotMatch(inputs[1].input[0].content[0].text, /Has four inputs|Uncited rumor/);
     assert.equal(result.data.researchStatus, 'cited');
     assert.deepEqual(result.data.webFacts, [{ model: 'Acme X10', fact: 'Supports two inputs.', url: 'https://example.com/manual', title: 'Manufacturer manual' }]);
+});
+
+test('research keeps exact model suffixes and excludes ambiguous matches from the writing prompt', async () => {
+    for (const [title, sellerFacts, source, expected] of [
+        ['Acme X10+', { brand: 'Acme', model: 'X10+' }, 'Acme X10', false],
+        ['Acme X10', { brand: 'Acme', model: 'X10' }, 'Acme X10+', false],
+        ['Acme X10+', { brand: 'Acme', model: 'X10+' }, 'ACME X10+', true],
+        ['Acme X_10', { brand: 'Acme', model: 'X_10' }, 'Acme X10', false],
+        ['Acme X#10', { brand: 'Acme', model: 'X#10' }, 'Acme X10', false],
+        ['Acme X#10', { brand: 'Acme', model: 'X#10' }, 'Acme X#10', true],
+        ['Acme X_10', {}, 'Acme X10', false],
+        ['Acme X_10', {}, 'Acme X_10', true],
+        ['Acme X10+', {}, 'Acme X10', false],
+        ['Acme X10+', {}, 'Acme X10+', true],
+        ['Blue shirt', {}, 'Blue shirt', false],
+        ['Blue shirt', {}, 'Unrelated model', false]
+    ]) {
+        const text = source + ' | Four inputs. [1]';
+        let prompt;
+        const result = await generateProductContentSuggestion({
+            body: { title, sellerFacts, webSearchEnabled: true, requestedSections: ['description'] },
+            providerOptions: {
+                config: { apiKey: 'mock', model: 'mock-model', operationTimeoutMs: 5000, attemptTimeoutMs: 2000, outputTokens: 2000 },
+                clientFactory: () => ({ responses: { create: async request => {
+                    if (request.tools) return { status: 'completed', output: [
+                        { type: 'web_search_call', status: 'completed' },
+                        { type: 'message', content: [{ type: 'output_text', text, annotations: [
+                            { type: 'url_citation', start_index: text.indexOf('[1]'), end_index: text.length, url: 'https://example.com/manual' }
+                        ] }] }
+                    ] };
+                    prompt = request.input[0].content[0].text;
+                    return { status: 'completed', output_text: '{"description":"Read product details."}' };
+                } } })
+            }
+        });
+        assert.equal(prompt.includes('Four inputs.'), expected, title + ' vs ' + source);
+        assert.equal(result.data.researchStatus, expected ? 'cited' : 'no_match');
+        assert.equal(result.data.webFacts.length, expected ? 1 : 0);
+    }
 });
 
 test('web search switch controls tool use for multipart and JSON without skipping the draft', async () => {

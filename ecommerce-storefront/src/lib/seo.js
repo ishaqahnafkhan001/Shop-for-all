@@ -1,4 +1,5 @@
 import money from '@scaleup/storefront-theme/money';
+import { getInitialAttributes, getProductPresentation, getValidPrice, normalizeProduct } from '@scaleup/storefront-renderer/product-data';
 import { cleanTextForMeta, getImageUrlFromValue, getImageAltFromValue, getProductImageAlt } from '@scaleup/storefront-renderer/media';
 export { cleanTextForMeta, getImageUrlFromValue, getImageAltFromValue, getProductImageAlt } from '@scaleup/storefront-renderer/media';
 import {
@@ -8,149 +9,19 @@ import {
     resolveHomepageSeo as resolveSharedHomepageSeo
 } from "@scaleup/storefront-theme";
 
-const DEFAULT_TITLE = "Scaleup | Launch Your Online Store Without Coding";
-const DEFAULT_DESCRIPTION = "Create a professional online store with Scaleup.";
-const DEFAULT_CURRENCY = "BDT";
-const PLATFORM_NAME = "Scaleup";
+import {
+    DEFAULT_TITLE, DEFAULT_DESCRIPTION, getProductSeoDescription, getPreferredSiteName, getVerifiedCustomDomainHost,
+    normalizeHost, resolveStorefrontPageTitle, truncateMetaTitle, truncateMetaDescription
+} from '@scaleup/storefront-renderer/product-seo';
+export {
+    buildStorefrontTitle, getPreferredSiteName, getVerifiedCustomDomainHost, isCustomDomainFullyVerified,
+    getProductSeoTitle, getProductSeoDescription, normalizeStorefrontPlan, truncateMetaTitle, truncateMetaDescription
+} from '@scaleup/storefront-renderer/product-seo';
 
+const DEFAULT_CURRENCY = "BDT";
 export const isObjectId = (value = "") => /^[a-f\d]{24}$/i.test(String(value));
 
-
-
-const normalizeTitleText = (text = "", max = 80) => truncateAtWord(
-    cleanTextForMeta(text)
-        .replace(/[\u0000-\u001f\u007f]/g, " ")
-        .replace(/\s*\|\s*/g, " | ")
-        .replace(/\s+/g, " ")
-        .trim(),
-    max
-);
-
-const stripKnownSuffixes = (value = "") => normalizeTitleText(value)
-    .replace(/\s*\|\s*Scaleup\s*$/i, "")
-    .replace(/\s*-\s*Scaleup\s*$/i, "")
-    .trim();
-
-const truncateAtWord = (text = "", max = 160) => {
-    const clean = cleanTextForMeta(text);
-    if (clean.length <= max) return clean;
-    const clipped = clean.slice(0, max - 1).trim();
-    const lastSpace = clipped.lastIndexOf(" ");
-    return `${(lastSpace > 40 ? clipped.slice(0, lastSpace) : clipped).trim()}…`;
-};
-
-export const truncateMetaTitle = (title, max = 70) => truncateAtWord(title, max) || DEFAULT_TITLE;
-export const truncateMetaDescription = (description, max = 170) => truncateAtWord(description, max) || DEFAULT_DESCRIPTION;
-
 const getProtocol = (host = "") => (/localhost|127\.0\.0\.1|\[::1\]/i.test(host) ? "http" : "https");
-
-const normalizeHost = (host = "") => String(host || "")
-    .trim()
-    .replace(/^https?:\/\//i, "")
-    .split(/[/?#]/)[0]
-    .replace(/\/$/, "")
-    .toLowerCase();
-
-const getHostLabel = (host = "") => normalizeHost(host).split(":")[0];
-
-export const isCustomDomainFullyVerified = (customDomain = {}) => (
-    customDomain?.status === "Verified" &&
-    customDomain?.planInactive !== true &&
-    Boolean(customDomain?.domain) &&
-    customDomain?.ownershipVerified === true &&
-    (
-        customDomain?.routingVerified === true ||
-        customDomain?.manuallyVerifiedRouting === true
-    )
-);
-
-export const getVerifiedCustomDomainHost = (shop = {}, explicitCustomDomain = "") => {
-    const domain = normalizeHost(explicitCustomDomain || shop?.customDomain?.domain || "");
-    if (!domain) return "";
-
-    const customDomain = explicitCustomDomain
-        ? {
-            status: "Verified",
-            domain,
-            ownershipVerified: true,
-            routingVerified: true
-        }
-        : shop?.customDomain;
-
-    return isCustomDomainFullyVerified(customDomain) ? domain : "";
-};
-
-export const getPreferredSiteName = (shop = {}, { host = "", subdomain = "" } = {}) => {
-    const candidates = [
-        shop?.theme?.seo?.siteName,
-        shop?.theme?.brand?.storeName,
-        shop?.theme?.header?.storeName,
-        shop?.displayName,
-        shop?.shopName,
-        shop?.name
-    ];
-    const found = candidates.map(cleanTextForMeta).find(Boolean);
-    if (found) return normalizeTitleText(found, 60);
-
-    const verifiedHost = getVerifiedCustomDomainHost(shop);
-    const fallbackHost = getHostLabel(verifiedHost || host) || (subdomain ? `${subdomain}.scaleup.codes` : "");
-    return fallbackHost || "Store";
-};
-
-export const normalizeStorefrontPlan = (plan = null) => {
-    if (plan === true) return "starter";
-    if (plan === false) return "growth";
-
-    const candidates = [];
-    if (typeof plan === "string") candidates.push(plan);
-    if (plan && typeof plan === "object") {
-        candidates.push(
-            plan.slug,
-            plan.planSlug,
-            plan.activePlanSlug,
-            plan.intendedPlanSlug,
-            plan.name,
-            plan.planName,
-            plan.activePlanName,
-            plan.intendedPlanName,
-            plan.key,
-            plan.id
-        );
-        if (plan.plan && plan.plan !== plan) candidates.push(plan.plan);
-        if (plan.planId && plan.planId !== plan) candidates.push(plan.planId);
-    }
-
-    const normalized = candidates
-        .flat()
-        .filter(Boolean)
-        .map(value => String(value).trim().toLowerCase().replace(/[_\s]+/g, "-"));
-
-    if (normalized.some(value => value === "pro" || value.includes("pro-plan"))) return "pro";
-    if (normalized.some(value => value === "growth" || value.includes("growth-plan"))) return "growth";
-    if (normalized.some(value => value === "beginner" || value.includes("beginner-plan"))) return "beginner";
-    if (normalized.some(value => value === "trial" || value === "trialing")) return "beginner";
-    if (normalized.some(value => value === "starter" || value.includes("starter-plan"))) return "starter";
-    return "unknown";
-};
-
-export const buildStorefrontTitle = ({ shopName = "", pageTitle = "", planKey = "unknown" } = {}) => {
-    const cleanShopName = stripKnownSuffixes(shopName) || "Online Store";
-    let cleanPageTitle = stripKnownSuffixes(pageTitle);
-
-    const shopLower = cleanShopName.toLowerCase();
-    const pageLower = cleanPageTitle.toLowerCase();
-    if (pageLower === shopLower) cleanPageTitle = "";
-    if (pageLower.startsWith(`${shopLower} | `)) {
-        cleanPageTitle = cleanPageTitle.slice(cleanShopName.length + 3).trim();
-    }
-    if (pageLower.endsWith(` | ${shopLower}`)) {
-        cleanPageTitle = cleanPageTitle.slice(0, -(cleanShopName.length + 3)).trim();
-    }
-
-    const parts = [cleanShopName, cleanPageTitle].filter(Boolean);
-    if (planKey === "beginner" || planKey === "starter" || planKey === "unknown") parts.push(PLATFORM_NAME);
-    return truncateAtWord(parts.join(" | "), 120);
-};
 
 const isSafeIconUrl = (url = "") => {
     const value = String(url || "").trim();
@@ -238,52 +109,12 @@ export const resolveStorefrontIcon = ({ shop = {}, shopName = "" } = {}) => {
     };
 };
 
-export const resolveStorefrontBranding = ({
-    shop = {},
-    theme = shop?.theme || {},
-    plan = null,
-    pageTitle = "",
-    product = null,
-    category = "",
-    collection = null,
-    host = "",
-    subdomain = ""
-} = {}) => {
-    const shopName = getPreferredSiteName({ ...shop, theme }, { host, subdomain }) || "Online Store";
-    const entityTitle = pageTitle ||
-        product?.seo?.title ||
-        product?.title ||
-        collection?.seo?.title ||
-        collection?.title ||
-        category ||
-        "Home";
-    const inferredPlanKey = normalizeStorefrontPlan(
-        plan ||
-        shop?.plan ||
-        shop?.subscription ||
-        shop?.subscription?.plan ||
-        shop?.activePlanSlug ||
-        shop?.activePlanName
-    );
-    const hasPublicBrandingDecision = typeof shop?.showPlatformBranding === "boolean";
-    const showScaleupBranding = hasPublicBrandingDecision
-        ? shop.showPlatformBranding
-        : inferredPlanKey === "starter" || inferredPlanKey === "unknown";
-    const planKey = showScaleupBranding && inferredPlanKey === "unknown"
-        ? "unknown"
-        : (!showScaleupBranding && inferredPlanKey === "unknown" ? "growth" : inferredPlanKey);
-    const icon = resolveStorefrontIcon({ shop: { ...shop, theme }, shopName });
-
+export const resolveStorefrontBranding = (options = {}) => {
+    const { shop = {}, theme = shop?.theme || {} } = options;
+    const branding = resolveStorefrontPageTitle(options);
     return {
-        shopName,
-        pageTitle: normalizeTitleText(entityTitle, 80) || "Home",
-        fullTitle: buildStorefrontTitle({ shopName, pageTitle: entityTitle, planKey }),
-        faviconUrl: icon.faviconUrl,
-        appleTouchIconUrl: icon.appleTouchIconUrl,
-        icons: icon.icons,
-        openGraphSiteName: shopName,
-        showScaleupBranding,
-        planKey
+        ...branding,
+        ...resolveStorefrontIcon({ shop: { ...shop, theme }, shopName: branding.shopName })
     };
 };
 
@@ -338,20 +169,6 @@ export const getHomepageCanonicalUrl = ({ host, subdomain, shop } = {}) => (
 export const getPolicyCanonicalUrl = ({ host, subdomain, shop, type } = {}) => (
     absoluteUrl(getShopBaseUrl({ host, subdomain, shop }), `/policies/${encodeURIComponent(type || "privacy")}`)
 );
-
-export const getProductSeoTitle = (product = {}, shop = {}) => {
-    return truncateMetaTitle(product?.seo?.title || product?.title || "Product");
-};
-
-export const getProductSeoDescription = (product = {}, shop = {}) => {
-    const storeName = shop?.shopName || shop?.name || "this store";
-    return truncateMetaDescription(
-        product?.seo?.description ||
-        product?.shortDescription ||
-        product?.description ||
-        `Buy ${product?.title || "this product"} from ${storeName}.`
-    );
-};
 
 export const getHomepageSeoTitle = (shop = {}, options = {}) => {
     const theme = shop?.theme || {};
@@ -620,53 +437,54 @@ export const buildHomepageJsonLd = ({ shop = {}, url = "", subdomain = "", catal
     return [resolved.websiteJsonLd, resolved.storeJsonLd].filter(Boolean);
 };
 
-const productPrice = (product = {}) => {
-    const authoritativeSalePrice = Number(
-        product?.pricing?.salePrice ?? product?.salePrice ?? product?.finalPrice
-    );
-    if (Number.isFinite(authoritativeSalePrice) && authoritativeSalePrice >= 0) return authoritativeSalePrice;
-    const sellingPrice = Number(product?.pricing?.sellingPrice ?? product?.sellingPrice ?? product?.price ?? 0);
-    const discount = Number(product?.pricing?.discount ?? product?.discount ?? 0);
-    return money.displayPrice(sellingPrice, discount);
-};
-
-const productStock = (product = {}) => {
-    if (Number.isFinite(Number(product.totalStock))) return Number(product.totalStock);
-    if (Array.isArray(product.variants)) {
-        return product.variants.reduce((sum, variant) => sum + Number(variant.stock || variant.inventory?.stock || 0), 0);
+const getInitialOffer = product => {
+    if (!product.variants?.length) {
+        const price = getValidPrice(product.pricing?.salePrice, product.salePrice, product.finalPrice)
+            ?? money.displayPrice(getValidPrice(product.pricing?.sellingPrice, product.sellingPrice, product.price),
+                product.pricing?.discount ?? product.discount ?? 0);
+        return { sku: product.sku, price, stock: product.totalStock ?? product.stock, sale: product.scheduledSale };
     }
-    return Number(product.stock || 0);
+
+    // The catalog price may describe a different, in-stock option. Match the detail page's initial selection.
+    const normalized = normalizeProduct(product);
+    const { currentVariant, displayFinalPrice, displayStock } = getProductPresentation(normalized, getInitialAttributes(normalized));
+    if (!currentVariant) return {};
+    return {
+        sku: currentVariant.sku,
+        price: currentVariant.pricingHold ? null : displayFinalPrice,
+        stock: displayStock,
+        sale: Object.hasOwn(currentVariant, 'scheduledSale') ? currentVariant.scheduledSale : product.scheduledSale
+    };
 };
 
 export const buildProductJsonLd = ({ product, shop, url } = {}) => {
     if (!product?._id && !product?.title) return null;
 
+    const { sku, price, stock, sale } = getInitialOffer(product);
+    const brand = typeof product.brand === "string" ? cleanTextForMeta(product.brand) : "";
     const jsonLd = {
         "@context": "https://schema.org",
         "@type": "Product",
         name: cleanTextForMeta(product.title),
         description: getProductSeoDescription(product, shop),
         image: getProductImageUrls(product),
-        sku: product.variants?.find(variant => variant?.sku)?.sku || product.sku || undefined,
-        brand: {
-            "@type": "Brand",
-            name: cleanTextForMeta(product.brand || shop?.shopName || "Store")
-        },
+        sku: sku || undefined,
+        brand: brand ? { "@type": "Brand", name: brand } : undefined,
         seller: {
             "@type": "OnlineStore",
             name: getPreferredSiteName(shop),
             url: url ? new URL(url).origin : undefined
         },
-        offers: {
+        offers: !product.pricingHold && Number.isFinite(price) ? {
             "@type": "Offer",
-            price: productPrice(product),
+            price,
             priceCurrency: shop?.currency || DEFAULT_CURRENCY,
-            availability: productStock(product) > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
+            availability: stock > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
             url
-        }
+        } : undefined
     };
 
-    const saleEndsAt = product?.scheduledSale?.endsAt;
+    const saleEndsAt = jsonLd.offers && sale?.endsAt;
     if (saleEndsAt) {
         const endDate = new Date(saleEndsAt);
         if (!Number.isNaN(endDate.getTime()) && endDate.getTime() > Date.now()) {

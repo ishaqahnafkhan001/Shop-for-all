@@ -160,6 +160,10 @@ const sanitizePublicProduct = (product) => {
     clean.features = sanitizePublicSellingPoints(clean.features);
     clean.specifications = sanitizePublicKeyValueItems(clean.specifications);
     clean.comments = sanitizePublicKeyValueItems(clean.comments);
+    // Only the seller-confirmed public brand belongs in product metadata.
+    const brand = clean.sellerFacts?.brand ?? clean.brand;
+    if (typeof brand === 'string' && brand.trim()) clean.brand = brand.trim().slice(0, 100);
+    else delete clean.brand;
     delete clean.sellerFacts;
     delete clean._cardVariants;
     delete clean.entitlementMedia;

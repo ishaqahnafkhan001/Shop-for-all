@@ -1,23 +1,28 @@
-import { useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Loader2, Sparkles, X } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import API from '../../api/api';
-import { productContentIssues, scoreProductSeo } from '../../utils/seoHealth.js';
+import { productAiOptions } from '../../utils/productEditor.js';
+import { buildProductSeoPreview, productContentIssues, scoreProductSeo, SEO_DESCRIPTION_MIN, SEO_TITLE_MAX } from '../../utils/seoHealth.js';
 import AiProductHistory from '../ai/AiProductHistory.jsx';
 import ProductSuggestionEditor from './ProductSuggestionEditor.jsx';
-import { applyProductContentSuggestion } from '../../utils/applyProductContentSuggestion.js';
+import { applyProductContentSuggestion, preservedProductRows } from '../../utils/applyProductContentSuggestion.js';
 import { normalizeSellingPointRows } from '../../utils/productContentRows.js';
 import { useAiOperation } from '../../hooks/useAiOperation.js';
 import { useAiUndo } from '../../hooks/useAiUndo.js';
 import AiOperationStatus, { AiFieldComparison } from '../ai/AiOperationStatus.jsx';
 import AiWritingOptions from '../ai/AiWritingOptions.jsx';
 import { aiSourceLabel } from '../../utils/aiSourceLabel.js';
-import { optimizeProductImages } from '../../utils/optimizeProductImages.js';
+import { aiSnapshot } from '../../utils/aiOperationState.js';
+import { prepareProductAiImages } from '../../utils/optimizeProductImages.js';
 
 const SECTION_LABELS = {
     all: 'All content',
     productTitle: 'Product title',
     seo: 'SEO',
+    seoTitle: 'SEO title',
+    seoDescription: 'SEO description',
     description: 'Description',
     sellingPoints: 'Why customers should buy this',
     specifications: 'Specifications',
@@ -113,8 +118,57 @@ const formatPreviewRows = (items = []) => (
     )
 );
 
-const ProductAiSuggestionModal = ({ suggestion, usedImage, imageSource, imageCount, onClose, onApply, formData, meta, stale, sections, onEdit }) => {
-    if (!suggestion) return null;
+const keepReviewFocus = event => {
+    if (event.key === 'Enter' && event.target.tagName === 'INPUT' && !event.nativeEvent.isComposing) {
+        event.preventDefault();
+        event.stopPropagation();
+    }
+    if (event.key !== 'Tab') return;
+    const controls = [...event.currentTarget.querySelectorAll('button:enabled, a[href], summary, input:enabled, textarea:enabled')]
+        .filter(control => control.getClientRects().length);
+    const first = controls[0], last = controls.at(-1);
+    if (event.shiftKey && event.target === first) { event.preventDefault(); last.focus(); }
+    else if (!event.shiftKey && event.target === last) { event.preventDefault(); first.focus(); }
+};
+
+const ProductAiSuggestionModal = ({ suggestion, shop, usedImage, imageSource, imageCount, onClose, onApply, formData, meta, edited, stale, sections, onEdit, assistantRef, openerRef }) => {
+    const dialogRef = useRef(null);
+    const titleId = useId();
+    useLayoutEffect(() => {
+        const dialog = dialogRef.current;
+        const assistant = assistantRef.current;
+        const form = assistant?.closest('form');
+        const opener = openerRef.current;
+        // The portal removes implicit form ownership. Guard requestSubmit and
+        // keyboard shortcuts on the underlying editor for the entire review.
+        const blockSave = event => { event.preventDefault(); event.stopPropagation(); };
+        form?.addEventListener('submit', blockSave, true);
+        dialog.showModal();
+        return () => {
+            form?.removeEventListener('submit', blockSave, true);
+            dialog.close();
+            const target = opener?.isConnected && !opener.disabled ? opener : assistant;
+            target?.focus({ preventScroll: true });
+        };
+    }, [assistantRef, openerRef]);
+    const preserved = preservedProductRows(formData, meta).filter(section => sections.includes(section));
+    const filledFields = (meta.fallbackFields || []).map(field => SECTION_LABELS[field]).filter(Boolean);
+    const editableSections = sections.filter(section => !preserved.includes(section));
+    const tooShort = (key, min) => {
+        const length = suggestion[key]?.trim().length || 0;
+        return sections.includes(key) && length > 0 && length < min;
+    };
+    const shortTitle = tooShort('productTitle', 3);
+    const shortDescription = tooShort('description', 10);
+    const invalid = section => (section === 'productTitle' && shortTitle) || (section === 'description' && shortDescription);
+    const includes = key => sections.includes('seo') || sections.includes(key);
+    const showSeo = includes('seoTitle') || includes('seoDescription');
+    const current = formData.seo || {};
+    const nextSeo = {
+        title: includes('seoTitle') && suggestion.seoTitle?.trim() ? suggestion.seoTitle : current.title,
+        description: includes('seoDescription') && suggestion.seoDescription?.trim() ? suggestion.seoDescription : current.description
+    };
+    const preview = showSeo && buildProductSeoPreview({ product: { ...formData, seo: nextSeo }, shop });
     const imageAnalysis = suggestion.imageAnalysis || {};
     const imageStatusText = usedImage
         ? `${imageCount} product image${imageCount === 1 ? '' : 's'} analyzed.`
@@ -122,25 +176,30 @@ const ProductAiSuggestionModal = ({ suggestion, usedImage, imageSource, imageCou
 
     const applyButton = (section, label = SECTION_LABELS[section], mode = 'replace') => {
         const hasContent = getSectionHasContent(formData, section);
+        const selected = editableSections.includes(section) || (section === 'seo'
+            && editableSections.some(key => ['seoTitle', 'seoDescription'].includes(key)));
         return (
             <button
                 type="button"
-                disabled={stale || !(sections.includes(section) || section === 'seo' && sections.some(key => ['seoTitle', 'seoDescription'].includes(key)))}
+                disabled={stale || invalid(section) || !selected}
                 onClick={() => onApply([section], mode)}
-                className="rounded-lg border border-indigo-100 bg-white px-3 py-2 text-xs font-black text-indigo-700 transition hover:bg-indigo-50"
+                className="rounded-lg border border-indigo-100 bg-white px-3 py-2 text-xs font-black text-indigo-700 transition hover:bg-indigo-50 disabled:cursor-not-allowed disabled:opacity-50"
             >
                 {mode === 'append' ? `Append ${label}` : hasContent ? `Replace ${label}` : `Apply ${label}`}
             </button>
         );
     };
 
-    return (
-        <div className="fixed inset-0 z-50 flex items-stretch justify-center bg-slate-950/55 p-0 backdrop-blur-sm sm:items-center sm:p-4">
-            <div className="flex max-h-screen w-full max-w-4xl flex-col overflow-hidden bg-white shadow-2xl sm:max-h-[90vh] sm:rounded-2xl">
+    return createPortal(
+        <dialog ref={dialogRef} aria-labelledby={titleId} aria-modal="true"
+            onCancel={event => { event.preventDefault(); onClose(); }}
+            onKeyDown={keepReviewFocus}
+            className="m-auto max-h-dvh w-full max-w-4xl overflow-hidden border-0 bg-white p-0 text-slate-950 shadow-2xl backdrop:bg-slate-950/55 backdrop:backdrop-blur-sm sm:w-[calc(100%-2rem)] sm:rounded-2xl">
+            <div className="flex max-h-dvh flex-col overflow-hidden sm:max-h-[90dvh]">
                 <div className="flex items-start justify-between gap-4 border-b border-slate-200 px-5 py-4">
                     <div>
                         <p className="text-xs font-black uppercase tracking-wide text-indigo-600">AI suggestions</p>
-                        <h2 className="mt-1 text-lg font-black text-slate-950">Review before applying</h2>
+                        <h2 id={titleId} className="mt-1 text-lg font-black text-slate-950">Review before applying</h2>
                         <p className="mt-1 text-sm text-slate-500">
                             {imageStatusText}
                         </p>
@@ -151,8 +210,20 @@ const ProductAiSuggestionModal = ({ suggestion, usedImage, imageSource, imageCou
                 </div>
 
                 <div className="flex-1 space-y-5 overflow-y-auto px-5 py-4">
-                    <p className="text-sm text-slate-600">{aiSourceLabel(meta?.source)}. {stale ? 'Inputs changed. Close this preview and generate again.' : 'Apply updates the form. Save remains your final step.'}</p>
-                    <ProductSuggestionEditor value={suggestion} sections={sections} onChange={onEdit} />
+                    <p className="text-sm text-slate-600">{aiSourceLabel(edited ? 'manual' : meta.source)}. {stale ? 'Inputs changed. Close this preview and generate again.' : 'Apply updates the form. Save remains your final step.'}</p>
+                    {meta.source === 'mixed' && filledFields.length > 0 && (
+                        <p className="text-sm text-indigo-800">
+                            Filled from product details — {filledFields.join(', ')}. No weekly AI credit used.
+                        </p>
+                    )}
+                    {preserved.length > 0 && <p className="text-sm text-slate-700">
+                        Your existing rows will be kept for {preserved.map(section => SECTION_LABELS[section]).join(', ')}. These suggestions come from listing details.
+                    </p>}
+                    {(shortTitle || shortDescription) && <p role="alert" className="text-sm text-amber-800">
+                        {shortTitle && 'Use at least 3 characters for the product title. '}
+                        {shortDescription && 'Use at least 10 characters for the description.'}
+                    </p>}
+                    {editableSections.length > 0 && <ProductSuggestionEditor value={suggestion} sections={editableSections} onChange={onEdit} />}
                     {sections.includes('productTitle') && <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-4">
                         <div>
                             <h3 className="font-black text-slate-900">Suggested product title</h3>
@@ -161,7 +232,7 @@ const ProductAiSuggestionModal = ({ suggestion, usedImage, imageSource, imageCou
                         {suggestion.productTitle && applyButton('productTitle')}
                     </section>}
                     <AiFieldComparison current={{ description: formData.description, seo: formData.seo, sellingPoints: formData.features, specifications: formData.specifications, extraNotes: formData.comments, imageAlt: formData.imageAltText }} proposed={suggestion} />
-                    <section className="rounded-xl border border-emerald-100 bg-emerald-50 p-4">
+                    {(usedImage || imageAnalysis.summary || imageAnalysis.uncertainAttributes?.length > 0) && <section className="rounded-xl border border-emerald-100 bg-emerald-50 p-4">
                         <h3 className="font-black text-emerald-950">Image analysis</h3>
                         <div className="mt-2 flex flex-wrap gap-2 text-xs font-black uppercase tracking-wide">
                             <span className="rounded-full bg-white/80 px-3 py-1 text-emerald-800">
@@ -199,20 +270,36 @@ const ProductAiSuggestionModal = ({ suggestion, usedImage, imageSource, imageCou
                                 )}
                             </div>
                         )}
-                    </section>
+                    </section>}
 
-                    <section className="rounded-xl border border-slate-200 p-4">
-                        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                            <div>
-                                <h3 className="font-black text-slate-900">SEO</h3>
-                                <p className="mt-1 text-sm text-slate-500">{suggestion.seoTitle || 'No SEO title suggested.'}</p>
-                                <p className="mt-1 text-sm text-slate-600">{suggestion.seoDescription || 'No SEO description suggested.'}</p>
-                            </div>
+                    {showSeo && <section className="space-y-3 rounded-xl border border-slate-200 p-4 [overflow-wrap:anywhere]">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <h3 className="font-black text-slate-900">SEO</h3>
                             {applyButton('seo')}
                         </div>
-                    </section>
+                        <div className="grid gap-3 text-sm sm:grid-cols-2">
+                            <div className="min-w-0 rounded-lg bg-slate-50 p-3">
+                                <p className="mb-1 text-xs font-bold text-slate-600">Current fields</p>
+                                <p className="font-semibold">{current.title || 'Uses product title'}</p>
+                                <p>{current.description || 'Uses product description'}</p>
+                            </div>
+                            <div className="min-w-0 rounded-lg bg-indigo-50 p-3">
+                                <p className="mb-1 text-xs font-bold text-indigo-800">After Apply</p>
+                                <p className="font-semibold">{nextSeo.title || 'Uses product title'}</p>
+                                <p>{nextSeo.description || 'Uses product description'}</p>
+                            </div>
+                        </div>
+                        <div className="text-sm">
+                            <p className="text-xs font-bold text-slate-600">Search title with store name</p>
+                            <p className="font-medium text-blue-800">{preview.title}</p>
+                            <p className="mt-1 text-xs text-slate-600">{preview.title.length}/{SEO_TITLE_MAX} characters in the search preview</p>
+                            {nextSeo.description && nextSeo.description.trim().length < SEO_DESCRIPTION_MIN &&
+                                <p className="mt-2 text-xs text-slate-700">Short description ({nextSeo.description.trim().length} characters). Add a verified detail like size or pack contents if it helps shoppers decide.</p>}
+                            {preview.shortened && <p className="text-amber-800">The title is shortened. Move key details closer to the start.</p>}
+                        </div>
+                    </section>}
 
-                    <section className="rounded-xl border border-slate-200 p-4">
+                    {sections.includes('description') && <section className="rounded-xl border border-slate-200 p-4">
                         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                             <div>
                                 <h3 className="font-black text-slate-900">Description</h3>
@@ -220,9 +307,9 @@ const ProductAiSuggestionModal = ({ suggestion, usedImage, imageSource, imageCou
                             </div>
                             {applyButton('description')}
                         </div>
-                    </section>
+                    </section>}
 
-                    <section className="rounded-xl border border-slate-200 p-4">
+                    {sections.includes('sellingPoints') && <section className="rounded-xl border border-slate-200 p-4">
                         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                             <h3 className="font-black text-slate-900">Why customers should buy this</h3>
                             <div className="flex flex-wrap gap-2">
@@ -231,25 +318,25 @@ const ProductAiSuggestionModal = ({ suggestion, usedImage, imageSource, imageCou
                             </div>
                         </div>
                         {formatPreviewSellingPoints(suggestion.sellingPoints)}
-                    </section>
+                    </section>}
 
-                    <section className="rounded-xl border border-slate-200 p-4">
+                    {sections.includes('specifications') && <section className="rounded-xl border border-slate-200 p-4">
                         <div className="flex items-center justify-between gap-3">
                             <h3 className="font-black text-slate-900">Specifications</h3>
                             {applyButton('specifications')}
                         </div>
                         {formatPreviewRows(suggestion.specifications)}
-                    </section>
+                    </section>}
 
-                    <section className="rounded-xl border border-slate-200 p-4">
+                    {sections.includes('extraNotes') && <section className="rounded-xl border border-slate-200 p-4">
                         <div className="flex items-center justify-between gap-3">
                             <h3 className="font-black text-slate-900">Extra notes</h3>
                             {applyButton('extraNotes')}
                         </div>
                         {formatPreviewList(suggestion.extraNotes)}
-                    </section>
+                    </section>}
 
-                    <section className="rounded-xl border border-slate-200 p-4">
+                    {sections.includes('imageAlt') && <section className="rounded-xl border border-slate-200 p-4">
                         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                             <div>
                                 <h3 className="font-black text-slate-900">Image alt text</h3>
@@ -257,7 +344,7 @@ const ProductAiSuggestionModal = ({ suggestion, usedImage, imageSource, imageCou
                             </div>
                             {applyButton('imageAlt')}
                         </div>
-                    </section>
+                    </section>}
 
                     {suggestion.researchStatus && suggestion.researchStatus !== 'skipped' && (
                         <section className="rounded-xl border p-4">
@@ -288,12 +375,12 @@ const ProductAiSuggestionModal = ({ suggestion, usedImage, imageSource, imageCou
                     <button type="button" onClick={onClose} className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-bold text-slate-600 hover:bg-slate-50">
                         Keep editing
                     </button>
-                    <button type="button" disabled={stale} onClick={() => onApply(sections)} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-black text-white hover:bg-indigo-700">
+                    <button type="button" disabled={stale || !editableSections.length || shortTitle || shortDescription} onClick={() => onApply(editableSections)} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-black text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50">
                         Apply all suggestions
                     </button>
                 </div>
             </div>
-        </div>
+        </dialog>, document.body
     );
 };
 
@@ -305,47 +392,57 @@ const ProductAiAssistant = ({
     getVariants,
     photoFirst = false,
     compact = false,
+    shop = {}, optionError = '',
     entityId = 'new-product', health, readiness = []
 }) => {
-    const [webSearchEnabled, setWebSearchEnabled] = useState(true);
+    const assistantRef = useRef(null);
+    const openerRef = useRef(null);
+    const [researchRequested, setResearchRequested] = useState(false);
+    const webSearchEnabled = Boolean(shop.webSearchAvailable && researchRequested);
     const [requestedSections, setRequestedSections] = useState([]);
     const [selectedIssues, setSelectedIssues] = useState([]);
     const [edited, setEdited] = useState(false);
     const [historyReview, setHistoryReview] = useState(null);
     const [activeSection, setActiveSection] = useState(null);
     const [suggestion, setSuggestion] = useState(null);
+    const [fallback, setFallback] = useState(false);
     const [usedImage, setUsedImage] = useState(false);
     const [imageSource, setImageSource] = useState('text_only');
     const [imageCount, setImageCount] = useState(0);
 
     const imagesForStatus = [...new Set((getImages?.() || [getFirstImage?.()]).filter(Boolean))].slice(0, 3);
-    const firstImageForStatus = imagesForStatus[0];
+    const hasImage = imagesForStatus.length > 0;
     const [writing, setWriting] = useState({ language: 'auto', tone: 'auto' });
     const operationInput = { formData, webSearchEnabled, writing, variants: getVariants?.() || [], images: imagesForStatus };
     const operation = useAiOperation({ feature: 'product.content', entity: entityId, input: operationInput });
+    // Keep the operation ID available for history after closing or applying.
+    // Only an open suggestion can go stale after a successful request.
+    const visibleOperation = !suggestion && operation.meta && ['ready', 'stale'].includes(operation.state)
+        ? { ...operation, meta: null, error: '' } : operation;
+    const reviewMeta = historyReview?.entry.provenance ?? { ...operation.meta, fallback: fallback || operation.meta?.fallback };
     const undo = useAiUndo(entityId, formData, setFormData);
-    const hasImage = Boolean(firstImageForStatus);
+    const catalog = productAiOptions(operationInput.variants);
     const issues = productContentIssues({ health: health || scoreProductSeo({ product: formData, hasImage }), readiness, product: formData });
-    const selectedSections = [...new Set(issues.filter(issue => selectedIssues.includes(issue.id) && issue.aiSection).map(issue => issue.aiSection))];
+    const selectedSections = [...new Set(issues.filter(issue => selectedIssues.includes(issue.id) && issue.aiSection && (hasImage || issue.aiSection !== 'imageAlt')).map(issue => issue.aiSection))];
     const isGenerating = operation.loading;
     const imageStatusLabel = hasImage
         ? `${imagesForStatus.length} product image${imagesForStatus.length === 1 ? '' : 's'} ready for AI analysis (cover first)`
         : 'No product photos selected';
 
-    const buildRequestData = async (sections) => {
+    const buildRequestData = async (sections, signal) => {
         const data = new FormData();
-        const images = [...new Set((getImages?.() || [getFirstImage?.()]).filter(Boolean))].slice(0, 3);
+        const images = imagesForStatus;
 
         data.append('title', formData.title || '');
         data.append('webSearchEnabled', String(webSearchEnabled));
         data.append('category', formData.category || '');
         data.append('tags', JSON.stringify(Array.isArray(formData.tags) ? formData.tags : String(formData.tags || '').split(',').map(tag => tag.trim()).filter(Boolean)));
-        data.append('sellingPrice', String(formData.pricing?.sellingPrice || ''));
-        data.append('variants', JSON.stringify(getVariants?.() || []));
+        data.append('sellingPrice', String(formData.pricing?.sellingPrice ?? ''));
+        data.append('variants', JSON.stringify(operationInput.variants));
         data.append('existingDescription', formData.description || '');
         data.append('existingSeoTitle', formData.seo?.title || '');
         data.append('existingSeoDescription', formData.seo?.description || '');
-        data.append('features', JSON.stringify(formData.features || []));
+        data.append('features', JSON.stringify(normalizeSellingPointRows(formData.features)));
         data.append('specifications', JSON.stringify(formData.specifications || []));
         data.append('comments', JSON.stringify(formData.comments || []));
         data.append('sellerFacts', JSON.stringify(formData.sellerFacts || {}));
@@ -360,7 +457,7 @@ const ProductAiAssistant = ({
         const imageUrls = [];
         let fileIndex = 0;
         const files = images.filter(isFileLike);
-        const prepared = sections.includes('productTitle') ? await optimizeProductImages(files) : files;
+        const prepared = await prepareProductAiImages(files, { signal });
         images.forEach(image => {
             if (isFileLike(image)) {
                 data.append('images', prepared[fileIndex]);
@@ -378,6 +475,7 @@ const ProductAiAssistant = ({
     const receiveSuggestion = (response) => {
         if (!response) return;
         setHistoryReview(null);
+        setFallback(Boolean(response.data.fallback));
         setSuggestion(response.data.data);
         setUsedImage(Boolean(response.data.usedImage));
         setImageSource(response.data.imageSource || 'text_only');
@@ -385,14 +483,18 @@ const ProductAiAssistant = ({
         toast.success(response.data.fallback ? 'Basic suggestions are ready to review.' : 'AI suggestions are ready to review.');
     };
     const generate = async (sections = SECTIONS) => {
+        if (optionError) { toast.error(optionError); return; }
+        const allContent = sections === SECTIONS;
+        if (!hasImage) sections = sections.filter(key => key !== 'imageAlt');
+        if (!sections.length) return;
         if (!formData.title?.trim() && !(photoFirst && hasImage && sections.includes('productTitle'))) { toast.error('Add a product title first.'); return; }
         if (!operation.access.allowed) return;
         setRequestedSections(sections);
         setEdited(false);
-        setActiveSection(sections.length === SECTIONS.length ? 'all' : sections[0]);
+        setActiveSection(allContent ? 'all' : sections[0]);
         setSuggestion(null);
         try {
-            receiveSuggestion(await operation.run(async options => API.post('/admin/products/ai/content-suggest', await buildRequestData(sections), {
+            receiveSuggestion(await operation.run(async options => API.post('/admin/products/ai/content-suggest', await buildRequestData(sections, options.signal), {
                 ...options, headers: { ...options.headers, 'Content-Type': 'multipart/form-data' }
             })));
         } finally { setActiveSection(null); }
@@ -404,6 +506,12 @@ const ProductAiAssistant = ({
             ? requestedSections.filter(key => ['seoTitle', 'seoDescription'].includes(key)) : [section])
             .filter(section => requestedSections.includes(section));
         if (!sections.length) return;
+        const next = applyProductContentSuggestion(formData, suggestion, sections, mode, reviewMeta);
+        if (aiSnapshot(next) === aiSnapshot(formData)) {
+            setSuggestion(null);
+            toast('No new wording to apply. Your existing details were kept.');
+            return;
+        }
 
         if (historyReview) {
             const keys = sections.flatMap(section => section === 'seo' ? ['seoTitle', 'seoDescription'] : [section]).filter(key => historyReview.entry.content[key]);
@@ -411,7 +519,6 @@ const ProductAiAssistant = ({
             catch (error) { toast.error(error.response?.data?.error || 'Review the current product before applying.'); return; }
             if (!operation.canApply(operationInput)) return;
         }
-        const next = applyProductContentSuggestion(formData, suggestion, sections, mode);
         undo.record(formData, next);
         operation.rebase({ ...operationInput, formData: next });
         setFormData(next);
@@ -423,15 +530,23 @@ const ProductAiAssistant = ({
     const buttonClass = 'inline-flex max-w-full items-center justify-center gap-1.5 rounded-lg border border-indigo-100 bg-white px-3 py-2 text-center text-xs font-black text-indigo-700 transition hover:bg-indigo-50 disabled:cursor-not-allowed disabled:opacity-60';
 
     return (
-        <div className={compact ? 'min-w-0 space-y-3' : 'min-w-0 overflow-hidden rounded-2xl border border-indigo-100 bg-indigo-50/60 p-3 sm:p-4'}>
+        <div ref={assistantRef} tabIndex={-1} onClickCapture={event => {
+            const button = event.target.closest('button');
+            if (button && event.currentTarget.contains(button)) openerRef.current = button;
+        }} className={compact ? 'min-w-0 space-y-3' : 'min-w-0 overflow-hidden rounded-2xl border border-indigo-100 bg-indigo-50/60 p-3 sm:p-4'}>
             <AiProductHistory key={entityId} entityId={entityId} operationId={operation.meta?.operationId} onReview={review => {
                 setHistoryReview(review); setEdited(false); setUsedImage(false); setImageSource('text_only'); setImageCount(0);
                 setSuggestion(review.entry.content);
                 setRequestedSections(Object.keys(review.entry.content));
                 operation.rebase(operationInput);
             }} />
-            {historyReview && <p className="text-xs text-amber-800">{historyReview.stale ? 'The saved product changed since generation. Compare every field before Apply.' : 'Comparing against the current saved product.'} Current saved version: {historyReview.currentVersion}</p>}
-            <AiOperationStatus operation={operation} onRetry={async () => receiveSuggestion(await operation.retry())} onUndo={undo.undo} />
+            {historyReview && suggestion && <p className="text-xs text-amber-800">{historyReview.stale ? 'The saved product changed since generation. Compare every field before Apply.' : 'Comparing against the current saved product.'} Current saved version: {historyReview.currentVersion}</p>}
+            <AiOperationStatus operation={visibleOperation} onRetry={async () => receiveSuggestion(await operation.retry())} onUndo={undo.undo} />
+            {webSearchEnabled && operation.errorCode === 'AI_BUDGET_UNAVAILABLE' && (
+                <button type="button" className={buttonClass} onClick={() => { setResearchRequested(false); operation.reset(); }}>
+                    Turn off web search and use product details
+                </button>
+            )}
             <AiWritingOptions value={writing} onChange={setWriting} disabled={operation.loading} />
             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0">
@@ -439,28 +554,34 @@ const ProductAiAssistant = ({
                     <p className="mt-1 break-words text-xs leading-5 text-slate-600">
                         {imageStatusLabel}
                     </p>
+                    {optionError ? <a className="mt-2 block text-sm text-amber-900 underline" href="#product-options">{optionError}</a>
+                        : catalog.count > 0 && <div className="mt-2 break-words text-xs text-slate-700">
+                            <p className="font-bold">{catalog.count} active variant{catalog.count === 1 ? '' : 's'} for AI</p>
+                            {catalog.groups.map(({ name, values }) => <p key={name}>{name} · {values.slice(0, 4).join(', ')}{values.length > 4 && ` +${values.length - 4} more`}</p>)}
+                            {catalog.groups.some(group => group.values.length > 20) && <p>AI receives up to 20 example values per attribute.</p>}
+                        </div>}
                     <label className="mt-2 inline-flex cursor-pointer items-center gap-2 text-sm font-semibold text-slate-800">
-                        <input type="checkbox" role="switch" checked={webSearchEnabled} disabled={isGenerating}
-                            onChange={event => setWebSearchEnabled(event.target.checked)} className="peer sr-only" />
+                        <input type="checkbox" role="switch" checked={webSearchEnabled} disabled={isGenerating || !shop.webSearchAvailable}
+                            onChange={event => setResearchRequested(event.target.checked)} className="peer sr-only" />
                         <span aria-hidden="true" className="relative h-5 w-9 rounded-full bg-slate-400 transition after:absolute after:left-0.5 after:top-0.5 after:h-4 after:w-4 after:rounded-full after:bg-white after:transition-transform peer-checked:bg-indigo-600 peer-checked:after:translate-x-4 peer-focus-visible:ring-2 peer-focus-visible:ring-indigo-600 peer-focus-visible:ring-offset-2" />
                         Web search
                     </label>
-                    <p className="mt-1 text-xs text-slate-600">{webSearchEnabled ? 'Look up exact-model facts and show sources.' : 'Use only your product details and photos.'}</p>
+                    <p className="mt-1 text-xs text-slate-600">{webSearchEnabled ? 'Look up exact-model facts and show sources.' : shop.webSearchAvailable ? 'Use only your product details and photos.' : 'Web search is unavailable. AI can still use your product details and photos.'}</p>
 
                 </div>
                 <div className="flex flex-col gap-2 sm:flex-row">
                     {photoFirst && hasImage && <button type="button" onClick={() => generate(PHOTO_SECTIONS)}
-                        disabled={isGenerating || !operation.access.allowed} className={buttonClass}>
+                        disabled={isGenerating || Boolean(optionError) || !operation.access.allowed} className={buttonClass}>
                         <Sparkles size={14} />{isGenerating && activeSection === 'productTitle' ? 'Generating…' : 'Generate product details from photos'}
                     </button>}
                     <button type="button" onClick={() => generate(SECTIONS)}
-                        disabled={isGenerating || !operation.access.allowed || !formData.title?.trim()}
+                        disabled={isGenerating || Boolean(optionError) || !operation.access.allowed || !formData.title?.trim()}
                         className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-center text-sm font-black text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto">
                         {isGenerating && activeSection === 'all' ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
                         {isGenerating && activeSection === 'all' ? 'Generating...' : 'Generate all content'}
                     </button>
                     <button type="button" onClick={() => generate(selectedSections)}
-                        disabled={isGenerating || !operation.access.allowed || !selectedSections.length || !formData.title?.trim()}
+                        disabled={isGenerating || Boolean(optionError) || !operation.access.allowed || !selectedSections.length || !formData.title?.trim()}
                         className={buttonClass}>Generate checked improvements</button>
                 </div>
             </div>
@@ -468,7 +589,7 @@ const ProductAiAssistant = ({
             <div className="space-y-2 text-sm">
                 <h3 className="font-bold">Product health actions</h3>
                 {issues.map(issue => <label key={issue.id} className="flex items-start gap-2">
-                    {issue.aiSection ? <input type="checkbox" checked={selectedIssues.includes(issue.id)} onChange={e => setSelectedIssues(current => e.target.checked ? [...current, issue.id] : current.filter(id => id !== issue.id))} /> : <span aria-hidden="true">•</span>}
+                    {issue.aiSection && (issue.aiSection !== 'imageAlt' || hasImage) ? <input type="checkbox" checked={selectedIssues.includes(issue.id)} onChange={e => setSelectedIssues(current => e.target.checked ? [...current, issue.id] : current.filter(id => id !== issue.id))} /> : <span aria-hidden="true">•</span>}
                     <span>{issue.label}{!issue.aiSection && ' — update in the product form'}</span>
                 </label>)}
                 {!issues.length && <p>Content basics are complete.</p>}
@@ -480,7 +601,7 @@ const ProductAiAssistant = ({
                         key={section}
                         type="button"
                         onClick={() => generate([section])}
-                        disabled={isGenerating || !operation.access.allowed || !formData.title?.trim()}
+                        disabled={isGenerating || Boolean(optionError) || !operation.access.allowed || !formData.title?.trim() || (section === 'imageAlt' && !hasImage)}
                         className={buttonClass}
                     >
                         {isGenerating && activeSection === section ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
@@ -498,7 +619,9 @@ const ProductAiAssistant = ({
             </div>
 
             </details>
-            <ProductAiSuggestionModal
+            {suggestion && <ProductAiSuggestionModal
+                assistantRef={assistantRef}
+                openerRef={openerRef}
                 suggestion={suggestion}
                 usedImage={usedImage}
                 imageSource={imageSource}
@@ -506,11 +629,13 @@ const ProductAiAssistant = ({
                 onClose={() => setSuggestion(null)}
                 onApply={applySections}
                 formData={formData}
-                meta={edited ? { ...operation.meta, source: 'manual' } : historyReview?.entry.provenance || operation.meta}
+                shop={shop}
+                meta={reviewMeta}
+                edited={edited}
                 sections={requestedSections}
                 onEdit={value => { setSuggestion(value); setEdited(true); }}
                 stale={!operation.canApply()}
-            />
+            />}
         </div>
     );
 };

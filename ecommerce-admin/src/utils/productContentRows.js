@@ -10,21 +10,16 @@ const cleanText = (value = '', max = 500) => String(value || '')
 export const normalizeSellingPointItem = (item = {}) => {
     if (typeof item === 'string') {
         const reason = cleanText(item, 220);
-        return reason
-            ? { point: 'Product benefit', reason, title: 'Product benefit', value: reason }
-            : null;
+        return reason ? { point: 'Product benefit', reason } : null;
     }
 
-    const point = cleanText(item.point || item.title || item.label || item.name, 50);
-    const reason = cleanText(item.reason || item.value || item.description || item.text, 220);
+    // Old drafts may include both pairs. A blank editable field is an intentional
+    // deletion. Only use a legacy alias when the current field is absent.
+    const point = cleanText(item?.point ?? item?.title ?? item?.label ?? item?.name, 50);
+    const reason = cleanText(item?.reason ?? item?.value ?? item?.description ?? item?.text, 220);
     if (!point && !reason) return null;
 
-    return {
-        point,
-        reason,
-        title: point,
-        value: reason
-    };
+    return { point, reason };
 };
 
 export const normalizeSellingPointRows = (items = [], { keepEmpty = false } = {}) => {

@@ -3,9 +3,16 @@ import {
     evaluateHomepageSeo,
     resolveHomepageSeo
 } from '@scaleup/storefront-theme';
+import productFields from '@scaleup/storefront-theme/product-fields';
+import {
+    getProductSeoDescription, getProductSeoTitle, getVerifiedCustomDomainHost,
+    resolveStorefrontPageTitle, truncateMetaTitle
+} from '@scaleup/storefront-renderer/product-seo';
+
+export const { PRODUCT_FIELD_LIMITS, productSlug: slugifyForSeo } = productFields;
 
 export const SEO_TITLE_MIN = 50;
-export const SEO_TITLE_MAX = 70;
+export const SEO_TITLE_MAX = PRODUCT_FIELD_LIMITS.seoTitle;
 export const SEO_DESCRIPTION_MIN = 120;
 export const SEO_DESCRIPTION_MAX = 160;
 
@@ -20,35 +27,75 @@ export const truncateSeoText = (value = '', max = 160) => {
     return `${clean.slice(0, max - 1).trim()}…`;
 };
 
-export const slugifyForSeo = (value = '') => cleanSeoText(value)
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 80);
-
 export const getLengthStatus = (value = '', min = 0, max = 999) => {
-    const length = cleanSeoText(value).length;
+    const length = String(value || '').trim().length;
     if (length === 0) return { length, tone: 'empty', message: 'Empty' };
     if (length < min) return { length, tone: 'short', message: 'A little short' };
     if (length > max) return { length, tone: 'long', message: 'Too long' };
     return { length, tone: 'good', message: 'Good length' };
 };
 
-export const buildProductSeoPreview = ({ product = {}, shopName = 'Your Store' } = {}) => {
-    const slug = slugifyForSeo(product.slug || product.title || 'product');
-    const title = truncateSeoText(product.seo?.title || `${product.title || 'Product title'} | ${shopName}`, SEO_TITLE_MAX);
-    const description = truncateSeoText(
-        product.seo?.description ||
-        product.shortDescription ||
-        product.description ||
-        `Buy ${product.title || 'this product'} from ${shopName}.`,
-        SEO_DESCRIPTION_MAX
-    );
+export const productSeoErrors = (product, { originalSlug } = {}) => {
+    const errors = {};
+    for (const [field, value, label, max] of [
+        ['seoTitle', product.seo?.title, 'SEO title', PRODUCT_FIELD_LIMITS.seoTitle],
+        ['seoDescription', product.seo?.description, 'SEO description', PRODUCT_FIELD_LIMITS.seoDescription],
+        ['imageAltText', product.imageAltText, 'Image alt text', PRODUCT_FIELD_LIMITS.imageAlt]
+    ]) {
+        if (String(value || '').trim().length > max) errors[field] = `${label} must be ${max} characters or fewer.`;
+    }
+    if (product.slug && product.slug !== originalSlug &&
+        (product.slug.length > PRODUCT_FIELD_LIMITS.slug || !/^(?=.*[a-z0-9])[a-z0-9-]+$/i.test(product.slug))) {
+        errors.slug = `Use up to ${PRODUCT_FIELD_LIMITS.slug} Latin letters, digits or hyphens. Include a letter or digit.`;
+    }
+    return errors;
+};
 
+export const fillMissingProductSeo = (product, titleRoom = SEO_TITLE_MAX) => {
+    const name = cleanSeoText(product.title);
+    const bangla = /[\u0980-\u09ff]/.test(name);
+    const title = product.category && (!bangla || /[\u0980-\u09ff]/.test(product.category))
+        ? name + ' | ' + cleanSeoText(product.category) : name;
+    const room = titleRoom >= 12 ? Math.min(SEO_TITLE_MAX, titleRoom) : SEO_TITLE_MAX;
     return {
-        title,
-        description,
-        url: `https://your-store.com/products/${slug || 'product-slug'}`
+        title: product.seo?.title?.trim() ? product.seo.title : title.length <= room ? title : truncateSeoText(name, room),
+        description: product.seo?.description?.trim() ? product.seo.description : truncateSeoText(
+            product.description?.trim() || (bangla ? name + ' অনলাইনে কিনুন।' : 'Buy ' + name + ' online from this store.'), SEO_DESCRIPTION_MAX
+        )
+    };
+};
+
+export const buildProductSeoPreview = ({ product = {}, shop = {}, imageUrl, originalSlug } = {}) => {
+    const host = getVerifiedCustomDomainHost(shop) ||
+        (shop.subdomain && shop.platformDomain ? `${shop.subdomain}.${shop.platformDomain}` : '');
+    const editing = originalSlug !== undefined;
+    const savedSlug = editing && (!product.slug || product.slug === originalSlug);
+    const slug = savedSlug ? originalSlug : editing ? product.slug.toLowerCase() : slugifyForSeo(product.slug || product.title);
+    const path = slug && !productSeoErrors(product, { originalSlug }).slug ? `/products/${encodeURIComponent(slug)}` : '';
+    const url = path && host ? `https://${host}${path}` : path;
+    const listing = { ...product, seo: { title: product.seo?.title?.trim(), description: product.seo?.description?.trim() } };
+    const branding = resolveStorefrontPageTitle({ shop, pageTitle: getProductSeoTitle(listing), host, subdomain: shop.subdomain });
+    const title = truncateMetaTitle(branding.fullTitle);
+    const titleRoom = Math.max(0, SEO_TITLE_MAX - branding.shopName.length - 3 -
+        (branding.fullTitle.endsWith(' | Scaleup') ? ' | Scaleup'.length : 0));
+    const indexing = product.publicationStatus === 'scheduled' ? 'Hidden until scheduled publication'
+        : product.status !== 'Published' ? 'Hidden while unpublished'
+        : product.isActive === false ? 'Published but hidden from shoppers'
+        : shop.theme?.seo?.searchEngineVisibility === false ? 'Search visibility disabled for this store'
+        : shop.theme?.seo?.searchEngineVisibility === true ? 'Eligible on the live store after publishing'
+        : 'Check store visibility after publication';
+    return {
+        title, titleRoom, shortened: title.endsWith('…') && title !== branding.fullTitle,
+        description: getProductSeoDescription(listing, shop),
+        url: url || 'URL assigned on save',
+        canonical: host && url && savedSlug ? url : 'Confirmed on save',
+        indexing,
+        source: {
+            title: listing.seo.title ? 'SEO title' : 'Product title',
+            description: listing.seo.description ? 'SEO description' : product.description?.trim() ? 'Product description' : 'Fallback'
+        },
+        socialImage: imageUrl ? { url: imageUrl, alt: product.imageAltText || product.title } : undefined,
+        openGraph: { siteName: branding.shopName }
     };
 };
 
@@ -85,33 +132,36 @@ const scoreFromTasks = (tasks = []) => {
     return Math.round((completeWeight / totalWeight) * 100);
 };
 
-export const scoreProductSeo = ({ product = {}, hasImage = false } = {}) => {
+export const scoreProductSeo = ({ product = {}, hasImage = false, originalSlug } = {}) => {
+    const errors = productSeoErrors(product, { originalSlug });
     const sellingPrice = Number(product.pricing?.sellingPrice || product.price || product.sellingPrice || 0);
-    const stockKnown = Number.isFinite(Number(product.stock)) ||
-        Number.isFinite(Number(product.simpleStock)) ||
-        Number.isFinite(Number(product.defaultStock)) ||
-        Array.isArray(product.variants);
+    const validStock = value => value != null && String(value).trim() !== '' &&
+        Number.isSafeInteger(Number(value)) && Number(value) >= 0;
+    const stockKnown = [product.stock, product.simpleStock, product.defaultStock].some(validStock) ||
+        (Array.isArray(product.variants) && product.variants.length > 0 &&
+            product.variants.every(variant => validStock(variant?.stock)));
     const slug = slugifyForSeo(product.slug || product.title);
-    const seoTitle = cleanSeoText(product.seo?.title || product.title);
-    const seoDescription = cleanSeoText(product.seo?.description || product.shortDescription || product.description);
+    const seoTitle = cleanSeoText(product.seo?.title?.trim() || product.title);
+    const seoDescription = cleanSeoText(product.seo?.description?.trim() || product.shortDescription || product.description);
     const images = Array.isArray(product.images) ? product.images : [];
     const imagePresent = hasImage || Boolean(product.imageUrl || product.thumbnail || images.length > 0);
     const imageAltText = cleanSeoText(product.imageAltText || images.find(image => typeof image === 'object' && image?.alt)?.alt);
     const hasCategoryOrCollection = Boolean(cleanSeoText(product.category)) || (Array.isArray(product.collections) && product.collections.length > 0);
     const tasks = [
-        { id: 'title', label: 'Product title added', done: Boolean(cleanSeoText(product.title)), weight: 12, action: 'Add a clear product title.' },
-        { id: 'description', aiSection: 'description', label: 'Description written', done: cleanSeoText(product.description).length >= 20, weight: 12, action: 'Write a helpful product description.' },
+        { id: 'title', label: 'Product title added', done: cleanSeoText(product.title).length >= 3 && product.title.trim().length <= PRODUCT_FIELD_LIMITS.productTitle, weight: 12, action: 'Add a clear product title.' },
+        { id: 'description', aiSection: 'description', label: 'Description written', done: cleanSeoText(product.description).length >= 20 && product.description.trim().length <= PRODUCT_FIELD_LIMITS.description, weight: 12, action: 'Write a helpful product description.' },
         { id: 'image', label: 'Product image added', done: imagePresent, weight: 12, action: 'Upload at least one clear product image.' },
-        { id: 'imageAlt', aiSection: 'imageAlt', label: 'Image alt text added', done: Boolean(imageAltText), weight: 8, action: 'Add image alt text so search engines understand the product image.' },
-        { id: 'slug', label: 'Clean URL slug', done: Boolean(slug), weight: 10, action: 'Add a short product URL slug.' },
-        { id: 'seoTitle', aiSection: 'seoTitle', label: 'SEO title ready', done: Boolean(seoTitle), weight: 10, action: 'Add an SEO title or use the product title fallback.' },
-        { id: 'seoDescription', aiSection: 'seoDescription', label: 'SEO description ready', done: Boolean(seoDescription), weight: 10, action: 'Add an SEO description or use the product description fallback.' },
+        { id: 'imageAlt', aiSection: 'imageAlt', label: 'Image alt text added', done: Boolean(imageAltText && !errors.imageAltText), weight: 8, action: errors.imageAltText || 'Describe the product image for search and accessibility.' },
+        { id: 'slug', label: 'Clean URL slug', done: Boolean(slug && !errors.slug), weight: 10, action: errors.slug || 'Add a short product URL slug.' },
+        { id: 'seoTitle', aiSection: 'seoTitle', label: 'SEO title ready', done: Boolean(seoTitle && !errors.seoTitle), weight: 10, action: errors.seoTitle || 'Add an SEO title or use the product title fallback.' },
+        { id: 'seoDescription', aiSection: 'seoDescription', label: 'SEO description ready', done: Boolean(seoDescription && !errors.seoDescription), weight: 10, action: errors.seoDescription || 'Add an SEO description or use the product description fallback.' },
         { id: 'category', label: 'Category or collection assigned', done: hasCategoryOrCollection, weight: 10, action: 'Choose a category or collection.' },
-        { id: 'price', label: 'Price exists', done: sellingPrice > 0, weight: 12, action: 'Set a selling price.' },
+        { id: 'price', label: 'Price exists', done: Number.isFinite(sellingPrice) && sellingPrice > 0, weight: 12, action: 'Set a selling price.' },
         { id: 'stock', label: 'Stock status known', done: stockKnown, weight: 12, action: 'Set stock or variants.' }
     ];
 
     return {
+        errors,
         score: scoreFromTasks(tasks),
         tasks,
         missing: tasks.filter(item => !item.done)

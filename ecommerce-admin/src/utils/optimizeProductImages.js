@@ -82,3 +82,14 @@ export async function optimizeProductImages(files, options = {}) {
     }
     return prepared;
 }
+
+// The product gallery accepts larger originals than the AI multipart endpoint.
+// The optimizer keeps originals on timeout, unsupported animation or decode failure.
+export async function prepareProductAiImages(files, { signal } = {}) {
+    const prepared = await optimizeProductImages(files, { signal });
+    const oversized = prepared.find(file => file.size > 5 * 1024 * 1024);
+    if (oversized) {
+        throw new Error(`AI needs photos of 5 MiB or smaller. Resize or replace “${oversized.name}”, or move it outside the first three photos used by AI (cover first).`);
+    }
+    return prepared;
+}

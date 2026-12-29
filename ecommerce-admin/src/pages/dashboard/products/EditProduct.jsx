@@ -1,10 +1,11 @@
+import { productPricing, preventAccidentalSubmit } from '../../../utils/productPricing.js';
 import { establishedDimensions, matchesDimensions } from '@scaleup/storefront-theme/variant-dimensions';
 import { useState, useEffect, useLayoutEffect, useRef } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
 import { Boxes, DollarSign, FileText, Image as ImageIcon, ListChecks, PackagePlus, Plus, Search, Trash2, ChevronDown, ChevronUp, X, ArrowLeft, Check, Clock3, Save, Loader2, RotateCcw } from 'lucide-react';
 import API from '../../../api/api';
-import { productImageLimit, mergeProductFiles, toPublishInstant, variantMetadataPayload, productVariantKey, productOptionCombinationCount, productImageSources, MAX_VARIANTS } from '../../../utils/productEditor.js';
+import { productImageLimit, mergeProductFiles, toPublishInstant, variantMetadataPayload, productVariantKey, productOptionCombinationCount, productImageSources, firstListedPrice, productTagError, MAX_VARIANTS } from '../../../utils/productEditor.js';
 import { useProductImagePreviews } from '../../../hooks/useProductImagePreviews.js';
 import { useProductDraftPhotos } from '../../../hooks/useProductDraftPhotos.js';
 import { productSubmissionScope, submissionHeaders } from '../../../services/productSubmissionManager.js';
@@ -21,9 +22,11 @@ import {
 import ProductAiAssistant from '../../../components/products/ProductAiAssistant.jsx';
 import SellerFactsEditor from '../../../components/products/SellerFactsEditor.jsx';
 import { useAuth } from '../../../context/AuthContext.jsx';
-import { SeoHealthCard, SeoLengthHint, SeoSnippetPreview } from '../../../components/seo/SeoPreview.jsx';
+import { useProductSeoShop } from '../../../hooks/useProductSeoShop.js';
+import ProductSeoFields, { ProductSlugField, ProductCoverNotice } from '../../../components/products/ProductSeoFields.jsx';
+import { SeoHealthCard } from '../../../components/seo/SeoPreview.jsx';
 import { hasFeature } from '../../../utils/featureAccess.js';
-import { buildProductSeoPreview, scoreProductSeo, truncateSeoText } from '../../../utils/seoHealth.js';
+import { PRODUCT_FIELD_LIMITS, scoreProductSeo } from '../../../utils/seoHealth.js';
 import { blankSellerFacts, normalizeSellerFacts } from '../../../utils/sellerFacts.js';
 import {
     MAX_SELLING_POINTS,
@@ -116,6 +119,7 @@ const buildProductFormState = (product = {}) => ({
     category:       product.category       || '',
     tags:           Array.isArray(product.tags) ? product.tags.join(', ') : String(product.tags || ''),
     status:         product.status         || (product.isActive ? 'Published' : 'Draft'),
+    isActive:       product.status === 'Published' ? product.isActive : undefined,
     publicationStatus: product.publicationStatus || (product.status === 'Published' ? 'published' : 'draft'),
     publishAt:      formatLocalDateTime(product.publishAt),
     lowStockThreshold: product.lowStockThreshold ?? 5,
@@ -148,6 +152,10 @@ const EditProduct = () => {
 
 const EditProductForm = ({ id, user, scope }) => {
     const navigate = useNavigate();
+    const [params] = useSearchParams();
+    const fromCatalog = params.get('from') === 'catalog';
+    const returnPath = fromCatalog ? '/dashboard/catalog-tools' : '/dashboard/products';
+    const seoShop = useProductSeoShop(user);
     const imageLimit = productImageLimit(user?.planAccess?.limits?.imagesPerProduct);
     const canSchedulePublishing = hasFeature(user, 'scheduledProductPublishing') && hasStaffPermission(user, 'productsSchedule');
 
@@ -161,6 +169,7 @@ const EditProductForm = ({ id, user, scope }) => {
     const stockRequestRef = useRef(null);
     const tempVariantCounterRef = useRef(0);
     const originalVariantsRef = useRef(new Map());
+    const [originalSlug, setOriginalSlug] = useState('');
     const [initialFormFingerprint, setInitialFormFingerprint] = useState(null);
     const [initialCoverIndex, setInitialCoverIndex] = useState(0);
     const [originalImages, setOriginalImages] = useState([]);
@@ -297,7 +306,7 @@ const EditProductForm = ({ id, user, scope }) => {
     const handleCancel = () => {
         if (isBusy) return;
         if (isDirty && !window.confirm('Discard your unsaved product changes?')) return;
-        navigate('/dashboard/products');
+        navigate(returnPath);
     };
 
 
@@ -318,6 +327,7 @@ const EditProductForm = ({ id, user, scope }) => {
                     : Math.max(0, nextForm.images.indexOf(product.coverImageUrl || product.coverMediaId));
                 const safeCoverIndex = hasVideoCover ? -1 : Math.min(Math.max(0, coverIndex), Math.max(0, nextForm.images.length - 1));
 
+                setOriginalSlug(nextForm.slug);
                 setInitialFormFingerprint(getFormFingerprint(nextForm));
                 setOriginalImages([...nextForm.images]);
                 setInitialCoverIndex(safeCoverIndex);
@@ -330,7 +340,7 @@ const EditProductForm = ({ id, user, scope }) => {
             } catch (error) {
                 if (!active) return;
                 toast.error(readableError(error));
-                navigate('/dashboard/products', { replace: true });
+                navigate(returnPath, { replace: true });
             } finally {
                 if (active) setLoading(false);
             }
@@ -342,7 +352,13 @@ const EditProductForm = ({ id, user, scope }) => {
             }
         });
         return () => { active = false; };
-    }, [id, navigate]);
+    }, [id, navigate, returnPath]);
+
+    useEffect(() => {
+        if (loading || window.location.hash !== '#edit-variants') return;
+        const frame = requestAnimationFrame(() => document.getElementById('edit-variants')?.scrollIntoView());
+        return () => cancelAnimationFrame(frame);
+    }, [loading]);
 
     // ── Scalar handlers ───────────────────────────────────────────────────────
     const handleChange = event => setFormData(previous => ({ ...previous, [event.target.id]: event.target.value }));
@@ -767,6 +783,10 @@ const EditProductForm = ({ id, user, scope }) => {
         }));
     };
     const addKV = (type) => setFormData(prev => {
+        if (prev[type].length >= 20) {
+            toast.error('Use up to 20 rows per section.');
+            return prev;
+        }
         if (type === 'features' && prev.features.length >= MAX_SELLING_POINTS) {
             toast.error(`You can add up to ${MAX_SELLING_POINTS} customer benefits.`);
             return prev;
@@ -784,14 +804,10 @@ const EditProductForm = ({ id, user, scope }) => {
 
     // ── Pricing display ───────────────────────────────────────────────────────
     const selling    = Number(formData.pricing.sellingPrice) || 0;
-    const buying     = Number(formData.pricing.buyingPrice)  || 0;
-    const discount   = Number(formData.pricing.discount)     || 0;
-    const finalPrice = selling - (selling * discount / 100);
-    const profit     = finalPrice - buying;
+    const { finalPrice, profit, error: priceError, losses } = productPricing(formData.pricing, formData.variants);
     const totalStock = formData.variants.reduce((sum, variant) => sum + Number(getDisplayStock(variant) || 0), 0);
-    const productSeoPreview = buildProductSeoPreview({ product: formData, shopName: 'Your Store' });
     const productSeoHealth = scoreProductSeo({
-        product: { ...formData, stock: totalStock },
+        product: { ...formData, stock: totalStock }, originalSlug,
         hasImage: Boolean(formData.images?.length || newImageFiles.length || formData.variants.some(variant => variant.image))
     });
     const readinessItems = [
@@ -809,7 +825,7 @@ const EditProductForm = ({ id, user, scope }) => {
         status: variant.status, isActive: variant.isActive,
         attributes: variant.attributes || [],
         stock: Number(getDisplayStock(variant) || 0),
-        priceOverride: Number(variant.pricing?.price ?? variant.priceOverride ?? formData.pricing.sellingPrice ?? 0)
+        priceOverride: firstListedPrice(variant.pricing?.price, variant.priceOverride, formData.pricing.sellingPrice)
     }));
 
     const getAiImages = () => {
@@ -820,35 +836,28 @@ const EditProductForm = ({ id, user, scope }) => {
         return ordered.filter(Boolean);
     };
 
-    const handleGenerateSeo = () => {
-        if (!formData.title.trim()) {
-            toast.error('Add a product title first.');
-            return;
-        }
-
-        setFormData(prev => ({
-            ...prev,
-            seo: {
-                title: prev.seo.title || truncateSeoText(`${prev.title}${prev.category ? ` | ${prev.category}` : ''}`, 70),
-                description: prev.seo.description || truncateSeoText(prev.description || `Buy ${prev.title} online from this store.`, 160)
-            }
-        }));
-        toast.success('SEO preview filled from product info. Review it before updating.');
-    };
-
     // ── Main submit (scalar + variant metadata + new variants) ────────────────
     const handleSubmit = async event => {
         event.preventDefault();
         if (saveDisabled || saveRequestRef.current) return;
-        if (!formData.title.trim() || !formData.description.trim()) {
-            toast.error('A product title and description are required.');
+        const tagError = productTagError(formData.tags);
+        if (tagError) { toast.error(tagError); document.getElementById('tags')?.focus(); return; }
+        const invalidField = Object.keys(productSeoHealth.errors)[0];
+        if (invalidField) {
+            toast.error(productSeoHealth.errors[invalidField]);
+            document.getElementById(invalidField)?.focus();
+            return;
+        }
+        if (formData.title.trim().length < 3 || formData.title.trim().length > PRODUCT_FIELD_LIMITS.productTitle || formData.description.trim().length < 10 || formData.description.trim().length > PRODUCT_FIELD_LIMITS.description) {
+            toast.error('Use a title of 3–100 characters and a description of 10–3000 characters.');
             return;
         }
         const price = Number(formData.pricing.sellingPrice);
         const cost = Number(formData.pricing.buyingPrice);
         const discountRate = Number(formData.pricing.discount);
-        if (![price, cost, discountRate].every(Number.isFinite) || price < 0 || cost < 0 || discountRate < 0 || discountRate > 100) {
-            toast.error('Check pricing: amounts must be non-negative, and discount must be from 0 to 100%.');
+        if (priceError || finalPrice == null || profit == null) {
+            toast.error(priceError || 'Enter both buying and selling prices.');
+            document.getElementById('sellingPrice')?.focus();
             return;
         }
         if (!Number.isSafeInteger(Number(formData.lowStockThreshold)) || Number(formData.lowStockThreshold) < 0) {
@@ -890,7 +899,7 @@ const EditProductForm = ({ id, user, scope }) => {
         try {
             const body = new FormData();
             body.append('title', formData.title.trim());
-            if (formData.slug) body.append('slug', formData.slug.trim());
+            if (formData.slug && formData.slug !== originalSlug) body.append('slug', formData.slug.trim());
             body.append('description', formData.description);
             body.append('category', formData.category);
             body.append('tags', JSON.stringify(formData.tags.split(',').map(tag => tag.trim()).filter(Boolean)));
@@ -931,7 +940,7 @@ const EditProductForm = ({ id, user, scope }) => {
             if (request.signal.aborted) return;
             if (!data?.success) throw new Error('Could not confirm the product update.');
             toast.success(formData.status === 'Draft' ? 'Product saved as draft.' : 'Product changes saved.');
-            navigate('/dashboard/products');
+            navigate(returnPath);
         } catch (error) {
             if (request.signal.aborted) return;
             const status = error.response?.status;
@@ -970,7 +979,7 @@ const EditProductForm = ({ id, user, scope }) => {
             <div className="rounded-[1.6rem] border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
                 <button type="button" onClick={handleCancel} disabled={isBusy}
                         className="mb-4 inline-flex items-center gap-2 text-xs font-semibold text-slate-500 transition-colors hover:text-indigo-700 disabled:opacity-50">
-                    <ArrowLeft size={15} /> Back to products
+                    <ArrowLeft size={15} /> {fromCatalog ? 'Return to Catalog' : 'Back to products'}
                 </button>
                 <div className="flex flex-wrap items-start justify-between gap-4">
                     <div className="min-w-0 flex-1">
@@ -1001,7 +1010,7 @@ const EditProductForm = ({ id, user, scope }) => {
                 ))}
             </div>
 
-            <form id="edit-product-form" onSubmit={handleSubmit} aria-busy={isSubmitting}>
+            <form id="edit-product-form" onSubmit={handleSubmit} onKeyDown={preventAccidentalSubmit} aria-busy={isSubmitting}>
                 <fieldset disabled={isSubmitting || saveUncertain} className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
                 <div className="min-w-0 space-y-6">
 
@@ -1014,27 +1023,27 @@ const EditProductForm = ({ id, user, scope }) => {
                     >
                         <SellerHint>Published products are visible to shoppers. Draft products stay hidden until you are ready.</SellerHint>
                         <ProductAiAssistant
-                            health={productSeoHealth}
+                            shop={seoShop} health={productSeoHealth}
                             readiness={readinessItems} entityId={id}
                             formData={formData}
                             setFormData={setFormData}
                             getImages={getAiImages}
                             getVariants={getAiVariants}
                         />
-                        <Input id="title" label="Title" value={formData.title} onChange={handleChange} />
+                        <Input id="title" label="Title" maxLength={PRODUCT_FIELD_LIMITS.productTitle} value={formData.title} onChange={handleChange} />
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                            <Input id="slug" label="Product URL slug" value={formData.slug} onChange={handleChange} helperText="Changing the product URL may affect shared links. Old ID links redirect when supported." />
-                            <Input id="tags" label="Tags" value={formData.tags} onChange={handleChange} />
+                            <ProductSlugField product={formData} onChange={handleChange} error={productSeoHealth.errors.slug} originalSlug={originalSlug} />
+                            <Input id="tags" label="Tags" error={productTagError(formData.tags)} value={formData.tags} onChange={handleChange} />
                             <Input id="lowStockThreshold" label="Low Stock Alert" type="number" step="1" min="0" value={formData.lowStockThreshold} onChange={handleChange} />
                         </div>
                         <textarea
-                            id="description"
+                            id="description" maxLength={PRODUCT_FIELD_LIMITS.description}
                             value={formData.description}
                             onChange={handleChange}
                             className="w-full border rounded-lg p-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300"
                             rows={3}
                         />
-                        <Input id="category" label="Category" value={formData.category} onChange={handleChange} />
+                        <Input id="category" label="Category" maxLength={100} value={formData.category} onChange={handleChange} />
                         <SellerFactsEditor value={formData.sellerFacts}
                                            onChange={sellerFacts => setFormData(prev => ({ ...prev, sellerFacts }))} />
                         <label className="block text-sm font-medium text-gray-700">
@@ -1082,46 +1091,16 @@ const EditProductForm = ({ id, user, scope }) => {
                         description="Optional search text for Google and shared links."
                         icon={Search}
                     >
-                        <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                            <p className="text-sm text-slate-500">Preview and improve how this product appears in Google.</p>
-                            <button
-                                type="button"
-                                onClick={handleGenerateSeo}
-                                className="inline-flex items-center justify-center gap-2 rounded-lg border border-indigo-100 bg-white px-3 py-2 text-xs font-bold text-indigo-700 transition hover:bg-indigo-50"
-                            >
-                                Generate from product info
-                            </button>
-                        </div>
-                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                            <div>
-                                <Input
-                                    id="seoTitle"
-                                    label="SEO title"
-                                    value={formData.seo.title}
-                                    onChange={(e) => setFormData(prev => ({ ...prev, seo: { ...prev.seo, title: e.target.value } }))}
-                                    helperText="Recommended: 50-70 characters."
-                                />
-                                <SeoLengthHint value={formData.seo.title} min={50} max={70} label="SEO title" />
-                            </div>
-                            <div>
-                                <Input
-                                    id="seoDescription"
-                                    label="SEO description"
-                                    value={formData.seo.description}
-                                    onChange={(e) => setFormData(prev => ({ ...prev, seo: { ...prev.seo, description: e.target.value } }))}
-                                    helperText="Recommended: 120-160 characters."
-                                />
-                                <SeoLengthHint value={formData.seo.description} min={120} max={160} label="SEO description" />
-                            </div>
-                        </div>
-                        <SeoSnippetPreview {...productSeoPreview} />
+                        <ProductSeoFields product={formData} setFormData={setFormData} shop={seoShop} originalSlug={originalSlug}
+                            errors={productSeoHealth.errors} imageUrl={formData.images[coverImageIndex] || newImagePreviews[coverImageIndex - formData.images.length]?.url} />
                         <Input
-                            id="imageAltText"
+                            id="imageAltText" maxLength={PRODUCT_FIELD_LIMITS.imageAlt} error={productSeoHealth.errors.imageAltText}
                             label="Product image alt text"
                             value={formData.imageAltText}
                             onChange={handleChange}
-                            helperText="Describe the main product image. This improves accessibility and image SEO."
+                            helperText={`Describe the main photo in up to ${PRODUCT_FIELD_LIMITS.imageAlt} characters.`}
                         />
+                        {formData.imageAltText?.trim() && <ProductCoverNotice key={formData.imageAltText} cover={formData.images[coverImageIndex] || newImageFiles[coverImageIndex - formData.images.length]} />}
                     </ProductFormSection>
 
                     <div id="edit-media" className="scroll-mt-24" />
@@ -1234,15 +1213,17 @@ const EditProductForm = ({ id, user, scope }) => {
                             <Input id="sellingPrice" label="Selling"    type="number" step="any" value={formData.pricing.sellingPrice} onChange={handlePricing} />
                             <Input id="discount"     label="Discount %" type="number" step="any" value={formData.pricing.discount} onChange={handlePricing} />
                         </div>
+                        {priceError && <p role="alert" className="text-sm text-rose-700">{priceError}</p>}
+                        {losses > 0 && <p role="status" className="text-sm text-amber-800">{losses} {losses === 1 ? 'variant sells' : 'variants sell'} below cost after discount.</p>}
                         <div className={`p-4 rounded-lg border text-sm space-y-1 ${profit >= 0 ? 'bg-green-50 border-green-100' : 'bg-red-50 border-red-100'}`}>
                             <div className="flex justify-between">
                                 <span className="text-gray-500">Final Price:</span>
-                                <span className="font-bold text-indigo-600">৳ {Math.round(finalPrice)}</span>
+                                <span className="font-bold text-indigo-600">{finalPrice == null ? '—' : `৳ ${finalPrice}`}</span>
                             </div>
                             <div className="flex justify-between">
                                 <span className="text-gray-500">Profit:</span>
                                 <span className={`font-bold ${profit >= 0 ? 'text-green-600' : 'text-red-600'}`}>
-                                ৳ {profit.toFixed(2)} {profit < 0 && '(Loss!)'}
+                                {profit == null ? '—' : `৳ ${profit.toFixed(2)}`} {profit < 0 && '(Loss!)'}
                             </span>
                             </div>
                         </div>
@@ -1748,7 +1729,7 @@ const EditProductForm = ({ id, user, scope }) => {
                                         ) : (
                                             <input
                                                 className="mt-1 w-full border rounded-lg p-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300"
-                                                placeholder="Value"
+                                                placeholder="Value" maxLength={500}
                                                 value={item.value}
                                                 onChange={(e) => handleKVChange(type, i, 'value', e.target.value)}
                                             />
@@ -1777,10 +1758,10 @@ const EditProductForm = ({ id, user, scope }) => {
                 <div className="min-w-0 space-y-4">
                     <ReadinessChecklist items={readinessItems} title="Product health" />
                     <SeoHealthCard
-                        title="Product SEO score"
+                        title="Listing completeness"
                         score={productSeoHealth.score}
                         tasks={productSeoHealth.tasks}
-                        description={`This product SEO score is ${productSeoHealth.score}/100. Fix missing basics before publishing.`}
+                        description="Checks listing details and SEO fields. Search rankings depend on other factors."
                     />
                     <div className="rounded-2xl border border-slate-200 bg-white p-5 text-sm leading-6 text-slate-500 shadow-sm">
                         <p className="font-black text-slate-950">Seller note</p>

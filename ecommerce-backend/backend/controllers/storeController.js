@@ -24,14 +24,24 @@ const {
     getActiveSalePopups
 } = require('../services/sales/scheduledSaleService');
 const { hasFeature } = require('../services/shops/featureAccessService');
+const { getProductSeoShopContext } = require('../services/products/productSeoContext');
 const { getShopPlanAccess } = require('../services/billing/planAccessService');
 const { applyEffectiveStoreTheme, getChapterVisibility } = require('../services/storeBuilder/effectiveThemeService');
 const { buildPagination } = require('../utils/pagination');
 const { mergeCategoryDetails, normalizeCategoryKey, publicCategoryMetadata } = require('../services/categories/categoryService');
 const { normalizeSearchText, addComputedProductFields } = require('../services/products/productQueryService');
 const { resolveSlugRedirect } = require('../services/seo/slugRedirectService');
+const { productResearchAvailable } = require('../services/ai/spendBudget');
 
 const PUBLIC_SHOP_FIELDS = 'shopName subdomain searchAliases branding theme themeRevision storewideDiscount customDomain.domain customDomain.status customDomain.ownershipVerified customDomain.routingVerified customDomain.manuallyVerifiedRouting customDomain.planInactive badgeStatus badgeType badgeApprovedAt badgeExpiresAt badgeRevokedAt verification.status verification.phoneVerified verification.phoneVerifiedAt verification.isVendorVerified verification.verifiedAt isActive approvalStatus plan updatedAt';
+
+const attachPublicBranding = async (shop) => {
+    if (!shop) return shop;
+    shop.showPlatformBranding = !(await hasFeature(shop._id, 'platformBrandingRemoval'));
+    delete shop.plan;
+    return shop;
+};
+
 const BOOTSTRAP_CACHE_TTL_SECONDS = 60;
 
 const getActiveBannerQuery = (shopId, now = new Date()) => ({
@@ -87,14 +97,6 @@ const normalizeBannerForPublic = (banner, now = new Date()) => {
     };
 };
 
-const attachPublicBranding = async (shop) => {
-    if (!shop) return shop;
-    shop.showPlatformBranding = !(await hasFeature(shop._id, 'platformBrandingRemoval'));
-    delete shop.plan;
-    return shop;
-};
-
-
 const getManualSectionProductIds = (sections = []) => {
     const idsBySection = {};
     sections.forEach(section => {
@@ -128,6 +130,14 @@ exports.getStorefrontThemeRevision = async (req, res) => {
     } catch {
         return res.status(503).json({ error: 'Store revision unavailable.' });
     }
+};
+
+exports.getProductSeoContext = async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const shop = await getProductSeoShopContext(req.tenantId);
+    if (!shop) return res.status(404).json({ error: 'Shop details not found.' });
+    const webSearchAvailable = await productResearchAvailable(req.tenantId).catch(() => false);
+    return res.json({ ...shop, webSearchAvailable });
 };
 
 exports.getStoreInfo = async (req, res) => {

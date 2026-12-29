@@ -51,12 +51,15 @@ export function createAiOperationState() {
 
 const readPath = (value, path) => path.reduce((item, key) => item?.[key], value);
 const writePath = (value, [key, ...rest], next) => ({ ...value, [key]: rest.length ? writePath(value?.[key], rest, next) : next });
+// Changed lists are a single undo conflict boundary. Keep their records
+// independent of the form so a later row edit cannot also edit its history.
+const snapshotField = value => value && typeof value === 'object' ? structuredClone(value) : value;
 export function createAiPatch(before, after, path = []) {
     if (aiSnapshot(before) === aiSnapshot(after)) return [];
     if (before && after && !Array.isArray(before) && !Array.isArray(after) && typeof before === 'object' && typeof after === 'object') {
         return [...new Set([...Object.keys(before), ...Object.keys(after)])].flatMap(key => createAiPatch(before[key], after[key], [...path, key]));
     }
-    return [{ path, before, after }];
+    return [{ path, before: snapshotField(before), after: snapshotField(after) }];
 }
 export function undoAiPatch(current, patch) {
     let value = current, conflicts = 0;

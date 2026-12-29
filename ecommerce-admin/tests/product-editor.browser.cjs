@@ -82,9 +82,13 @@ test('actual Add/Edit UI saves, reloads and retains input across media/metadata/
     assert.equal(await page.locator('img[src^="blob:"]').first().getAttribute('src'), firstPreview);
     await fileInput.evaluate(input => { const files = new DataTransfer(); files.items.add(window.lastSelectedFiles[0]); input.files = files.files; input.dispatchEvent(new Event('change', { bubbles: true })); });
     assert.equal(await page.getByRole('button', { name: /^Remove product image/ }).count(), 2);
+    await page.locator('#imageAltText').fill('Front of a cotton shirt');
     await fileInput.setInputFiles({ name: 'remove-me.png', mimeType: 'image/png', buffer: png });
     await page.getByRole('button', { name: 'Make cover', exact: true }).last().click();
+    await page.getByText(/The cover changed/).waitFor();
     await page.getByRole('button', { name: 'Remove product image 3', exact: true }).click();
+    await page.getByText(/The cover changed/).waitFor({ state: 'hidden' });
+    assert.equal(await page.locator('#imageAltText').inputValue(), 'Front of a cotton shirt');
     assert.equal(await page.locator('img[src^="blob:"]').first().getAttribute('src'), firstPreview);
     assert.equal(await page.getByAltText('Product image 1', { exact: true }).locator('..').getByRole('button', { name: 'Cover', exact: true }).count(), 1);
     for (let i = 0; i < 4; i++) await page.getByRole('button', { name: 'Make cover', exact: true }).first().click();
@@ -224,6 +228,15 @@ test('actual Add/Edit UI saves, reloads and retains input across media/metadata/
     await page.locator('#sellingPrice').fill('100');
     await page.locator('#status').selectOption('Draft');
     await page.locator('input[type=file]').first().setInputFiles({ name: 'matrix.png', mimeType: 'image/png', buffer: png });
+    await page.locator('#category').fill('Clothing');
+    await page.locator('#category').press('Enter');
+    await page.locator('#sellingPrice').fill('100.50');
+    await page.locator('#discount').fill('50');
+    await page.getByText('৳ 50.25', { exact: true }).first().waitFor();
+    await page.locator('#sellingPrice').fill('100.01');
+    await page.getByText(/so the final price is a whole number of paisa/).waitFor();
+    await page.locator('#discount').fill('0');
+    await page.locator('#sellingPrice').fill('100');
     await page.getByPlaceholder('e.g. color').fill('color');
     await page.getByPlaceholder('Type option, press Enter').fill('Red');
     await page.getByPlaceholder('Type option, press Enter').press('Enter');
@@ -233,6 +246,24 @@ test('actual Add/Edit UI saves, reloads and retains input across media/metadata/
     await page.locator('#lowStockThreshold').fill('0');
     await page.locator('tbody tr').first().getByPlaceholder('SKU').fill('RED-SKU');
     await page.locator('tbody tr').first().locator('input[type=number]').first().fill('120');
+    const firstRow = page.locator('tbody tr').first();
+    await firstRow.getByPlaceholder('Barcode').fill('011000145');
+    await firstRow.getByPlaceholder('kg').fill('0.3');
+    for (const [axis, size] of [['length', '20'], ['width', '15'], ['height', '4']]) {
+        await firstRow.getByLabel(axis, { exact: true }).fill(size);
+    }
+    const photoSelect = firstRow.locator('select').filter({ has: page.locator('option[value="custom"]') });
+    await photoSelect.selectOption('custom');
+    assert.equal(await photoSelect.inputValue(), 'custom');
+    await firstRow.getByPlaceholder('or paste URL').fill('invalid-url');
+    await page.getByRole('button', { name: 'Save Product', exact: true }).click();
+    await page.getByText(/Use a valid image URL/).first().waitFor();
+    await photoSelect.selectOption('product-image:0');
+    const secondSku = page.locator('tbody tr').nth(1).getByPlaceholder('SKU');
+    await secondSku.fill('red-sku');
+    await page.getByRole('button', { name: 'Save Product', exact: true }).click();
+    await page.getByText(/Duplicate SKU RED-SKU/).first().waitFor();
+    await secondSku.fill('BLUE-SKU');
     const redStock = page.locator('tbody tr').first().locator('input[type=number][step="1"]').first();
     await redStock.fill('7');
     await page.locator('#defaultStock').fill('7');
@@ -247,6 +278,10 @@ test('actual Add/Edit UI saves, reloads and retains input across media/metadata/
     assert.deepEqual(matrix.variants.map(v => v.inventory.lowStockThreshold), [0, 0]);
     assert.equal(matrix.options[0].values.length, 2);
     assert.equal(matrix.variants[0].pricing.price, 120);
+    assert.equal(matrix.variants[0].barcode, '011000145');
+    assert.equal(matrix.variants[0].weight, 0.3);
+    assert.equal(matrix.variants[0].dimensions.height, 4);
+    assert.equal(matrix.variants[0].image, matrix.images[0]);
     const publish = await ctx.vendorAClient().unsafePatch(`/api/admin/products/${matrix._id}`, { status: 'Published', publicationStatus: 'published', pricing: { sellingPrice: 150 } });
     assert.equal(publish.status, 200, JSON.stringify(publish.body));
     const reloaded = await Product.findById(matrix._id);

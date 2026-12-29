@@ -1,3 +1,4 @@
+const { PRODUCT_FIELD_LIMITS: limits, productSlug } = require('@scaleup/storefront-theme/product-fields');
 const { displayPrice, parseTaka, discountedPrice } = require('../services/finance/money');
 const { consistentBalance, reviewRequired } = require('../services/inventoryQuantity');
 const mongoose = require('mongoose');
@@ -110,7 +111,7 @@ const productSchema = new Schema({
     collections: [{ type: Schema.Types.ObjectId, ref: 'Collection', index: true }],
     images: [String],
     coverMediaId: { type: String, trim: true, default: '' },
-    imageAltText: { type: String, trim: true, maxlength: 160, default: '' },
+    imageAltText: { type: String, trim: true, maxlength: limits.imageAlt, default: '' },
     videos: [String],
     options: [productOptionSchema],
     status: {
@@ -143,8 +144,8 @@ const productSchema = new Schema({
         default: null
     },
     seo: {
-        title: { type: String, trim: true, maxlength: 70, default: '' },
-        description: { type: String, trim: true, maxlength: 170, default: '' }
+        title: { type: String, trim: true, maxlength: limits.seoTitle, default: '' },
+        description: { type: String, trim: true, maxlength: limits.seoDescription, default: '' }
     },
 
     pricing: {
@@ -271,12 +272,7 @@ productSchema.index({ title: "text", description: "text" });
 
 productSchema.pre('save', async function () {
     if (!this.slug && this.title) {
-        this.slug = this.title
-            .toLowerCase()
-            .trim()
-            .replace(/[^a-z0-9]+/g, '-')
-            .replace(/^-+|-+$/g, '')
-            .slice(0, 80);
+        this.slug = productSlug(this.title);
     }
 
     const now = new Date();

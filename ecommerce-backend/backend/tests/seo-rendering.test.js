@@ -89,9 +89,9 @@ test('public review routes resolve product slugs without exposing cross-tenant r
 
 test('storefront SEO helpers build canonical metadata and safe product JSON-LD', async () => {
     const seo = readRepo('ecommerce-storefront/src/lib/seo.js');
+    const { buildMetadata, getProductImageAlt } = await importStorefrontSeo();
 
-    assert.match(seo, /export const buildMetadata/);
-    assert.match(seo, /Scaleup \| Launch Your Online Store Without Coding/);
+    assert.equal(buildMetadata().title.absolute, 'Scaleup | Launch Your Online Store Without Coding');
     assert.doesNotMatch(seo, /ShopForAll/);
     assert.match(seo, /alternates:\s*\{\s*canonical:\s*url\s*\}/);
     assert.match(seo, /openGraph/);
@@ -115,7 +115,6 @@ test('storefront SEO helpers build canonical metadata and safe product JSON-LD',
     assert.match(seo, /follow:\s*Boolean\(isFollowable\)/);
     assert.match(seo, /verification = \{ google: googleSiteVerification \}/);
     assert.match(seo, /getProductImageAlt/);
-    const { getProductImageAlt } = await importStorefrontSeo();
     assert.equal(getProductImageAlt({ product: { title: 'Shirt', imageAltText: 'Blue cotton shirt' } }), 'Blue cotton shirt');
 });
 
@@ -760,10 +759,13 @@ test('sitemap and robots expose only public SEO URLs and noindex private pages',
 
 test('public storefront branding exposes only safe white-label decision', () => {
     const storeController = read('controllers/storeController.js');
-
+    assert.match(storeController, /attachPublicBranding\(shop\)/);
+    const context = read('services/products/productSeoContext.js');
+    assert.match(context, /showPlatformBranding/);
     assert.match(storeController, /showPlatformBranding/);
-    assert.match(storeController, /delete shop\.plan/);
     assert.match(storeController, /hasFeature\(shop\._id, 'platformBrandingRemoval'\)/);
+    assert.match(storeController, /delete shop\.plan/);
+    assert.match(context, /hasFeature\(shop\._id, 'platformBrandingRemoval'\)/);
     assert.match(read('config/subscriptionFeatures.js'), /platformBrandingRemoval/);
     assert.match(storeController, /PUBLIC_SHOP_FIELDS[\s\S]*plan updatedAt/);
     assert.doesNotMatch(storeController, /payment history/i);
@@ -812,17 +814,16 @@ test('admin SEO Phase 2 controls expose store and product SEO guidance without s
     assert.match(seoUtils, /collectionCount/);
     assert.match(seoUtils, /googleSiteVerification/);
 
-    assert.match(addProduct, /Generate from product info/);
-    assert.match(addProduct, /Product image alt text/);
-    assert.match(addProduct, /Product SEO score/);
-    assert.match(addProduct, /SeoSnippetPreview/);
-    assert.match(addProduct, /Changing the product URL may affect shared links/);
-
-    assert.match(editProduct, /Generate from product info/);
-    assert.match(editProduct, /Product image alt text/);
-    assert.match(editProduct, /Product SEO score/);
-    assert.match(editProduct, /SeoSnippetPreview/);
-    assert.match(editProduct, /Changing the product URL may affect shared links/);
+    const seoFields = readRepo('ecommerce-admin/src/components/products/ProductSeoFields.jsx');
+    assert.match(seoFields, /Fill empty SEO fields/);
+    assert.match(seoFields, /SeoSnippetPreview/);
+    assert.match(seoFields, /Changing the product URL may affect shared links/);
+    for (const editor of [addProduct, editProduct]) {
+        assert.match(editor, /<ProductSeoFields/);
+        assert.match(editor, /<ProductSlugField/);
+        assert.match(editor, /Product image alt text/);
+        assert.match(editor, /Listing completeness/);
+    }
 });
 
 test('public collection and category SEO routes are tenant-safe', () => {

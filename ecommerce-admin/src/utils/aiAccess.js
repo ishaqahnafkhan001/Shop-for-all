@@ -20,6 +20,8 @@ export function getAiAccess(user, feature) {
     return { allowed: true, reason: 'available', message: '' };
 }
 export const aiErrorMessage = payload => ({
+    AI_BUDGET_UNAVAILABLE: 'This AI operation is currently unavailable. Try a smaller request or contact support.',
+    AI_IMAGE_REQUIRED: 'Add a readable product photo to generate alt text.',
     AI_NOT_CONFIGURED: 'AI suggestions are temporarily unavailable. Contact support.',
     AI_ACCOUNTING_CUTOVER_REQUIRED: 'AI suggestions are temporarily unavailable. Contact support.',
     AI_PROVIDER_AUTH_FAILED: 'AI suggestions are temporarily unavailable. Contact support.',

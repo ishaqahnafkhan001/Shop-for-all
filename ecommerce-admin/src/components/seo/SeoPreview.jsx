@@ -14,18 +14,19 @@ const toneClass = {
     good: 'text-emerald-600'
 };
 
-export function SeoLengthHint({ value = '', min, max, label }) {
+export function SeoLengthHint({ value = '', min, max, limit = max, label }) {
     const status = getLengthStatus(value, min, max);
+    const aboveTarget = status.length > max && status.length <= limit;
     return (
-        <p className={`mt-1 text-xs font-semibold ${toneClass[status.tone] || 'text-slate-500'}`}>
-            {label}: {status.length}/{max} characters · {status.message}
+        <p className={`mt-1 text-xs font-semibold ${aboveTarget ? toneClass.short : toneClass[status.tone]}`}>
+            {label}: {status.length}/{limit} characters · {aboveTarget ? 'Above the suggested range' : status.message}
         </p>
     );
 }
 
 const sourceLabel = (value = '') => ({ manual: 'Manual', ai: 'AI approved', generated: 'Generated', fallback: 'Fallback', missing: 'Missing' }[value] || value);
 
-export function SeoSnippetPreview({ title, url, canonical, description, robots, source = {}, socialImage, openGraph = {} }) {
+export function SeoSnippetPreview({ title, url, canonical, description, robots, indexing, source = {}, socialImage, openGraph = {} }) {
     return (
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
             <div className="mb-3 flex items-center gap-2 text-xs font-black uppercase tracking-[0.16em] text-slate-400">
@@ -33,11 +34,12 @@ export function SeoSnippetPreview({ title, url, canonical, description, robots, 
                 Google preview
             </div>
             <p className="truncate text-sm text-emerald-700">{url}</p>
-            <p className="mt-1 line-clamp-1 text-lg font-semibold text-blue-700">{title}</p>
-            <p className="mt-1 line-clamp-2 text-sm leading-6 text-slate-600">{description}</p>
-            <div className="mt-4 grid gap-2 border-t border-slate-100 pt-3 text-xs text-slate-500 sm:grid-cols-2">
+            <p className="mt-1 line-clamp-2 break-words text-lg font-semibold text-blue-700">{title}</p>
+            <p className="mt-1 line-clamp-3 break-words text-sm leading-6 text-slate-600">{description}</p>
+            <div className="mt-4 grid gap-2 border-t border-slate-100 pt-3 text-xs text-slate-500 [overflow-wrap:anywhere] sm:grid-cols-2">
                 <p><span className="font-bold text-slate-700">Canonical:</span> {canonical || url}</p>
-                <p><span className="font-bold text-slate-700">Robots:</span> {robots?.index ? 'index' : 'noindex'}, {robots?.follow ? 'follow' : 'nofollow'}</p>
+                {indexing ? <p><span className="font-bold text-slate-700">Search visibility:</span> {indexing}</p>
+                    : robots && <p><span className="font-bold text-slate-700">Robots:</span> {robots.index ? 'index' : 'noindex'}, {robots.follow ? 'follow' : 'nofollow'}</p>}
                 <p><span className="font-bold text-slate-700">Title source:</span> {sourceLabel(source.title) || 'Unknown'}</p>
                 <p><span className="font-bold text-slate-700">Description source:</span> {sourceLabel(source.description) || 'Unknown'}</p>
             </div>

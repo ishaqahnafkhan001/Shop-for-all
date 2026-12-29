@@ -21,6 +21,7 @@
     "./reference-core": "./reference/referenceCore.jsx",
     "./presentation/*": "./presentation/*.jsx",
     "./product-data": "./normalizeProduct.js",
+    "./product-seo": "./productSeo.js",
     "./image-domains": "./imageDomains.js",
     "./media": "./media.js",
     "./viewports": "./viewports.js",

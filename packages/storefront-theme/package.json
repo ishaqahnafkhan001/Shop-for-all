@@ -12,6 +12,7 @@
     },
     "./journeys": "./journeys.cjs",
     "./money": "./money.cjs",
+    "./product-fields": "./product-fields.cjs",
     "./variant-dimensions": "./variantDimensions.cjs",
     "./prebuilt": {
       "require": "./prebuilt.cjs",

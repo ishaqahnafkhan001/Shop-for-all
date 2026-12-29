@@ -1,4 +1,5 @@
 'use strict';
+const { PRODUCT_FIELD_LIMITS: limits } = require('@scaleup/storefront-theme/product-fields');
 const Joi = require('joi');
 
 const keyValueSchema = Joi.object({
@@ -7,8 +8,10 @@ const keyValueSchema = Joi.object({
     point: Joi.string().trim().max(50).allow('').optional(),
     reason: Joi.string().trim().max(220).allow('').optional()
 }).custom((row, helpers) => {
-    const title = String(row.title || row.point || '').trim();
-    const value = String(row.value || row.reason || '').trim();
+    // Older drafts can send both pairs. Never recover a cleared benefit
+    // from its stale alias or persist two different versions of a claim.
+    const title = row.point ?? row.title;
+    const value = row.reason ?? row.value;
     if (!title || !value) return helpers.error('any.invalid');
 
     return {
@@ -16,10 +19,7 @@ const keyValueSchema = Joi.object({
         title,
         value,
         ...(row.point !== undefined || row.reason !== undefined
-            ? {
-                point: String(row.point || title).trim(),
-                reason: String(row.reason || value).trim()
-            }
+            ? { point: title, reason: value }
             : {})
     };
 }).messages({
@@ -213,8 +213,8 @@ const sellerFactsSchema = Joi.object({
 }).optional();
 
 const seoSchema = Joi.object({
-    title: Joi.string().trim().max(70).allow('').optional(),
-    description: Joi.string().trim().max(170).allow('').optional()
+    title: Joi.string().trim().max(limits.seoTitle).allow('').optional(),
+    description: Joi.string().trim().max(limits.seoDescription).allow('').optional()
 });
 const publicationFields = {
     publicationStatus: Joi.string().valid('draft', 'scheduled', 'published').optional(),
@@ -226,9 +226,9 @@ const publicationFields = {
 // CREATE PRODUCT SCHEMA
 // ═══════════════════════════════════════════════════════════════════════════════
 const createProductSchema = Joi.object({
-    title:       Joi.string().trim().min(3).max(100).required(),
-    slug:        Joi.string().trim().lowercase().pattern(/^[a-z0-9-]+$/).max(100).optional(),
-    description: Joi.string().trim().min(10).max(3000).required(),
+    title:       Joi.string().trim().min(3).max(limits.productTitle).required(),
+    slug:        Joi.string().trim().lowercase().pattern(/^(?=.*[a-z0-9])[a-z0-9-]+$/).max(limits.slug).optional(),
+    description: Joi.string().trim().min(10).max(limits.description).required(),
     category:    Joi.string().trim().max(100).allow('').optional(),
     tags:        Joi.array().items(Joi.string().trim().lowercase().max(50)).max(30).optional(),
     collections: Joi.array().items(Joi.string().hex().length(24)).max(20).optional(),
@@ -239,7 +239,7 @@ const createProductSchema = Joi.object({
     lowStockThreshold: Joi.number().integer().min(0).default(5),
     images:      Joi.array().items(Joi.string().uri({ scheme: ['https', 'http'] })).min(1).max(15).required(),
     coverMediaId: Joi.string().trim().max(1000).allow('').optional(),
-    imageAltText: Joi.string().trim().max(160).allow('').optional(),
+    imageAltText: Joi.string().trim().max(limits.imageAlt).allow('').optional(),
     videos:      Joi.array().items(Joi.string().uri({ scheme: ['https', 'http'] })).max(2).optional(),
     options:     Joi.array().items(productOptionSchema).max(10).optional(),
     pricing:     pricingCreateSchema,
@@ -259,9 +259,9 @@ const createProductSchema = Joi.object({
 // UPDATE PRODUCT SCHEMA
 // ═══════════════════════════════════════════════════════════════════════════════
 const updateProductSchema = Joi.object({
-    title:       Joi.string().trim().min(3).max(100).optional(),
-    slug:        Joi.string().trim().lowercase().pattern(/^[a-z0-9-]+$/).max(100).optional(),
-    description: Joi.string().trim().min(10).max(3000).optional(),
+    title:       Joi.string().trim().min(3).max(limits.productTitle).optional(),
+    slug:        Joi.string().trim().lowercase().pattern(/^(?=.*[a-z0-9])[a-z0-9-]+$/).max(limits.slug).optional(),
+    description: Joi.string().trim().min(10).max(limits.description).optional(),
     category:    Joi.string().trim().max(100).allow('').optional(),
     tags:        Joi.array().items(Joi.string().trim().lowercase().max(50)).max(30).optional(),
     collections: Joi.array().items(Joi.string().hex().length(24)).max(20).optional(),
@@ -272,7 +272,7 @@ const updateProductSchema = Joi.object({
     lowStockThreshold: Joi.number().integer().min(0).optional(),
     images:      Joi.array().items(Joi.string().uri({ scheme: ['https', 'http'] })).max(15).optional(),
     coverMediaId: Joi.string().trim().max(1000).allow('').optional(),
-    imageAltText: Joi.string().trim().max(160).allow('').optional(),
+    imageAltText: Joi.string().trim().max(limits.imageAlt).allow('').optional(),
     videos:      Joi.array().items(Joi.string().uri({ scheme: ['https', 'http'] })).max(2).optional(),
     options:     Joi.array().items(productOptionSchema).max(10).optional(),
     pricing:     pricingUpdateSchema,

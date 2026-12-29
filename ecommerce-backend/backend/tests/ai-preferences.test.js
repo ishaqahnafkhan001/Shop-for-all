@@ -64,7 +64,7 @@ test('all four generators use the same effective voice for automatic, English, B
         assert.equal(outputs[0].meta.source, 'provider', language);
         assert.equal(outputs[3].meta.source, 'mixed', language);
         for (const prompt of prompts) { assert.ok(prompt.includes(`"language":"${language}"`)); assert.ok(prompt.includes('সুতি')); }
-        assert.deepEqual(outputs.map(output => output.meta.promptVersion), ['6.2.0', '4.0.0', '4.0.0', '4.2.0']);
+        assert.deepEqual(outputs.map(output => output.meta.promptVersion), ['6.5.0', '4.0.0', '4.0.0', '4.2.0']);
         for (const output of outputs) { assert.equal(output.meta.preferenceVersion, 3); assert.equal(output.meta.language, language); }
     }
 });

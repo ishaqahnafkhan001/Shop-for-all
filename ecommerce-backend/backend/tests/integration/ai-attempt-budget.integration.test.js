@@ -37,6 +37,89 @@ const fixture = async t => {
     };
 };
 
+test('partially templated product SEO releases the credit and replays the same field origins', async t => {
+    const { input, submit, ledger, quota } = await fixture(t);
+    const body = input({ title: 'Cup', requestedSections: ['seo'] });
+    let calls = 0;
+    t.mock.method(Responses.prototype, 'create', async () => {
+        calls++;
+        return complete(JSON.stringify({ seoTitle: 'Ceramic cup', seoDescription: '' }));
+    });
+    const result = await submit(body);
+    assert.equal(result.body.success, true);
+    assert.equal(result.body.meta.source, 'mixed');
+    assert.deepEqual(result.body.meta.fallbackFields, ['seoDescription']);
+    assert.deepEqual(result.body.meta.fieldOrigins, { seoTitle: 'provider', seoDescription: 'deterministic_fallback' });
+    assert.equal(result.body.data.seoTitle, 'Ceramic cup');
+    assert.ok(result.body.data.seoDescription.includes('Cup'));
+    const row = await ledger(body);
+    assert.equal(row.source, 'mixed');
+    assert.equal(row.settlement, 'released');
+    const replay = await submit(body);
+    assert.equal(replay.body.replayed, true);
+    assert.deepEqual(replay.body.meta.fieldOrigins, result.body.meta.fieldOrigins);
+    assert.equal(calls, 1);
+    assert.equal((await quota()).used, 0);
+    assert.equal((await quota()).reserved, 0);
+});
+
+test('product AI accepts 500 multipart variants and distinguishes excess field and file sizes', async t => {
+    const { submit } = await fixture(t);
+    let calls = 0, prompt;
+    t.mock.method(Responses.prototype, 'create', async request => {
+        calls++;
+        prompt = request.input[0].content[0].text;
+        return complete(JSON.stringify({ seoTitle: 'Shirt', seoDescription: 'A shirt with multiple sizes.' }));
+    });
+    const multipart = () => {
+        const form = new FormData();
+        form.set('title', 'Shirt');
+        form.set('requestedSections', '["seo"]');
+        form.set('requestId', randomUUID());
+        return form;
+    };
+    const form = multipart();
+    const variants = Array.from({ length: 500 }, (_, i) => ({
+        attributes: [{ name: 'Color', value: 'Color ' + Math.floor(i / 25) }, { name: 'Size', value: 'Size ' + (i % 25) }],
+        status: 'active', stock: 1, priceOverride: 100
+    }));
+    form.set('variants', JSON.stringify(variants));
+    assert.ok(Buffer.byteLength(form.get('variants')) > 16 * 1024);
+    const rows = JSON.stringify(Array.from({ length: 20 }, (_, i) => ({
+        title: 'বিবরণ ' + i, value: 'ক'.repeat(500)
+    })));
+    assert.ok(Buffer.byteLength(rows) > 16 * 1024);
+    form.set('comments', rows);
+    form.set('notesVisibility', 'public');
+    form.set('specifications', rows);
+    const result = await submit(form);
+    assert.equal(result.body.success, true, JSON.stringify(result.body));
+    assert.match(prompt, /Color 19/);
+    assert.match(prompt, /বিবরণ 0/);
+    assert.doesNotMatch(prompt, /বিবরণ 19/);
+    assert.equal((prompt.match(/"stock":1/g) || []).length, 8);
+
+    const field = multipart();
+    field.set('variants', 'x'.repeat(1280 * 1024 + 1));
+    const largeField = await submit(field);
+    assert.equal(largeField.status, 400);
+    assert.equal(largeField.body.errorCode, 'AI_FIELD_TOO_LARGE');
+    assert.match(largeField.body.message, /variant/i);
+    const tooManyNotes = multipart();
+    tooManyNotes.set('comments', 'x'.repeat(48 * 1024 + 1));
+    const largeNotes = await submit(tooManyNotes);
+    assert.equal(largeNotes.status, 400);
+    assert.equal(largeNotes.body.errorCode, 'AI_FIELD_TOO_LARGE');
+    assert.match(largeNotes.body.message, /48 KiB/);
+    const file = multipart();
+    file.set('images', new Blob([Buffer.alloc(5 * 1024 * 1024 + 1)], { type: 'image/png' }), 'large.png');
+    const largeFile = await submit(file);
+    assert.equal(largeFile.status, 400);
+    assert.equal(largeFile.body.errorCode, 'AI_IMAGE_TOO_LARGE');
+    assert.match(largeFile.body.message, /5 MiB/);
+    assert.equal(calls, 1);
+});
+
 test('PL-27 explicit research, schema writing and bounded quality repair claim independent budgets before dispatch', async t => {
     const { input, submit, ledger, quota } = await fixture(t);
     const body = input({ webSearchEnabled: true });

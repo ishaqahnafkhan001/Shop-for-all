@@ -78,6 +78,7 @@ const {
 
 // Store / Pathao Controllers
 const {
+    getProductSeoContext,
     setupVendorPathaoStore,
     checkPendingPathaoStore,
     getCities,
@@ -313,11 +314,15 @@ const attachPlanAccess = async (req, res, next) => {
         });
     }
 };
+// 500 variants with five 50-character names and 80-character values can
+// exceed 1 MiB as UTF-8 JSON. The provider still receives only a sample.
+const productAiVariantBytes = 1280 * 1024;
+const productAiImageBytes = 5 * 1024 * 1024;
 const productAiImageUploadMiddleware = multer({
     storage: multer.memoryStorage(),
     limits: {
-        fileSize: 5 * 1024 * 1024,
-        files: 3, fields: 32, fieldSize: 16 * 1024, parts: 35, headerPairs: 100
+        fileSize: productAiImageBytes,
+        files: 3, fields: 32, fieldSize: productAiVariantBytes, parts: 35, headerPairs: 100
     },
     fileFilter: (req, file, cb) => {
         if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype)) {
@@ -328,16 +333,39 @@ const productAiImageUploadMiddleware = multer({
     }
 }).fields([{ name: 'image', maxCount: 1 }, { name: 'images', maxCount: 3 }]);
 const productAiImageUpload = (req, res, next) => {
+    const invalid = (errorCode, message) => res.status(400).json({ success: false, configured: true, errorCode, message });
+    if (Number(req.headers['content-length']) > 3 * productAiImageBytes + 2 * 1024 * 1024) {
+        return invalid('AI_REQUEST_TOO_LARGE', 'Use up to three images of 5 MiB each and no more than 2 MiB of form data.');
+    }
     productAiImageUploadMiddleware(req, res, (err) => {
         if (err) {
-            return res.status(400).json({
-                success: false,
-                configured: true,
-                errorCode: err.code === 'LIMIT_FILE_SIZE' ? 'AI_IMAGE_TOO_LARGE' : 'AI_IMAGE_UNSUPPORTED',
-                message: 'The image or form fields exceed the supported type or size limits.'
-            });
+            if (err.code === 'LIMIT_FILE_SIZE') return invalid('AI_IMAGE_TOO_LARGE', 'Use an image of 5 MiB or smaller for AI suggestions.');
+            if (err.code === 'LIMIT_FILE_COUNT' || err.code === 'LIMIT_UNEXPECTED_FILE') {
+                return invalid('AI_IMAGE_COUNT', 'Send up to three product images for AI suggestions.');
+            }
+            if (err.code === 'LIMIT_FIELD_VALUE') {
+                return invalid('AI_FIELD_TOO_LARGE', err.field === 'variants'
+                    ? 'Variant details exceed the 1,280 KiB AI input limit. Shorten the option names or values.'
+                    : 'A product field is too large for AI suggestions. Shorten the product details.');
+            }
+            if (err.code === 'LIMIT_FIELD_COUNT' || err.code === 'LIMIT_PART_COUNT' || err.code === 'LIMIT_FIELD_KEY') {
+                return invalid('AI_INVALID_INPUT', 'Check the number and names of the product fields.');
+            }
+            return invalid('AI_IMAGE_UNSUPPORTED', 'Use JPG, PNG, or WebP product images for AI suggestions.');
         }
-
+        // Multer has one parser limit. Allow 20 full rows of UTF-8 Bangla
+        // text for specifications/notes and retain the smaller scalar cap.
+        if (req.is('multipart/form-data')) {
+            for (const [key, value] of Object.entries(req.body)) {
+                const rows = key === 'specifications' || key === 'comments';
+                const limit = key === 'variants' ? productAiVariantBytes : (rows ? 48 : 16) * 1024;
+                if (Buffer.byteLength(typeof value === 'string' ? value : JSON.stringify(value)) > limit) {
+                    return invalid('AI_FIELD_TOO_LARGE', rows
+                        ? 'Specifications and notes must each be 48 KiB or smaller for AI suggestions.'
+                        : 'A product field exceeds its AI input limit. Shorten the product details.');
+                }
+            }
+        }
         next();
     });
 };
@@ -906,6 +934,14 @@ router.post(
 // ======================================================
 // PRODUCT MANAGEMENT
 // ======================================================
+
+router.get(
+    '/products/seo-context',
+    protect,
+    authorize('VendorAdmin', 'VendorStaff'),
+    requirePermission('products'),
+    getProductSeoContext
+);
 
 router.get(
     '/products',

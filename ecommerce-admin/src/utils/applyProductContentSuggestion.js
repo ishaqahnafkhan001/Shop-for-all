@@ -1,4 +1,4 @@
-import { normalizeKeyValueRows, normalizeSellingPointRows } from './productContentRows.js';
+import { MAX_SELLING_POINTS, normalizeKeyValueRows, normalizeSellingPointRows } from './productContentRows.js';
 const firstWords = (value = '', fallback = 'Detail') => {
     const words = String(value || '')
         .replace(/[^\p{L}\p{M}\p{N}\s-]/gu, ' ')
@@ -25,7 +25,7 @@ const pointsToRows = (points = []) => normalizeSellingPointRows(
 );
 
 const notesToRows = (notes = []) => notes
-    .filter(Boolean)
+    .filter(note => typeof note === 'string' && note.trim())
     .slice(0, 10)
     .map((note, index) => ({
         title: firstWords(note, `Note ${index + 1}`).slice(0, 100),
@@ -40,33 +40,42 @@ const normalizeSpecs = (specifications = []) => specifications
         value: String(item.value).trim()
     }));
 
-export const applyProductContentSuggestion = (formData, suggestion, sections, mode = 'replace') => {
+const rowSections = {
+    sellingPoints: { field: 'features', normalize: pointsToRows },
+    specifications: { field: 'specifications', normalize: rows => normalizeKeyValueRows(normalizeSpecs(rows)) },
+    extraNotes: { field: 'comments', normalize: notesToRows }
+};
+
+// A template can contain a shortened copy of the existing listing. It is
+// useful for filling blanks, but should never replace the seller's own rows.
+export const preservedProductRows = (formData, meta = {}) => Object.keys(rowSections).filter(section =>
+    (meta.fallback || meta.source === 'deterministic_fallback' || meta.fallbackFields?.includes(section))
+    && formData[rowSections[section].field]?.length
+);
+
+export const applyProductContentSuggestion = (formData, suggestion, sections, mode = 'replace', meta = {}) => {
     const next = { ...formData };
-    if (sections.includes('productTitle') && suggestion.productTitle) next.title = suggestion.productTitle;
-    if (sections.some(section => ['seo', 'seoTitle', 'seoDescription'].includes(section))) {
-        next.seo = {
-            ...next.seo,
-            ...(suggestion.seoTitle && (sections.includes('seo') || sections.includes('seoTitle')) && { title: suggestion.seoTitle }),
-            ...(suggestion.seoDescription && (sections.includes('seo') || sections.includes('seoDescription')) && { description: suggestion.seoDescription })
-        };
-    }
-    if (sections.includes('description') && suggestion.description) {
-        next.description = suggestion.description;
-    }
-    if (sections.includes('sellingPoints') && suggestion.sellingPoints?.length) {
-        const generatedRows = pointsToRows(suggestion.sellingPoints);
-        next.features = mode === 'append'
-            ? normalizeSellingPointRows([...(next.features || []), ...generatedRows])
-            : generatedRows;
-    }
-    if (sections.includes('specifications') && suggestion.specifications?.length) {
-        next.specifications = normalizeKeyValueRows(normalizeSpecs(suggestion.specifications));
-    }
-    if (sections.includes('extraNotes') && suggestion.extraNotes?.length) {
-        next.comments = notesToRows(suggestion.extraNotes);
-    }
-    if (sections.includes('imageAlt') && suggestion.imageAlt) {
-        next.imageAltText = suggestion.imageAlt;
+    const selected = new Set(sections.flatMap(key => key === 'seo' ? ['seoTitle', 'seoDescription'] : [key]));
+    const valid = key => selected.has(key) && typeof suggestion[key] === 'string' && suggestion[key].trim();
+    if (valid('productTitle')) next.title = suggestion.productTitle;
+    if (valid('description')) next.description = suggestion.description;
+    if (valid('imageAlt')) next.imageAltText = suggestion.imageAlt;
+    if (valid('seoTitle')) next.seo = { ...next.seo, title: suggestion.seoTitle };
+    if (valid('seoDescription')) next.seo = { ...next.seo, description: suggestion.seoDescription };
+
+    const preserve = preservedProductRows(formData, meta);
+    for (const [section, { field, normalize }] of Object.entries(rowSections)) {
+        if (!selected.has(section) || preserve.includes(section) || !Array.isArray(suggestion[section])) continue;
+        const rows = normalize(suggestion[section]);
+        if (!rows.length) continue;
+        if (section === 'sellingPoints' && mode === 'append') {
+            const existing = formData.features || [];
+            const known = normalizeSellingPointRows(existing);
+            const additions = normalizeSellingPointRows([...known, ...rows]).slice(known.length);
+            next.features = [...existing, ...additions.slice(0, Math.max(0, MAX_SELLING_POINTS - existing.length))];
+        } else {
+            next[field] = rows;
+        }
     }
     return next;
 };

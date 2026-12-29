@@ -10,6 +10,24 @@ const base = { title: 'Test product', description: 'A complete product descripti
 const row = (value, extra = {}) => ({ attributes: [{ name: 'color', value }], stock: 0, ...extra });
 const apply = (product, value) => applyVariantOperations({ product, value });
 
+test('product create and edit accept valid SEO boundaries and reject invalid metadata and stale benefits', () => {
+    for (const schema of [createProductSchema, updateProductSchema]) {
+        const validate = fields => schema.validate({ ...(schema === createProductSchema ? base : {}), ...fields });
+        const valid = { slug: 'a'.repeat(80), seo: { title: 'a'.repeat(70), description: 'a'.repeat(170) }, imageAltText: 'a'.repeat(160) };
+        assert.equal(validate(valid).error, undefined);
+        for (const field of [{ slug: '---' }, { slug: valid.slug + 'b' }, { imageAltText: valid.imageAltText + 'b' },
+            { seo: { title: valid.seo.title + 'b' } }, { seo: { description: valid.seo.description + 'b' } }]) {
+            assert.ok(validate(field).error);
+        }
+        const row = { title: 'Old label', value: 'Machine wash', point: 'Care', reason: 'Hand wash' };
+        const saved = validate({ features: [row] });
+        assert.equal(saved.error, undefined);
+        assert.deepEqual(saved.value.features, [{ ...row, title: 'Care', value: 'Hand wash' }]);
+        assert.ok(validate({ features: [{ ...row, reason: '' }] }).error);
+        assert.ok(validate({ features: [{ ...row, point: '' }] }).error);
+    }
+});
+
 test('F06 optional category normalizes whitespace, and rejects invalid types and excessive length', () => {
     for (const schema of [createProductSchema, updateProductSchema]) {
         for (const category of [undefined, '', '  ', ' Clothing ']) {

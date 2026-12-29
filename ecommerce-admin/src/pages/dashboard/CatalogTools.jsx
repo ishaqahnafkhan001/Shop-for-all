@@ -1,7 +1,7 @@
 import { useAuth } from '../../context/AuthContext.jsx';
 import { hasStaffPermission } from '../../utils/staffPermissions.js';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, Check, CheckSquare2, Download, Edit3, Image as ImageIcon, Images, Layers, Loader2, Package, RefreshCcw, Search, SlidersHorizontal, Sparkles, Trash2, Upload, Wand2, X } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Check, CheckSquare2, Edit3, Image as ImageIcon, Images, Layers, Loader2, Package, RefreshCcw, Search, SlidersHorizontal, Sparkles, Trash2, Upload, Wand2, X } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import API from '../../api/api';
 import Modal from '../../components/ui/Modal.jsx';
@@ -9,7 +9,10 @@ import PageRefreshButton from '../../components/ui/PageRefreshButton.jsx';
 import { useAiOperation } from '../../hooks/useAiOperation.js';
 import { useAiUndo } from '../../hooks/useAiUndo.js';
 import AiOperationStatus, { AiFieldComparison } from '../../components/ai/AiOperationStatus.jsx';
-import { csvToProducts, MAX_CATALOG_IMPORT_ROWS } from '../../utils/catalogCsv.js';
+import CatalogTransfer from '../../components/catalog/CatalogTransfer.jsx';
+import CatalogProductRow from '../../components/catalog/CatalogProductRow.jsx';
+import { ChangeReview, CostWarnings, ThresholdScope } from '../../components/catalog/CatalogReview.jsx';
+import { catalogSessionKey, readCatalogSession, writeCatalogSession } from '../../utils/catalogWorkspace.js';
 
 const emptyCollectionForm = {
     title: '',
@@ -52,43 +55,16 @@ const dedupeCategories = (items = []) => {
     return [...categoriesByIdentity.values()];
 };
 
-const lowStockVariantCount = (product) => {
-    if (product.lowStockVariantCount !== undefined) return Number(product.lowStockVariantCount) || 0;
-    return (product.variants || []).filter(variant => Number(variant.stock || 0) <= Number(
-        variant.inventory?.lowStockThreshold ?? product.lowStockThreshold ?? 5
-    )).length;
-};
-
-const ThresholdScope = ({ value, onChange, disabled }) => (
-    <label className="block text-sm">Apply low-stock level to
-        <select className="ml-2 rounded border p-2" value={value} onChange={event => onChange(event.target.value)} disabled={disabled}>
-            <option value="product">Product default only</option>
-            <option value="all">Product and every variant</option>
-        </select>
-    </label>
-);
-
-const VariantReview = ({ variants, price, cost, alert }) => (
-    <ul className="space-y-2 text-sm">{variants.map((v, index) => <li key={index}>
-        <strong>{v.label}{v.sku && ` · ${v.sku}`}</strong>
-        {price && <div>{v.override ? 'Variant price' : 'Inherited price'} {v.before} → {v.after}. After product discount {v.payableBefore} → {v.payableAfter}{v.payableAfter < v.costAfter && ' · Below cost'}</div>}
-        {cost && <div>Buying cost {v.costBefore} → {v.costAfter}</div>}
-        {alert && <div>Low-stock alert {v.alertBefore} → {v.alertAfter}</div>}
-    </li>)}</ul>
-);
-
-const changeLabels = { category: 'Category', status: 'Status', isActive: 'Storefront enabled', tags: 'Tags', lowStockThreshold: 'Default low-stock level', seo: 'SEO' };
-const displayChange = value => {
-    if (Array.isArray(value)) return value.join(', ') || 'None';
-    if (typeof value === 'boolean') return value ? 'Yes' : 'No';
-    if (value && typeof value === 'object') return Object.entries(value).map(([key, text]) => `${key}: ${text}`).join(', ');
-    return value ?? 'None';
-};
-
 const CatalogTools = () => {
     const { user } = useAuth();
+    const sessionKey = catalogSessionKey(user);
+    return <CatalogWorkspace key={sessionKey} sessionKey={sessionKey} user={user} />;
+};
+
+const CatalogWorkspace = ({ sessionKey, user }) => {
     const canEditProduct = hasStaffPermission(user, 'products');
-    const [importThresholdScope, setImportThresholdScope] = useState('product');
+    const canAdjustStock = hasStaffPermission(user, 'inventoryManage');
+    const [session] = useState(() => readCatalogSession(sessionKey));
     const [bulkThresholdScope, setBulkThresholdScope] = useState('all');
     const [products, setProducts] = useState([]);
     const [productStats, setProductStats] = useState({ total: 0, published: 0, lowStockProducts: 0, lowStockVariants: 0 });
@@ -103,26 +79,22 @@ const CatalogTools = () => {
     const [collectionMembers, setCollectionMembers] = useState([]);
     const [collectionBaseline, setCollectionBaseline] = useState(JSON.stringify({ form: emptyCollectionForm, members: [] }));
     const [activeView, setActiveView] = useState('products');
-    const [sortOrder, setSortOrder] = useState('title');
-    const [page, setPage] = useState(1);
-    const [loadError, setLoadError] = useState('');
-    const loadSequence = useRef(0);
-    const [importDraft, setImportDraft] = useState(null);
-    const [importMode, setImportMode] = useState('create');
-    const [importBusy, setImportBusy] = useState(false);
-    const [importResult, setImportResult] = useState(null);
-    const importLock = useRef(false);
+    const [sortOrder, setSortOrder] = useState(session.sortOrder);
+    const [page, setPage] = useState(session.page);
+    const [refresh, setRefresh] = useState(0);
+    const [optionsError, setOptionsError] = useState('');
+    const [fallbackCategories, setFallbackCategories] = useState([]);
+    const [lastResponse, setLastResponse] = useState(null);
     const [categorySearch, setCategorySearch] = useState('');
-    const [savedViews, setSavedViews] = useState([]);
-    const [searchQuery, setSearchQuery] = useState('');
-    const [categoryFilter, setCategoryFilter] = useState('');
-    const [statusFilter, setStatusFilter] = useState('');
-    const [stockFilter, setStockFilter] = useState('');
-    const [visibilityFilter, setVisibilityFilter] = useState('');
-    const [exportScope, setExportScope] = useState('all');
+    const [showFilters, setShowFilters] = useState(false);
+    const [savedViews, setSavedViews] = useState(session.savedViews);
+    const [searchQuery, setSearchQuery] = useState(session.searchQuery);
+    const [categoryFilter, setCategoryFilter] = useState(session.categoryFilter);
+    const [statusFilter, setStatusFilter] = useState(session.statusFilter);
+    const [stockFilter, setStockFilter] = useState(session.stockFilter);
+    const [visibilityFilter, setVisibilityFilter] = useState(session.visibilityFilter);
     const [bulk, setBulk] = useState(emptyBulkForm);
     const [bulkSaving, setBulkSaving] = useState(false);
-    const [loading, setLoading] = useState(true);
     const [collectionForm, setCollectionForm] = useState(emptyCollectionForm);
     const [editingCollectionId, setEditingCollectionId] = useState('');
     const [collectionImageFile, setCollectionImageFile] = useState(null);
@@ -164,82 +136,93 @@ const CatalogTools = () => {
     const hasBulkChanges = bulk.tagsMode === 'clear' || Object.entries(bulk)
         .some(([field, value]) => field !== 'tagsMode' && String(value).trim() !== '');
 
-    const filteredProducts = products;
-    const pagedProducts = products;
-
-    const visibleProductIds = useMemo(
-        () => pagedProducts.map(product => String(product._id)),
-        [pagedProducts]
-    );
-
+    const visibleProductIds = products.map(product => String(product._id));
     const visibleSelectedCount = visibleProductIds.filter(id => selected.includes(id)).length;
     const allVisibleSelected = visibleProductIds.length > 0 && visibleSelectedCount === visibleProductIds.length;
-    const hasProductFilters = Boolean(searchQuery || categoryFilter || statusFilter || stockFilter || visibilityFilter);
-
-    const loadData = async () => {
-        setLoading(true);
-        const sequence = ++loadSequence.current;
-        const [productsResult, collectionsResult, categoriesResult] = await Promise.allSettled([
-            API.get('/admin/catalog/products', { params: { page, search: searchQuery, category: categoryFilter, status: statusFilter ? statusFilter[0].toUpperCase() + statusFilter.slice(1) : '', stock: stockFilter, visibility: visibilityFilter, sort: sortOrder } }),
-            API.get('/admin/collections'),
-            API.get('/admin/categories')
-        ]);
-
-        if (sequence !== loadSequence.current) return;
-        const failedSections = [];
-        if (productsResult.status === 'fulfilled') {
-            const productsRes = productsResult.value;
-            setProducts(productsRes.data.data || []);
-            setProductTotal(productsRes.data.pagination?.total || 0);
-            setPage(current => Math.min(current, Math.max(1, productsRes.data.pagination?.totalPages || 1)));
-            setProductStats(productsRes.data.summary || { total: 0, published: 0, lowStockProducts: 0, lowStockVariants: 0 });
-            setProductNames(previous => ({ ...previous, ...Object.fromEntries((productsRes.data.data || []).map(product => [String(product._id), product.title])) }));
-        } else {
-            failedSections.push('products');
-        }
-
-        if (collectionsResult.status === 'fulfilled') {
-            const collectionsRes = collectionsResult.value;
-            setCollections(collectionsRes.data.data || []);
-        } else {
-            failedSections.push('collections');
-        }
-
-        if (categoriesResult.status === 'fulfilled') {
-            const categoriesRes = categoriesResult.value;
-            setCategories(dedupeCategories(categoriesRes.data.data || []));
-        } else if (productsResult.status === 'fulfilled') {
-            const productsPayload = productsResult.value.data || {};
-            const fallbackCategories = productsPayload.categoryDetails
-                || (productsPayload.categories || []).map(name => ({ name, slug: name, image: '', productCount: 0 }));
-            setCategories(dedupeCategories(fallbackCategories));
-            failedSections.push('category covers');
-        } else {
-            failedSections.push('category covers');
-        }
-
-        setLoadError(failedSections.length ? `Could not load ${failedSections.join(', ')}. Retry to get current data.` : '');
-        if (failedSections.length > 0) {
-            toast.error(`Could not load ${failedSections.join(', ')}. Your other catalog data is still available.`);
-        }
-        setLoading(false);
-    };
+    const filterCount = [categoryFilter, statusFilter, stockFilter, visibilityFilter].filter(Boolean).length;
+    const hasProductFilters = Boolean(searchQuery || filterCount);
+    const categoryOptions = optionsError.includes('category covers') && fallbackCategories.length ? fallbackCategories : categories;
+    const matchingCategories = categoryOptions.filter(category => category.name.toLowerCase().includes(categorySearch.trim().toLowerCase()));
+    const currentView = useMemo(() => ({
+        searchQuery, categoryFilter, statusFilter, stockFilter, visibilityFilter, sortOrder
+    }), [searchQuery, categoryFilter, statusFilter, stockFilter, visibilityFilter, sortOrder]);
 
     useEffect(() => {
-        const timer = setTimeout(loadData, 250);
-        return () => { clearTimeout(timer); loadSequence.current += 1; };
-    // loadData reads the current filters; request sequence discards stale responses.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [page, searchQuery, categoryFilter, statusFilter, stockFilter, visibilityFilter, sortOrder]);
+        writeCatalogSession(sessionKey, { ...currentView, page, savedViews });
+    }, [sessionKey, currentView, page, savedViews]);
+
+    const saveView = () => {
+        const name = window.prompt('Name this filter view')?.trim();
+        if (!name) return;
+        const views = [...savedViews.filter(view => view.name !== name), { name, ...currentView }];
+        setSavedViews(views);
+        if (!writeCatalogSession(sessionKey, { ...currentView, page, savedViews: views })) {
+            toast.error('Session storage is unavailable. This view will last until you leave the page.');
+        }
+    };
+
+    const filters = useMemo(() => ({
+        search: searchQuery, category: categoryFilter,
+        status: statusFilter ? statusFilter[0].toUpperCase() + statusFilter.slice(1) : '',
+        stock: stockFilter, visibility: visibilityFilter
+    }), [searchQuery, categoryFilter, statusFilter, stockFilter, visibilityFilter]);
+
+    // Tie selection to the exact response. Old rows become read-only even during the search debounce.
+    const request = useMemo(() => ({ params: { ...filters, page, sort: sortOrder }, refresh }), [filters, page, sortOrder, refresh]);
+    const loading = lastResponse?.request !== request;
+    const failed = !loading && lastResponse.failed;
+    const resultsReady = !loading && !failed;
+    const loadData = () => setRefresh(value => value + 1);
+
+    useEffect(() => {
+        let disposed = false;
+        const timer = setTimeout(async () => {
+            try {
+                const { data: productsPayload } = await API.get('/admin/catalog/products', { params: request.params });
+                if (disposed) return;
+                const rows = productsPayload.data || [];
+                setProducts(rows);
+                setProductTotal(productsPayload.pagination?.total || 0);
+                setPage(current => Math.min(current, Math.max(1, productsPayload.pagination?.totalPages || 1)));
+                setProductStats(productsPayload.summary || { total: 0, published: 0, lowStockProducts: 0, lowStockVariants: 0 });
+                setProductNames(previous => ({ ...previous, ...Object.fromEntries(rows.map(product => [String(product._id), product.title])) }));
+                const fallback = productsPayload.categoryDetails || (productsPayload.categories || []).map(name => ({ name, slug: name, image: '', productCount: 0 }));
+                setFallbackCategories(dedupeCategories(fallback));
+                setLastResponse({ request, failed: false });
+            } catch {
+                if (!disposed) setLastResponse({ request, failed: true });
+            }
+        }, 250);
+        return () => { disposed = true; clearTimeout(timer); };
+    }, [request]);
+
+    // Collections and category covers are independent of product filters.
+    useEffect(() => {
+        let disposed = false;
+        Promise.allSettled([
+            API.get('/admin/collections'),
+            API.get('/admin/categories')
+        ]).then(([collectionResult, categoryResult]) => {
+            if (disposed) return;
+            const failures = [];
+            if (collectionResult.status === 'fulfilled') setCollections(collectionResult.value.data.data || []);
+            else failures.push('collections');
+            if (categoryResult.status === 'fulfilled') setCategories(dedupeCategories(categoryResult.value.data.data || []));
+            else failures.push('category covers');
+            setOptionsError(failures.join(' and '));
+        });
+        return () => { disposed = true; };
+    }, [refresh]);
 
     const toggleProduct = (id) => {
+        if (!resultsReady || bulkSaving) return;
         const normalizedId = String(id);
         setSelected(prev => (
             prev.includes(normalizedId) ? prev.filter(item => item !== normalizedId) : [...prev, normalizedId]
         ));
     };
-
     const toggleAllVisible = () => {
+        if (!resultsReady || bulkSaving) return;
         setSelected(prev => {
             if (allVisibleSelected) {
                 return prev.filter(id => !visibleProductIds.includes(String(id)));
@@ -260,47 +243,8 @@ const CatalogTools = () => {
         setVisibilityFilter('');
     };
 
-    const exportCsv = async () => {
-        if (exportScope === 'selected' && !selected.length) { toast.error('Select products to export first.'); return; }
-        try {
-            const response = await API.get('/admin/products/export.csv', { responseType: 'blob', params: exportScope === 'selected' ? { ids: selected.join(',') } : exportScope === 'filtered' ? { search: searchQuery, category: categoryFilter, status: statusFilter ? statusFilter[0].toUpperCase() + statusFilter.slice(1) : '', stock: stockFilter, visibility: visibilityFilter } : {} });
-            const url = URL.createObjectURL(response.data);
-            const link = document.createElement('a');
-            link.href = url; link.download = 'product-summary.csv'; link.click();
-            setTimeout(() => URL.revokeObjectURL(url), 1000);
-        } catch { toast.error('Export failed. Please retry.'); }
-    };
-
-    const importCsv = async (event) => {
-        const file = event.target.files?.[0];
-        event.target.value = '';
-        if (!file || importLock.current) return;
-        try {
-            if (file.size > 5 * 1024 * 1024) throw new Error('Choose a CSV smaller than 5 MB.');
-            const imported = csvToProducts(await file.text());
-            if (!imported.length || imported.length > MAX_CATALOG_IMPORT_ROWS) throw new Error(`Choose a CSV with 1–${MAX_CATALOG_IMPORT_ROWS} products.`);
-            setImportDraft({ rows: imported, key: crypto.randomUUID(), name: file.name });
-            setImportResult(null);
-            setActiveView('transfer');
-        } catch (err) { toast.error(err.message || 'Cannot read CSV'); }
-    };
-
-    const runImport = async (preview) => {
-        if (!importDraft || importLock.current) return;
-        importLock.current = true; setImportBusy(true);
-        try {
-            const { data } = await API.post('/admin/products/bulk-import', { products: importDraft.rows, mode: importMode, thresholdScope: importMode === 'update' ? importThresholdScope : 'product', dryRun: preview, ...(!preview && importMode === 'update' && { expectedVersions: importResult?.versions }), operationId: importDraft.key });
-            setImportResult(data);
-            if (!preview) {
-                toast.success(`${data.count} products ${importMode === 'update' ? 'updated' : 'created'}.`);
-                setImportDraft(null); await loadData();
-            }
-        } catch (err) {
-            setImportResult(err.response?.data || { error: 'Connection interrupted. Retry this same import safely.' });
-        } finally { importLock.current = false; setImportBusy(false); }
-    };
-
     const applyBulkUpdate = async () => {
+        if (!resultsReady || bulkSaving || selectedCount > 500) return;
         if (selectedCount === 0) {
             toast.error('Select at least one product before applying a bulk update.');
             return;
@@ -377,17 +321,25 @@ const CatalogTools = () => {
         setBulkSaving(true);
         try {
             const { data } = await API.patch('/admin/products/bulk', { productIds: selected, updates, dryRun: true });
-            setBulkPreview({ rows: data.preview, updates, ids: [...selected], changes: changedFields });
+            if (data.preview.length !== selected.length) {
+                toast.error('Some products are unavailable. Clear the selection and choose products again.');
+                loadData();
+                return;
+            }
+            setBulkPreview({
+                rows: data.preview, count: data.count, updates, request, changes: changedFields,
+                reviewPrices: Boolean(updates.pricing || updates.sellingPricePercent !== undefined || updates.buyingPricePercent !== undefined)
+            });
         } catch (err) { toast.error(err.response?.data?.error || 'Could not preview changes'); }
         finally { setBulkSaving(false); }
     };
 
     const commitBulk = async () => {
-        if (!bulkPreview || bulkSaving) return;
+        if (!bulkPreview?.count || bulkSaving || !resultsReady || request !== bulkPreview.request) return;
         setBulkSaving(true);
         try {
             const response = await API.patch('/admin/products/bulk', { productIds: bulkPreview.rows.map(row => row.id), updates: bulkPreview.updates, expectedVersions: Object.fromEntries(bulkPreview.rows.map(row => [row.id, row.version])) });
-            toast.success(`${response.data.count} products updated.`);
+            toast.success(`${response.data.count} product${response.data.count === 1 ? '' : 's'} updated.`);
             setSelected([]); setBulk(emptyBulkForm); setBulkPreview(null);
             await loadData();
         } catch (err) { toast.error(err.response?.data?.error || 'Bulk update failed'); }
@@ -412,7 +364,7 @@ const CatalogTools = () => {
         if (!force && collectionDirty && !window.confirm('Discard unsaved collection changes?')) return;
         setCollectionBaseline(JSON.stringify({ form: emptyCollectionForm, members: [] }));
         undo.clear();
-        operation.cancel();
+        operation.reset();
         releaseCollectionPreview();
         setCollectionForm(emptyCollectionForm);
         setEditingCollectionId('');
@@ -439,6 +391,8 @@ const CatalogTools = () => {
 
     const beginCollectionEdit = (collection) => {
         if (collectionDirty && !window.confirm('Discard unsaved collection changes and edit this collection?')) return;
+        undo.clear();
+        operation.reset();
         releaseCollectionPreview();
         setEditingCollectionId(collection._id);
         const nextForm = {
@@ -484,7 +438,7 @@ const CatalogTools = () => {
                 toast.success('Collection updated.');
             } else {
                 await API.post('/admin/collections', payload);
-                toast.success('Collection created from selected products.');
+                toast.success('Collection created.');
             }
             resetCollectionEditor(true);
             await loadData();
@@ -682,104 +636,72 @@ const CatalogTools = () => {
         toast.success('Suggestion applied. Review before saving.');
     };
 
+    const showEditor = () => {
+        setActiveView('collections');
+        requestAnimationFrame(() => document.getElementById('collection-editor')?.scrollIntoView({ block: 'start' }));
+    };
+
+    const addSelectedMembers = () => {
+        if (!resultsReady || collectionSaving) return;
+        setCollectionMembers(members => [...new Set([...members, ...selected])]);
+        showEditor();
+    };
+    const newMembers = selected.filter(id => !collectionMembers.includes(id));
+    const selectionAction = editingCollectionId || collectionDirty
+        ? newMembers.length ? `Add ${newMembers.length} to collection (${collectionMembers.length} members)` : 'Open collection editor'
+        : `Create collection with ${selectedCount} selected product${selectedCount === 1 ? '' : 's'}`;
+    const sections = [
+        ['products', 'Products & bulk edit'], ['collections', 'Collections'],
+        ['categories', 'Categories'], ['transfer', 'Import / Export'], ['activity', 'Activity']
+    ];
+
     return (
-        <div className="mx-auto max-w-[1500px] space-y-6 px-4 pb-28 pt-4 sm:px-6 sm:pt-6 lg:px-8 lg:pt-8">
-            <header className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-                <div className="flex flex-col gap-6 p-5 sm:p-6 lg:flex-row lg:items-center lg:justify-between">
-                    <div className="max-w-3xl">
-                        <div className="mb-2 inline-flex items-center gap-2 rounded-full bg-indigo-50 px-3 py-1 text-xs font-bold uppercase tracking-[0.16em] text-indigo-700">
-                            <Sparkles size={14} />
-                            Catalog workspace
-                        </div>
-                        <h1 className="text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl">Catalog</h1>
-                        <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
-                            Edit products, organize collections, and manage category presentation.
-                        </p>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                        <button className="rounded-xl border px-3 py-2 font-semibold" onClick={() => { setActiveView('products'); requestAnimationFrame(() => document.getElementById('products')?.scrollIntoView()); }}>Edit multiple products</button>
-                        <button className="rounded-xl border px-3 py-2 font-semibold" onClick={() => { if (collectionDirty && !window.confirm('Discard unsaved collection changes?')) return; resetCollectionEditor(true); setCollectionMembers([...selected]); setActiveView('collections'); }}>Create a collection</button>
-                        <PageRefreshButton
-                            onClick={loadData}
-                            loading={loading && (products.length > 0 || collections.length > 0)}
-                            label="Refresh catalog tools"
-                        />
-                        <button
-                            onClick={exportCsv}
-                            className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-bold text-slate-700 shadow-sm transition hover:-translate-y-0.5 hover:border-slate-300 hover:shadow"
-                            title="Export summary fields. Images, descriptions and variants are not included."
-                        >
-                            <Download size={17} />
-                            Export summary
-                        </button>
-                        <label
-                            className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl bg-indigo-600 px-4 text-sm font-bold text-white shadow-sm transition hover:-translate-y-0.5 hover:bg-indigo-700 hover:shadow"
-                            title="Preview a CSV before creating or updating products"
-                        >
-                            <Upload size={17} />
-                            Import CSV
-                            <input type="file" accept=".csv" disabled={importBusy} onChange={importCsv} className="sr-only" />
-                        </label>
+        <div className="mx-auto max-w-[1500px] space-y-3 px-2 pb-8 pt-3 sm:space-y-4 sm:px-5 lg:px-8 lg:pt-6">
+            <header className="flex items-center justify-between gap-3">
+                <div>
+                    <h1 className="text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl">Catalog</h1>
+                    <div className="mt-1 hidden flex-wrap gap-x-4 text-sm text-slate-600 sm:flex">
+                        <span>{productStats.total} products</span>
+                        <span>{productStats.published} published</span>
+                        <span>{productStats.lowStockVariants} low-stock variants across {productStats.lowStockProducts} products</span>
+                        <span>{collections.length} collections</span>
                     </div>
                 </div>
-
-                <div className="grid grid-cols-2 border-t border-slate-100 sm:grid-cols-4">
-                    {[
-                        { label: 'Products', value: productStats.total, helper: 'in catalog' },
-                        { label: 'Published', value: productStats.published, helper: 'published status' },
-                        { label: 'Low-stock variants', value: productStats.lowStockVariants, helper: `${productStats.lowStockProducts} products` },
-                        { label: 'Collections', value: collections.length, helper: 'storefront groups' }
-                    ].map((item, index) => (
-                        <div key={item.label} className={`p-4 sm:p-5 ${index % 2 === 0 ? 'border-r border-slate-100' : ''} ${index < 2 ? 'border-b border-slate-100 sm:border-b-0' : ''} sm:border-r sm:last:border-r-0`}>
-                            <div className="text-xs font-semibold uppercase tracking-wide text-slate-400">{item.label}</div>
-                            <div className="mt-1 flex items-end gap-2">
-                                <div className="text-2xl font-bold text-slate-950">{item.value}</div>
-                                <div className="pb-1 text-xs text-slate-500">{item.helper}</div>
-                            </div>
-                        </div>
-                    ))}
-                </div>
+                <PageRefreshButton
+                    onClick={() => { loadData(); if (activeView === 'activity') loadActivity(); }}
+                    loading={loading}
+                    label="Refresh catalog tools"
+                />
             </header>
-
-            {loadError && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">{loadError} <button onClick={loadData} className="font-bold underline">Retry</button></div>}
-            <nav aria-label="Catalog sections" className="flex gap-2 overflow-x-auto rounded-xl border border-slate-200 bg-white p-2 shadow-sm">
-                {[['products', 'Products & bulk edit'], ['collections', 'Collections'], ['categories', 'Categories'], ['transfer', 'Import / Export'], ['activity', 'Activity']].map(([id, label]) => <button key={id} onClick={() => { setActiveView(id); if (id === 'activity') loadActivity(); }} aria-current={activeView === id ? 'page' : undefined} className={`whitespace-nowrap rounded-lg px-4 py-3 text-sm font-bold ${activeView === id ? 'bg-slate-950 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>{label}</button>)}
+            <nav aria-label="Catalog sections" className="flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-sm">
+                {sections.map(([id, label]) => <button key={id}
+                    onClick={() => { setActiveView(id); if (id === 'activity') loadActivity(); }}
+                    aria-current={activeView === id ? 'page' : undefined}
+                    className={`min-h-10 grow rounded-lg px-2 text-xs font-bold sm:px-3 sm:text-sm ${activeView === id ? 'bg-slate-950 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>
+                    {label}
+                </button>)}
             </nav>
+            {(failed || optionsError) && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
+                {failed && <p>Could not load products. {products.length > 0 && 'Showing previous results. '}Selection and bulk changes are paused.</p>}
+                {optionsError && <p>Could not load {optionsError}.</p>}
+                <button disabled={loading} onClick={loadData} className="min-h-10 font-bold underline">Retry</button>
+            </div>}
             {activeView === 'activity' && <section className="rounded-2xl border bg-white p-6"><h2 className="text-xl font-bold">Bulk edit history</h2><p className="mt-2 text-sm text-slate-500">Last 50 operations. Undo is available only while every affected product remains unchanged.</p>{activityError && <p role="alert">{activityError} <button onClick={loadActivity}>Retry</button></p>}{!activity.length && !activityError && <p className="py-8 text-slate-500">No bulk edits recorded yet.</p>}{activity.map(item => <div key={item._id} className="flex flex-wrap items-center justify-between gap-3 border-b py-4"><div><p className="font-bold">{item.count} products updated</p><p className="text-xs text-slate-500">{new Date(item.createdAt).toLocaleString()} · {item.actor}</p><p className="text-sm text-slate-600">{Object.keys(item.updates || {}).join(', ')}</p></div><button disabled={Boolean(item.undoneAt)} onClick={() => undoOperation(item._id)} className="rounded-lg border px-4 py-2 disabled:opacity-40">{item.undoneAt ? 'Undone' : 'Undo'}</button></div>)}</section>}
-            {activeView === 'transfer' && <section className="rounded-2xl border border-slate-200 bg-white p-6 space-y-4">
-                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4"><h2 className="font-bold">Export product summary</h2><label className="mt-3 block text-sm">Export scope <select aria-label="Export scope" value={exportScope} onChange={e => setExportScope(e.target.value)} className="ml-2 rounded border p-2"><option value="all">All products</option><option value="filtered">Current filters</option><option value="selected">Selected products ({selected.length})</option></select></label><button onClick={exportCsv} className="mt-3 rounded-lg border bg-white px-4 py-2 font-bold">Download summary CSV</button></div>
-                <h2 className="text-xl font-bold">Import with confidence</h2>
-                <p className="text-sm text-slate-600">Upload up to 200 rows. Validate first, then apply the entire batch. If a row fails, nothing is saved. Summary exports preserve neither images nor variant details and are not full backups.</p>
-                <label className="block text-sm font-bold">Import mode<select disabled={importBusy} value={importMode} onChange={event => { setImportMode(event.target.value); setImportResult(null); }} className="ml-3 rounded-lg border p-2"><option value="create">Create new products</option><option value="update">Update existing products by ID</option></select></label>
-                {importMode === 'update' && <ThresholdScope value={importThresholdScope} disabled={importBusy} onChange={value => { setImportThresholdScope(value); setImportResult(null); }} />}
-                <p className="text-sm text-slate-500">New rows accept opening stock in stock or totalStock. For updates, totalStock must match the current count. Leave stock, sku, image and description blank and keep the existing URL. Change quantities in Inventory. Review variant prices and publication status before applying. Existing schedules are preserved.</p>
-                <label className="inline-flex cursor-pointer rounded-lg bg-indigo-600 px-4 py-3 font-bold text-white">Choose CSV<input aria-label="Choose catalog CSV" type="file" accept=".csv" disabled={importBusy} onChange={importCsv} className="sr-only" /></label>
-                {importDraft && <div className="rounded-xl bg-slate-50 p-4 space-y-3"><p className="font-semibold">{importDraft.name} · {importDraft.rows.length} rows</p><div className="max-h-60 overflow-auto"><table className="w-full text-left text-sm"><thead><tr><th>Row</th><th>Product</th><th>Status</th><th>Price</th></tr></thead><tbody>{importDraft.rows.map((row, index) => <tr key={index}><td>{index + 2}</td><td>{row.title || row.id}</td><td>{row.status || (importMode === 'create' ? 'Draft' : 'Unchanged')}</td><td>{row.sellingPrice ?? 'Unchanged'}</td></tr>)}</tbody></table></div><button disabled={importBusy} onClick={() => runImport(true)} className="rounded-lg border bg-white px-4 py-2 font-bold">{importBusy ? 'Processing…' : 'Validate rows'}</button>{importResult?.preview && <button disabled={importBusy} onClick={() => runImport(false)} className="ml-2 rounded-lg bg-indigo-600 px-4 py-2 font-bold text-white">Apply {importDraft.rows.length} {importMode === 'update' ? 'updates' : 'new products'}</button>}</div>}
-                {importResult?.preview && importMode === 'create' && <p className="text-sm">{importResult.remaining == null ? 'Your plan has unlimited product slots.' : `${importResult.remaining} product slots available before this import.`}</p>}
-                {importResult?.pricePreview?.map((row, index) => <details key={index} className="rounded border p-3"><summary>{row.title} · Review variant prices</summary><VariantReview variants={row.variants} price cost /></details>)}
-                {importResult && <div role="status" className={`rounded-xl p-4 text-sm ${importResult.success ? 'bg-emerald-50 text-emerald-800' : 'bg-rose-50 text-rose-800'}`}>{importResult.error || importResult.message || (importResult.preview ? 'Validation passed. Review the rows above and apply when ready.' : `${importResult.count} products saved.`)}{importResult.errors?.map(item => <p key={item.row}>Row {item.row}: {item.error}</p>)}{importResult.errors?.length > 0 && <button onClick={() => { const url = URL.createObjectURL(new Blob([JSON.stringify(importResult.errors, null, 2)], { type: 'application/json' })); const link = document.createElement('a'); link.href = url; link.download = 'catalog-import-errors.json'; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); }} className="mt-2 font-bold underline">Download row errors</button>}</div>}
-            </section>}
+            <div hidden={activeView !== 'transfer'}>
+                <CatalogTransfer selected={selected} filters={filters} resultsReady={resultsReady} refresh={loadData} />
+            </div>
 
-            <div className={`${['products', 'collections'].includes(activeView) ? 'grid' : 'hidden'} grid-cols-1 gap-6 ${activeView === 'products' ? 'xl:grid-cols-[minmax(0,1fr)_380px]' : ''}`}>
-                <section id="products" hidden={activeView !== 'products'} className="scroll-mt-24 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-                    <div className="border-b border-slate-100 p-5 sm:p-6">
-                        <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
-                            <div>
-                                <div className="flex items-center gap-2">
-                                    <Package size={19} className="text-indigo-600" />
-                                    <h2 className="text-lg font-bold text-slate-950">Products</h2>
-                                </div>
-                                <p className="mt-1 text-sm text-slate-500">
-                                    Search and filter first, then select only the products you want to change.
-                                </p>
-                            </div>
-                            <div className="text-sm font-semibold text-slate-500">
-                                Showing <span className="text-slate-900">{filteredProducts.length}</span> of {productTotal} matching
+            <div className={`${['products', 'collections'].includes(activeView) ? 'grid' : 'hidden'} grid-cols-1 gap-4 ${activeView === 'products' ? 'xl:grid-cols-[minmax(0,1fr)_380px]' : ''}`}>
+                <section id="products" hidden={activeView !== 'products'} className="min-w-0 scroll-mt-24 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                    <div className="border-b border-slate-100 p-3 sm:p-4">
+                        <div className="flex items-center justify-between gap-2">
+                            <h2 className="text-base font-bold text-slate-950">Products</h2>
+                            <div role="status" className="text-xs font-semibold text-slate-600">
+                                {loading ? 'Loading products…' : failed ? 'Results unavailable' : `Showing ${products.length} of ${productTotal} matching`}
                             </div>
                         </div>
-
-                        <div className="mt-5 grid gap-3 sm:grid-cols-2">
-                            <label className="relative block sm:col-span-2">
+                        <div className="mt-2 flex items-center gap-2">
+                            <label className="relative min-w-0 flex-1">
                                 <Search size={17} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                                 <input
                                     value={searchQuery}
@@ -790,7 +712,7 @@ const CatalogTools = () => {
                                 {searchQuery && (
                                     <button
                                         type="button"
-                                        onClick={() => setSearchQuery('')}
+                                        onClick={() => { setPage(1); setSearchQuery(''); }}
                                         aria-label="Clear product search"
                                         className="absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700"
                                     >
@@ -798,45 +720,66 @@ const CatalogTools = () => {
                                     </button>
                                 )}
                             </label>
+                            <button type="button" onClick={() => setShowFilters(open => !open)} aria-controls="catalog-filters" aria-expanded={showFilters}
+                                className="min-h-11 rounded-lg border px-3 text-xs font-bold sm:hidden">Filters{filterCount > 0 && ` (${filterCount})`}</button>
+                        </div>
+                        <div id="catalog-filters" className={`mt-2 gap-2 sm:grid sm:grid-cols-2 ${showFilters ? 'grid' : 'hidden'}`}>
                             <select
                                 aria-label="Category" value={categoryFilter}
                                 onChange={event => { setPage(1); setCategoryFilter(event.target.value); }}
-                                className="min-h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 outline-none focus:border-indigo-400 focus:ring-4 focus:ring-indigo-50"
+                                className="min-h-11 min-w-0 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 outline-none focus:border-indigo-400 focus:ring-4 focus:ring-indigo-50"
                             >
                                 <option value="">All categories</option>
-                                {categories.map(category => (
+                                {categoryFilter && !categoryOptions.some(item => item.name === categoryFilter) && <option value={categoryFilter}>{categoryFilter}</option>}
+                                {categoryOptions.map(category => (
                                     <option key={category.name} value={category.name}>{category.name}</option>
                                 ))}
                             </select>
                             <select
                                 aria-label="Product status" value={statusFilter}
                                 onChange={event => { setPage(1); setStatusFilter(event.target.value); }}
-                                className="min-h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 outline-none focus:border-indigo-400 focus:ring-4 focus:ring-indigo-50"
+                                className="min-h-11 min-w-0 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 outline-none focus:border-indigo-400 focus:ring-4 focus:ring-indigo-50"
                             >
                                 <option value="">Any status</option>
                                 <option value="published">Published</option>
                                 <option value="draft">Draft</option>
+                                <option value="scheduled">Scheduled</option>
+                                <option value="hidden">Published but hidden</option>
                                 <option value="archived">Archived</option>
                             </select>
                             <select
                                 aria-label="Stock level" value={stockFilter}
                                 onChange={event => { setPage(1); setStockFilter(event.target.value); }}
-                                className="min-h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 outline-none focus:border-indigo-400 focus:ring-4 focus:ring-indigo-50"
+                                className="min-h-11 min-w-0 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 outline-none focus:border-indigo-400 focus:ring-4 focus:ring-indigo-50"
                             >
                                 <option value="">Any stock</option>
                                 <option value="low">Low stock</option>
                                 <option value="in">In stock</option>
                                 <option value="out">Out of stock</option>
-                            </select><select aria-label="Storefront visibility filter" value={visibilityFilter} onChange={event => { setPage(1); setVisibilityFilter(event.target.value); }} className="min-h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700"><option value="">Any visibility</option><option value="true">Enabled</option><option value="false">Hidden</option></select>
+                            </select>
+                            <select aria-label="Storefront visibility filter" value={visibilityFilter} onChange={event => { setPage(1); setVisibilityFilter(event.target.value); }} className="min-h-11 min-w-0 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700"><option value="">Any storefront setting</option><option value="true">Enabled</option><option value="false">Disabled</option></select>
+                            <div className="flex flex-wrap gap-2 sm:col-span-2">
+                                <button type="button" onClick={saveView} className="min-h-10 rounded-lg border px-3 text-xs font-bold">Save view for this session</button>
+                                {savedViews.map(view => <div key={view.name} className="flex max-w-full items-center rounded-lg bg-indigo-50 text-xs font-bold text-indigo-700">
+                                    <button type="button" onClick={() => {
+                                        setPage(1);
+                                        setSearchQuery(view.searchQuery);
+                                        setCategoryFilter(view.categoryFilter);
+                                        setStatusFilter(view.statusFilter);
+                                        setStockFilter(view.stockFilter);
+                                        setVisibilityFilter(view.visibilityFilter);
+                                        setSortOrder(view.sortOrder);
+                                    }} className="min-h-10 min-w-0 px-3 [overflow-wrap:anywhere]">{view.name}</button>
+                                    <button type="button" aria-label={`Remove view ${view.name}`} onClick={() => setSavedViews(items => items.filter(item => item !== view))} className="min-h-10 px-2"><X size={14} /></button>
+                                </div>)}
+                            </div>
                         </div>
-
-                        <div className="mt-3 flex flex-wrap gap-2"><button type="button" onClick={() => { const name = window.prompt('Name this filter view'); if (name?.trim()) setSavedViews(previous => [...previous, { name: name.trim(), searchQuery, categoryFilter, statusFilter, stockFilter, visibilityFilter, sortOrder }]); }} className="rounded-lg border px-3 py-2 text-xs font-bold">Save view for this session</button>{savedViews.map((view, index) => <button key={index} onClick={() => { setPage(1); setSearchQuery(view.searchQuery); setCategoryFilter(view.categoryFilter); setStatusFilter(view.statusFilter); setStockFilter(view.stockFilter); setVisibilityFilter(view.visibilityFilter || ''); setSortOrder(view.sortOrder); }} className="rounded-lg bg-indigo-50 px-3 py-2 text-xs font-bold text-indigo-700">{view.name}</button>)}</div>
-                        <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                        <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
                             <div className="flex flex-wrap items-center gap-2">
                                 <button
                                     type="button"
                                     onClick={toggleAllVisible}
-                                    disabled={filteredProducts.length === 0}
+                                    disabled={!resultsReady || bulkSaving || products.length === 0}
                                     className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-200 px-3 text-sm font-bold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
                                 >
                                     <CheckSquare2 size={16} />
@@ -845,7 +788,7 @@ const CatalogTools = () => {
                                 {selectedCount > 0 && (
                                     <button
                                         type="button"
-                                        onClick={clearSelection}
+                                        disabled={bulkSaving} onClick={clearSelection}
                                         className="inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-sm font-bold text-slate-500 transition hover:bg-slate-100 hover:text-slate-900"
                                     >
                                         <X size={15} />
@@ -867,17 +810,30 @@ const CatalogTools = () => {
                                 {selectedCount} selected
                             </div>
                         </div>
+                        {selectedCount > 0 && <div className="mt-2 flex flex-wrap gap-2 rounded-xl bg-slate-950 p-2 text-xs font-bold text-white">
+                            <button type="button" disabled={!resultsReady || bulkSaving}
+                                onClick={() => document.getElementById('bulk-editor')?.scrollIntoView({ block: 'start' })}
+                                className="min-h-10 rounded-lg border border-slate-500 px-3 disabled:opacity-50">Bulk edit</button>
+                            <button type="button" disabled={!resultsReady || collectionSaving} onClick={addSelectedMembers}
+                                className="min-h-10 min-w-0 flex-1 rounded-lg bg-white px-2 text-slate-950 disabled:opacity-50">{selectionAction}</button>
+                            {selectedCount > visibleSelectedCount && resultsReady && <p className="w-full text-amber-200">{selectedCount - visibleSelectedCount} selected outside these results</p>}
+                        </div>}
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-3 text-sm"><label>Sort <select aria-label="Sort products" value={sortOrder} onChange={e => { setPage(1); setSortOrder(e.target.value); }} className="rounded border p-2"><option value="title">Title A–Z</option><option value="price">Price: low first</option><option value="stock">Stock: low first</option></select></label><div className="flex items-center gap-3"><button disabled={page === 1} onClick={() => setPage(p => p - 1)}>Previous</button><span>Page {page} of {Math.max(1, Math.ceil(productTotal / 50))}</span><button disabled={page * 50 >= productTotal} onClick={() => setPage(p => p + 1)}>Next</button></div></div>
-                    <div className="max-h-[760px] overflow-auto">
-                        {loading && products.length > 0 && (
-                            <div className="sticky top-0 z-10 border-b border-indigo-100 bg-indigo-50/95 px-5 py-2 text-sm font-semibold text-indigo-700 backdrop-blur">
-                                Refreshing your catalog…
-                            </div>
-                        )}
-
-                        {loading && products.length === 0 && !hasProductFilters ? (
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 p-2 text-xs sm:text-sm">
+                        <label>Sort <select aria-label="Sort products" value={sortOrder} onChange={e => { setPage(1); setSortOrder(e.target.value); }} className="min-h-10 rounded-lg border p-2">
+                            <option value="title">Title A–Z</option>
+                            <option value="price">Price ↑</option>
+                            <option value="stock">Available stock ↑</option>
+                        </select></label>
+                        {productTotal > 50 && <div className="flex items-center gap-2">
+                            <button className="min-h-10 disabled:opacity-40" disabled={!resultsReady || page === 1} onClick={() => setPage(p => p - 1)}>Previous</button>
+                            <span>Page {page} of {Math.max(1, Math.ceil(productTotal / 50))}</span>
+                            <button className="min-h-10 disabled:opacity-40" disabled={!resultsReady || page * 50 >= productTotal} onClick={() => setPage(p => p + 1)}>Next</button>
+                        </div>}
+                    </div>
+                    <div aria-busy={loading} className="max-h-[min(65vh,760px)] overflow-auto">
+                        {loading && products.length === 0 ? (
                             <div className="grid gap-3 p-5">
                                 {[1, 2, 3, 4, 5].map(item => (
                                     <div key={item} className="flex animate-pulse items-center gap-4 rounded-xl border border-slate-100 p-4">
@@ -890,17 +846,19 @@ const CatalogTools = () => {
                                     </div>
                                 ))}
                             </div>
+                        ) : failed && products.length === 0 ? (
+                            <h3 className="p-6 text-center font-bold text-slate-900">Products unavailable</h3>
                         ) : products.length === 0 && !hasProductFilters ? (
                             <div className="px-6 py-16 text-center">
                                 <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
                                     <Package size={24} />
                                 </div>
-                                <h3 className="mt-4 font-bold text-slate-900">{loadError ? 'Products unavailable' : 'No products yet'}</h3>
+                                <h3 className="mt-4 font-bold text-slate-900">No products yet</h3>
                                 <p className="mx-auto mt-1 max-w-md text-sm leading-6 text-slate-500">
                                     Add products to your catalog before using bulk actions or creating product collections.
                                 </p>
                             </div>
-                        ) : filteredProducts.length === 0 ? (
+                        ) : products.length === 0 ? (
                             <div className="px-6 py-16 text-center">
                                 <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
                                     <Search size={24} />
@@ -916,76 +874,19 @@ const CatalogTools = () => {
                                 </button>
                             </div>
                         ) : (
-                            <div className="divide-y divide-slate-100">
-                                {pagedProducts.map(product => {
-                                    const productId = String(product._id);
-                                    const totalStock = product.totalStock ?? product.variants?.reduce((sum, variant) => sum + (variant.stock || 0), 0) ?? 0;
-                                    const lowStockCount = lowStockVariantCount(product);
-                                    const lowStock = lowStockCount > 0;
-                                    const isSelected = selected.includes(productId);
-                                    const status = String(product.status || 'Draft');
-
-                                    return (
-                                        <label
-                                            key={product._id}
-                                            className={`group flex cursor-pointer items-center gap-4 px-4 py-4 transition sm:px-5 ${isSelected ? 'bg-indigo-50/70' : 'hover:bg-slate-50'}`}
-                                        >
-                                            <input
-                                                type="checkbox"
-                                                checked={isSelected}
-                                                onChange={() => toggleProduct(productId)}
-                                                className="h-5 w-5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
-                                            />
-                                            <div className="h-14 w-14 shrink-0 overflow-hidden rounded-xl border border-slate-100 bg-slate-100">
-                                                {(product.coverMediaId || product.images?.[0]) ? (
-                                                    <img src={product.coverMediaId || product.images[0]} alt="" className="h-full w-full object-cover transition duration-300 group-hover:scale-105" />
-                                                ) : (
-                                                    <div className="flex h-full items-center justify-center text-slate-300">
-                                                        <ImageIcon size={20} />
-                                                    </div>
-                                                )}
-                                            </div>
-                                            <div className="min-w-0 flex-1">
-                                                <div className="flex flex-wrap items-center gap-2">
-                                                    <div className="truncate font-bold text-slate-900">{product.title}</div>{canEditProduct ? <a href={`/dashboard/products/edit/${product._id}`} onClick={event => { if (collectionDirty && !window.confirm('Leave with unsaved collection changes?')) event.preventDefault(); event.stopPropagation(); }} className="text-xs font-semibold text-indigo-600 underline">Edit product</a> : <span className="text-xs text-slate-500">Products permission required to edit</span>}
-                                                    <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                                                        status.toLowerCase() === 'published'
-                                                            ? 'bg-emerald-50 text-emerald-700'
-                                                            : status.toLowerCase() === 'archived'
-                                                                ? 'bg-slate-100 text-slate-500'
-                                                                : 'bg-amber-50 text-amber-700'
-                                                    }`}>
-                                                        {status}
-                                                    </span>
-                                                </div>
-                                                <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
-                                                    <span>{product.category || 'General'}</span><span>Price {Number(product.pricing?.sellingPrice || 0).toLocaleString()}</span><span>{product.isActive === false ? 'Hidden' : 'Enabled'}</span><span>{(product.tags || []).join(', ')}</span>
-                                                    <span className="hidden text-slate-300 sm:inline">•</span>
-                                                    <span className={lowStock ? 'font-semibold text-amber-700' : ''}>Stock {totalStock}</span><span>{(product.skus || []).filter(Boolean).join(', ')}</span>
-                                                    {product.pricing?.discount > 0 && (
-                                                        <>
-                                                            <span className="hidden text-slate-300 sm:inline">•</span>
-                                                            <span>{product.pricing.discount}% discount</span>
-                                                        </>
-                                                    )}
-                                                </div>
-                                            </div>
-                                            {lowStock && (
-                                                <span className="hidden items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-700 sm:inline-flex">
-                                                    <AlertTriangle size={13} />
-                                                    {lowStockCount} low-stock variant{lowStockCount === 1 ? '' : 's'}
-                                                </span>
-                                            )}
-                                        </label>
-                                    );
-                                })}
+                            <div key={JSON.stringify(request)} className={`divide-y divide-slate-100 ${resultsReady ? '' : 'opacity-60'}`}>
+                                {products.map(product => <CatalogProductRow
+                                    key={product._id} product={product} selected={selected.includes(String(product._id))}
+                                    disabled={!resultsReady || bulkSaving} onToggle={toggleProduct}
+                                    canEdit={canEditProduct && resultsReady} canAdjust={canAdjustStock}
+                                />)}
                             </div>
                         )}
                     </div>
                 </section>
 
-                <aside className={activeView === 'collections' ? 'grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]' : 'space-y-6 xl:self-start'}>
-                    <section id="bulk-editor" hidden={activeView !== 'products'} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                <aside className={activeView === 'collections' ? 'grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_320px]' : 'min-w-0 space-y-4 xl:self-start'}>
+                    <section id="bulk-editor" hidden={activeView !== 'products'} className="scroll-mt-24 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
                         <div className="flex items-start justify-between gap-3">
                             <div>
                                 <div className="flex items-center gap-2 font-bold text-slate-950">
@@ -1005,13 +906,15 @@ const CatalogTools = () => {
                                 <a href="#products" className="font-semibold text-indigo-700 underline underline-offset-2">Choose products</a>
                             </div>
                         )}
-                        {selectedCount > visibleSelectedCount && (
+                        {resultsReady && selectedCount > visibleSelectedCount && (
                             <p className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
                                 {selectedCount - visibleSelectedCount} selected product{selectedCount - visibleSelectedCount === 1 ? ' is' : 's are'} outside this page or hidden by your filters and will still be updated.
                             </p>
                         )}
 
-                        <div className="mt-4 space-y-3">
+                        {selectedCount > 500 && <p role="alert" className="mt-2 text-sm text-rose-700">Select up to 500 products per bulk edit.</p>}
+                        {failed && <p className="mt-2 text-sm text-rose-700">Retry the product search before making changes.</p>}
+                        <fieldset disabled={!resultsReady || bulkSaving} className="mt-4 min-w-0 space-y-3">
                             <label className="block">
                                 <span className="mb-1.5 block text-xs font-bold text-slate-600">Move to category</span>
                                 <input
@@ -1022,7 +925,7 @@ const CatalogTools = () => {
                                     placeholder="Leave unchanged"
                                 />
                                 <datalist id="catalog-bulk-categories">
-                                    {categories.map(category => <option key={category.name} value={category.name} />)}
+                                    {categoryOptions.map(category => <option key={category.name} value={category.name} />)}
                                 </datalist>
                             </label>
                             <label className="block">
@@ -1136,20 +1039,21 @@ const CatalogTools = () => {
                                 </label>
                             </div>
                             {bulk.lowStockThreshold !== '' && <ThresholdScope value={bulkThresholdScope} onChange={setBulkThresholdScope} />}
-                        </div>
+                        </fieldset>
 
                         <div className="mt-4 rounded-xl border border-amber-100 bg-amber-50 px-3 py-2.5 text-xs leading-5 text-amber-800">
                             Stock quantity is managed from Inventory so every adjustment keeps its movement history and alerts.
+                            {canEditProduct && canAdjustStock && " Choose Adjust stock on a product to open its Stock & variants panel."}
                         </div>
 
                         <button
                             onClick={applyBulkUpdate}
-                            disabled={selectedCount === 0 || selectedCount > 500 || !hasBulkChanges || bulkSaving}
+                            disabled={!resultsReady || selectedCount === 0 || selectedCount > 500 || !hasBulkChanges || bulkSaving}
                             className="mt-4 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-slate-950 px-4 text-sm font-bold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
                             title="Apply the filled bulk fields to selected products"
                         >
                             {bulkSaving ? <Loader2 size={17} className="animate-spin" /> : <Check size={17} />}
-                            {bulkSaving ? 'Applying changes…' : `Review and apply to ${selectedCount} product${selectedCount === 1 ? '' : 's'}`}
+                            {bulkSaving ? 'Preparing review…' : `Review and apply to ${selectedCount} product${selectedCount === 1 ? '' : 's'}`}
                         </button>
                         {hasBulkChanges && (
                             <button type="button" onClick={() => setBulk(emptyBulkForm)} disabled={bulkSaving} className="mt-2 w-full rounded-lg px-3 py-2 text-xs font-semibold text-slate-500 hover:bg-slate-100 hover:text-slate-800 disabled:opacity-50">
@@ -1158,7 +1062,7 @@ const CatalogTools = () => {
                         )}
                     </section>
 
-                    <form hidden={activeView !== 'collections'} id="collection-editor" onSubmit={saveCollection} className="scroll-mt-24 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                    <form hidden={activeView !== 'collections'} id="collection-editor" onSubmit={saveCollection} className="min-w-0 scroll-mt-24 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
                         <div className="flex items-start justify-between gap-3">
                             <div>
                                 <div className="flex items-center gap-2 font-bold text-slate-950">
@@ -1168,19 +1072,39 @@ const CatalogTools = () => {
                                 <p className="mt-1 text-xs leading-5 text-slate-500">
                                     {collectionMembers.length > 0
                                         ? `${collectionMembers.length} collection members will be included.`
-                                        : 'Select products first, or build an empty collection and add items later.'}
+                                        : 'Choose products below or save an empty collection.'}
                                 </p>
                             </div>
-                            {editingCollectionId && (
+                            {(editingCollectionId || collectionDirty) && (
                                 <button
                                     type="button"
-                                    onClick={() => resetCollectionEditor()}
+                                    onClick={() => resetCollectionEditor()} disabled={collectionSaving}
                                     className="inline-flex min-h-10 items-center gap-1 rounded-lg px-2 text-xs font-bold text-slate-500 transition hover:bg-slate-100 hover:text-slate-900"
                                 >
                                     <X size={15} />
                                     Cancel
                                 </button>
                             )}
+                        </div>
+
+                        <div className="mt-4 rounded-xl border p-3">
+                            <h3 className="font-bold">Collection members ({collectionMembers.length})</h3>
+                            <p className="my-2 text-xs text-slate-600">Selecting products for a bulk edit leaves this list unchanged until you add them.</p>
+                            <div className="flex flex-wrap gap-2">
+                                <button type="button" disabled={collectionSaving} className="min-h-10 rounded-lg border px-3 text-sm font-semibold"
+                                    onClick={() => { setActiveView('products'); requestAnimationFrame(() => document.getElementById('products')?.scrollIntoView()); }}>
+                                    Choose products
+                                </button>
+                                {selectedCount > 0 && <button type="button" disabled={!resultsReady || collectionSaving || !newMembers.length}
+                                    onClick={addSelectedMembers} className="min-h-10 rounded-lg bg-indigo-50 px-3 text-sm font-semibold text-indigo-800 disabled:opacity-60">
+                                    {newMembers.length ? `Add ${newMembers.length} selected product${newMembers.length === 1 ? '' : 's'}` : 'Selection already included'}
+                                </button>}
+                            </div>
+                            <div className="max-h-56 overflow-auto">{collectionMembers.map(id => <div key={id} className="flex items-center justify-between gap-3 border-b py-1 text-sm">
+                                <span className="[overflow-wrap:anywhere]">{productNames[id] || id}</span>
+                                <button type="button" className="min-h-10 font-semibold text-rose-700" disabled={collectionSaving} aria-label={`Remove member ${productNames[id] || id}`}
+                                    onClick={() => setCollectionMembers(prev => prev.filter(value => value !== id))}>Remove</button>
+                            </div>)}</div>
                         </div>
 
                         <div className="mt-4 rounded-xl border border-indigo-100 bg-gradient-to-br from-indigo-50 to-white p-3">
@@ -1384,7 +1308,6 @@ const CatalogTools = () => {
                             </div>
                         </div>
 
-                        <div className="mt-5 rounded-xl border p-4"><h3 className="font-bold">Collection members ({collectionMembers.length})</h3><p className="my-2 text-xs text-slate-500">Membership is independent of bulk selection. Select products on the Products tab, then add them here.</p><button type="button" onClick={() => setCollectionMembers(prev => [...new Set([...prev, ...selected])])} disabled={!selected.length} className="rounded border px-3 py-2 text-sm disabled:opacity-40">Add {selected.length} selected products</button><div className="max-h-56 overflow-auto">{collectionMembers.map(id => <div key={id} className="flex justify-between gap-3 border-b py-2 text-sm"><span>{productNames[id] || id}</span><button type="button" aria-label={`Remove member ${id}`} onClick={() => setCollectionMembers(prev => prev.filter(value => value !== id))}>Remove</button></div>)}</div></div>
                         <button
                             disabled={collectionSaving}
                             className="mt-5 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 text-sm font-bold text-white shadow-sm transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
@@ -1394,12 +1317,18 @@ const CatalogTools = () => {
                         </button>
                     </form>
 
-                    <section hidden={activeView !== 'collections'} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                    <section hidden={activeView !== 'collections'} className="order-first min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm lg:order-last">
                         <div className="flex items-center justify-between">
                             <div className="font-bold text-slate-950">Collections</div>
                             <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-500">{collections.length}</span>
                         </div>
-                        <p className="mt-1 text-xs leading-5 text-slate-500">Edit a collection to load its products and settings back into the workspace.</p>
+                        <p className="mt-1 text-xs leading-5 text-slate-500">Choose a collection to edit its details and members.</p>
+                        <button type="button" className="mt-2 min-h-10 rounded-lg border px-3 text-sm font-semibold" disabled={collectionSaving}
+                            onClick={() => {
+                                if (collectionDirty && !window.confirm('Discard changes and start a new collection?')) return;
+                                resetCollectionEditor(true);
+                                showEditor();
+                            }}>New empty collection</button>
                         <div className="mt-4 max-h-[360px] space-y-2 overflow-auto pr-1">
                             {collections.length === 0 ? (
                                 <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-3 py-5 text-center text-sm text-slate-500">
@@ -1455,7 +1384,7 @@ const CatalogTools = () => {
                     <input aria-label="Search categories" value={categorySearch} onChange={e => setCategorySearch(e.target.value)} placeholder="Search categories" className="rounded-xl border px-3 py-2 text-sm" />
                 </div>
 
-                {categories.length === 0 ? (
+                {categoryOptions.length === 0 ? (
                     <div className="px-6 py-16 text-center">
                         <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
                             <Images size={24} />
@@ -1463,9 +1392,14 @@ const CatalogTools = () => {
                         <h3 className="mt-4 font-bold text-slate-900">No categories to customize</h3>
                         <p className="mt-1 text-sm text-slate-500">Categories appear here after products have a category.</p>
                     </div>
+                ) : matchingCategories.length === 0 ? (
+                    <div role="status" className="p-8 text-center">
+                        <h3 className="font-bold">No matching categories</h3>
+                        <button className="mt-2 min-h-10 rounded-lg border px-3 text-sm font-semibold" onClick={() => setCategorySearch('')}>Clear search</button>
+                    </div>
                 ) : (
                     <div className="grid grid-cols-1 gap-px bg-slate-100 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                        {categories.filter(category => category.name.toLowerCase().includes(categorySearch.toLowerCase())).map(category => {
+                        {matchingCategories.map(category => {
                             const key = String(category._id || category.name);
                             const savingCategory = categorySavingId === key;
                             return (
@@ -1544,55 +1478,20 @@ const CatalogTools = () => {
                 )}
             </section>
 
-            {selectedCount > 0 && activeView === 'products' && (
-                <div className="fixed inset-x-0 bottom-4 z-40 mx-auto w-[calc(100%-2rem)] max-w-3xl rounded-2xl border border-slate-700 bg-slate-950 p-2 shadow-2xl shadow-slate-950/20 sm:p-3">
-                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                        <div className="flex items-center gap-3 px-2 text-white">
-                            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/10">
-                                <CheckSquare2 size={17} />
-                            </div>
-                            <div>
-                                <div className="text-sm font-bold">{selectedCount} product{selectedCount === 1 ? '' : 's'} selected</div>
-                                <div className="text-xs text-slate-400">Bulk edit or create a collection from this selection.</div>
-                            </div>
-                        </div>
-                        <div className="flex gap-2">
-                            <button
-                                type="button"
-                                onClick={clearSelection}
-                                className="min-h-10 rounded-xl px-3 text-xs font-bold text-slate-300 transition hover:bg-white/10 hover:text-white"
-                            >
-                                Clear
-                            </button>
-                            <button type="button" onClick={() => document.getElementById('bulk-editor')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} className="min-h-10 rounded-xl border border-slate-600 px-3 text-xs font-bold text-white">Bulk edit</button>
-                            <button
-                                type="button" onClick={() => { if (!editingCollectionId && !collectionDirty) setCollectionMembers([...selected]); setActiveView('collections'); }}
-                                className="inline-flex min-h-10 items-center justify-center rounded-xl bg-white px-4 text-xs font-bold text-slate-950 transition hover:bg-slate-100"
-                            >
-                                {editingCollectionId ? 'Open collection editor' : 'Create collection'}
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
-
             <Modal isOpen={Boolean(bulkPreview)} onClose={() => { if (!bulkSaving) setBulkPreview(null); }} title="Review bulk changes">
-                <p className="text-sm text-slate-600">{bulkPreview?.rows.length} products will change. Stock quantities stay unchanged. If any product changes before you apply, you will need to review again.</p>
-                <ul className="my-3 list-disc pl-5 text-sm">{bulkPreview?.changes.map(change => <li key={change}>{change}</li>)}</ul>
-                <div className="max-h-80 space-y-2 overflow-auto">{bulkPreview?.rows.map(row => {
-                    const updates = bulkPreview.updates;
-                    const price = Boolean(updates.pricing || updates.sellingPricePercent !== undefined);
-                    const cost = updates.buyingPricePercent !== undefined || updates.pricing?.buyingPrice !== undefined;
-                    return <section key={row.id} className="rounded border p-3 text-sm">
-                        <strong>{row.title}</strong>
-                        {(row.changes || []).map(change => <div key={change.field}>{changeLabels[change.field]}: {displayChange(change.before)} → {displayChange(change.after)}</div>)}
-                        {price && <div>Base price {row.before.sellingPrice} → {row.after.sellingPrice}. Discount {row.before.discount ?? 0}% → {row.after.discount ?? 0}%</div>}
-                        {(price || cost || updates.lowStockThreshold !== undefined) && <details><summary>Review {row.variants.length} variants</summary>
-                            <VariantReview variants={row.variants} price={price} cost={cost} alert={updates.lowStockThreshold !== undefined} />
-                        </details>}
-                    </section>;
-                })}</div>
-                <button disabled={bulkSaving || !bulkPreview?.rows.length} onClick={commitBulk} className="mt-4 rounded-lg bg-indigo-600 px-4 py-3 font-bold text-white disabled:opacity-50">{bulkSaving ? 'Applying…' : 'Apply changes'}</button>
+                {bulkPreview && <>
+                    <p className="text-sm text-slate-600">{bulkPreview.count} product{bulkPreview.count === 1 ? '' : 's'} will change · {bulkPreview.rows.length - bulkPreview.count} unchanged. Stock quantities stay unchanged.</p>
+                    <ul className="my-3 list-disc pl-5 text-sm">{bulkPreview.changes.map(change => <li key={change}>{change}</li>)}</ul>
+                    <div className="max-h-[45vh] space-y-2 overflow-auto">
+                        {bulkPreview.rows.map(row => <ChangeReview key={row.id} row={row}
+                            variants={bulkPreview.reviewPrices || bulkPreview.updates.lowStockThreshold !== undefined ? row.variants : []}
+                        />)}
+                    </div>
+                    {bulkPreview.reviewPrices && <CostWarnings rows={bulkPreview.rows} />}
+                    {(!resultsReady || request !== bulkPreview.request) && <p role="alert" className="mt-2 text-sm text-rose-800">Product results changed. Close this preview and review the selection again.</p>}
+                    <button disabled={bulkSaving || !bulkPreview.count || !resultsReady || request !== bulkPreview.request} onClick={commitBulk}
+                        className="mt-4 rounded-lg bg-indigo-600 px-4 py-3 font-bold text-white disabled:opacity-50">{bulkSaving ? 'Applying…' : 'Apply changes'}</button>
+                </>}
             </Modal>
             <Modal
                 isOpen={Boolean(categoryPhotoPicker.category)}

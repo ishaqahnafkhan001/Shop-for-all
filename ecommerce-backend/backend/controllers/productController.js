@@ -1,4 +1,4 @@
-const { discountedPrice } = require('../services/finance/money');
+const { prepareImportRow, applyImportRow, previewCatalogRow, previewCounts } = require('../services/products/catalogImport');
 const { sendAiOperationError } = require('../services/ai/aiHttpErrors');
 const Product = require('../models/Product');
 const Order = require('../models/Order');
@@ -303,6 +303,9 @@ exports.generateProductContent = async (req, res) => {
         });
         const suggestion = await generateProductContentSuggestion({
             operation: generationState,
+            // Use only published storefront branding. The client cannot set
+            // its own title budget or send draft shop settings to the writer.
+            getSeoShop: () => require('../services/products/productSeoContext').getProductSeoShopContext(req.tenantId),
             body: req.body,
             file: req.files?.image?.[0] || req.file || null,
             files: req.files?.images || []
@@ -387,6 +390,12 @@ exports.generateProductContent = async (req, res) => {
             });
         }
 
+        if (err?.code === 'AI_IMAGE_REQUIRED') {
+            return res.status(400).json({
+                success: false, code: err.code, errorCode: err.code,
+                message: 'Select a readable cover photo before generating image alt text.'
+            });
+        }
         if (err?.code === 'INSUFFICIENT_PRODUCT_CONTEXT') {
             return res.status(200).json({
                 success: false,
@@ -406,31 +415,51 @@ exports.generateProductContent = async (req, res) => {
     }
 };
 
-/**
- * @desc    Get all products for a shop (paginated + searchable)
- * @route   GET /api/admin/products
- * @access  Private (Admin)
- */
+// Keep the table and its filtered CSV export on identical status and inventory rules.
+const catalogProductFilter = filters => {
+    const query = {};
+    const search = String(filters.search || '').trim().slice(0, 100).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (search) query.$or = ['title', 'category', 'tags', 'variants.sku'].map(field => ({ [field]: { $regex: search, $options: 'i' } }));
+    if (filters.category) query.category = String(filters.category);
+    if (filters.status === 'Scheduled') query.publicationStatus = 'scheduled';
+    else if (filters.status === 'Hidden') Object.assign(query, { status: 'Published', isActive: false });
+    else if (filters.status) {
+        query.status = String(filters.status);
+        if (filters.status === 'Draft') query.publicationStatus = { $ne: 'scheduled' };
+    }
+    if (['true', 'false'].includes(filters.visibility)) query.$and = [{ isActive: filters.visibility === 'true' }];
+    const available = getSummaryProjection(true).totalStock;
+    if (filters.stock === 'in') query.$expr = { $gt: [available, 0] };
+    if (filters.stock === 'out') query.$expr = { $lte: [available, 0] };
+    if (filters.stock === 'low') query.$expr = { $gt: [getSummaryProjection(false).lowStockVariantCount, 0] };
+    return query;
+};
+
 exports.getCatalogProducts = async (req, res) => {
     try {
         const base = { shop_id: new mongoose.Types.ObjectId(req.tenantId), isDeleted: false };
-        const query = { ...base };
-        const search = String(req.query.search || '').trim().slice(0, 100).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        if (search) query.$or = ['title', 'category', 'tags', 'variants.sku'].map(field => ({ [field]: { $regex: search, $options: 'i' } }));
-        if (req.query.category) query.category = String(req.query.category);
-        if (req.query.status) query.status = String(req.query.status);
-        if (['true', 'false'].includes(req.query.visibility)) query.isActive = req.query.visibility === 'true';
-        const projection = { ...getSummaryProjection(false), skus: '$variants.sku' };
-        const computedMatch = {};
-        if (req.query.stock === 'in') computedMatch.totalStock = { $gt: 0 };
-        if (req.query.stock === 'out') computedMatch.totalStock = { $lte: 0 };
-        if (req.query.stock === 'low') computedMatch.lowStockVariantCount = { $gt: 0 };
+        const query = { ...base, ...catalogProductFilter(req.query) };
+        const summaryFields = getSummaryProjection(false);
+        const projection = {
+            ...summaryFields, skus: '$variants.sku', availableStock: getSummaryProjection(true).totalStock,
+            lowStockVariants: { $map: {
+                input: summaryFields.lowStockVariantCount.$size, as: 'variant',
+                in: {
+                    sku: '$$variant.sku', stock: { $ifNull: ['$$variant.stock', 0] },
+                    threshold: { $ifNull: ['$$variant.inventory.lowStockThreshold', '$lowStockThreshold', 5] },
+                    label: { $reduce: {
+                        input: { $ifNull: ['$$variant.attributes', []] }, initialValue: '',
+                        in: { $concat: ['$$value', { $cond: [{ $eq: ['$$value', ''] }, '', ' / '] }, '$$this.name', ': ', '$$this.value'] }
+                    } }
+                }
+            } }
+        };
         const page = Math.max(1, parseInt(req.query.page, 10) || 1);
         const limit = 50;
-        const sort = req.query.sort === 'price' ? { 'pricing.sellingPrice': 1, _id: 1 } : req.query.sort === 'stock' ? { totalStock: 1, _id: 1 } : { title: 1, _id: 1 };
+        const sort = req.query.sort === 'price' ? { 'pricing.sellingPrice': 1, _id: 1 } : req.query.sort === 'stock' ? { availableStock: 1, _id: 1 } : { title: 1, _id: 1 };
         const [result, summary] = await Promise.all([
-            Product.aggregate([{ $match: query }, { $project: projection }, { $match: computedMatch }, { $facet: { data: [{ $sort: sort }, { $skip: (page - 1) * limit }, { $limit: limit }], count: [{ $count: 'total' }] } }]),
-            Product.aggregate([{ $match: base }, { $project: projection }, { $group: { _id: null, total: { $sum: 1 }, published: { $sum: { $cond: [{ $eq: ['$status', 'Published'] }, 1, 0] } }, lowStockVariants: { $sum: '$lowStockVariantCount' }, lowStockProducts: { $sum: { $cond: [{ $gt: ['$lowStockVariantCount', 0] }, 1, 0] } } } }])
+            Product.aggregate([{ $match: query }, { $project: projection }, { $facet: { data: [{ $sort: sort }, { $skip: (page - 1) * limit }, { $limit: limit }], count: [{ $count: 'total' }] } }]),
+            Product.aggregate([{ $match: base }, { $project: summaryFields }, { $group: { _id: null, total: { $sum: 1 }, published: { $sum: { $cond: [{ $eq: ['$status', 'Published'] }, 1, 0] } }, lowStockVariants: { $sum: '$lowStockVariantCount' }, lowStockProducts: { $sum: { $cond: [{ $gt: ['$lowStockVariantCount', 0] }, 1, 0] } } } }])
         ]);
         res.json({ success: true, data: result[0]?.data || [], pagination: buildPagination({ total: result[0]?.count[0]?.total || 0, page, limit }), summary: summary[0] || { total: 0, published: 0, lowStockProducts: 0, lowStockVariants: 0 } });
     } catch (error) { res.status(500).json({ success: false, error: 'Could not load catalog products' }); }
@@ -1059,15 +1088,7 @@ exports.exportProductsCsv = async (req, res) => {
     try {
         const ids = req.query.ids ? String(req.query.ids).split(',') : [];
         if (ids.some(id => !mongoose.isValidObjectId(id))) return res.status(400).json({ error: 'Invalid export selection' });
-        const query = { shop_id: req.tenantId, isDeleted: false, ...(ids.length ? { _id: { $in: ids } } : {}) };
-        if (req.query.category) query.category = String(req.query.category);
-        if (req.query.status) query.status = String(req.query.status);
-        const search = String(req.query.search || '').trim().slice(0, 100).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        if (search) query.$or = ['title', 'category', 'tags', 'variants.sku'].map(field => ({ [field]: { $regex: search, $options: 'i' } }));
-        if (req.query.stock === 'in') query.$expr = { $gt: [{ $sum: '$variants.stock' }, 0] };
-        if (req.query.stock === 'out') query.$expr = { $lte: [{ $sum: '$variants.stock' }, 0] };
-        if (req.query.stock === 'low') query.$expr = { $gt: [getSummaryProjection(false).lowStockVariantCount, 0] };
-        if (['true', 'false'].includes(req.query.visibility)) query.isActive = req.query.visibility === 'true';
+        const query = { shop_id: req.tenantId, isDeleted: false, ...(ids.length ? { _id: { $in: ids } } : {}), ...catalogProductFilter(req.query) };
         const products = await Product.find(query).sort({ createdAt: -1 });
 
         const headers = [
@@ -1113,22 +1134,6 @@ exports.exportProductsCsv = async (req, res) => {
     }
 };
 
-const catalogVariantPreview = (product, previous) => product.variants.map((variant, index) => {
-    const old = previous.variants[index];
-    const price = (v, p) => v.pricing?.price ?? v.priceOverride ?? p.sellingPrice;
-    const before = price(old, previous.pricing);
-    const after = price(variant, product.pricing);
-    const discounted = (amount, discount) => discountedPrice(amount, discount ?? 0);
-    return {
-        sku: variant.sku, label: (variant.attributes || []).map(a => a.name + ': ' + a.value).join(' / ') || 'Default',
-        before, after, override: (variant.pricing?.price ?? variant.priceOverride) != null,
-        payableBefore: discounted(before, previous.pricing.discount), payableAfter: discounted(after, product.pricing.discount),
-        costBefore: old.pricing?.costPrice ?? previous.pricing.buyingPrice, costAfter: variant.pricing?.costPrice ?? product.pricing.buyingPrice,
-        alertBefore: old.inventory?.lowStockThreshold ?? previous.lowStockThreshold,
-        alertAfter: variant.inventory?.lowStockThreshold ?? product.lowStockThreshold
-    };
-});
-
 exports.bulkUpdateProducts = async (req, res) => {
     let session;
 
@@ -1158,43 +1163,45 @@ exports.bulkUpdateProducts = async (req, res) => {
         const snapshots = [];
         const preimages = new Map();
         const preview = [];
+        const changedProducts = [];
+        const reviewPrices = Boolean(updates.pricing) || updates.sellingPricePercent !== undefined || updates.buyingPricePercent !== undefined;
         for (const product of products) {
-            const before = Object.fromEntries(['category', 'status', 'isActive', 'tags', 'pricing', 'lowStockThreshold', 'variants', 'seo', 'publicationStatus', 'publishAt', 'publishedAt', 'schedulePlanBlockedAt', 'schedulePlanBlockedReason'].map(key => [key, product.toObject()[key]]));
-            preimages.set(product, before);
+            const previous = product.toObject();
             applyBulkProductUpdates(product, updates);
             // Scheduled listings stay in Draft until the publishing job runs.
             if (product.publicationStatus === 'scheduled') product.status = 'Draft';
             await product.validate();
+            const row = previewCatalogRow(product, previous, { requestedStatus: updates.status, reviewPrices });
+            if (row.changed) {
+                changedProducts.push(product);
+                preimages.set(product, Object.fromEntries(['category', 'status', 'isActive', 'tags', 'pricing', 'lowStockThreshold', 'variants', 'seo', 'publicationStatus', 'publishAt', 'publishedAt', 'schedulePlanBlockedAt', 'schedulePlanBlockedReason'].map(key => [key, previous[key]])));
+            }
             if (dryRun) {
-                const fields = ['category', 'status', 'isActive', 'tags', 'lowStockThreshold', 'seo'].filter(field => updates[field] !== undefined);
-                preview.push({ id: String(product._id), version: product.updatedAt.toISOString(), title: product.title,
-                    before: before.pricing, after: product.pricing.toObject(),
-                    changes: fields.map(field => ({ field, before: before[field], after: product[field] })),
-                    variants: catalogVariantPreview(product, before) });
+                preview.push({ ...row, version: product.updatedAt.toISOString(), before: previous.pricing, after: product.pricing.toObject() });
             }
         }
-        await admitProducts({ shopId: req.tenantId, session, rows: products, preview: dryRun });
-        for (const product of products) {
-            const before = preimages.get(product);
-            if (!dryRun) {
-                await product.save({ session });
-                const visibility = updates.isActive ?? before.isActive;
-                if (product.isActive !== visibility) {
-                    await Product.updateOne({ _id: product._id, shop_id: req.tenantId }, { $set: { isActive: visibility } }, { session, timestamps: false });
-                    product.isActive = visibility;
-                }
-                snapshots.push({ productId: product._id, before, afterVersion: product.updatedAt });
-            }
-        }
-        if (dryRun) {
+        await admitProducts({ shopId: req.tenantId, session, rows: changedProducts, preview: dryRun });
+        const count = changedProducts.length;
+        const unchangedCount = products.length - count;
+        if (dryRun || !count) {
             await session.abortTransaction();
-            return res.json({ success: true, preview, count: products.length });
+            return res.json({ success: true, count, unchangedCount, ...(dryRun && { preview, ...previewCounts(preview) }) });
         }
-        await CatalogOperation.create([{ shop_id: req.tenantId, actor: req.user.name || String(req.user._id), count: products.length, updates, snapshots }], { session });
+        for (const product of changedProducts) {
+            const before = preimages.get(product);
+            await product.save({ session });
+            const visibility = updates.isActive ?? before.isActive;
+            if (product.isActive !== visibility) {
+                await Product.updateOne({ _id: product._id, shop_id: req.tenantId }, { $set: { isActive: visibility } }, { session, timestamps: false });
+                product.isActive = visibility;
+            }
+            snapshots.push({ productId: product._id, before, afterVersion: product.updatedAt });
+        }
+        await CatalogOperation.create([{ shop_id: req.tenantId, actor: req.user.name || String(req.user._id), count, updates, snapshots }], { session });
         await session.commitTransaction();
         const followUps = await Promise.allSettled([
             invalidateProductReadCaches(req.tenantId),
-            ...products.map(product =>
+            ...changedProducts.map(product =>
                 require('../services/ai/aiContentHistoryService').confirmProductSave(req.tenantId, product, req.user._id)
             ),
             logAudit({
@@ -1202,9 +1209,9 @@ exports.bulkUpdateProducts = async (req, res) => {
                 shop_id: req.tenantId,
                 action: 'product.bulk_updated',
                 entityType: 'Product',
-                entityLabel: `${products.length} products`,
-                after: { count: products.length, updates },
-                metadata: { productIds: products.map(product => String(product._id)) }
+                entityLabel: `${count} products`,
+                after: { count, updates },
+                metadata: { productIds: changedProducts.map(product => String(product._id)) }
             })
         ]);
         followUps.filter(result => result.status === 'rejected').forEach(result => {
@@ -1213,8 +1220,8 @@ exports.bulkUpdateProducts = async (req, res) => {
 
         res.status(200).json({
             success: true,
-            message: `${products.length} products updated`,
-            count: products.length
+            message: `${count} products updated`,
+            count, unchangedCount
         });
     } catch (err) {
         if (session?.inTransaction()) await session.abortTransaction();
@@ -1262,20 +1269,22 @@ exports.undoCatalogOperation = async (req, res) => {
 };
 
 exports.bulkImportProducts = async (req, res) => {
-    const { prepareImportRow, applyImportRow } = require('../services/products/catalogImport');
     const { createHash } = require('node:crypto');
-    const { products, mode = 'create', dryRun = false, operationId, thresholdScope = 'product' } = req.body;
+    const { products, mode = 'create', dryRun = false, operationId, thresholdScope = 'product', blankPolicy = 'keep' } = req.body;
+    if (!['keep', 'clear'].includes(blankPolicy)) return res.status(400).json({ success: false, error: 'Choose whether to keep or clear blank metadata cells.' });
     if (!['product', 'all'].includes(thresholdScope) || !['create', 'update'].includes(mode) || !Array.isArray(products) || !products.length || products.length > 200 || typeof operationId !== 'string' || !/^[a-zA-Z0-9-]{16,80}$/.test(operationId) || typeof dryRun !== 'boolean') {
         return res.status(400).json({ success: false, error: 'Choose a mode, operation ID and 1–200 rows.' });
     }
-    const fingerprint = createHash('sha256').update(JSON.stringify({ products, mode, ...(thresholdScope === 'all' && { thresholdScope }) })).digest('hex');
+    const fingerprint = createHash('sha256').update(JSON.stringify({
+        products, mode, ...(thresholdScope === 'all' && { thresholdScope }), ...(blankPolicy === 'clear' && { blankPolicy })
+    })).digest('hex');
     const identity = { shop_id: req.tenantId, operationId };
     let session;
     try {
         const previous = await CatalogImport.findOne(identity).lean();
         if (previous) {
             if (previous.fingerprint !== fingerprint) return res.status(409).json({ success: false, error: 'This import ID was already used for different rows. Upload the file again.' });
-            return res.json({ success: true, count: previous.count, replayed: true });
+            return res.json({ success: true, count: previous.count, unchangedCount: products.length - previous.count, replayed: true });
         }
         let remaining = null;
         if (dryRun && mode === 'create') {
@@ -1289,6 +1298,7 @@ exports.bulkImportProducts = async (req, res) => {
             }
         }
         const pricePreview = [];
+        const previewRows = [];
         const versions = {};
         session = await mongoose.startSession();
         let count = 0;
@@ -1296,6 +1306,7 @@ exports.bulkImportProducts = async (req, res) => {
             const errors = [];
             const documents = [];
             pricePreview.length = 0;
+            previewRows.length = 0;
             const seen = new Set();
             for (let index = 0; index < products.length; index += 1) {
                 try {
@@ -1319,11 +1330,18 @@ exports.bulkImportProducts = async (req, res) => {
                         let suffix = 2;
                         while (documents.some(doc => doc.slug === product.slug)) product.slug = `${base}-${suffix++}`;
                     }
-                    const previous = dryRun && mode === 'update' && ['sellingPrice', 'discount', 'buyingPrice'].some(key => row[key] !== undefined) ? product.toObject() : null;
-                    applyImportRow(product, row, mode, thresholdScope);
-                    if (previous) pricePreview.push({ title: product.title, variants: catalogVariantPreview(product, previous) });
+                    const previous = mode === 'update' ? product.toObject() : null;
+                    applyImportRow(product, row, mode, thresholdScope, blankPolicy);
                     await product.validate();
-                    documents.push(product);
+                    const reviewPrices = mode === 'create' || ['sellingPrice', 'discount', 'buyingPrice'].some(key => row[key] !== undefined);
+                    const { variants, ...detail } = previewCatalogRow(product, previous, { row: index + 2, reviewPrices });
+                    if (dryRun) {
+                        previewRows.push(detail);
+                        if (reviewPrices || row.lowStockThreshold !== undefined) {
+                            pricePreview.push({ row: detail.row, title: product.title, variants });
+                        }
+                    }
+                    if (detail.changed) documents.push(product);
                 } catch (error) {
                     if (error.code === 'INVENTORY_PERMISSION_REQUIRED') throw error;
                     errors.push({ row: index + 2, error: error.message });
@@ -1345,15 +1363,18 @@ exports.bulkImportProducts = async (req, res) => {
                 await CatalogImport.create([{ ...identity, fingerprint, count, mode }], { session });
             }
         });
-        if (!dryRun) {
+        if (!dryRun && count) {
             const results = await Promise.allSettled([invalidateProductReadCaches(req.tenantId), logAudit({ req, shop_id: req.tenantId, action: 'product.catalog_imported', entityType: 'Product', entityLabel: `${count} products`, after: { count, mode }, metadata: { operationId } })]);
             results.filter(result => result.status === 'rejected').forEach(result => console.error('Import follow-up failed:', result.reason));
         }
-        return res.json({ success: true, count, preview: dryRun, ...(dryRun && { pricePreview, remaining, versions }) });
+        return res.json({
+            success: true, count, unchangedCount: products.length - count, preview: dryRun,
+            ...(dryRun && { previewRows, ...previewCounts(previewRows), pricePreview, remaining, versions })
+        });
     } catch (error) {
         // A concurrent submission may have committed the same operation while this request waited.
         const previous = await CatalogImport.findOne(identity).lean().catch(() => null);
-        if (previous?.fingerprint === fingerprint) return res.json({ success: true, count: previous.count, replayed: true });
+        if (previous?.fingerprint === fingerprint) return res.json({ success: true, count: previous.count, unchangedCount: products.length - previous.count, replayed: true });
         if (previous) return res.status(409).json({ success: false, error: 'This import ID was already used for different rows.' });
         if ([403,409].includes(error.statusCode)) return res.status(error.statusCode).json({ success: false, code: error.code, error: error.message });
         return res.status(400).json({ success: false, error: error.rows ? error.message : 'Import failed. No products were saved by this attempt. Retry the same file safely.', errors: error.rows || [] });

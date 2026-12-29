@@ -1,3 +1,4 @@
+const { PRODUCT_FIELD_LIMITS, productSlug } = require('@scaleup/storefront-theme/product-fields');
 const { displayPrice } = require('../finance/money');
 const mongoose = require('mongoose');
 const Product = require('../../models/Product');
@@ -14,7 +15,7 @@ const slugify = (value = '') =>
         .slice(0, 80);
 
 const getUniqueSlug = async ({ shopId, requestedSlug, title, session }) => {
-    const baseSlug = (slugify(requestedSlug || title) || `product-${Date.now()}`).slice(0, 80);
+    const baseSlug = productSlug(requestedSlug || title) || `product-${Date.now()}`;
     let candidate = baseSlug;
     let suffix = 2;
 
@@ -33,7 +34,7 @@ const getUniqueSlug = async ({ shopId, requestedSlug, title, session }) => {
         }
         if (!currentCollision && !historicalCollision) break;
         const suffixText = `-${suffix}`;
-        candidate = `${baseSlug.slice(0, 80 - suffixText.length)}${suffixText}`;
+        candidate = `${baseSlug.slice(0, PRODUCT_FIELD_LIMITS.slug - suffixText.length)}${suffixText}`;
         suffix += 1;
     }
 

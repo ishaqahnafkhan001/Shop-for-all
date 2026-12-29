@@ -1,14 +1,15 @@
+import { productPricing, preventAccidentalSubmit } from '../../../utils/productPricing.js';
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
-import { Boxes, DollarSign, FileText, ListChecks, PackagePlus, Plus, Search, Trash2, X, Image as ImageIcon, Video, Sparkles, Eye } from 'lucide-react';
+import { Boxes, DollarSign, FileText, ListChecks, PackagePlus, Plus, Search, Trash2, X, Image as ImageIcon, Video, Eye } from 'lucide-react';
 import API from '../../../api/api';
 import { useProductSubmissions } from '../../../context/ProductSubmissionContext.jsx';
 import { productSubmissionScope } from '../../../services/productSubmissionManager.js';
 import ProductQuotaNotice from '../../../components/products/ProductQuotaNotice.jsx';
 import { inspectRecovery, normalizeSubmission, validProductId } from '../../../services/productSubmissionRecovery.js';
 import { productFormDraftStore, productSubmissionStore } from '../../../services/productSubmissionStore.js';
-import { productImageLimit, mergeProductFiles, toPublishInstant, MAX_VARIANTS, productCombinationCount, productImageSources } from '../../../utils/productEditor.js';
+import { productImageLimit, mergeProductFiles, toPublishInstant, MAX_VARIANTS, productOptionsState, firstListedPrice, productTagError, productImageSources } from '../../../utils/productEditor.js';
 import { useProductImagePreviews } from '../../../hooks/useProductImagePreviews.js';
 import { useProductDraftPhotos } from '../../../hooks/useProductDraftPhotos.js';
 import { hasStaffPermission } from '../../../utils/staffPermissions.js';
@@ -23,9 +24,11 @@ import {
 import ProductAiAssistant from '../../../components/products/ProductAiAssistant.jsx';
 import SellerFactsEditor from '../../../components/products/SellerFactsEditor.jsx';
 import { useAuth } from '../../../context/AuthContext.jsx';
-import { SeoHealthCard, SeoLengthHint, SeoSnippetPreview } from '../../../components/seo/SeoPreview.jsx';
+import { useProductSeoShop } from '../../../hooks/useProductSeoShop.js';
+import ProductSeoFields, { ProductSlugField, ProductCoverNotice } from '../../../components/products/ProductSeoFields.jsx';
+import { SeoHealthCard } from '../../../components/seo/SeoPreview.jsx';
 import { hasFeature } from '../../../utils/featureAccess.js';
-import { buildProductSeoPreview, scoreProductSeo, truncateSeoText } from '../../../utils/seoHealth.js';
+import { PRODUCT_FIELD_LIMITS, scoreProductSeo } from '../../../utils/seoHealth.js';
 import { blankSellerFacts } from '../../../utils/sellerFacts.js';
 import {
     MAX_SELLING_POINTS,
@@ -62,6 +65,7 @@ const AddProductForm = ({ recovery, localDraft, readOnly = false }) => {
     const [storedSnapshot, setStoredSnapshot] = useState(null);
     const draftFinalized = useRef(false);
     const { user } = useAuth();
+    const seoShop = useProductSeoShop(user);
     const [checkedAccess, setCheckedAccess] = useState(null);
     const planAccess = checkedAccess || user?.planAccess;
     const quotaState = !checkedAccess && recovery?.kind === 'plan' && planAccess?.productQuotaState === 'ready'
@@ -86,6 +90,7 @@ const AddProductForm = ({ recovery, localDraft, readOnly = false }) => {
     };
     const [isLoading, setIsLoading] = useState(false);
     const imageLimit = productImageLimit(planAccess?.limits?.imagesPerProduct);
+    const canManageStock = hasStaffPermission(user, 'inventoryManage');
     const canSchedulePublishing = hasFeature(user, 'scheduledProductPublishing') && hasStaffPermission(user, 'productsSchedule');
 
     // Multi-media states
@@ -118,8 +123,10 @@ const AddProductForm = ({ recovery, localDraft, readOnly = false }) => {
     // ── Variant matrix state ──────────────────────────────────────────────────
     const [attributes,    setAttributes]    = useState(restored?.attributes || [{ name: '', options: [] }]);
     const [optionInputs,  setOptionInputs]  = useState(restored?.optionInputs || ['']);
-    const [defaultStock,  setDefaultStock]  = useState(restored?.defaultStock ?? 0);
-    const [stockOverrides, setStockOverrides] = useState(restored?.stockOverrides || {});
+    const [enteredStock, setDefaultStock]  = useState(restored?.defaultStock ?? 0);
+    const [enteredOverrides, setStockOverrides] = useState(restored?.stockOverrides || {});
+    const defaultStock = canManageStock ? enteredStock : 0;
+    const stockOverrides = useMemo(() => canManageStock ? enteredOverrides : {}, [canManageStock, enteredOverrides]);
     const [variantDetails, setVariantDetails] = useState(restored?.variantDetails || {});
     const photoQueue = useProductDraftPhotos(manager.scope, draftMediaId, imageFiles, !readOnly);
     const uploadedPhotos = imageFiles.filter(file => photoQueue.status(file)?.state === 'ready').length;
@@ -183,28 +190,29 @@ const AddProductForm = ({ recovery, localDraft, readOnly = false }) => {
     }, [readOnly, recovery, dirty, storedSnapshot, formSnapshot, isLoading]);
 
     // ── Derived ───────────────────────────────────────────────────────────────
-    const validAttrs = useMemo(
-        () => attributes.filter(a => a.name.trim() && a.options.length > 0),
+    const { validAttrs, count: combinationCount, error: optionError } = useMemo(
+        () => productOptionsState(attributes),
         [attributes]
     );
     const combinations = useMemo(
-        () => (validAttrs.length > 0 && productCombinationCount(validAttrs) <= MAX_VARIANTS ? cartesian(validAttrs) : []),
-        [validAttrs]
+        () => (validAttrs.length > 0 && combinationCount <= MAX_VARIANTS ? cartesian(validAttrs) : []),
+        [validAttrs, combinationCount]
     );
 
-    const finalPrice = formData.pricing.sellingPrice - (formData.pricing.sellingPrice * formData.pricing.discount) / 100;
-    const profit     = (finalPrice || 0) - (Number(formData.pricing.buyingPrice) || 0);
+    const { finalPrice, profit, error: priceError, losses } = useMemo(
+        () => productPricing(formData.pricing, combinations.map(combo => variantDetails[combinationKey(combo)] || {})),
+        [formData.pricing, combinations, variantDetails]
+    );
     const readinessItems = [
         { label: 'Product title added', done: Boolean(formData.title.trim()), helper: 'Use a clear name customers would search for.' },
         { label: 'Category selected', done: Boolean(formData.category.trim()), helper: 'Categories help filters and storefront sections.' },
         { label: 'Selling price added', done: Number(formData.pricing.sellingPrice) > 0, helper: 'This is the price customers see.' },
         { label: 'At least one image added', done: imageFiles.length > 0, helper: 'Choose the photo shoppers will see first.' },
         { label: 'Image alt text added', done: Boolean(formData.imageAltText.trim()), helper: 'Describe the product image for search engines and accessibility.' },
-        { id: 'stock', label: 'Stock added', done: combinations.length ? combinations.some(combo => Number(stockOverrides[combinationKey(combo)] ?? defaultStock) > 0) : Number(defaultStock) > 0, helper: 'Stock lets customers buy without overselling.' },
+        ...(canManageStock ? [{ id: 'stock', label: 'Stock added', done: combinations.length ? combinations.some(combo => Number(stockOverrides[combinationKey(combo)] ?? defaultStock) > 0) : Number(defaultStock) > 0, helper: 'Stock lets customers buy without overselling.' }] : []),
         { label: 'Description written', done: Boolean(formData.description.trim()), helper: 'Explain benefits, usage, and what comes in the box.' },
         { id: 'publication', label: 'Ready to publish', done: formData.status === 'Published', helper: 'Draft products stay hidden from shoppers.' }
     ];
-    const productSeoPreview = useMemo(() => buildProductSeoPreview({ product: formData, shopName: 'Your Store' }), [formData]);
     const productSeoHealth = useMemo(() => scoreProductSeo({
         product: { ...formData, defaultStock, collections: selectedCollections },
         hasImage: imageFiles.length > 0
@@ -213,22 +221,6 @@ const AddProductForm = ({ recovery, localDraft, readOnly = false }) => {
     const variantImageCount = productImageSources({ variants: combinations.map(combo => variantDetails[combinationKey(combo)] || {}) }).length;
     const imageUsage = imageFiles.length + variantImageCount;
     const previewImageUrl = imagePreviews[coverImageIndex]?.url || imagePreviews[0]?.url || null;
-
-    const handleGenerateSeo = () => {
-        if (!formData.title.trim()) {
-            toast.error('Add a product title first.');
-            return;
-        }
-
-        setFormData(prev => ({
-            ...prev,
-            seo: {
-                title: prev.seo.title || truncateSeoText(`${prev.title}${prev.category ? ` | ${prev.category}` : ''}`, 70),
-                description: prev.seo.description || truncateSeoText(prev.description || `Buy ${prev.title} online from this store.`, 160)
-            }
-        }));
-        toast.success('SEO preview filled from product info. Review it before saving.');
-    };
 
     useEffect(() => {
         let isMounted = true;
@@ -253,7 +245,7 @@ const AddProductForm = ({ recovery, localDraft, readOnly = false }) => {
 
     const setAttrName = (i, name) => {
         const updated = [...attributes];
-        updated[i] = { ...updated[i], name: name.toLowerCase().trim() };
+        updated[i] = { ...updated[i], name: name.toLowerCase() };
         setAttributes(updated);
     };
 
@@ -297,6 +289,7 @@ const AddProductForm = ({ recovery, localDraft, readOnly = false }) => {
     };
 
     const handleOptionKeyDown = (e, attrIdx) => {
+        if (e.nativeEvent.isComposing) return;
         if (e.key === 'Enter' || e.key === ',') {
             e.preventDefault();
             commitOption(attrIdx, optionInputs[attrIdx]);
@@ -367,7 +360,7 @@ const AddProductForm = ({ recovery, localDraft, readOnly = false }) => {
     };
     const handlePricing = (e) => setFormData({
         ...formData,
-        pricing: { ...formData.pricing, [e.target.id]: Number(e.target.value) }
+        pricing: { ...formData.pricing, [e.target.id]: e.target.value === '' && e.target.id !== 'discount' ? '' : Number(e.target.value) }
     });
 
     const handleImageFiles = files => {
@@ -418,11 +411,16 @@ const AddProductForm = ({ recovery, localDraft, readOnly = false }) => {
     };
 
     const handleKVChange = (type, index, field, value) => {
-        const updated = [...formData[type]];
-        updated[index][field] = value;
-        setFormData({ ...formData, [type]: updated });
+        setFormData(previous => ({
+            ...previous,
+            [type]: previous[type].map((row, i) => i === index ? { ...row, [field]: value } : row)
+        }));
     };
     const addKV = (type) => setFormData(prev => {
+        if (prev[type].length >= 20) {
+            toast.error('Use up to 20 rows per section.');
+            return prev;
+        }
         if (type === 'features' && prev.features.length >= MAX_SELLING_POINTS) {
             toast.error(`You can add up to ${MAX_SELLING_POINTS} customer benefits.`);
             return prev;
@@ -443,7 +441,7 @@ const AddProductForm = ({ recovery, localDraft, readOnly = false }) => {
             return [{
                 attributes: [],
                 stock: Number(defaultStock || 0),
-                priceOverride: Number(formData.pricing.sellingPrice || 0)
+                priceOverride: firstListedPrice(formData.pricing.sellingPrice)
             }];
         }
 
@@ -454,7 +452,7 @@ const AddProductForm = ({ recovery, localDraft, readOnly = false }) => {
                 attributes: combo,
                 status: details.status || 'active',
                 stock: Number(stockOverrides[key] ?? defaultStock ?? 0),
-                priceOverride: Number(details.price ?? formData.pricing.sellingPrice ?? 0)
+                priceOverride: firstListedPrice(details.price, formData.pricing.sellingPrice)
             };
         });
     };
@@ -464,22 +462,28 @@ const AddProductForm = ({ recovery, localDraft, readOnly = false }) => {
     const handleSubmit = async (e) => {
         e.preventDefault();
         if (submissionLock.current || waitingForQuota) return;
-        if (formData.title.trim().length < 3 || formData.title.trim().length > 100) { toast.error('Use a product title between 3 and 100 characters.'); return; }
-        if (formData.description.trim().length < 10 || formData.description.trim().length > 3000) { toast.error('Use a description between 10 and 3000 characters.'); return; }
-        if (formData.slug && !/^[a-z0-9-]{1,100}$/i.test(formData.slug)) { toast.error('Use up to 100 letters, numbers or hyphens in the product slug.'); return; }
-        const buyingPrice = Number(formData.pricing.buyingPrice);
-        const sellingPrice = Number(formData.pricing.sellingPrice);
-        const discount = Number(formData.pricing.discount);
-        if (formData.pricing.buyingPrice === '' || formData.pricing.sellingPrice === '' || !Number.isFinite(buyingPrice) || buyingPrice < 0 || !Number.isFinite(sellingPrice) || sellingPrice < buyingPrice || !Number.isFinite(discount) || discount < 0 || discount > 100) { toast.error('Check prices: selling price must cover buying price, and discount must be between 0 and 100.'); return; }
+        if (formData.title.trim().length < 3 || formData.title.trim().length > PRODUCT_FIELD_LIMITS.productTitle) { toast.error('Use a product title between 3 and 100 characters.'); return; }
+        if (formData.description.trim().length < 10 || formData.description.trim().length > PRODUCT_FIELD_LIMITS.description) { toast.error('Use a description between 10 and 3000 characters.'); return; }
+        const tagError = productTagError(formData.tags);
+        if (tagError) { toast.error(tagError); document.getElementById('tags')?.focus(); return; }
+        const invalidField = Object.keys(productSeoHealth.errors)[0];
+        if (invalidField) {
+            toast.error(productSeoHealth.errors[invalidField]);
+            document.getElementById(invalidField)?.focus();
+            return;
+        }
+        if (priceError || finalPrice == null || profit == null) {
+            toast.error(priceError || 'Enter both buying and selling prices.');
+            document.getElementById('sellingPrice')?.focus();
+            return;
+        }
         if (!Number.isSafeInteger(Number(formData.lowStockThreshold)) || Number(formData.lowStockThreshold) < 0) { toast.error('Low stock threshold must be a non-negative whole number.'); return; }
-        if (attributes.some(attr => Boolean(attr.name.trim()) !== Boolean(attr.options.length))) { toast.error('Complete or remove unfinished variant attributes.'); return; }
-        if (validAttrs.length && productCombinationCount(validAttrs) > MAX_VARIANTS) { toast.error(`Use up to ${MAX_VARIANTS} variant combinations.`); return; }
+        if (optionError) { toast.error(optionError); document.getElementById('product-options')?.focus(); return; }
         if (!Number.isSafeInteger(Number(defaultStock)) || Number(defaultStock) < 0) { toast.error('Stock must be a non-negative whole number.'); return; }
         let publishInstant;
         try { if (formData.publicationStatus === 'scheduled') publishInstant = toPublishInstant(formData.publishAt); }
         catch (error) { toast.error(error.message); return; }
 
-        if (new Set(validAttrs.map(attr => attr.name)).size !== validAttrs.length) { toast.error('Each variant attribute name must be unique.'); return; }
         if (imageFiles.length === 0) {
             toast.error('Add at least one product image.');
             return;
@@ -499,6 +503,7 @@ const AddProductForm = ({ recovery, localDraft, readOnly = false }) => {
         }
 
         const overrides = {};
+        const variantSkus = new Set();
         for (const combo of combinations) {
             const key = combinationKey(combo);
             const stock = stockOverrides[key];
@@ -525,7 +530,21 @@ const AddProductForm = ({ recovery, localDraft, readOnly = false }) => {
                 };
                 if (price !== undefined) override.priceOverride = price;
             }
-            if (details.sku) override.sku = details.sku;
+            const sku = details.sku?.trim().toUpperCase();
+            if (sku && variantSkus.has(sku)) { toast.error(`Duplicate SKU ${sku}. Give each variant a unique SKU.`); return; }
+            if (sku) { variantSkus.add(sku); override.sku = sku; }
+            if (!Number.isSafeInteger(override.inventory.lowStockThreshold) || override.inventory.lowStockThreshold < 0) {
+                toast.error('Every variant low-stock alert must be a non-negative whole number.'); return;
+            }
+            if (details.imageMode === 'custom' && !details.image?.trim()) {
+                toast.error('Enter a custom image URL or select Default for this variant.'); return;
+            }
+            if (details.image && !details.image.startsWith('product-image:')) {
+                try {
+                    const url = new URL(details.image);
+                    if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) throw new Error();
+                } catch { toast.error('Use a valid image URL or choose an uploaded product image.'); return; }
+            }
             if (details.barcode) override.barcode = details.barcode;
             if (details.image) override.image = details.image;
             if (details.weight !== '' && details.weight !== undefined) override.weight = Number(details.weight);
@@ -610,7 +629,7 @@ const AddProductForm = ({ recovery, localDraft, readOnly = false }) => {
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
 
                 {/* ── LEFT COLUMN: FORM ────────────────────────────────────────── */}
-                <form onSubmit={handleSubmit} className="lg:col-span-2 min-w-0">
+                <form onSubmit={handleSubmit} onKeyDown={preventAccidentalSubmit} className="lg:col-span-2 min-w-0">
                     <fieldset disabled={isLoading || readOnly} className="min-w-0 space-y-6">
 
                     {/* ── MEDIA ─────────────────────────────────────────────── */}
@@ -621,12 +640,13 @@ const AddProductForm = ({ recovery, localDraft, readOnly = false }) => {
                     >
                         <ImageEmptyState selectedCount={imageFiles.length} max={imageLimit} />
                         <Input
-                            id="imageAltText"
+                            id="imageAltText" maxLength={PRODUCT_FIELD_LIMITS.imageAlt} error={productSeoHealth.errors.imageAltText}
                             label="Product image alt text"
                             value={formData.imageAltText}
                             onChange={handleChange}
-                            helperText="Describe the main product image. Example: White cotton panjabi for men."
+                            helperText={`Describe the main photo in up to ${PRODUCT_FIELD_LIMITS.imageAlt} characters.`}
                         />
+                        {formData.imageAltText?.trim() && <ProductCoverNotice key={formData.imageAltText} cover={imageFiles[coverImageIndex]} />}
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div className="space-y-1">
                                 <label className="text-sm font-medium text-gray-600">Images (max {imageLimit})</label>
@@ -725,7 +745,7 @@ const AddProductForm = ({ recovery, localDraft, readOnly = false }) => {
                         <SellerHint>Keep the title specific. Example: “Premium Cotton Panjabi - White” works better than “New Product”.</SellerHint>
 
                         <ProductAiAssistant
-                            photoFirst
+                            photoFirst shop={seoShop} optionError={optionError}
                             health={productSeoHealth}
                             readiness={readinessItems}
                             formData={formData}
@@ -734,9 +754,9 @@ const AddProductForm = ({ recovery, localDraft, readOnly = false }) => {
                             getVariants={getAiVariants}
                         />
 
-                        <Input id="title" label="Title" value={formData.title} onChange={handleChange} required />
+                        <Input id="title" label="Title" maxLength={PRODUCT_FIELD_LIMITS.productTitle} value={formData.title} onChange={handleChange} required />
 
-                        <Input id="category" label="Category" value={formData.category} onChange={handleChange} />
+                        <Input id="category" label="Category" maxLength={100} value={formData.category} onChange={handleChange} />
 
                         {collections.length > 0 && (
                             <div className="space-y-2">
@@ -762,8 +782,8 @@ const AddProductForm = ({ recovery, localDraft, readOnly = false }) => {
                         )}
 
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                            <Input id="slug" label="Product URL slug" value={formData.slug} onChange={handleChange} helperText="Changing the product URL may affect shared links. Old ID links redirect when supported." />
-                            <Input id="tags" label="Tags" value={formData.tags} onChange={handleChange} />
+                            <ProductSlugField product={formData} onChange={handleChange} error={productSeoHealth.errors.slug} />
+                            <Input id="tags" label="Tags" error={productTagError(formData.tags)} value={formData.tags} onChange={handleChange} />
                             <Input id="lowStockThreshold" label="Low Stock Alert" type="number" step="1" min="0" value={formData.lowStockThreshold} onChange={handleChange} />
                         </div>
 
@@ -806,45 +826,8 @@ const AddProductForm = ({ recovery, localDraft, readOnly = false }) => {
                         )}
 
                         <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-                            <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                                <div>
-                                    <p className="text-sm font-black text-slate-950">Search result preview</p>
-                                    <p className="text-xs text-slate-500">This controls how the product can appear in Google and shared links.</p>
-                                </div>
-                                <button
-                                    type="button"
-                                    onClick={handleGenerateSeo}
-                                    className="inline-flex items-center justify-center gap-2 rounded-lg border border-indigo-100 bg-white px-3 py-2 text-xs font-bold text-indigo-700 transition hover:bg-indigo-50"
-                                >
-                                    <Sparkles size={14} />
-                                    Generate from product info
-                                </button>
-                            </div>
-                            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                                <div>
-                                    <Input
-                                        id="seoTitle"
-                                        label="SEO title"
-                                        value={formData.seo.title}
-                                        onChange={(e) => setFormData(prev => ({ ...prev, seo: { ...prev.seo, title: e.target.value } }))}
-                                        helperText="Recommended: 50-70 characters."
-                                    />
-                                    <SeoLengthHint value={formData.seo.title} min={50} max={70} label="SEO title" />
-                                </div>
-                                <div>
-                                    <Input
-                                        id="seoDescription"
-                                        label="SEO description"
-                                        value={formData.seo.description}
-                                        onChange={(e) => setFormData(prev => ({ ...prev, seo: { ...prev.seo, description: e.target.value } }))}
-                                        helperText="Recommended: 120-160 characters."
-                                    />
-                                    <SeoLengthHint value={formData.seo.description} min={120} max={160} label="SEO description" />
-                                </div>
-                            </div>
-                            <div className="mt-4">
-                                <SeoSnippetPreview {...productSeoPreview} />
-                            </div>
+                            <ProductSeoFields product={formData} setFormData={setFormData} shop={seoShop}
+                                errors={productSeoHealth.errors} imageUrl={previewImageUrl} />
                         </div>
 
                         <div className="space-y-1">
@@ -852,7 +835,7 @@ const AddProductForm = ({ recovery, localDraft, readOnly = false }) => {
                                 <label className="block text-sm font-medium text-gray-700">Description</label>
                             </div>
                             <textarea
-                                id="description"
+                                id="description" maxLength={PRODUCT_FIELD_LIMITS.description}
                                 value={formData.description}
                                 onChange={handleChange}
                                 className="w-full border rounded-lg p-3 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300 transition-shadow"
@@ -876,15 +859,17 @@ const AddProductForm = ({ recovery, localDraft, readOnly = false }) => {
                             <Input id="sellingPrice" label="Selling Price"    type="number" step="any" value={formData.pricing.sellingPrice} onChange={handlePricing} required />
                             <Input id="discount"     label="Discount %" type="number" step="any" value={formData.pricing.discount} onChange={handlePricing} />
                         </div>
+                        {priceError && <p role="alert" className="text-sm text-rose-700">{priceError}</p>}
+                        {losses > 0 && <p role="status" className="text-sm text-amber-800">{losses} {losses === 1 ? 'variant sells' : 'variants sell'} below cost after discount.</p>}
                         <div className={`p-4 rounded-lg border text-sm space-y-1 ${profit >= 0 ? 'bg-green-50 border-green-100' : 'bg-red-50 border-red-100'}`}>
                             <div className="flex justify-between">
                                 <span className="text-gray-500">Final Price:</span>
-                                <span className="font-bold text-indigo-600">৳ {Math.round(finalPrice || 0)}</span>
+                                <span className="font-bold text-indigo-600">{finalPrice == null ? '—' : `৳ ${finalPrice}`}</span>
                             </div>
                             <div className="flex justify-between">
                                 <span className="text-gray-500">Estimated Profit:</span>
                                 <span className={`font-bold ${profit >= 0 ? 'text-green-600' : 'text-red-600'}`}>
-                                    ৳ {profit.toFixed(2)} {profit < 0 && '(Loss!)'}
+                                    {profit == null ? '—' : `৳ ${profit.toFixed(2)}`} {profit < 0 && '(Loss!)'}
                                 </span>
                             </div>
                         </div>
@@ -896,28 +881,30 @@ const AddProductForm = ({ recovery, localDraft, readOnly = false }) => {
                         description="Use variants for options like size, color, storage, material, or bundle quantity."
                         icon={Boxes}
                     >
-                        <SellerHint tone="slate">No variants? Leave options empty and set default stock. The system will create one simple variant for this product.</SellerHint>
+                        {canManageStock
+                            ? <SellerHint tone="slate">For a single product, leave options empty and set the default stock.</SellerHint>
+                            : <SellerHint tone="amber">Opening stock is set to zero for every variant. Ask someone with inventory management permission to add stock after saving.</SellerHint>}
                         <div className="flex justify-between items-center">
                             <div>
-                                <h2 className="font-semibold text-gray-700">Product variants</h2>
+                                <h2 id="product-options" tabIndex={-1} className="scroll-mt-24 font-semibold text-gray-700">Product variants</h2>
                                 <p className="text-xs text-gray-400 mt-0.5">
                                     Optional. Add options like size, color, storage, or leave this empty for a simple product.
                                 </p>
                             </div>
-                            {combinations.length > 0 && (
-                                <span className="text-xs bg-indigo-50 text-indigo-600 border border-indigo-100 px-2 py-1 rounded-full font-medium">
-                                    {combinations.length} combo{combinations.length !== 1 ? 's' : ''}
-                                </span>
-                            )}
+                            <span className="shrink-0 rounded-lg bg-indigo-50 px-2 py-1 text-right text-xs font-semibold text-indigo-800" aria-live="polite">
+                                <span>{combinationCount} combo{combinationCount !== 1 ? 's' : ''}</span> / {MAX_VARIANTS}
+                            </span>
                         </div>
 
+                        {optionError && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900" role="alert">{optionError}</p>}
                         {/* Attribute rows */}
                         <div className="space-y-3">
                             {attributes.map((attr, i) => (
                                 <div key={i} className="flex gap-2 items-start">
                                     <input
                                         className="w-28 shrink-0 border rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300"
-                                        placeholder="e.g. color"
+                                        placeholder="e.g. color" maxLength={50} aria-label={`Attribute ${i + 1} name`}
+                                        onBlur={event => setAttrName(i, event.target.value.trim())}
                                         value={attr.name}
                                         onChange={(e) => setAttrName(i, e.target.value)}
                                     />
@@ -941,6 +928,7 @@ const AddProductForm = ({ recovery, localDraft, readOnly = false }) => {
                                         <input
                                             className="flex-1 min-w-[80px] text-sm outline-none bg-transparent"
                                             placeholder={attr.options.length === 0 ? 'Type option, press Enter' : 'Add more…'}
+                                            maxLength={80} aria-label={`Add value to ${attr.name || 'attribute ' + (i + 1)}`}
                                             value={optionInputs[i]}
                                             onChange={(e) => {
                                                 const inputs = [...optionInputs];
@@ -977,7 +965,7 @@ const AddProductForm = ({ recovery, localDraft, readOnly = false }) => {
                                 Default stock
                             </label>
                             <input
-                                id="defaultStock"
+                                id="defaultStock" disabled={!canManageStock}
                                 type="number" step="1" min={0}
                                 value={defaultStock}
                                 onChange={(e) => handleDefaultStockChange(e.target.value)}
@@ -995,11 +983,11 @@ const AddProductForm = ({ recovery, localDraft, readOnly = false }) => {
                         </div>
 
                         {combinations.length > 0 && (
-                            <div className="border rounded-xl overflow-x-auto mt-4">
+                            <div className="border rounded-xl overflow-auto mt-4 max-h-[65vh]" tabIndex={0} role="region" aria-label="Variant prices and inventory">
                                 <table className="min-w-[1180px] w-full text-sm">
-                                    <thead className="bg-gray-50 text-gray-500 text-xs uppercase tracking-wide">
+                                    <thead className="sticky top-0 z-20 bg-gray-50 text-gray-500 text-xs uppercase tracking-wide">
                                     <tr>
-                                        <th className="text-left px-4 py-2.5 font-medium">Variant</th>
+                                        <th className="sticky left-0 z-10 bg-gray-50 text-left px-4 py-2.5 font-medium">Variant</th>
                                         <th className="text-left px-3 py-2.5 font-medium w-32">SKU</th>
                                         <th className="text-right px-3 py-2.5 font-medium w-28">Price</th>
                                         <th className="text-right px-3 py-2.5 font-medium w-28">Compare</th>
@@ -1020,9 +1008,9 @@ const AddProductForm = ({ recovery, localDraft, readOnly = false }) => {
                                         const isOverride = stockOverrides[key] !== undefined;
                                         return (
                                             <tr key={key} className="hover:bg-gray-50/60">
-                                                <td className="px-4 py-2 flex flex-wrap gap-1.5">
+                                                <td className="sticky left-0 z-10 min-w-32 max-w-40 bg-white px-3 py-2 [overflow-wrap:anywhere]">
                                                     {combo.map(a => (
-                                                        <span key={a.name} className="text-gray-700">
+                                                        <span key={a.name} className="block text-gray-700">
                                                             <span className="text-gray-400 text-xs mr-0.5">{a.name}:</span>
                                                             <span className="font-medium">{a.value}</span>
                                                         </span>
@@ -1032,7 +1020,7 @@ const AddProductForm = ({ recovery, localDraft, readOnly = false }) => {
                                                     <input
                                                         value={getVariantField(combo, 'sku')}
                                                         onChange={(e) => setVariantField(combo, 'sku', e.target.value.toUpperCase())}
-                                                        placeholder="SKU"
+                                                        placeholder="SKU" maxLength={100}
                                                         className="w-full border rounded-lg px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300"
                                                     />
                                                 </td>
@@ -1066,7 +1054,7 @@ const AddProductForm = ({ recovery, localDraft, readOnly = false }) => {
                                                 <td className="px-3 py-2 text-right">
                                                     <input
                                                         type="number" step="1" min={0}
-                                                        value={getStock(combo)}
+                                                        value={getStock(combo)} disabled={!canManageStock}
                                                         onChange={(e) => setStock(combo, e.target.value)}
                                                         className={`w-20 text-right border rounded-lg px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300 ${
                                                             isOverride ? 'border-indigo-300 bg-indigo-50/50' : ''
@@ -1080,7 +1068,7 @@ const AddProductForm = ({ recovery, localDraft, readOnly = false }) => {
                                                 </td>
                                                 <td className="px-3 py-2 text-right">
                                                     <input
-                                                        type="number" step="any" min={0}
+                                                        type="number" step="1" min={0}
                                                         value={getVariantField(combo, 'lowStockThreshold', formData.lowStockThreshold ?? 5)}
                                                         onChange={(e) => setVariantField(combo, 'lowStockThreshold', e.target.value)}
                                                         className="w-full text-right border rounded-lg px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300"
@@ -1090,7 +1078,7 @@ const AddProductForm = ({ recovery, localDraft, readOnly = false }) => {
                                                     <input
                                                         value={getVariantField(combo, 'barcode')}
                                                         onChange={(e) => setVariantField(combo, 'barcode', e.target.value)}
-                                                        placeholder="Barcode"
+                                                        placeholder="Barcode" maxLength={100}
                                                         className="w-full border rounded-lg px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300"
                                                     />
                                                 </td>
@@ -1107,7 +1095,7 @@ const AddProductForm = ({ recovery, localDraft, readOnly = false }) => {
                                                     <div className="grid grid-cols-3 gap-1">
                                                         {['length', 'width', 'height'].map(field => (
                                                             <input
-                                                                key={field}
+                                                                key={field} aria-label={field}
                                                                 type="number" step="any"
                                                                 min={0}
                                                                 value={getVariantField(combo, field)}
@@ -1123,10 +1111,14 @@ const AddProductForm = ({ recovery, localDraft, readOnly = false }) => {
                                                         <select
                                                             value={(() => {
                                                                 const imageValue = getVariantField(combo, 'image');
-                                                                if (!imageValue) return '';
+                                                                if (!imageValue) return getVariantField(combo, 'imageMode');
                                                                 return imageValue.startsWith('product-image:') ? imageValue : 'custom';
                                                             })()}
-                                                            onChange={(e) => setVariantField(combo, 'image', e.target.value === 'custom' ? '' : e.target.value)}
+                                                            onChange={(e) => {
+                                                                const custom = e.target.value === 'custom';
+                                                                setVariantField(combo, 'imageMode', custom ? 'custom' : '');
+                                                                setVariantField(combo, 'image', custom ? '' : e.target.value);
+                                                            }}
                                                             className="w-full border rounded-lg px-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-300 bg-white"
                                                         >
                                                             <option value="">Default</option>
@@ -1235,7 +1227,7 @@ const AddProductForm = ({ recovery, localDraft, readOnly = false }) => {
                                         ) : (
                                             <input
                                                 className="mt-1 w-full border rounded-lg p-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300"
-                                                placeholder="Value (e.g. Cotton)"
+                                                placeholder="Value (e.g. Cotton)" maxLength={500}
                                                 value={item.value}
                                                 onChange={(e) => handleKVChange(type, index, 'value', e.target.value)}
                                             />
@@ -1256,9 +1248,17 @@ const AddProductForm = ({ recovery, localDraft, readOnly = false }) => {
                         </ProductFormSection>
                     ))}
 
+                    {optionError && <a href="#product-options" className="block text-sm font-semibold text-rose-700 underline">{optionError}</a>}
+                    <p role="status" className="text-sm font-semibold text-slate-700">
+                        {formData.publicationStatus === 'scheduled'
+                            ? `Saving will schedule publication for ${formData.publishAt?.replace('T', ' ') || 'the date and time you select'}.`
+                            : formData.status === 'Archived' ? 'Saving will archive this product and keep it hidden from shoppers.'
+                            : formData.status === 'Draft' ? 'Saving will keep this product in Draft, hidden from shoppers.'
+                                : 'Saving will publish this product. Choose Draft above to keep it hidden.'}
+                    </p>
                     <div className="flex flex-wrap gap-3">
-                        <Button type="submit" disabled={waitingForQuota} isLoading={isLoading} className="w-full sm:w-auto">Save Product</Button>
-                        <button type="submit" value="another" disabled={isLoading || waitingForQuota} className="min-h-11 w-full rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 focus-visible:outline-2 focus-visible:outline-indigo-500 disabled:opacity-60 sm:w-auto">Save &amp; Add Another</button>
+                        <Button type="submit" disabled={waitingForQuota || Boolean(optionError)} isLoading={isLoading} className="w-full sm:w-auto">Save Product</Button>
+                        <button type="submit" value="another" disabled={isLoading || waitingForQuota || Boolean(optionError)} className="min-h-11 w-full rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 focus-visible:outline-2 focus-visible:outline-indigo-500 disabled:opacity-60 sm:w-auto">Save &amp; Add Another</button>
                         {!recovery && <Button variant="secondary" onClick={saveLocalDraft} disabled={!dirty} className="w-full sm:w-auto">Save draft on this device</Button>}
                         {!recovery && dirty && <button type="button" onClick={discardLocalDraft} className="min-h-11 px-3 text-sm font-semibold text-rose-700">Discard draft</button>}
                         {isLoading && uploadedPhotos < imageFiles.length && <p role="status" className="text-sm text-slate-600">Finishing photo uploads…</p>}
@@ -1271,10 +1271,10 @@ const AddProductForm = ({ recovery, localDraft, readOnly = false }) => {
                     <div className="space-y-4 xl:sticky xl:top-6 xl:max-h-[calc(100vh-3rem)] xl:overflow-y-auto xl:pr-1">
                         <ReadinessChecklist items={readinessItems} />
                         <SeoHealthCard
-                            title="Product SEO score"
+                            title="Listing completeness"
                             score={productSeoHealth.score}
                             tasks={productSeoHealth.tasks}
-                            description={`This product SEO score is ${productSeoHealth.score}/100. Add missing basics before publishing.`}
+                            description="Checks listing details and SEO fields. Search rankings depend on other factors."
                         />
 
                         <h2 className="text-sm font-bold text-gray-400 uppercase tracking-wider flex items-center gap-2">
@@ -1325,7 +1325,7 @@ const AddProductForm = ({ recovery, localDraft, readOnly = false }) => {
 
                                 <div className="flex items-center gap-3 mb-4">
                                     <p className="font-extrabold text-indigo-600 text-2xl">
-                                        ৳ {Math.round(finalPrice || 0)}
+                                        {finalPrice == null ? '—' : `৳ ${finalPrice}`}
                                     </p>
                                     {formData.pricing.discount > 0 && (
                                         <p className="text-sm text-gray-400 line-through font-medium">

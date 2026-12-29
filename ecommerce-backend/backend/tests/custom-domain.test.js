@@ -221,7 +221,6 @@ test('storefront proxy and API proxy preserve custom-domain host context', () =>
     const storefrontProxy = readProject('ecommerce-storefront/src/proxy.js');
     const proxy = readProject('ecommerce-storefront/src/app/api/[...path]/route.js');
     const authContext = readProject('ecommerce-storefront/src/context/AuthContext.js');
-    const seo = readProject('ecommerce-storefront/src/lib/seo.js');
     const homepage = readProject('ecommerce-storefront/src/app/[subdomain]/page.jsx');
 
     assert.match(storefrontProxy, /export default function proxy/);
@@ -236,8 +235,17 @@ test('storefront proxy and API proxy preserve custom-domain host context', () =>
     assert.match(homepage, /storefrontHost:\s*host/);
     assert.match(authContext, /import \{ getCurrentSubdomain \} from '@\/lib\/storefrontTenant\.mjs'/);
     assert.match(authContext, /subdomain \|\| getCurrentSubdomain\(\)/);
-    assert.match(seo, /isCustomDomainFullyVerified/);
-    assert.match(seo, /customDomain\?\.ownershipVerified === true/);
-    assert.match(seo, /customDomain\?\.routingVerified === true/);
-    assert.match(seo, /customDomain\?\.manuallyVerifiedRouting === true/);
+});
+
+test('SEO uses a custom host only when ownership and routing are both verified', async () => {
+    const { getVerifiedCustomDomainHost } = await import('../../../packages/storefront-renderer/productSeo.js');
+    const domain = 'www.shop.example';
+    const resolve = fields => getVerifiedCustomDomainHost({
+        customDomain: { domain, status: 'Verified', ...fields }
+    });
+    assert.equal(resolve({ routingVerified: true }), '');
+    assert.equal(resolve({ ownershipVerified: true }), '');
+    assert.equal(resolve({ ownershipVerified: true, routingVerified: true }), domain);
+    assert.equal(resolve({ ownershipVerified: true, manuallyVerifiedRouting: true }), domain);
+    assert.equal(resolve({ ownershipVerified: true, routingVerified: true, planInactive: true }), '');
 });
